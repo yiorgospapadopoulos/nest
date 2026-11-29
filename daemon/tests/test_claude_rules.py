@@ -142,6 +142,25 @@ def session_rule(tool: str, content: str | None = None) -> PermissionUpdate:
             session_rule("Read", "//etc/hosts"),
             "Read(/etc/hosts)",
         ),
+        # A name with pattern characters names that file only (B172 item 15).
+        (
+            "Edit",
+            {"file_path": "/repo/src/*.ts"},
+            session_rule("Edit", r"//repo/src/\*.ts"),
+            "Edit(/repo/src/*.ts)",
+        ),
+        (
+            "Read",
+            {"file_path": r"notes/[draft] a?\b.md"},
+            session_rule("Read", r"notes/\[draft] a\?\\b.md"),
+            r"Read(notes/[draft] a?\b.md)",
+        ),
+        (
+            "Write",
+            {"file_path": "!keep.txt"},
+            session_rule("Edit", r"\!keep.txt"),
+            "Edit(!keep.txt)",
+        ),
         (
             "WebFetch",
             {"url": "https://Docs.Example.com/a?b=1", "prompt": "x"},

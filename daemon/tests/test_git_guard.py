@@ -224,6 +224,14 @@ BLOCKED = [
     "gh auth status --hostname github.com --show-token=true",
     "gh auth git-credential get",
     "printf 'protocol=https\\nhost=github.com\\n' | gh auth git-credential get",
+    # Where gh keeps the token in its own file (B172 item 2).
+    "gh config get oauth_token",
+    "gh config get -h github.com oauth_token",
+    "gh config get OAUTH_TOKEN --host github.com",
+    'gh config get "$K" -h github.com',
+    "gh config -h github.com get oauth_token",
+    "gh config --host github.com get oauth_token",
+    'gh config "$ACTION" oauth_token',
     "printf 'protocol=https\\nhost=github.com\\n' | git credential fill",
     "git -C repo credential fill",
     "git credential get",
@@ -493,6 +501,9 @@ ALLOWED = [
     "export GIT_CONFIG_COUNT=1",
     "gh repo view o/r",
     "gh alias list",
+    "gh config get git_protocol",
+    "gh config get editor -h github.com",
+    "gh config set editor vim",
 ]
 
 

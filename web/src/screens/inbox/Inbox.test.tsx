@@ -1271,7 +1271,11 @@ describe("pull request cards", () => {
     );
     await user.click(within(merge).getByRole("button", { name: "Merge (squash)" }));
 
-    expect(api.merge).toHaveBeenCalledWith("s1", { method: "squash", delete_branch: false });
+    expect(api.merge).toHaveBeenCalledWith("s1", {
+      method: "squash",
+      delete_branch: false,
+      head: "abc123",
+    });
     expect(await screen.findByText("Merged #7")).toBeInTheDocument();
     expect(screen.getByText("Nothing needs you.")).toBeInTheDocument();
   });
@@ -1286,7 +1290,11 @@ describe("pull request cards", () => {
     await user.click(box);
     await user.click(within(merge).getByRole("button", { name: "Merge (squash)" }));
 
-    expect(api.merge).toHaveBeenCalledWith("s1", { method: "squash", delete_branch: true });
+    expect(api.merge).toHaveBeenCalledWith("s1", {
+      method: "squash",
+      delete_branch: true,
+      head: "abc123",
+    });
   });
 
   it.each([

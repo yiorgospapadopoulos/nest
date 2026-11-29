@@ -126,6 +126,9 @@ public final class ServiceStarter {
     }
 
     var kickstart: [String] { ["kickstart", "-k", "\(domain)/\(DaemonService.label)"] }
+    /// Starts the service only if it is not running, so a daemon that is up but slow to
+    /// answer is left alone (B172 item 3).
+    var startIfStopped: [String] { ["kickstart", "\(domain)/\(DaemonService.label)"] }
     var bootstrap: [String] { ["bootstrap", domain, plistPath] }
 
     /// Whether the connection banner offers to start the service.
@@ -136,12 +139,14 @@ public final class ServiceStarter {
         }
     }
 
-    /// Starts the service; true when it started and the app should connect again.
+    /// Starts the service; true when it started and the app should connect again. With
+    /// `killing`, a running daemon is restarted too, as when the user asks for it.
     @discardableResult
-    public func start() async -> Bool {
+    public func start(killing: Bool = true) async -> Bool {
         guard state != .starting else { return false }
         state = .starting
-        if await runner.run(DaemonService.launchctl, kickstart).status == 0 {
+        let first = killing ? kickstart : startIfStopped
+        if await runner.run(DaemonService.launchctl, first).status == 0 {
             state = .started
             return true
         }

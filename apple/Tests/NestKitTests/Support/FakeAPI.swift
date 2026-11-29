@@ -737,7 +737,9 @@ final class FakeAPI: NestAPI {
 
     func merge(_ sessionID: String, _ request: MergeRequest) async throws -> Session {
         let deleting = request.deleteBranch ? " delete-branch" : ""
-        return try call("merge", "\(sessionID) \(request.method.rawValue)\(deleting)") { state in
+        let head = request.head.map { " at \($0)" } ?? ""
+        let text = "\(sessionID) \(request.method.rawValue)\(deleting)\(head)"
+        return try call("merge", text) { state in
             session(sessionID, in: &state) {
                 $0.state = .closed
                 $0.pr?.state = .merged

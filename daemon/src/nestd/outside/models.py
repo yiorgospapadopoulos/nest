@@ -145,8 +145,9 @@ class TokenAnswer(BaseModel):
     """The socket's one-line answer."""
 
     token: str | None = None
-    # "off": the client is switched off; "inside_nest": the asker runs inside Nest itself.
-    error: Literal["off", "inside_nest", "unknown_client"] | None = None
+    # "off": the client is switched off; "inside_nest": the asker runs inside Nest itself;
+    # "unchecked": Nest could not see what started the asker.
+    error: Literal["off", "inside_nest", "unknown_client", "unchecked"] | None = None
 
 
 class Refusal(BaseModel):

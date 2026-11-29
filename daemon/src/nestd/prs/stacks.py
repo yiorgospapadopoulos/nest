@@ -178,8 +178,13 @@ class Stacks:
         old_head = await self._rev(cwd, "HEAD")
         _require_on_pr(session, old_head)
         onto = await self._rev(cwd, f"{restack.onto}^{{commit}}")
-        if not await self._contains(cwd, onto):
-            fork = await self._fork_point(cwd, restack.upstream)
+        if await self._contains(cwd, onto, old_head):
+            new_head = await self._rev(cwd, "HEAD")
+            if new_head != old_head:
+                raise _moved_meanwhile()
+        else:
+            fork = await self._fork_point(cwd, restack.upstream, old_head)
+            own = await self._count(cwd, fork, old_head)
             try:
                 await self._git(cwd, "rebase", "--no-autosquash", "--onto", onto, fork)
             except GitActionError:
@@ -188,7 +193,12 @@ class Stacks:
                 files = f": {', '.join(conflicts)}" if conflicts else ""
                 msg = f"Rebasing onto {restack.base} stopped on conflicts{files}."
                 raise RestackError(msg) from None
-        new_head = await self._rev(cwd, "HEAD")
+            new_head = await self._rev(cwd, "HEAD")
+            # A rebase never adds commits: more than the checked HEAD had means one landed
+            # between the check and the rebase, and would be force-pushed unseen (B172
+            # item 6). It stays on the branch, which no longer matches its pull request.
+            if await self._count(cwd, onto, new_head) > own:
+                raise _moved_meanwhile()
         rebased = restack.model_copy(update={"rebased": new_head, "error": None})
         session = await self._set_stack(session, _with(session, rebased), base_ref=onto)
         if session.branch is not None and new_head != old_head:
@@ -285,22 +295,26 @@ class Stacks:
             msg = "The chat has uncommitted changes, so its branch was not moved."
             raise RestackError(msg)
 
-    async def _fork_point(self, cwd: Path, upstream: str) -> str:
+    async def _fork_point(self, cwd: Path, upstream: str, head: str) -> str:
         """Where the chat's own commits start: after the newest commit it shares with what
         was under it.
         """
         try:
-            return (await self._git(cwd, "merge-base", "HEAD", upstream)).strip()
+            return (await self._git(cwd, "merge-base", head, upstream)).strip()
         except GitActionError:
             msg = "Nest could not find where this chat's own commits start."
             raise RestackError(msg) from None
 
-    async def _contains(self, cwd: Path, sha: str) -> bool:
+    async def _contains(self, cwd: Path, sha: str, head: str = "HEAD") -> bool:
         try:
-            await self._run(_git("merge-base", "--is-ancestor", sha, "HEAD"), cwd)
+            await self._run(_git("merge-base", "--is-ancestor", sha, head), cwd)
         except CommandError:
             return False
         return True
+
+    async def _count(self, cwd: Path, base: str, head: str) -> int:
+        """How many commits `head` has that `base` does not."""
+        return int(await self._git(cwd, "rev-list", "--count", f"{base}..{head}", "--"))
 
     async def _conflicts(self, cwd: Path) -> list[str]:
         try:
@@ -357,6 +371,11 @@ def _restack_of(session: Session) -> Restack:
 def _with(session: Session, restack: Restack | None) -> Stack:
     stack = session.stack or Stack(parent=None, parent_branch=None)
     return stack.model_copy(update={"restack": restack})
+
+
+def _moved_meanwhile() -> RestackError:
+    msg = "The branch got a new commit while Nest was moving it; look at it and try again."
+    return RestackError(msg)
 
 
 def _require_on_pr(session: Session, head: str) -> None:

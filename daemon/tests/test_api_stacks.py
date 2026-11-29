@@ -218,6 +218,34 @@ async def test_commits_the_pull_request_does_not_have_are_never_force_pushed(api
     assert api.runner.gh_calls("edit") == []
 
 
+async def test_a_commit_landing_during_the_restack_is_never_force_pushed(api: Api) -> None:
+    """B172 item 6: the branch is checked against the pull request, then a commit lands
+    just before the rebase, which would carry it along to the force push.
+    """
+    a, b = await stacked(api)
+    b = await opened(api, b, base=a["branch"])
+    worktree = Path(b["worktree_path"])
+    pushed_before = origin_branch(api, b["branch"])
+    squash_into_main(api, a["branch"])
+    api.runner.before["git rebase"] = lambda: commit_file(worktree, "late.txt", "late\n")
+
+    await set_pr(api, a["id"], state="MERGED", headRefOid=a["pr"]["head_sha"])
+
+    async def asked() -> bool:
+        return len(await restacks(api)) == 1
+
+    await until(asked)
+    (ask,) = await restacks(api)
+    assert ask["payload"]["rebased"] is False
+    assert "got a new commit" in ask["payload"]["error"]
+    assert git(worktree, "show", "HEAD:late.txt") == "late\n"
+
+    clicked = await api.http.post(f"/api/sessions/{b['id']}/restack")
+
+    assert clicked.status_code == 409
+    assert origin_branch(api, b["branch"]) == pushed_before
+
+
 async def test_uncommitted_changes_keep_the_branch_where_it_is(api: Api) -> None:
     a, b = await stacked(api)
     (Path(b["worktree_path"]) / "b.txt").write_text("still editing\n", encoding="utf-8")
