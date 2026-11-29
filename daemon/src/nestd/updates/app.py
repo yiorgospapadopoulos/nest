@@ -315,14 +315,21 @@ class AppUpdater:
             return None
         return AppFile(version=self._running, path=str(path))
 
-    def can_undo(self) -> bool:
+    def undo_version(self) -> str | None:
+        """The version Undo goes back to; None when there is none, or when the update changed
+        the database, which that version's code could not read.
+        """
         state = self.state()
         if state.previous is None or state.previous_schema is None:
-            return False
+            return None
         try:
-            return database_version(self._paths.db_path) == state.previous_schema
+            unchanged = database_version(self._paths.db_path) == state.previous_schema
         except sqlite3.Error:
-            return False
+            return None
+        return state.previous if unchanged else None
+
+    def can_undo(self) -> bool:
+        return self.undo_version() is not None
 
     def dismiss(self) -> None:
         state = self.state()

@@ -565,10 +565,11 @@ async def test_undo_needs_the_database_to_be_as_it_was(rig: Rig) -> None:
     await updater.check_and_prepare(_nothing)
     await updater.relaunch(8765)
 
-    assert updater.can_undo()
+    assert updater.undo_version() == "1.0.0"
 
     _database(rig.paths.db_path, 48, "migrated")
 
+    assert updater.undo_version() is None
     assert not updater.can_undo()
     with pytest.raises(ConflictError):
         await updater.undo(8765)
