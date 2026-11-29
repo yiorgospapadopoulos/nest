@@ -748,10 +748,11 @@ changed = 2026-11-17
 id = "one-click-updates"
 group = "around"
 name = "One-click updates that undo themselves"
-text = "A new Nest is downloaded and tested in the background, then one click installs it and keeps your chats and permissions. If it doesn't start, Nest goes back by itself within seconds and says so."
+text = "A new Nest is downloaded and tested in the background, then one click installs it and keeps your chats, your permissions and the engine versions you already run. If it doesn't start, Nest goes back by itself within seconds and says so."
 where = "Update strip"
 added = 2026-11-07
-block = "B130"
+changed = 2026-11-30
+block = "B169"
 
 [[features]]
 id = "check-nest"

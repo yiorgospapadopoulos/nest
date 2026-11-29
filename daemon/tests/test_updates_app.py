@@ -38,8 +38,16 @@ from nestd.updates.app import (
     without_apple_stubs,
 )
 from nestd.updates.build import PrepareError, released_wheel
+from nestd.updates.engines import Versions
 from nestd.updates.selfcheck_report import SelfcheckReport
 from nestd.updates.watcher import Trial, watch
+
+# A release's requirements, as `uv export` writes them.
+PINS = (
+    "anyio==4.16.0 \\\n    --hash=sha256:aa\n"
+    "claude-agent-sdk==0.2.5 \\\n    --hash=sha256:bb\n"
+    "openai-codex-cli-bin==0.10.0 \\\n    --hash=sha256:cc\n"
+)
 
 
 async def _nothing() -> None:
@@ -130,6 +138,12 @@ class Rig:
         self.bad: str | None = None
         self.version = "2.0.0"
         self.report_ok = True
+        # The engines this install runs, and whether a build passes its check with them.
+        self.engines = {"claude": "0.2.5", "codex": "0.10.0"}
+        self.kept_pass = True
+        self.kept_installed = False
+        # What each install from a requirements file read.
+        self.requirements: list[str] = []
         self.uv_calls: list[list[str]] = []
         self.watchers: list[tuple[str, str]] = []
         self.key = ec.generate_private_key(ec.SECP256R1())
@@ -176,17 +190,27 @@ class Rig:
             )
         return httpx.Response(200, content=b"tampered" if name == self.bad else self.files[name])
 
+    def _ran_uv(self, args: list[str]) -> None:
+        self.uv_calls.append(args)
+        if args[0] == "venv":
+            (Path(args[-1]) / "bin").mkdir(parents=True)
+        if "-r" in args:
+            self.requirements.append(Path(args[args.index("-r") + 1]).read_text())
+        if "--only-binary" in args:
+            self.kept_installed = True
+        if args[:2] == ["pip", "sync"]:
+            self.kept_installed = False
+
     def updater(self, *, packaged: bool = True, running: str = "1.0.0") -> AppUpdater:
         async def uv(args: Sequence[str], _cwd: Path, _env: Mapping[str, str]) -> str:
-            self.uv_calls.append(list(args))
-            if args[0] == "venv":
-                (Path(args[-1]) / "bin").mkdir(parents=True)
+            self._ran_uv(list(args))
             return ""
 
         async def selfcheck(
             _python: Path, _engines: Path, _cwd: Path, _env: Mapping[str, str]
         ) -> SelfcheckReport:
-            return SelfcheckReport(ok=self.report_ok, daemon=self.report_ok, engines=[])
+            ok = self.report_ok and (self.kept_pass or not self.kept_installed)
+            return SelfcheckReport(ok=ok, daemon=ok, engines=[])
 
         async def env() -> Mapping[str, str]:
             return {"NEST_RELEASE_URL": "http://release.test"}
@@ -205,6 +229,7 @@ class Rig:
             running=running,
             watcher=watcher,
             release_keys=(_public(self.key),),
+            versions=lambda: Versions(packages=self.engines, shown={}),
         )
 
 
@@ -278,6 +303,32 @@ async def test_a_build_that_fails_its_check_is_never_offered(rig: Rig) -> None:
 
     assert not (rig.daemon / "2.0.0").exists()
     assert read_state(rig.daemon).ready is None
+
+
+async def test_a_new_version_keeps_the_newer_engines_this_install_runs(rig: Rig) -> None:
+    rig.files["req"] = PINS.encode()
+    rig.engines = {"claude": "0.2.9", "codex": "0.10.0"}
+
+    assert await rig.updater().check_and_prepare(_nothing)
+
+    # The release's own Claude Code is left out; Codex, no newer here, stays the release's.
+    assert "claude-agent-sdk" not in rig.requirements[0]
+    assert "openai-codex-cli-bin==0.10.0" in rig.requirements[0]
+    assert rig.uv_calls[-1][-3:] == ["--only-binary", ":all:", "claude-agent-sdk==0.2.9"]
+    assert read_state(rig.daemon).ready == AppUpdate(version="2.0.0", notes="New things")
+
+
+async def test_engines_that_fail_the_new_version_are_left_for_its_own(rig: Rig) -> None:
+    rig.files["req"] = PINS.encode()
+    rig.engines = {"claude": "0.2.9", "codex": "0.11.0"}
+    rig.kept_pass = False
+
+    assert await rig.updater().check_and_prepare(_nothing)
+
+    synced = [call for call in rig.uv_calls if call[:2] == ["pip", "sync"]]
+    assert [Path(call[-1]).name for call in synced] == ["requirements.txt"]
+    assert not rig.kept_installed
+    assert read_state(rig.daemon).ready == AppUpdate(version="2.0.0", notes="New things")
 
 
 async def test_relaunch_backs_up_starts_the_watcher_then_moves_current(rig: Rig) -> None:

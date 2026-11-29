@@ -164,6 +164,7 @@ class UpdateService:
             selfcheck=setup.selfcheck,
             env=self._env,
             transport=setup.transport,
+            versions=setup.versions,
         )
         # The running watch of a daemon in an environment, from the boot switch.
         self.watch: TrialWatch | None = None
