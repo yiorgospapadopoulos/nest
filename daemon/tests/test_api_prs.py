@@ -197,20 +197,50 @@ async def test_merging_squashes_closes_the_session_and_removes_the_worktree(api:
 
 
 async def test_merge_options_and_an_unread_pull_request(api: Api) -> None:
+    """B172 item 14: a pull request Nest never read merges only at the head the card
+    showed; with none, nothing would stop commits nobody saw.
+    """
     session_id = await opened(api)
 
+    refused = await api.http.post(f"/api/sessions/{session_id}/merge", json={"method": "rebase"})
     merged = await api.http.post(
-        f"/api/sessions/{session_id}/merge", json={"method": "rebase", "delete_branch": False}
+        f"/api/sessions/{session_id}/merge",
+        json={"method": "rebase", "delete_branch": False, "head": "def456"},
     )
 
+    assert refused.status_code == 409
+    assert "has not read this pull request" in refused.json()["detail"]
     assert merged.status_code == 200, merged.text
     assert merged.json()["state"] == "closed"
     # GitHub could not be read after the merge either, so no status is known.
     assert merged.json()["pr"] is None
-    assert merge_calls(api) == [("gh", "pr", "merge", PR_URL, "--repo", "me/repo", "--rebase")]
+    assert merge_calls(api) == [
+        (
+            *("gh", "pr", "merge", PR_URL, "--repo", "me/repo", "--rebase"),
+            *("--match-head-commit", "def456"),
+        )
+    ]
     # IMP-13: a session's lock lives only while it is held.
     gc.collect()
     assert len(api.ctx.prs._locks) == 0  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_a_merge_pins_the_head_the_card_showed(api: Api) -> None:
+    """B172 item 14: Nest read a newer head after the card was shown; the merge still
+    names the card's, so GitHub refuses the commits the user never saw.
+    """
+    session_id = await opened(api, pr_json())
+    api.runner.pr_view = pr_json(state="MERGED")
+
+    merged = await api.http.post(f"/api/sessions/{session_id}/merge", json={"head": "older1"})
+
+    assert merged.status_code == 200, merged.text
+    assert merge_calls(api) == [
+        (
+            *("gh", "pr", "merge", PR_URL, "--repo", "me/repo", "--squash"),
+            *("--match-head-commit", "older1"),
+        )
+    ]
 
 
 async def test_the_branch_is_deleted_on_github_only_when_asked(api: Api) -> None:
