@@ -380,11 +380,14 @@ def _gh_auth_reveals(args: Sequence[str]) -> bool:
 
 def _gh_config_reveals(args: Sequence[str]) -> bool:
     """`gh config get oauth_token` prints the token where gh keeps it in its hosts file
-    rather than the system keyring (B172 item 2); a key built at run time could be it."""
+    rather than the system keyring (B172 item 2); a key built at run time could be it.
+    Flag values (`-h github.com`) can stand before the action, so any word that names a
+    token or is built at run time counts, wherever it is.
+    """
     call = [word for word in _until_separator(args) if not word.startswith("-")]
-    if [word.lower() for word in call[:1]] != ["get"]:
-        return False
-    return any(_DYNAMIC.search(word) or "token" in word.lower() for word in call[1:])
+    if "get" not in (word.lower() for word in call):
+        return any(_DYNAMIC.search(word) for word in call)
+    return any(_DYNAMIC.search(word) or "token" in word.lower() for word in call)
 
 
 def _gh_api_flags(call: Sequence[str]) -> tuple[list[tuple[str, str]], list[str]]:
