@@ -445,4 +445,71 @@ import Testing
         #expect(pixie.projectAccess == .unknown)
         #expect(Mascot.allCases.count == 11)
     }
+
+    // MARK: New pixie (B171)
+
+    @Test func addingARecommendedPixieStoresItAndMarksItAdded() async throws {
+        let list = Fixture.decode(
+            [RecommendedPixie].self,
+            json: #"""
+                [{"name": "Reviewer", "slug": "reviewer", "mascot": "moth", "color": "#D6409F",
+                  "job": "Reviews the work", "project_access": "read", "effort": "high",
+                  "soul": "You review."},
+                 {"name": "Tester", "slug": "tester", "mascot": "star", "color": "#46A758",
+                  "job": "Tries the work", "project_access": "edit", "effort": "xhigh",
+                  "soul": "You test."}]
+                """#)
+        #expect(list.map(\.slug) == ["reviewer", "tester"])
+        #expect(list[0].projectAccess == .read)
+        #expect(list[1].effort == .xhigh)
+        let api = FakeAPI()
+        api.set { $0.recommendedPixies = list }
+        let store = PixiesStore(api: api)
+
+        try await store.loadRecommended()
+        #expect(store.recommended == list)
+        #expect(!store.isAdded(list[0]))
+        let added = try await store.addRecommended("reviewer")
+        #expect(store.pixies.map(\.id) == [added.id])
+        #expect(store.isAdded(list[0]))
+        #expect(!store.isAdded(list[1]))
+        #expect(api.calls == ["recommendedPixies", "addRecommendedPixie reviewer"])
+    }
+
+    /// Only the handle decides: a pixie the user renamed, or hid, still counts as added.
+    @Test func aPixieWithTheHandleCountsAsAddedEvenHiddenOrRenamed() async throws {
+        var mine = Fixture.decode(Pixie.self, "pixie")
+        mine.slug = "tester"
+        mine.name = "My checker"
+        mine.hidden = true
+        let api = FakeAPI()
+        api.set { $0.pixies = [mine] }
+        let store = PixiesStore(api: api)
+        try await store.load()
+
+        let tester = RecommendedPixie(
+            name: "Tester", slug: "tester", mascot: .star, color: "#46A758", job: "",
+            projectAccess: .edit, effort: .medium, soul: "")
+        var other = tester
+        other.slug = "testers"
+        #expect(store.isAdded(tester))
+        #expect(!store.isAdded(other))
+    }
+
+    @Test func anEditedDraftCreatesWhatTheUserLeft() {
+        var draft = Fixture.decode(
+            PixieDraft.self,
+            json: #"""
+                {"name": "Docs keeper", "slug": "docs-keeper", "mascot": "sprig",
+                 "soul": "You keep the docs.", "project_access": "edit", "effort": "low"}
+                """#)
+        #expect(draft.projectAccess == .edit)
+        #expect(draft.effort == .low)
+        draft.name = "  Docs friend "
+        draft.soul = "You keep the docs current."
+        #expect(
+            Fixture.json(draft.request)
+                == #"{"effort":"low","mascot":"sprig","name":"Docs friend","project_access":"edit","slug":"docs-keeper","soul":"You keep the docs current."}"#
+        )
+    }
 }

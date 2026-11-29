@@ -405,6 +405,17 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
         RouteCase("POST", "/api/pixies/p1/duplicate", response: pixieJSON) {
             _ = try await $0.duplicatePixie("p1")
         },
+        RouteCase("GET", "/api/pixies/recommended", response: "[]") {
+            _ = try await $0.recommendedPixies()
+        },
+        RouteCase("POST", "/api/pixies/recommended/reviewer", response: pixieJSON) {
+            _ = try await $0.addRecommendedPixie("reviewer")
+        },
+        RouteCase(
+            "POST", "/api/pixies/draft", body: #"{"description":"Keeps the docs"}"#,
+            response:
+                #"{"name": "D", "slug": "d", "mascot": "moth", "soul": "", "project_access": "read", "effort": "low"}"#
+        ) { _ = try await $0.draftPixie(description: "Keeps the docs") },
         RouteCase("GET", "/api/pixie-teams", response: "[" + teamJSON + "]") {
             _ = try await $0.pixieTeams()
         },

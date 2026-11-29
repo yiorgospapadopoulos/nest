@@ -167,6 +167,12 @@ public protocol NestAPI: Sendable {
     /// Every skill a pixie may be given, standalone and from plugins, by name (B85).
     func pixieSkills() async throws -> [PixieSkillChoice]
     func createPixie(_ request: CreatePixieRequest) async throws -> Pixie
+    /// The ready-made pixies New pixie offers, in their order (B171).
+    func recommendedPixies() async throws -> [RecommendedPixie]
+    /// Creates the ready-made pixie; a conflict when a pixie has its handle already.
+    func addRecommendedPixie(_ slug: String) async throws -> Pixie
+    /// A pixie drafted from the description by a small model turn; nothing is created.
+    func draftPixie(description: String) async throws -> PixieDraft
     func updatePixie(_ id: String, _ request: UpdatePixieRequest) async throws -> Pixie
     /// Names every pixie once, in the new order; answers them all in that order.
     func reorderPixies(_ ids: [String]) async throws -> [Pixie]

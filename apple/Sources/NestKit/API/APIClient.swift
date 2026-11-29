@@ -910,6 +910,19 @@ public struct APIClient: NestAPI {
         try await call("POST", ["pixies"], body: request)
     }
 
+    public func recommendedPixies() async throws -> [RecommendedPixie] {
+        try await get("pixies", "recommended")
+    }
+
+    public func addRecommendedPixie(_ slug: String) async throws -> Pixie {
+        try await call("POST", ["pixies", "recommended", slug])
+    }
+
+    public func draftPixie(description: String) async throws -> PixieDraft {
+        try await call(
+            "POST", ["pixies", "draft"], body: DraftPixieRequest(description: description))
+    }
+
     public func updatePixie(_ id: String, _ request: UpdatePixieRequest) async throws -> Pixie {
         try await call("PATCH", ["pixies", id], body: request)
     }

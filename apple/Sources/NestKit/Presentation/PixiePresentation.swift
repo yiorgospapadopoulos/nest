@@ -153,33 +153,6 @@ public enum PixieColor {
     }
 }
 
-/// A one-click starter while the user has no pixies; nothing is created without the click.
-public struct PixieTemplate: Sendable, Hashable {
-    public let name: String
-    public let mascot: Mascot
-    /// The first text of its `SOUL.md`.
-    public let soul: String
-
-    /// Reviewer and Tester, with the iPhone's starter souls.
-    public static let all = [
-        PixieTemplate(
-            name: "Reviewer", mascot: .moth,
-            soul:
-                "You review code changes. Look for bugs, missing tests and unclear names first, "
-                + "style last. Say what you checked, then list problems by severity with file and line."
-        ),
-        PixieTemplate(
-            name: "Tester", mascot: .star,
-            soul:
-                "You test changes. Find how the project runs its tests, run them, add missing "
-                + "cases for the change, and report what passed, what failed and why."),
-    ]
-
-    public var request: CreatePixieRequest {
-        CreatePixieRequest(name: name, mascot: mascot, soul: soul)
-    }
-}
-
 /// A fact of a pixie's `MEMORY.md`: a line written as "- YYYY-MM-DD: <fact>".
 public struct PixieFact: Sendable, Hashable, Identifiable {
     /// The line's index in the file.

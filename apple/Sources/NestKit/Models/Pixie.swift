@@ -161,6 +161,77 @@ public struct PixieSkillChoice: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// A ready-made pixie New pixie offers to add in one click, from
+/// `GET /api/pixies/recommended` (B171).
+public struct RecommendedPixie: Codable, Sendable, Hashable, Identifiable {
+    public var name: String
+    public var slug: String
+    public var mascot: Mascot
+    /// `#RRGGBB`.
+    public var color: String
+    /// What it does, in one line.
+    public var job: String
+    public var projectAccess: ProjectAccess
+    public var effort: Effort
+    public var soul: String
+
+    public init(
+        name: String, slug: String, mascot: Mascot, color: String, job: String,
+        projectAccess: ProjectAccess, effort: Effort, soul: String
+    ) {
+        self.name = name
+        self.slug = slug
+        self.mascot = mascot
+        self.color = color
+        self.job = job
+        self.projectAccess = projectAccess
+        self.effort = effort
+        self.soul = soul
+    }
+
+    public var id: String { slug }
+
+    enum CodingKeys: String, CodingKey {
+        case name, slug, mascot, color, job, effort, soul
+        case projectAccess = "project_access"
+    }
+}
+
+/// A pixie drafted from what the user described, from `POST /api/pixies/draft` (B171).
+/// Nothing exists until it is created with `request`.
+public struct PixieDraft: Codable, Sendable, Hashable {
+    public var name: String
+    public var slug: String
+    public var mascot: Mascot
+    public var soul: String
+    public var projectAccess: ProjectAccess
+    public var effort: Effort
+
+    public init(
+        name: String, slug: String, mascot: Mascot, soul: String, projectAccess: ProjectAccess,
+        effort: Effort
+    ) {
+        self.name = name
+        self.slug = slug
+        self.mascot = mascot
+        self.soul = soul
+        self.projectAccess = projectAccess
+        self.effort = effort
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, slug, mascot, soul, effort
+        case projectAccess = "project_access"
+    }
+
+    /// The draft as the user left it, name trimmed.
+    public var request: CreatePixieRequest {
+        CreatePixieRequest(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines), slug: slug,
+            mascot: mascot, effort: effort, projectAccess: projectAccess, soul: soul)
+    }
+}
+
 /// A pixie file's text and the hash a later write must name.
 public struct PixieFile: Codable, Sendable, Hashable {
     public var text: String

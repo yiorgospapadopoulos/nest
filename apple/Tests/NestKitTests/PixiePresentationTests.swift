@@ -80,15 +80,6 @@ import Testing
         #expect(PixieColor.name(of: "#123456") == "#123456")
     }
 
-    @Test func templatesAreReviewerAndTester() throws {
-        #expect(PixieTemplate.all.map(\.name) == ["Reviewer", "Tester"])
-        #expect(PixieTemplate.all.map(\.mascot) == [.moth, .star])
-        let request = PixieTemplate.all[0].request
-        #expect(request.name == "Reviewer")
-        #expect(request.mascot == .moth)
-        #expect(request.soul?.hasPrefix("You review code changes.") == true)
-    }
-
     @Test func factsAreReadAddedAndRemoved() {
         let text = "# Memory\n- 2026-10-10: Small pull requests.\n- Undated fact\nplain line\n"
         let facts = PixieMemory.facts(in: text)
