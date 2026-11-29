@@ -218,6 +218,9 @@ export function TailscalePage({ check, checking, onCheck }: CheckedProps) {
     if (pairing) newCode();
   }, [pairing, newCode]);
   if (shown === undefined) return <CheckAgain checking={checking} onCheck={onCheck} />;
+  // The share's own answer says why Nest is not shared yet: Tailscale's link to turn HTTPS
+  // on, or its words when it failed (B170).
+  const answered = shown === shared?.answer;
   const onShared = (answer: SetupCheck) => {
     setShared({ after: check, answer });
     if (answer.stage !== "share") onCheck();
@@ -230,10 +233,10 @@ export function TailscalePage({ check, checking, onCheck }: CheckedProps) {
         <Line mark="ok">Tailscale is running</Line>
       )}
       {stage === "install" && shown.fix !== null && <FixAction fix={shown.fix} />}
-      {stage === "share" && shown.fix !== null && (
+      {stage === "share" && answered && (
         <>
           <Line mark="now">{shown.message}</Line>
-          <FixAction fix={shown.fix} />
+          {shown.fix !== null && <FixAction fix={shown.fix} />}
         </>
       )}
       {stage === "share" && <ShareButton onShared={onShared} />}

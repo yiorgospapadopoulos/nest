@@ -220,6 +220,22 @@ describe("the guide's steps", () => {
     // ntfy is in Settings only (B130).
     expect(screen.queryByRole("switch", { name: "Send to ntfy" })).not.toBeInTheDocument();
   });
+
+  it("says why sharing failed, and keeps the button to try again", async () => {
+    // Regression: the first outside tester's Share did nothing and gave no reason (B170).
+    const waiting = check("tailscale", { stage: "share", detail: "computer.tailnet.ts.net" });
+    const api = firstRun([check("engine", { state: "ok" }), waiting]);
+    const why = "Tailscale could not share Nest: Access denied: serve config denied";
+    api.shareTailscale.mockResolvedValue({ ...waiting, message: why });
+    const { user } = renderGuide(api);
+    const rail = await screen.findByRole("navigation", { name: "Set up Nest" });
+    await user.click(within(rail).getByRole("button", { name: /Tailscale/ }));
+
+    await user.click(await screen.findByRole("button", { name: "Share with my devices" }));
+
+    expect(await screen.findByText(why)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Share with my devices" })).toBeEnabled();
+  });
 });
 
 describe("the setup guide after the Linux checks (B136)", () => {
