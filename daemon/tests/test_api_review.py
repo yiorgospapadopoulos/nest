@@ -218,6 +218,25 @@ async def test_a_failed_push_keeps_the_review_and_a_retry_finishes(api: Api) -> 
     assert await approvals(api, status="pending") == []
 
 
+async def test_a_stale_index_after_the_commit_says_how_to_clear_it(api: Api) -> None:
+    """B172 item 7: the branch moved, then the index update failed; the user's own next
+    commit would undo Nest's change unless told.
+    """
+    session_id = await finished_with_changes(api)
+    lock = CommandError(["git", "update-index"], 128, "fatal: Unable to create 'index.lock'\n")
+    api.runner.failures["git update-index"] = lock
+
+    failed = await approve(api, session_id, APPROVE)
+    retried = await approve(api, session_id, APPROVE)
+
+    assert failed.status_code == 502
+    assert failed.json()["step"] == "commit"
+    assert "index.lock" in failed.json()["stderr"]
+    assert "Nest's commit is made" in failed.json()["stderr"]
+    assert "git reset -q -- " in failed.json()["stderr"]
+    assert retried.status_code == 200, retried.text
+
+
 def bare_repo(path: Path) -> Path:
     path.mkdir(parents=True)
     git(path, "init", "-q", "--bare")

@@ -23,6 +23,7 @@ Approve (B159 P-2). gh opens the pull request from a folder outside the checkout
 is told the repository, so it reads nothing the agent wrote (SEC-17).
 """
 
+import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -294,10 +295,23 @@ class GitPublisher:
 
     async def _stage(self, session: Session, cwd: Path, entries: Sequence[IndexEntry]) -> None:
         """Record the commit in the checkout's index too, as `git commit` would, leaving any
-        other staged change alone.
+        other staged change alone. The branch has moved by now, so a failure (a leftover
+        `index.lock`) leaves the index holding the old files, which the user's next commit
+        would put back: the error says so and how to clear it (B172 item 7).
         """
         for update in index_updates(entries):
-            await self._step(session, "commit", _git("update-index", *update), cwd)
+            try:
+                await self._run(_git("update-index", *update), cwd)
+            except (CommandError, OSError) as error:
+                stderr = error.stderr if isinstance(error, CommandError) else str(error)
+                paths = shlex.join(["git", "reset", "-q", "--", *(e.path for e in entries)])
+                note = (
+                    f"Nest's commit is made, but git could not update the folder's staged files"
+                    f" to match it. Before you commit in this folder yourself, run: {paths}"
+                )
+                raise await self._failure(
+                    session, "commit", f"{stderr.rstrip()}\n{note}\n"
+                ) from None
 
     async def _track(self, session: Session, cwd: Path, branch: str, sha: str) -> None:
         """Record origin's branch as the upstream, as `push -u origin` does, since the push
