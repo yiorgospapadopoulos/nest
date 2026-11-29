@@ -5,7 +5,7 @@ import type { SetupCheck } from "../../api/types.ts";
 import { engineAccount } from "../../test/accounts.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
 import { socketFactory } from "../../test/fakeSocket.ts";
-import { acpProvider, claudeProvider, engineUpdates } from "../../test/fixtures.ts";
+import { acpProvider, claudeProvider, device, engineUpdates } from "../../test/fixtures.ts";
 import { defined } from "../../test/defined.ts";
 import { memoryStorage } from "../../test/render.tsx";
 import { browserBridge, type Bridge } from "../bridge.ts";
@@ -235,6 +235,30 @@ describe("the guide's steps", () => {
 
     expect(await screen.findByText(why)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Share with my devices" })).toBeEnabled();
+  });
+
+  it("turns to paired by itself once the phone has paired", async () => {
+    // Regression: the step kept showing the code until the window lost and got the focus.
+    const shared = { stage: "pair", detail: "computer.tailnet.ts.net" };
+    const api = firstRun([check("engine", { state: "ok" }), check("tailscale", shared)]);
+    api.devices.mockResolvedValue([device({ id: "this", is_local: true })]);
+    const { user } = renderGuide(api);
+    const rail = await screen.findByRole("navigation", { name: "Set up Nest" });
+    await user.click(within(rail).getByRole("button", { name: /Tailscale/ }));
+    expect(await screen.findByLabelText("Pairing code")).toBeInTheDocument();
+
+    api.devices.mockResolvedValue([device({ id: "this", is_local: true }), device()]);
+    api.setupChecks.mockResolvedValue({
+      checks: [
+        check("engine", { state: "ok" }),
+        check("tailscale", { ...shared, state: "ok", stage: "done" }),
+      ],
+    });
+
+    expect(
+      await screen.findByText("Your iPhone is paired", undefined, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Pairing code")).not.toBeInTheDocument();
   });
 });
 

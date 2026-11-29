@@ -196,6 +196,8 @@ function ShareButton({ onShared }: { onShared: (check: SetupCheck) => void }) {
   );
 }
 
+const PAIRED_POLL_MS = 2000;
+
 /**
  * Tailscale step by step, as far as the check says it has come: installed, signed in,
  * shared, then the pairing code in place, never before Nest is reachable.
@@ -217,6 +219,23 @@ export function TailscalePage({ check, checking, onCheck }: CheckedProps) {
   useEffect(() => {
     if (pairing) newCode();
   }, [pairing, newCode]);
+  // The phone pairs on the phone: while the code shows the devices are asked, and a paired
+  // one has the checks asked again, which ends the step (B170).
+  useEffect(() => {
+    if (!pairing) return undefined;
+    const timer = setInterval(() => {
+      void actions.devices().then((found) => {
+        if (found?.some((device) => !device.is_local && device.revoked_at === null) !== true) {
+          return;
+        }
+        clearInterval(timer);
+        onCheck();
+      });
+    }, PAIRED_POLL_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [pairing, actions, onCheck]);
   if (shown === undefined) return <CheckAgain checking={checking} onCheck={onCheck} />;
   // The share's own answer says why Nest is not shared yet: Tailscale's link to turn HTTPS
   // on, or its words when it failed (B170).
