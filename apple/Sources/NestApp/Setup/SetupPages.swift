@@ -298,7 +298,7 @@ private struct NotificationsStepPage: View {
                 address: SystemAnswers.notificationSettings
             ) { await permissions.askNotifications() }
             SwitchRow(
-                title: "iPhone", line: "Turn on in Account > Notifications on the phone",
+                title: "iPhone", line: "Turn on in Settings > Notifications on the phone",
                 divided: true
             ) {
                 // Turned on on the phone itself, so it only shows here.
