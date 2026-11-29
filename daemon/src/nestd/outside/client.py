@@ -108,6 +108,8 @@ def _refusal(answer: TokenAnswer, kind: ClientKind) -> str:
             "This runs inside a Nest chat, which uses its own Nest tools instead, or detached"
             " from any terminal or app. Run it in your own terminal."
         )
+    if answer.error == "unchecked":
+        return "Nest could not check what started this, so it said no. Try again."
     if answer.error == "off":
         return (
             f"{LABELS[kind]} is switched off in Nest. Switch it on in Nest: Settings >"
