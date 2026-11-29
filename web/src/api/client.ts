@@ -77,12 +77,14 @@ import type {
   NotificationSettings,
   Pixie,
   PixieActivity,
+  PixieDraft,
   PixieFile,
   PixieReport,
   PixieSearchHit,
   PixieTeam,
   PushReport,
   PushSubscriptionBody,
+  RecommendedPixie,
   RedeemResponse,
   RepoConfig,
   RemotesRefresh,
@@ -343,6 +345,9 @@ export interface Api {
   saveAgentDefaults(defaults: AgentDefaults): Promise<AgentDefaults>;
   pixies(): Promise<Pixie[]>;
   createPixie(body: CreatePixieBody): Promise<Pixie>;
+  recommendedPixies(): Promise<RecommendedPixie[]>;
+  addRecommendedPixie(slug: string): Promise<Pixie>;
+  draftPixie(description: string): Promise<PixieDraft>;
   updatePixie(id: string, body: UpdatePixieBody): Promise<Pixie>;
   deletePixie(id: string): Promise<null>;
   reorderPixies(ids: string[]): Promise<Pixie[]>;
@@ -1044,6 +1049,20 @@ export class HttpApi implements Api {
 
   createPixie(body: CreatePixieBody) {
     return this.json<Pixie>("POST", "/api/pixies", body);
+  }
+
+  recommendedPixies() {
+    return this.json<RecommendedPixie[]>("GET", "/api/pixies/recommended");
+  }
+
+  /** 409 when a pixie already has its handle (B171). */
+  addRecommendedPixie(slug: string) {
+    return this.json<Pixie>("POST", `/api/pixies/recommended/${encodeURIComponent(slug)}`);
+  }
+
+  /** One small model turn writes it; nothing is created (B171). */
+  draftPixie(description: string) {
+    return this.json<PixieDraft>("POST", "/api/pixies/draft", { description });
   }
 
   updatePixie(id: string, body: UpdatePixieBody) {
