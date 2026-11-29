@@ -884,6 +884,11 @@ export interface MergeBody {
   delete_branch?: boolean;
 }
 
+/** A merge the user clicked: only at `head`, the commit its card showed. */
+export interface MergeCallBody extends MergeBody {
+  head?: string;
+}
+
 export interface AutoMergeBody extends MergeBody {
   enabled: boolean;
 }
