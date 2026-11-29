@@ -150,14 +150,18 @@ public struct MergeRequest: Encodable, Sendable, Hashable {
     /// Deletes the branch on GitHub after merging; only when the user ticks it (B96). Nest
     /// deletes no branch otherwise.
     public var deleteBranch: Bool
+    /// The commit the merge card showed: GitHub refuses the merge if commits landed since
+    /// (B172 item 14). Left out when unknown.
+    public var head: String?
 
-    public init(method: MergeMethod = .squash, deleteBranch: Bool = false) {
+    public init(method: MergeMethod = .squash, deleteBranch: Bool = false, head: String? = nil) {
         self.method = method
         self.deleteBranch = deleteBranch
+        self.head = head
     }
 
     enum CodingKeys: String, CodingKey {
-        case method
+        case method, head
         case deleteBranch = "delete_branch"
     }
 }

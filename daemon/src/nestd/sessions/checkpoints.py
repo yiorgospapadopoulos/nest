@@ -43,8 +43,8 @@ class FileCheckpoints:
             commit = await snapshots.snapshot(folder, f"{session_id}/{event_id}")
         except snapshots.NotTheTopError:
             return
-        except GitError as error:
-            if not error.not_a_repository:
+        except (GitError, OSError) as error:
+            if not (isinstance(error, GitError) and error.not_a_repository):
                 logger.warning("no file checkpoint for session %s: %s", session_id, error)
                 # This message's turn counts for the latest checkpoint, unmeasured.
                 latest = await self._store.latest_snapshot(session_id)
@@ -65,7 +65,7 @@ class FileCheckpoints:
             return
         try:
             commit = await snapshots.state(folder)
-        except GitError as error:
+        except (GitError, OSError) as error:
             logger.warning("session %s's own turn goes unmeasured: %s", session_id, error)
             await self._store.forget_snapshot_paths(session_id, event_id)
             return
@@ -79,7 +79,7 @@ class FileCheckpoints:
             return
         try:
             paths = await snapshots.changed_since(mark.folder, mark.commit)
-        except GitError as error:
+        except (GitError, OSError) as error:
             logger.warning("session %s's turn goes unmeasured: %s", session_id, error)
             await self._store.forget_snapshot_paths(session_id, mark.event_id)
             return
@@ -109,7 +109,7 @@ class FileCheckpoints:
         only = await self._store.snapshot_paths(session_id, event_id)
         try:
             done = await (snapshots.changes if dry_run else snapshots.restore)(folder, commit, only)
-        except GitError as error:
+        except (GitError, OSError) as error:
             return RewindResult(can_rewind=False, error=str(error))
         return RewindResult(
             can_rewind=True,

@@ -268,9 +268,14 @@ class PullRequests:
     async def _gh_merge(
         self, session: Session, url: str, request: MergeRequest, head: str | None
     ) -> None:
-        """`head`: the commit to merge; else the one Nest last read."""
+        """`head`: the commit to merge; else the one Nest last read. With neither, nothing
+        would stop a commit nobody saw from being merged (B172 item 14).
+        """
         if head is None and session.pr is not None:
             head = session.pr.head_sha
+        if head is None:
+            msg = "Nest has not read this pull request yet; refresh and try again."
+            raise ConflictError(msg)
         await self._gh(session, "merge", _merge_argv(url, request, head))
 
     async def _gh(self, session: Session, step: str, argv: list[str]) -> None:

@@ -290,9 +290,11 @@ final class AppController {
         }
     }
 
-    private func runService() async {
+    private func runService(killing: Bool = true) async {
         // A test daemon is not the service: launchd would restart the real one.
-        guard daemons.local.baseURL == APIClient.defaultBaseURL, await service.start() else {
+        guard daemons.local.baseURL == APIClient.defaultBaseURL,
+            await service.start(killing: killing)
+        else {
             return
         }
         // launchd returns before the daemon listens; give it a moment.
@@ -320,9 +322,11 @@ final class AppController {
         }
     }
 
+    /// Never kills a running daemon: one that is only slow to answer would lose its turns,
+    /// and after an update the restart would count as a crash (B172 item 3).
     private func startServiceOnce() {
         Task {
-            await runService()
+            await runService(killing: false)
             shell?.serviceStartFinished()
             connect()
         }

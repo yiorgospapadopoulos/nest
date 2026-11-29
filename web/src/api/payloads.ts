@@ -200,6 +200,8 @@ export interface MergeView {
   title: string;
   url: string;
   passed: number;
+  // The commit the card shows, which is the only one the merge may take.
+  head: string | null;
 }
 
 export function mergeOf(approval: Approval): MergeView {
@@ -209,6 +211,7 @@ export function mergeOf(approval: Approval): MergeView {
     title: str(p.title) ?? approval.title,
     url: str(p.url) ?? "",
     passed: num(obj(p.checks).passed),
+    head: str(p.head_sha) ?? null,
   };
 }
 

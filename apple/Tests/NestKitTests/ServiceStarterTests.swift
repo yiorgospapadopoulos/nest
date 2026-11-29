@@ -50,6 +50,18 @@ final class FakeRunner: CommandRunner {
         #expect(runner.calls == [Self.kickstart])
     }
 
+    /// B172 item 3: the app's own start at launch must not kill a daemon that is up but
+    /// slow to answer.
+    @Test func startsWithoutKillingWhenAskedNotTo() async {
+        let runner = FakeRunner([Self.notFound, CommandOutput(status: 0, output: "")])
+        let starter = starter(runner)
+
+        #expect(await starter.start(killing: false))
+
+        let startIfStopped = ["/bin/launchctl", "kickstart", "gui/501/com.nest.daemon"]
+        #expect(runner.calls == [startIfStopped, Self.bootstrap])
+    }
+
     @Test func bootstrapsTheServiceWhenLaunchdDoesNotHaveIt() async {
         let runner = FakeRunner([Self.notFound, CommandOutput(status: 0, output: "")])
         let starter = starter(runner)

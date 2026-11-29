@@ -178,17 +178,14 @@ class Stacks:
         old_head = await self._rev(cwd, "HEAD")
         _require_on_pr(session, old_head)
         onto = await self._rev(cwd, f"{restack.onto}^{{commit}}")
-        if not await self._contains(cwd, onto):
-            fork = await self._fork_point(cwd, restack.upstream)
-            try:
-                await self._git(cwd, "rebase", "--no-autosquash", "--onto", onto, fork)
-            except GitActionError:
-                conflicts = await self._conflicts(cwd)
-                await self._git(cwd, "rebase", "--abort")
-                files = f": {', '.join(conflicts)}" if conflicts else ""
-                msg = f"Rebasing onto {restack.base} stopped on conflicts{files}."
-                raise RestackError(msg) from None
-        new_head = await self._rev(cwd, "HEAD")
+        if await self._contains(cwd, onto, old_head):
+            new_head = await self._rev(cwd, "HEAD")
+            if new_head != old_head:
+                raise _moved_meanwhile()
+        else:
+            branch = await self._branch_of(cwd)
+            fork = await self._fork_point(cwd, restack.upstream, old_head)
+            new_head = await self._rebase_exactly(cwd, branch, onto, fork, old_head, restack.base)
         rebased = restack.model_copy(update={"rebased": new_head, "error": None})
         session = await self._set_stack(session, _with(session, rebased), base_ref=onto)
         if session.branch is not None and new_head != old_head:
@@ -285,22 +282,60 @@ class Stacks:
             msg = "The chat has uncommitted changes, so its branch was not moved."
             raise RestackError(msg)
 
-    async def _fork_point(self, cwd: Path, upstream: str) -> str:
+    async def _fork_point(self, cwd: Path, upstream: str, head: str) -> str:
         """Where the chat's own commits start: after the newest commit it shares with what
         was under it.
         """
         try:
-            return (await self._git(cwd, "merge-base", "HEAD", upstream)).strip()
+            return (await self._git(cwd, "merge-base", head, upstream)).strip()
         except GitActionError:
             msg = "Nest could not find where this chat's own commits start."
             raise RestackError(msg) from None
 
-    async def _contains(self, cwd: Path, sha: str) -> bool:
+    async def _contains(self, cwd: Path, sha: str, head: str = "HEAD") -> bool:
         try:
-            await self._run(_git("merge-base", "--is-ancestor", sha, "HEAD"), cwd)
+            await self._run(_git("merge-base", "--is-ancestor", sha, head), cwd)
         except CommandError:
             return False
         return True
+
+    async def _rebase_exactly(
+        self, cwd: Path, branch: str, onto: str, fork: str, old_head: str, base: str
+    ) -> str:
+        """Rebase the checked commit itself, on a detached HEAD, then move the branch to the
+        result only while it still holds that commit, so a commit that lands meanwhile stays
+        as it is and is never force-pushed unseen (B172 item 6). The folder ends on its
+        branch either way. Returns the rebased head.
+        """
+        try:
+            await self._git(cwd, "rebase", "--no-autosquash", "--onto", onto, fork, old_head)
+        except GitActionError:
+            conflicts = await self._conflicts(cwd)
+            await self._git(cwd, "rebase", "--abort")
+            await self._git(cwd, "switch", "-q", branch)
+            files = f": {', '.join(conflicts)}" if conflicts else ""
+            msg = f"Rebasing onto {base} stopped on conflicts{files}."
+            raise RestackError(msg) from None
+        new_head = await self._rev(cwd, "HEAD")
+        move = _git("update-ref", "-m", f"restack: onto {base}", f"refs/heads/{branch}")
+        try:
+            await self._run([*move, new_head, old_head], cwd)
+        except CommandError:
+            await self._git(cwd, "switch", "-q", branch)
+            raise _moved_meanwhile() from None
+        await self._git(cwd, "switch", "-q", branch)
+        return new_head
+
+    async def _branch_of(self, cwd: Path) -> str:
+        """The branch the chat's folder is on; a detached one is never moved."""
+        try:
+            ref = (await self._run(_git("symbolic-ref", "-q", "HEAD"), cwd)).strip()
+        except CommandError:
+            ref = ""
+        if not ref.startswith("refs/heads/"):
+            msg = "This chat's folder is on no branch, so Nest does not move it."
+            raise RestackError(msg)
+        return ref.removeprefix("refs/heads/")
 
     async def _conflicts(self, cwd: Path) -> list[str]:
         try:
@@ -357,6 +392,11 @@ def _restack_of(session: Session) -> Restack:
 def _with(session: Session, restack: Restack | None) -> Stack:
     stack = session.stack or Stack(parent=None, parent_branch=None)
     return stack.model_copy(update={"restack": restack})
+
+
+def _moved_meanwhile() -> RestackError:
+    msg = "The branch got a new commit while Nest was moving it; look at it and try again."
+    return RestackError(msg)
 
 
 def _require_on_pr(session: Session, head: str) -> None:

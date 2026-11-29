@@ -750,8 +750,27 @@ describe("merging (B102 item 30)", () => {
   it("keeps the branch unless asked to delete it", async () => {
     const { api, actions } = setup();
     expect(await actions.merge(mergeApproval(), 7)).toBe(true);
-    expect(api.merge).toHaveBeenLastCalledWith("s1", { method: "squash", delete_branch: false });
+    expect(api.merge).toHaveBeenLastCalledWith("s1", {
+      method: "squash",
+      delete_branch: false,
+      head: "abc123",
+    });
     expect(await actions.merge(mergeApproval(), 7, true)).toBe(true);
-    expect(api.merge).toHaveBeenLastCalledWith("s1", { method: "squash", delete_branch: true });
+    expect(api.merge).toHaveBeenLastCalledWith("s1", {
+      method: "squash",
+      delete_branch: true,
+      head: "abc123",
+    });
+  });
+
+  it("merges only the commit the card showed (B172 item 14)", async () => {
+    const { api, actions } = setup();
+    const older = mergeApproval({ payload: { number: 7, url: "u", head_sha: "older1" } });
+    expect(await actions.merge(older, 7)).toBe(true);
+    expect(api.merge).toHaveBeenLastCalledWith("s1", {
+      method: "squash",
+      delete_branch: false,
+      head: "older1",
+    });
   });
 });

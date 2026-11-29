@@ -64,7 +64,8 @@ def _exact_rule(
         path = _text(tool_input.get(_EDIT_TOOLS.get(tool_name, "file_path")))
         if path:
             # `//` starts an absolute path in a rule; a single `/` is the project's root.
-            content = f"/{path}" if path.startswith("/") else path
+            literal = _path_literal(path)
+            content = f"/{literal}" if path.startswith("/") else literal
             return _rule("Edit" if tool_name in _EDIT_TOOLS else "Read", content, path)
     elif tool_name == "WebFetch":
         host = urlsplit(_text(tool_input.get("url"))).hostname
@@ -84,6 +85,17 @@ def _literal(command: str) -> str:
     if "*" not in command:
         return command
     return command.replace("\\", "\\\\").replace("*", "\\*")
+
+
+def _path_literal(path: str) -> str:
+    """A path as a file rule matching only that file. The rules are gitignore patterns, so
+    `*`, `?` and `[` in a name would match other files, and a leading `!` or `#` changes
+    the rule: each is escaped with a backslash, as is a backslash (B172 item 15). Checked
+    with the gitignore matcher (`ignore` 5.3.2): the rule then matches only that file,
+    or for a `?` nothing, so the engine asks again.
+    """
+    escaped = "".join(f"\\{char}" if char in "\\*?[" else char for char in path)
+    return f"\\{escaped}" if escaped[:1] in ("!", "#") else escaped
 
 
 def _text(value: JsonValue) -> str:
