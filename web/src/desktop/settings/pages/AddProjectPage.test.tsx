@@ -39,6 +39,15 @@ function setup(registered = repo("todo-ui")) {
 }
 
 describe("Add project", () => {
+  it("starts with an empty folder, so one press cannot add the home folder", () => {
+    // Regression: the field started as ~/ and Add made the home folder a project (B170).
+    const { api } = setup();
+    expect(screen.getByRole("textbox", { name: "Folder" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Folder" }), { key: "Enter" });
+    expect(api.registerRepo).not.toHaveBeenCalled();
+  });
+
   it("adds a new folder and opens the new project's Settings page", async () => {
     const { api, shell, actions, add } = setup({ ...repo("todo-ui"), path: "/home/me/todo-ui" });
     add("/home/me/todo-ui/");
