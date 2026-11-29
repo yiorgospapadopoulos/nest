@@ -216,10 +216,13 @@ private struct TailscalePage: View {
                     FixAction(fix: fix)
                 }
                 if stage == .share {
-                    // Tailscale's link to turn HTTPS on for the tailnet, then share again.
-                    if let fix = check.fix {
+                    // The share's own answer says why Nest is not shared yet: Tailscale's
+                    // link to turn HTTPS on, or its words when it failed (B170).
+                    if shell.model.setup.shareAnswer == check {
                         MarkLine(mark: .now, text: check.message)
-                        FixAction(fix: fix)
+                        if let fix = check.fix {
+                            FixAction(fix: fix)
+                        }
                     }
                     ShareButton()
                 }
