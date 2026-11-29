@@ -104,7 +104,7 @@ class GitPublisher:
         if plan.push:
             url = await self.require_remote(session, plan.remote_url)
             branch = await self._branch(session, ref)
-            if _may_not_push(session):
+            if _may_not_push(session) or await self._ran_autopilot(session):
                 await self._require_seen(session, cwd, plan.head, url)
         await self._refuse_nested(session, cwd, plan.paths)
         session, sha = await self._commit(session, cwd, plan, ref)
@@ -225,6 +225,13 @@ class GitPublisher:
             await self._refuse(session, "push", UnsafeBranchError(branch))
         return branch
 
+    async def _ran_autopilot(self, session: Session) -> bool:
+        """Whether an Autopilot run, now ended, left its mark in the chat: its commits were
+        made under its guard, so ending it does not make them reviewed (B172 item 5).
+        """
+        events = await self._bus.session_events(session.id)
+        return any(event.type in _AUTOPILOT_MARKS for event in events)
+
     async def _require_seen(self, session: Session, cwd: Path, head: str | None, url: str) -> None:
         """Refuse when the push would send commits besides Nest's own, which the review
         never showed. What origin has is asked of origin, as a local ref could say anything.
@@ -328,6 +335,10 @@ class GitPublisher:
             types.GIT_FAILED, {"step": step, "stderr": failure.stderr}, session.id
         )
         return failure
+
+
+# Stored events only an Autopilot run writes.
+_AUTOPILOT_MARKS = frozenset({types.SESSION_AUTOPILOT_DECISION, types.SESSION_AUTOPILOT_REPORT})
 
 
 def _may_not_push(session: Session) -> bool:

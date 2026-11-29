@@ -1226,6 +1226,21 @@ async def test_a_run_that_may_not_push_never_gets_its_own_commits_pushed(api: Ap
     assert api.runner.gh_calls() == []
 
 
+async def test_commits_made_under_autopilot_stay_unreviewed_after_it_ends(api: Api) -> None:
+    """B172 item 5: ending Autopilot clears the run, but not what it committed."""
+    session_id = await finished_with_changes(api)
+    worktree = Path((await api.http.get(f"/api/sessions/{session_id}")).json()["cwd"])
+    commit_file(worktree, "deploy.sh", "echo hi\n")
+    head = git(worktree, "rev-parse", "HEAD").strip()
+    await api.ctx.bus.publish(types.SESSION_AUTOPILOT_REPORT, {"report": {}}, session_id)
+
+    refused = await approve(api, session_id)
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "unreviewed_commits"
+    assert refused.json()["commits"] == [head]
+
+
 async def test_a_run_that_may_not_push_gets_nests_own_commits_pushed(api: Api) -> None:
     session_id, worktree = await guarded_chat(api)
     committed = await approve(api, session_id, {**APPROVE, "push": False, "open_pr": False})
