@@ -351,6 +351,13 @@ export function DesktopShell() {
       closeAddLocal: () => {
         setAddingLocal(false);
       },
+      openArtifacts: (name) => {
+        setSettings(null);
+        setTabs((tabs) => openProject(tabs, name, repoNames));
+        updateIn(name, (s) => {
+          s.view = "artifacts";
+        });
+      },
       guide,
       openGuide: (step) => {
         setPalette(false);

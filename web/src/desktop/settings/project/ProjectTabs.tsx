@@ -326,14 +326,7 @@ export function ArtifactsTab({ repo }: { repo: RepoConfig }) {
         <Value text={text} />
         <Button
           onClick={() => {
-            // The shell sets only the shown tab's view: another project's tab just opens
-            // until the shell can open a named project's Artifacts view.
-            if (shell.project === repo.name) {
-              shell.setView("artifacts");
-              shell.closeSettings();
-            } else {
-              shell.openProject(repo.name);
-            }
+            shell.openArtifacts(repo.name);
           }}
         >
           Open Artifacts view
