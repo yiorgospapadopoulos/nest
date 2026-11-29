@@ -1,6 +1,12 @@
-"""Install, remove and inspect the daemon's launchd user agent (macOS)."""
+"""Install, remove and inspect the daemon's launchd user agent (macOS).
+
+macOS names a background item it cannot tie to a signed app after the file its service
+starts, so the service starts a file named Nest, which becomes the daemon's own program
+(D207): the notice and Login Items then say Nest and not python.
+"""
 
 import plistlib
+import shutil
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -17,6 +23,9 @@ LAUNCHCTL = "/bin/launchctl"
 # `bootout` returns before the old daemon has stopped, and `bootstrap` fails until it has.
 BOOTSTRAP_ATTEMPTS = 20
 BOOTSTRAP_PAUSE_SECONDS = 0.5
+# Replaces itself with the program in its arguments: launchd's process stays the daemon's,
+# which the app's helper checks.
+LAUNCHER = '#!/bin/sh\nexec "$@"\n'
 
 
 def render_plist(
@@ -76,7 +85,12 @@ class LaunchdService:
         self.launch_agents_dir.mkdir(parents=True, exist_ok=True)
         # Unload any previous version first; failure just means it was not loaded.
         self.runner([LAUNCHCTL, "bootout", self._target])
-        plist = render_plist(self.program_args, self.paths, self.path_env, self.extra_env)
+        launcher = self.paths.service_launcher
+        launcher.parent.mkdir(parents=True, exist_ok=True)
+        launcher.write_text(LAUNCHER, encoding="utf-8")
+        launcher.chmod(0o755)
+        program = [str(launcher), *self.program_args]
+        plist = render_plist(program, self.paths, self.path_env, self.extra_env)
         self.plist_path.write_text(plist, encoding="utf-8")
         self._bootstrap()
 
@@ -109,6 +123,7 @@ class LaunchdService:
     def uninstall(self) -> None:
         self.stop()
         self.plist_path.unlink(missing_ok=True)
+        shutil.rmtree(self.paths.service_launcher.parent, ignore_errors=True)
 
     def status(self) -> ServiceStatus:
         result = self.runner([LAUNCHCTL, "print", self._target])

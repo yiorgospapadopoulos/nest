@@ -87,6 +87,27 @@ def test_install_writes_plist_and_bootstraps(paths: AppPaths, tmp_path: Path) ->
     ]
 
 
+def test_the_service_starts_a_program_named_nest_that_becomes_the_daemon(
+    paths: AppPaths, tmp_path: Path
+) -> None:
+    """macOS names the background item after this file: "python" before it (B169)."""
+    service = make_service(paths, tmp_path, FakeRunner())
+
+    service.install()
+
+    program = plistlib.loads(service.plist_path.read_bytes())["ProgramArguments"]
+    assert Path(program[0]).name == "Nest"
+    assert program[1:] == ["/venv/bin/python", "-m", "nestd", "serve"]
+    # The launcher hands over to what follows it, in the same process.
+    said = run_command([program[0], "/bin/sh", "-c", 'echo "$PPID"'])
+    direct = run_command(["/bin/sh", "-c", 'echo "$PPID"'])
+    assert said.stdout == direct.stdout
+
+    service.uninstall()
+
+    assert not Path(program[0]).exists()
+
+
 def test_install_reports_bootstrap_failure(paths: AppPaths, tmp_path: Path) -> None:
     runner = FakeRunner({"bootstrap": CommandResult(5, "", "Input/output error")})
     service = make_service(paths, tmp_path, runner)
