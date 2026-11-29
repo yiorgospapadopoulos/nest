@@ -1194,6 +1194,7 @@ export function engineUpdates(overrides: Partial<EngineUpdates> = {}): EngineUpd
     app_file: null,
     busy_chats: 0,
     can_undo: false,
+    undo_version: null,
     notice: null,
     ...overrides,
   };

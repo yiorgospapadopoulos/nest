@@ -315,4 +315,19 @@ describe("engine updates", () => {
     push(changed(engineUpdates()));
     expect(await screen.findByRole("button", { name: "Undoing..." })).toBeDisabled();
   });
+
+  it("asks about the Nest version an undo goes back to, not about engines", async () => {
+    const api = fakeApi();
+    const undoable = engineUpdates({ can_undo: true, undo_version: "0.1.1" });
+    api.updates.mockResolvedValue(undoable);
+    const { push, user } = await renderApp({ api });
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: /^General/ }));
+    push(changed(undoable));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Nest goes back to version 0.1.1.");
+    expect(dialog).not.toHaveTextContent("engines");
+  });
 });
