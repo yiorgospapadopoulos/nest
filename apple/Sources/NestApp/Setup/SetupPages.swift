@@ -249,6 +249,18 @@ private struct TailscalePage: View {
                 }
             }
         }
+        // The phone pairs on the phone: while the code shows the devices are asked, and a
+        // paired one has the checks asked again, which ends the step (B170).
+        .task(id: pairing) {
+            guard pairing else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                if await devices.hasPairedDevice() {
+                    shell.recheckSetup()
+                    return
+                }
+            }
+        }
         .onDisappear { devices.clearPairingCode() }
     }
 }

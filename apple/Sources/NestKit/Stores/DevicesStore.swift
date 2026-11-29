@@ -54,6 +54,13 @@ public final class DevicesStore {
         devices = all.filter(\.isLocal) + all.filter { !$0.isLocal }
     }
 
+    /// Whether a device other than the daemon's own machine is paired, asked afresh; false
+    /// when the daemon does not answer.
+    public func hasPairedDevice() async -> Bool {
+        let all = (try? await api.devices()) ?? []
+        return all.contains { !$0.isLocal && $0.revokedAt == nil }
+    }
+
     public func loadPushStatus() async throws {
         pushDevices = try await api.pushStatus().devices
     }
