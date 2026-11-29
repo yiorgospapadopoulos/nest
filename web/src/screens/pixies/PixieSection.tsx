@@ -19,7 +19,7 @@ import { PixieActions } from "./PixieActions.tsx";
 import type { PixieTab } from "./PixieView.tsx";
 import { Sprite } from "./Sprite.tsx";
 import { TeamActions } from "./TeamActions.tsx";
-import { DEFAULT_COLOR, TEMPLATES } from "./templates.ts";
+import { useRecommendedPixies } from "./recommended.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 
 interface Props {
@@ -68,9 +68,11 @@ export function PixieSection({ onOpen }: Props) {
     setMenu(null);
   };
 
-  const create = async (body: Parameters<typeof actions.createPixie>[0], tab: PixieTab) => {
-    const created = await actions.createPixie(body);
-    if (created !== null) onOpen(created.id, tab);
+  const none = Object.keys(state.pixies).length === 0;
+  const recommended = useRecommendedPixies(none);
+  const addRecommended = async (slug: string) => {
+    const created = await actions.addRecommendedPixie(slug);
+    if (created !== null) onOpen(created.id, "chat");
   };
 
   /** Moves pixie `id` next to `other`, before it or after it, among all of them. */
@@ -189,19 +191,15 @@ export function PixieSection({ onOpen }: Props) {
           </TeamSection>
         ),
       )}
-      {Object.keys(state.pixies).length === 0 && (
+      {none && recommended.length > 0 && (
         <div className="pxtpl">
-          <span className="hint">Or start from a template</span>
-          {TEMPLATES.map((t) => (
-            <button
-              key={t.name}
-              className="pxtb"
-              onClick={() => void create({ name: t.name, mascot: t.mascot, soul: t.soul }, "chat")}
-            >
+          <span className="hint">Or add a recommended one</span>
+          {recommended.map((p) => (
+            <button key={p.slug} className="pxtb" onClick={() => void addRecommended(p.slug)}>
               <span aria-hidden="true">
-                <Sprite mascot={t.mascot} color={DEFAULT_COLOR} size={20} />
+                <Sprite mascot={p.mascot} color={p.color} size={20} />
               </span>
-              <span>{t.name}</span>
+              <span>{p.name}</span>
             </button>
           ))}
         </div>

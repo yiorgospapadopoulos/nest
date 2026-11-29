@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Pixie } from "../../api/types.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
-import { groupEntry, pixie, report, session } from "../../test/fixtures.ts";
+import { groupEntry, pixie, recommendedPixie, report, session } from "../../test/fixtures.ts";
 import { reduceMotion } from "../../test/motion.ts";
 import { showPixies } from "../../test/pixies.ts";
 import { renderApp } from "../../test/render.tsx";
@@ -24,17 +24,18 @@ describe("Pixies section", () => {
     expect(screen.getByRole("tab", { name: "Chat" })).toBeInTheDocument();
   });
 
-  it("offers templates when there are no pixies and creates only on tap", async () => {
+  it("offers the recommended pixies when there are none and adds one only on tap", async () => {
     const api = fakeApi();
+    api.recommendedPixies.mockResolvedValue([recommendedPixie()]);
     const { user } = await renderApp({ api });
     await showPixies(user);
 
-    expect(api.createPixie).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Reviewer" }));
-    expect(api.createPixie).toHaveBeenCalledWith(expect.objectContaining({ name: "Reviewer" }));
+    expect(api.addRecommendedPixie).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Reviewer" }));
+    expect(api.addRecommendedPixie).toHaveBeenCalledWith("reviewer");
   });
 
-  it("shows hidden pixies on request, and no templates while they exist", async () => {
+  it("shows hidden pixies on request", async () => {
     const api = fakeApi();
     api.pixies.mockResolvedValue([
       pixie({ id: "p1", name: "Shown", slug: "shown" }),
@@ -50,13 +51,14 @@ describe("Pixies section", () => {
     expect(screen.queryByRole("button", { name: /^Secret,/ })).not.toBeInTheDocument();
   });
 
-  it("offers no templates when every pixie is hidden", async () => {
+  it("offers no recommended pixies when every pixie is hidden", async () => {
     const api = fakeApi();
     api.pixies.mockResolvedValue([pixie({ hidden: true })]);
+    api.recommendedPixies.mockResolvedValue([recommendedPixie()]);
     const { user } = await renderApp({ api });
     await showPixies(user);
 
-    expect(screen.queryByText("Or start from a template")).not.toBeInTheDocument();
+    expect(screen.queryByText("Or add a recommended one")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show hidden (1)" }));
     expect(screen.getByRole("button", { name: /^Tester,/ })).toBeInTheDocument();
   });
@@ -96,26 +98,21 @@ describe("Pixies section", () => {
     expect(row.querySelector(".pxw")).toHaveTextContent("2");
   });
 
-  it("opens a template on its chat, and stays put when creating fails", async () => {
+  it("opens an added pixie on its chat, and stays put when adding fails", async () => {
     const api = fakeApi();
-    api.createPixie
+    api.recommendedPixies.mockResolvedValue([recommendedPixie({ name: "Tester", slug: "tester" })]);
+    api.addRecommendedPixie
       .mockRejectedValueOnce(new Error("Disk full"))
       .mockResolvedValueOnce(pixie({ id: "p2", name: "Tester", mascot: "star" }));
     const { user } = await renderApp({ api });
     await showPixies(user);
 
-    await user.click(screen.getByRole("button", { name: "Tester" }));
+    await user.click(await screen.findByRole("button", { name: "Tester" }));
     expect(await screen.findByText("Disk full")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Chat" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Tester" }));
-    expect(api.createPixie).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        name: "Tester",
-        mascot: "star",
-        soul: expect.any(String) as string,
-      }),
-    );
+    expect(api.addRecommendedPixie).toHaveBeenLastCalledWith("tester");
     expect(screen.getByRole("tab", { name: "Chat", selected: true })).toBeInTheDocument();
   });
 
