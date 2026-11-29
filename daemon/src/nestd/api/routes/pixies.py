@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Response, status
 
 from nestd.api.deps import Context, RequireDevice
 from nestd.claude_code.extensions import PixieSkill
+from nestd.pixies.drafts import DraftRequest, PixieDraft
 from nestd.pixies.habit_models import CreateHabit, Habit, HabitRun, ReadReports, UpdateHabit
 from nestd.pixies.models import (
     CreatePixie,
@@ -17,6 +18,7 @@ from nestd.pixies.models import (
     UpdatePixie,
     WriteFile,
 )
+from nestd.pixies.recommended import RecommendedPixie, find_recommended, recommended
 from nestd.sessions.models import SendMessage, SendResult
 
 router = APIRouter(prefix="/api/pixies", dependencies=[RequireDevice])
@@ -31,6 +33,27 @@ async def list_pixies(ctx: Context) -> list[Pixie]:
 async def create_pixie(body: CreatePixie, ctx: Context) -> Pixie:
     """Fields left out start as `GET /api/pixie-settings` says (D104)."""
     return await ctx.pixies.create(body.with_defaults(ctx.settings.pixies))
+
+
+@router.get("/recommended")
+async def recommended_pixies() -> list[RecommendedPixie]:
+    """The pixies the apps add in one click (B171), as `docs/recommended-pixies.md` has them."""
+    return list(recommended())
+
+
+@router.post("/recommended/{slug}", status_code=status.HTTP_201_CREATED)
+async def add_recommended(slug: str, ctx: Context) -> Pixie:
+    """Creates the recommended pixie `slug`; 409 when a pixie already has its handle."""
+    request = find_recommended(slug).request()
+    return await ctx.pixies.create(request.with_defaults(ctx.settings.pixies))
+
+
+@router.post("/draft")
+async def draft_pixie(body: DraftRequest, ctx: Context) -> PixieDraft:
+    """A pixie written from `description` by one small call on the cheapest model of the
+    engine new pixies run on; nothing is created. 502 when no usable draft came back.
+    """
+    return await ctx.pixie_drafts.draft(body)
 
 
 @router.get("/skills")
