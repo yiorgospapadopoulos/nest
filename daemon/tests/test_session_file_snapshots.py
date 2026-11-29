@@ -209,13 +209,19 @@ async def _git_fails(*args: object, **kwargs: object) -> object:
     raise GitError(["status"], 128, "fatal: unable to read the index")
 
 
+async def _os_fails(*args: object, **kwargs: object) -> object:
+    raise PermissionError(13, "Permission denied", "nest-index-x")
+
+
+@pytest.mark.parametrize("error", [_git_fails, _os_fails], ids=["git", "os"])
 @pytest.mark.parametrize("failing", ["snapshot", "state", "changed_since"])
 async def test_an_unmeasured_turn_makes_an_undo_restore_the_whole_folder(
-    env: Env, monkeypatch: pytest.MonkeyPatch, failing: str
+    env: Env, monkeypatch: pytest.MonkeyPatch, failing: str, error: object
 ) -> None:
     """B159 R10: git failing on a new message's snapshot, at the start of a turn the agent
     began on its own, or when a turn's changes are recorded must not leave a list of paths
-    that looks complete but misses that turn's files.
+    that looks complete but misses that turn's files. An OS error counts the same (B172
+    item 10).
     """
     repo = env.repo_path
     env.provider.script(reply("one"))
@@ -225,7 +231,7 @@ async def test_an_unmeasured_turn_makes_an_undo_restore_the_whole_folder(
     checkpoints = FileCheckpoints(env.store)
     if failing == "changed_since":
         await checkpoints.turn_started(created.id, repo)
-    monkeypatch.setattr(snapshots, failing, _git_fails)
+    monkeypatch.setattr(snapshots, failing, error)
     # The turn that goes unmeasured edits a file.
     (repo / "README.md").write_text("the unmeasured turn's edit\n", encoding="utf-8")
     if failing == "snapshot":
