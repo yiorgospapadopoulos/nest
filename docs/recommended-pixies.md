@@ -2,9 +2,9 @@
 
 A small set of pixies that cover the jobs around building something: designing it, checking it, trying it, merging it, putting it live and cleaning up after. Each one has one clear job, so you can call the right one with `@` from any chat and know what it will do.
 
-To add one: open the Pixies tab, press **New pixie**, give it the name and handle below, pick the settings in its details, then open **Soul** and paste its soul in. You can change any of it afterwards.
+To add one, open the Pixies tab, press **New pixie** and press **Add** beside it: Nest makes it with the soul and settings below. You can change any of it afterwards. Security Audit is not in that list, as it needs a skill installed first: for it, press **New pixie**, choose **Blank**, give it the name and handle below, pick the settings in its details, then open **Soul** and paste its soul in.
 
-All of them run with **Bypass** permissions here, so they work through a job without stopping to ask. If you would rather approve each command yourself, pick Ask instead. **Project files: Read only** stops a pixie editing files, though not running commands, so the souls also tell those pixies to change nothing.
+Added from the app, each starts in your permission mode for new pixies (Ask unless you changed it), so it asks before commands and edits. To let one work through a job without stopping to ask, pick **Bypass** in its details; that is how they run here. **Project files: Read only** stops a pixie editing files, though not running commands, so the souls also tell those pixies to change nothing.
 
 | Pixie | Handle | Its one job | Project files | Thinking |
 |---|---|---|---|---|

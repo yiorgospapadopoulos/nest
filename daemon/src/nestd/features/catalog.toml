@@ -362,6 +362,33 @@ added = 2026-10-14
 block = "B37"
 
 [[features]]
+id = "recommended-pixies"
+group = "pixies"
+name = "Recommended pixies in one click"
+text = "Add a ready-made pixie, such as a reviewer, a tester or a closer, with its instructions and settings filled in."
+where = "Pixies tab > New pixie"
+added = 2026-11-30
+block = "B171"
+
+[[features]]
+id = "pixie-from-description"
+group = "pixies"
+name = "A pixie from a few words"
+text = "Say what you want and Nest drafts the pixie's name, instructions and settings for you to check and change. It is made only when you press Create pixie."
+where = "Pixies tab > New pixie"
+added = 2026-11-30
+block = "B171"
+
+[[features]]
+id = "chat-makes-pixie"
+group = "pixies"
+name = "A chat makes a pixie"
+text = "Ask any chat for a pixie and it shows you the whole pixie on a card. It is made only when you press Create pixie."
+where = "Any chat"
+added = 2026-11-30
+block = "B171"
+
+[[features]]
 id = "pixie-memory"
 group = "pixies"
 name = "Memory"

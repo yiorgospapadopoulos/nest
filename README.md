@@ -73,7 +73,7 @@ Pixies are agents you set up once and keep. Each has a name, a pixel-art mascot 
   <img src="docs/images/pixie-details.png" alt="A pixie's details" width="320">
 </p>
 
-To start with, here are some pixies worth having. Each soul is ready to paste in [Recommended pixies](docs/recommended-pixies.md).
+To start with, here are some pixies worth having. Add any of them from **New pixie** in the Pixies tab; [Recommended pixies](docs/recommended-pixies.md) shows each one's soul and settings.
 
 | Pixie | Its one job |
 |---|---|
