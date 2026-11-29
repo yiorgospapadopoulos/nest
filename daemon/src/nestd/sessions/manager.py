@@ -111,6 +111,8 @@ DEFAULT_MODE: PermissionMode = "default"
 AUTO: PermissionMode = "auto"
 # The engine of the Claude Code chats Nest continues (D028); Codex's are `codex` (B113).
 CLAUDE_CHATS = "claude"
+# Claude's cheapest model, for Nest's own small calls (B171).
+CLAUDE_SMALL_MODEL = "haiku"
 
 # How often the daemon checks for chats whose usage limit pause is over (B78).
 LIMIT_TICK = timedelta(seconds=5)
@@ -190,7 +192,8 @@ class SessionManager:
         self._local = local
         self._issues = issues
         self._engines = Engines(
-            Engine(provider, models, default=default_model, accounts=accounts), engines
+            Engine(provider, models, default=default_model, small=_claude_small, accounts=accounts),
+            engines,
         )
         self._queue = queue
         self._files = files or FileIndex(clock)
@@ -1635,3 +1638,8 @@ def _compact_at(engine: Engine, size: int | None) -> int | None:
     which compacts its own way (B146).
     """
     return size if engine.supports("compact_window") else None
+
+
+async def _claude_small() -> str:
+    """Claude's cheapest model, for small calls of Nest's own such as drafting a pixie."""
+    return CLAUDE_SMALL_MODEL
