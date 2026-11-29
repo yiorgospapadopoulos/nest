@@ -42,6 +42,7 @@ const DESKTOP_SHARED = [
   "screens/pixies/motion.ts",
   "screens/pixies/options.ts",
   "screens/pixies/pending.ts",
+  "screens/pixies/recommended.ts",
   "screens/pixies/templates.ts",
   "screens/pixies/tones.ts",
   "screens/settings/accountText.ts",

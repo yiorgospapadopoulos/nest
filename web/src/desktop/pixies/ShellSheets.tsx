@@ -6,15 +6,20 @@ import { Fireflies } from "../../ui/Fireflies.tsx";
 import { TranscriptRow } from "../chat/Rows.tsx";
 import { RowsContext, useRows, type ChatRows } from "../chat/rowsContext.ts";
 import { PixieWork, SubagentWork } from "../chat/WorkViews.tsx";
+import { NewPixieSheet } from "./NewPixieSheet.tsx";
 import { SheetFrame } from "../sheets/SheetFrame.tsx";
 import { useShell, type WorkTarget } from "../shell/context.ts";
 import "./sheets.css";
 
-/** The sheets the window draws over everything: a habit run's chat, or a chat's work. */
+/**
+ * The sheets the window draws over everything: a habit run's chat, a chat's work, or New
+ * pixie.
+ */
 export function ShellSheets() {
   const shell = useShell();
   const sheet = shell.sheet;
   if (sheet === null) return null;
+  if ("newPixie" in sheet) return <NewPixieSheet onClose={shell.closeSheet} />;
   if ("habitRun" in sheet) return <HabitRunSheet key={sheet.habitRun} session={sheet.habitRun} />;
   return <WorkSheet key={JSON.stringify(sheet.work)} target={sheet.work} />;
 }

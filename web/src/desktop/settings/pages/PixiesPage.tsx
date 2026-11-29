@@ -98,7 +98,7 @@ function PixieList() {
         <Button
           onClick={() => {
             shell.closeSettings();
-            shell.createPixie({ name: "New pixie" }, true);
+            shell.newPixie();
           }}
         >
           <Icon name="plus" />
