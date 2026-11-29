@@ -326,11 +326,11 @@ private struct DictationStepPage: View {
             PermissionRow(
                 title: "Microphone", answer: permissions.microphone,
                 address: SystemAnswers.microphoneSettings
-            ) { await permissions.askDictation() }
+            ) { await permissions.askMicrophone() }
             PermissionRow(
                 title: "Speech recognition", answer: permissions.speech,
                 address: SystemAnswers.speechSettings, divided: true
-            ) { await permissions.askDictation() }
+            ) { await permissions.askSpeech() }
         }
     }
 }

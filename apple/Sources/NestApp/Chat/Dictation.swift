@@ -467,7 +467,8 @@ enum DictationAccess: Equatable {
         }
     }
 
-    private nonisolated static func speechStatus() async -> SFSpeechRecognizerAuthorizationStatus {
+    /// The system's answer, asked for when it was never given.
+    nonisolated static func speechStatus() async -> SFSpeechRecognizerAuthorizationStatus {
         let current = SFSpeechRecognizer.authorizationStatus()
         guard current == .notDetermined else { return current }
         return await withCheckedContinuation { continuation in
@@ -477,7 +478,7 @@ enum DictationAccess: Equatable {
         }
     }
 
-    private nonisolated static func microphoneStatus() async -> AVAuthorizationStatus {
+    nonisolated static func microphoneStatus() async -> AVAuthorizationStatus {
         let current = AVCaptureDevice.authorizationStatus(for: .audio)
         guard current == .notDetermined else { return current }
         let granted = await withCheckedContinuation { continuation in
