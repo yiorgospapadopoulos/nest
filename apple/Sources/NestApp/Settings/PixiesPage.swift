@@ -12,6 +12,7 @@ struct PixiesPage: View {
 
 private struct PixieListSection: View {
     @Environment(Shell.self) private var shell
+    @State private var newPixieOpen = false
 
     var body: some View {
         let pixies = shell.listedPixies
@@ -49,13 +50,13 @@ private struct PixieListSection: View {
             }
             CanPushRow()
             Button {
-                shell.createPixie(CreatePixieRequest(name: "New pixie"), details: true)
-                shell.showMainWindow()
+                newPixieOpen = true
             } label: {
                 Label("New pixie", systemImage: Icon.plus)
             }
             .buttonStyle(.nest(.soft))
             .padding(.top, 10)
+            .newPixieSheet(isPresented: $newPixieOpen, fromSettings: true)
         }
     }
 }
