@@ -347,7 +347,7 @@ export function NotificationsPage({ onSent }: { onSent: () => void }) {
         <SwitchGroupRow
           title="iPhone"
           line={
-            <span className="su-sline">Turn on in Account &gt; Notifications on the phone</span>
+            <span className="su-sline">Turn on in Settings &gt; Notifications on the phone</span>
           }
         >
           <Toggle

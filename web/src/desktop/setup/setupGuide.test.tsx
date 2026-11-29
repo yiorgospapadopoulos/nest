@@ -219,6 +219,10 @@ describe("the guide's steps", () => {
     });
     // ntfy is in Settings only (B130).
     expect(screen.queryByRole("switch", { name: "Send to ntfy" })).not.toBeInTheDocument();
+    // The phone's tab is Settings (B170).
+    expect(
+      screen.getByText("Turn on in Settings > Notifications on the phone"),
+    ).toBeInTheDocument();
   });
 
   it("says why sharing failed, and keeps the button to try again", async () => {
