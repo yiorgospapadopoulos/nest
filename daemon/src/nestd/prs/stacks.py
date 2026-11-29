@@ -183,22 +183,9 @@ class Stacks:
             if new_head != old_head:
                 raise _moved_meanwhile()
         else:
+            branch = await self._branch_of(cwd)
             fork = await self._fork_point(cwd, restack.upstream, old_head)
-            own = await self._count(cwd, fork, old_head)
-            try:
-                await self._git(cwd, "rebase", "--no-autosquash", "--onto", onto, fork)
-            except GitActionError:
-                conflicts = await self._conflicts(cwd)
-                await self._git(cwd, "rebase", "--abort")
-                files = f": {', '.join(conflicts)}" if conflicts else ""
-                msg = f"Rebasing onto {restack.base} stopped on conflicts{files}."
-                raise RestackError(msg) from None
-            new_head = await self._rev(cwd, "HEAD")
-            # A rebase never adds commits: more than the checked HEAD had means one landed
-            # between the check and the rebase, and would be force-pushed unseen (B172
-            # item 6). It stays on the branch, which no longer matches its pull request.
-            if await self._count(cwd, onto, new_head) > own:
-                raise _moved_meanwhile()
+            new_head = await self._rebase_exactly(cwd, branch, onto, fork, old_head, restack.base)
         rebased = restack.model_copy(update={"rebased": new_head, "error": None})
         session = await self._set_stack(session, _with(session, rebased), base_ref=onto)
         if session.branch is not None and new_head != old_head:
@@ -312,9 +299,43 @@ class Stacks:
             return False
         return True
 
-    async def _count(self, cwd: Path, base: str, head: str) -> int:
-        """How many commits `head` has that `base` does not."""
-        return int(await self._git(cwd, "rev-list", "--count", f"{base}..{head}", "--"))
+    async def _rebase_exactly(
+        self, cwd: Path, branch: str, onto: str, fork: str, old_head: str, base: str
+    ) -> str:
+        """Rebase the checked commit itself, on a detached HEAD, then move the branch to the
+        result only while it still holds that commit, so a commit that lands meanwhile stays
+        as it is and is never force-pushed unseen (B172 item 6). The folder ends on its
+        branch either way. Returns the rebased head.
+        """
+        try:
+            await self._git(cwd, "rebase", "--no-autosquash", "--onto", onto, fork, old_head)
+        except GitActionError:
+            conflicts = await self._conflicts(cwd)
+            await self._git(cwd, "rebase", "--abort")
+            await self._git(cwd, "switch", "-q", branch)
+            files = f": {', '.join(conflicts)}" if conflicts else ""
+            msg = f"Rebasing onto {base} stopped on conflicts{files}."
+            raise RestackError(msg) from None
+        new_head = await self._rev(cwd, "HEAD")
+        move = _git("update-ref", "-m", f"restack: onto {base}", f"refs/heads/{branch}")
+        try:
+            await self._run([*move, new_head, old_head], cwd)
+        except CommandError:
+            await self._git(cwd, "switch", "-q", branch)
+            raise _moved_meanwhile() from None
+        await self._git(cwd, "switch", "-q", branch)
+        return new_head
+
+    async def _branch_of(self, cwd: Path) -> str:
+        """The branch the chat's folder is on; a detached one is never moved."""
+        try:
+            ref = (await self._run(_git("symbolic-ref", "-q", "HEAD"), cwd)).strip()
+        except CommandError:
+            ref = ""
+        if not ref.startswith("refs/heads/"):
+            msg = "This chat's folder is on no branch, so Nest does not move it."
+            raise RestackError(msg)
+        return ref.removeprefix("refs/heads/")
 
     async def _conflicts(self, cwd: Path) -> list[str]:
         try:
