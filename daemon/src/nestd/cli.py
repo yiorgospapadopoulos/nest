@@ -51,7 +51,7 @@ from nestd.providers.acp_rpc import AcpRpcError
 from nestd.providers.shell_env import LoginShellEnv, login_shell
 from nestd.runtime import Runtime, default_runtime
 from nestd.service.base import ServiceError, ServiceManager
-from nestd.service.launchd import LEGACY_LABEL
+from nestd.service.launchd import LEGACY_LABEL, LaunchdService
 from nestd.service.manager import service_manager
 from nestd.service.restart import Restarter
 from nestd.storage.errors import DatabaseError
@@ -206,6 +206,7 @@ def _serve(args: argparse.Namespace, paths: AppPaths, rt: Runtime) -> int:
     os.environ.pop(SWITCHED_ENV, None)
     if is_packaged():
         note_start(paths.daemon_dir, __version__)
+    _name_the_service(paths, rt)
     # Engine processes inherit the daemon's environment (B98).
     drop_leaked_env(os.environ)
     # The server reads its token at startup; a missing or locked secret store stops here
@@ -213,6 +214,20 @@ def _serve(args: argparse.Namespace, paths: AppPaths, rt: Runtime) -> int:
     _read_token(rt)
     asyncio.run(_run_server(paths, rt, args.port, watch))
     return 0
+
+
+def _name_the_service(paths: AppPaths, rt: Runtime) -> None:
+    """An install from before D207 has a service file that starts Python itself, which
+    macOS names python. An update does not write that file again, so the daemon does.
+    """
+    service = _service(paths, rt)
+    if not isinstance(service, LaunchdService):
+        return
+    try:
+        if service.adopt_launcher():
+            logger.info("the service file now starts Nest's launcher, so macOS says Nest")
+    except OSError as error:
+        logger.warning("could not make the service file start the launcher: %s", error)
 
 
 def _read_token(rt: Runtime, sleep: Callable[[float], None] = time.sleep) -> None:
