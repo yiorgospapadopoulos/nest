@@ -239,6 +239,26 @@ def test_sharing_brings_back_tailscales_link_to_turn_https_on(tmp_path: Path) ->
     assert check.fix.value == "https://login.tailscale.com/f/serve?node=n1"
 
 
+def test_a_share_that_fails_says_why_in_tailscales_words(tmp_path: Path) -> None:
+    """Regression: the first outside tester's Share did nothing and gave no reason (B170)."""
+    running = '{"BackendState": "Running", "Self": {"DNSName": "air.tail3f.ts.net."}}'
+    denied = "Access denied: serve config denied\n\nUse 'sudo tailscale serve --bg 8765'\n"
+    commands = Commands(
+        {
+            "tailscale status": CommandResult(0, running, ""),
+            "tailscale serve --bg": CommandResult(1, "", denied),
+        }
+    )
+
+    check = share_on_tailnet(_machine(tmp_path, commands, programs=["tailscale"], mac=False))
+
+    assert (check.stage, check.fix) == ("share", None)
+    assert check.message == (
+        "Tailscale could not share Nest: Access denied: serve config denied"
+        " Use 'sudo tailscale serve --bg 8765'"
+    )
+
+
 def test_sharing_never_takes_the_address_from_another_app(tmp_path: Path) -> None:
     """Regression: a test copy's Share took the tailnet address from the user's own Nest."""
     running = '{"BackendState": "Running", "Self": {"DNSName": "air.tail3f.ts.net."}}'
