@@ -1,6 +1,7 @@
 """B145: a chat's files come back from Nest's git snapshot of each message, on any engine."""
 
-from collections.abc import AsyncIterator
+import asyncio
+from collections.abc import AsyncIterator, Collection
 from datetime import timedelta
 from pathlib import Path
 
@@ -12,8 +13,10 @@ from nestd.gitops.runner import GitError
 from nestd.providers.base import ForkPoint
 from nestd.repos.service import GENERAL
 from nestd.sessions.checkpoints import FileCheckpoints
+from nestd.sessions.errors import NoTurnInProgressError
 from nestd.sessions.models import SessionState
 from nestd.storage.db import Database
+from tests.async_support import until
 from tests.fake_provider import RESULT, FakeRun, background, echoed, edit, reply
 from tests.fakes import FakeClock
 from tests.git_support import git
@@ -246,3 +249,75 @@ async def test_an_unmeasured_turn_makes_an_undo_restore_the_whole_folder(
 
     assert restored.files_changed == [str(repo.resolve() / "README.md")]
     assert (repo / "README.md").read_text(encoding="utf-8") == "hello\n"
+
+
+class SlowSnapshotRestore:
+    """Holds Nest's own snapshot restore until released."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.started, self.release = asyncio.Event(), asyncio.Event()
+        self._restore = snapshots.restore
+        monkeypatch.setattr(snapshots, "restore", self.restore)
+
+    async def restore(
+        self, folder: Path, commit: str, only: Collection[str] | None = None
+    ) -> snapshots.Changes:
+        self.started.set()
+        await self.release.wait()
+        return await self._restore(folder, commit, only)
+
+
+async def test_stop_during_a_snapshot_restore_leaves_it_and_the_chat_alone(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B172 item 13: BUG-88 still holds since R10 put restores on Nest's own snapshots."""
+    env.provider.script(edit({"README.md": "edited\n"}, reply("one")), reply("two"))
+    created = await env.create()
+    await env.reach(created.id, SessionState.IDLE)
+    (first,) = await user_messages(env, created.id)
+    slow = SlowSnapshotRestore(monkeypatch)
+    restoring = asyncio.ensure_future(env.manager.rewind(created.id, first, dry_run=False))
+    await asyncio.wait_for(slow.started.wait(), 5)
+
+    with pytest.raises(NoTurnInProgressError):
+        await env.manager.interrupt(created.id)
+    slow.release.set()
+    restored = await restoring
+    before = len(await env.states(created.id))
+    await env.manager.send(created.id, "two", [])
+    await until_results(env, created.id, 2)
+    await env.reach(created.id, SessionState.IDLE)
+
+    assert restored.files_changed == ["README.md"]
+    assert (env.repo_path / "README.md").read_text(encoding="utf-8") == "hello\n"
+    assert (await env.states(created.id))[before:] == ["running", "idle"]
+
+
+async def test_a_turn_the_agent_starts_during_a_snapshot_restore_runs_after_it(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B172 item 13: BUG-89 still holds since R10: the turn is followed, after the files
+    are back, instead of running unseen beside the restore.
+    """
+    env.provider.script(edit({"README.md": "edited\n"}, reply("one")))
+    created = await env.create()
+    await env.reach(created.id, SessionState.IDLE)
+    (first,) = await user_messages(env, created.id)
+    run = env.provider.runs[0]
+    slow = SlowSnapshotRestore(monkeypatch)
+    restoring = asyncio.ensure_future(env.manager.rewind(created.id, first, dry_run=False))
+    await asyncio.wait_for(slow.started.wait(), 5)
+    before = len(await env.states(created.id))
+
+    run.emit(reply("a background task finished"))
+    await asyncio.sleep(0.05)
+    during = (await env.states(created.id))[before:]
+    slow.release.set()
+    await restoring
+
+    async def tracked() -> bool:
+        return (await env.states(created.id))[before:] == ["running", "idle"]
+
+    await until(tracked)
+    assert during == []
+    assert not env.manager.busy(created.id)
