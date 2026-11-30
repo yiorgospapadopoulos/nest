@@ -172,6 +172,27 @@ def lemonade(port: int = 13305) -> ModelServer:
     )
 
 
+def workbench(port: int = 9000, prefix: str = "/llm") -> ModelServer:
+    """A server under a path, on a port Find does not try, that says each model's kind in
+    `labels` as Lemonade does; one model's kind shows only in its name (B174).
+    """
+    server = ModelServer(port, "workbench.local")
+    for path in ALL_APIS:
+        server.on("POST", prefix + path, NEEDS_MODEL)
+    listing: JsonValue = {
+        "data": [
+            {"id": "Qwen3-Coder-30B-GGUF", "labels": ["chat", "tool-calling", "reasoning"]},
+            {"id": "Gemma-3-4b-it-GGUF", "labels": ["hot", "vision"], "context_length": 131072},
+            {"id": "nomic-embed-text-v2", "labels": ["embeddings"]},
+            {"id": "Whisper-Large-v3-Turbo", "labels": ["audio", "transcription"]},
+            {"id": "kokoro-v1", "labels": ["tts", "speech"]},
+            {"id": "SD-Turbo", "labels": ["image"]},
+            {"id": "bge-reranker-v2-m3"},
+        ]
+    }
+    return server.on("GET", f"{prefix}/v1/models", httpx.Response(200, json=listing))
+
+
 def llama_cpp(port: int = 9931) -> ModelServer:
     server = ModelServer(port).apis("/v1/messages", "/v1/chat/completions")
     server.models({"id": "Qwen3-14B-Q4_K_M.gguf"})

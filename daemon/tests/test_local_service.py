@@ -15,6 +15,7 @@ from nestd.local.errors import (
     LocalModelNotFoundError,
     LocalModelNotLoadedError,
     LocalServerDownError,
+    LocalServerNotFoundError,
 )
 from nestd.local.models import LocalModelUsage, SetupState, local_ref
 from nestd.local.run import PLACEHOLDER_KEY
@@ -33,6 +34,7 @@ from tests.local_support import (
     lm_studio,
     mlx,
     ollama,
+    workbench,
 )
 
 LMS = server_id("127.0.0.1:1234")
@@ -132,6 +134,7 @@ async def test_adding_stores_the_server_its_key_and_the_chosen_models(env: Env) 
             "running": True,
             "has_key": True,
             "memory_warning": None,
+            "loaded": True,
         }
     ]
     assert env.secrets.values == {key_account(LMS): "sk"}
@@ -210,20 +213,119 @@ async def test_a_server_without_a_key_is_resolved_without_one(env: Env) -> None:
     await restarted.close()
 
 
-async def test_removing_the_last_model_removes_the_server_and_its_key(env: Env) -> None:
+async def test_a_server_stays_without_models_until_it_is_removed_with_its_key(env: Env) -> None:
     env.network.add(lm_studio())
     await env.local.add("127.0.0.1:1234", "sk", ["qwen/qwen3-coder-30b", "qwen/qwen3-4b"])
 
     await env.local.remove(CODER)
-    assert await env.local.resolve(LMS) is not None
     await env.local.remove(SMALL)
 
-    assert (await env.local.listing()).models == []
-    assert await env.local.resolve(LMS) is None
-    assert env.secrets.values == {}
-    assert env.bus.ephemeral == [CHANGED, CHANGED, CHANGED]
+    listing = await env.local.listing()
+    assert listing.models == []
+    assert [server.model_dump() for server in listing.servers] == [
+        {
+            "id": LMS,
+            "address": "127.0.0.1:1234",
+            "app": "LM Studio",
+            "running": True,
+            "has_key": True,
+            "added": 0,
+            "served": 3,
+        }
+    ]
+    assert env.secrets.values == {key_account(LMS): "sk"}
     with pytest.raises(LocalModelNotFoundError):
         await env.local.remove(SMALL)
+
+    await env.local.add("127.0.0.1:1234", None, ["qwen/qwen3-4b"])
+    await env.local.remove_server(LMS)
+
+    listing = await env.local.listing()
+    assert (listing.models, listing.servers) == ([], [])
+    assert await env.local.resolve(LMS) is None
+    assert env.secrets.values == {}
+    assert env.bus.ephemeral == [CHANGED] * 5
+    with pytest.raises(LocalServerNotFoundError):
+        await env.local.remove_server(LMS)
+
+
+async def test_a_server_under_a_path_on_an_unusual_port_is_added_by_its_address(env: Env) -> None:
+    """Any path used to be dropped, so such a server could not be added (B174)."""
+    server = env.network.add(workbench())
+
+    checked = await env.local.check("http://workbench.local:9000/llm/v1/models", "sk")
+
+    assert (checked.ok, checked.error) == (True, None)
+    assert checked.server is not None
+    assert checked.server.address == "workbench.local:9000/llm"
+    assert [m.model for m in checked.models] == ["Qwen3-Coder-30B-GGUF", "Gemma-3-4b-it-GGUF"]
+    assert [(m.name, m.kind) for m in checked.others] == [
+        ("nomic-embed-text-v2", "embedding"),
+        ("Whisper-Large-v3-Turbo", "audio"),
+        ("kokoro-v1", "speech"),
+        ("SD-Turbo", "image"),
+        ("bge-reranker-v2-m3", "reranker"),
+    ]
+    with pytest.raises(InvalidInputError):
+        await env.local.add("workbench.local:9000/llm", "sk", ["Whisper-Large-v3-Turbo"])
+
+    [added] = await env.local.add("workbench.local:9000/llm", "sk", ["Qwen3-Coder-30B-GGUF"])
+
+    sid = server_id("workbench.local:9000/llm")
+    assert (added.address, added.tools, added.loaded) == ("workbench.local:9000/llm", "good", None)
+    assert await env.local.resolve(sid) == Upstream(
+        "http://workbench.local:9000/llm", "sk", messages=True
+    )
+    run = await env.local.run_for(local_ref(added.id))
+    assert run.base_url_for_codex == "http://workbench.local:9000/llm/v1"
+    assert {request.url.path.removeprefix("/llm") for request in server.requests} >= {
+        "/v1/models",
+        "/v1/messages",
+    }
+    assert all(request.url.path.startswith("/llm/") for request in server.requests)
+
+
+async def test_refreshing_a_server_reads_its_models_again(env: Env) -> None:
+    server = env.network.add(workbench())
+    [model] = await env.local.add("workbench.local:9000/llm", None, ["Gemma-3-4b-it-GGUF"])
+    assert (model.tools, model.context, model.vision) == ("weak", 131072, True)
+    sid = server_id("workbench.local:9000/llm")
+    # The server now loads it with less context, serves one model more and is another app.
+    server.on(
+        "GET",
+        "/llm/v1/models",
+        httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "Gemma-3-4b-it-GGUF", "context_length": 32768, "owned_by": "vllm"},
+                    {"id": "Qwen3-Coder-30B-GGUF"},
+                ]
+            },
+        ),
+    )
+
+    refreshed = await env.local.refresh(sid)
+
+    assert refreshed.model_dump() == {
+        "id": sid,
+        "address": "workbench.local:9000/llm",
+        "app": "vLLM",
+        "running": True,
+        "has_key": False,
+        "added": 1,
+        "served": 2,
+    }
+    [model] = (await env.local.listing()).models
+    assert (model.context, model.vision, model.app) == (32768, False, "vLLM")
+    assert model.weak_reason == "Context of 32k is too small for an agent: set vLLM to 64k."
+    assert env.bus.ephemeral == [CHANGED, CHANGED]
+
+    server.down = True
+    with pytest.raises(LocalServerDownError):
+        await env.local.refresh(sid)
+    with pytest.raises(LocalServerNotFoundError):
+        await env.local.refresh("ls_nope")
 
 
 async def test_check_describes_the_server_and_its_models(env: Env) -> None:
@@ -260,6 +362,15 @@ async def test_check_says_why_a_server_cannot_be_used(env: Env) -> None:
     toolless.models({"id": "gemma3:27b"})
     assert (await env.local.check("127.0.0.1:11435", None)).error == "no_tools"
 
+    # It lists a model but answers none of the chat APIs, so no chat could run on it.
+    listing_only = env.network.add(ModelServer(8002))
+    listing_only.models({"id": "qwen3-32b"})
+    assert (await env.local.check("127.0.0.1:8002", None)).error == "no_api"
+
+    only_audio = env.network.add(mlx(port=8003))
+    only_audio.models({"id": "whisper-large-v3"})
+    assert (await env.local.check("127.0.0.1:8003", None)).error == "no_models"
+
 
 async def test_find_lists_running_and_downloaded_models(env: Env) -> None:
     env.network.add(lm_studio())
@@ -284,6 +395,69 @@ async def test_find_lists_running_and_downloaded_models(env: Env) -> None:
         ("127.0.0.1:9931", "Qwen3-14B-Q4_K_M.gguf", False),
     ]
     assert [(m.name, m.start) for m in found.downloaded] == [("gemma3:4b", None)]
+    assert [(m.model, m.loaded) for m in found.running] == [
+        ("qwen/qwen3-coder-30b", True),
+        ("qwen/qwen3-4b", False),
+        ("Qwen3-14B-Q4_K_M.gguf", True),
+    ]
+    assert [(m.name, m.kind) for m in found.others] == [
+        ("text-embedding-nomic-embed-text-v1.5", "embedding")
+    ]
+    assert found.ports == [1234, 11434, 8080, 9931, 8000, 5001]
+    # The saved server runs on a usual port, so its models are above already.
+    assert found.saved == []
+
+
+async def test_find_shows_saved_servers_it_does_not_look_for_and_asks_them_again(
+    env: Env,
+) -> None:
+    server = env.network.add(workbench())
+    env.network.servers["localhost:1234"] = env.network.add(lm_studio())
+    await env.local.add("workbench.local:9000/llm", "sk", ["Qwen3-Coder-30B-GGUF"])
+    await env.local.add("localhost:1234", None, ["qwen/qwen3-4b"])
+    server.down = True
+
+    found = await env.local.find()
+
+    # `localhost:1234` is the server found at 127.0.0.1:1234.
+    assert [(s.address, s.running, s.added, s.served, s.has_key) for s in found.saved] == [
+        ("workbench.local:9000/llm", False, 1, 7, True)
+    ]
+    server.down = False
+    assert [s.running for s in (await env.local.find()).saved] == [True]
+
+
+async def test_downloaded_models_are_looked_for_where_the_users_shell_says(
+    tmp_path: Path, db: Database, clock: FakeClock
+) -> None:
+    """The daemon gets none of the shell profile's variables, so a Hugging Face cache moved
+    with `HF_HOME` there was never looked in (B174).
+    """
+    snapshot = tmp_path / "moved" / "hub" / "models--mlx-community--Qwen3-4B-4bit" / "snapshots"
+    (snapshot / "a").mkdir(parents=True)
+    (snapshot / "a" / "config.json").write_text("{}")
+    (snapshot / "a" / "model.safetensors").write_text("x")
+
+    async def shell_env() -> Mapping[str, str]:
+        return {"HF_HOME": str(tmp_path / "moved")}
+
+    setup = LocalSetup.default(tmp_path / "home", {}, MACOS)
+    local = LocalModels(
+        store=LocalStore(db),
+        secrets=FakeSecretStore(),
+        bus=RecordingBus(db, clock),
+        clock=clock,
+        port=lambda: 8765,
+        setup=LocalSetup(setup.folders, Network().transport(), shell_folders=setup.shell_folders),
+        shell_env=shell_env,
+    )
+
+    found = await local.find()
+
+    assert [(m.name, m.source) for m in found.downloaded] == [
+        ("mlx-community/Qwen3-4B-4bit", "Hugging Face")
+    ]
+    await local.close()
 
 
 async def test_the_engine_and_the_first_run_choices_are_kept(env: Env) -> None:

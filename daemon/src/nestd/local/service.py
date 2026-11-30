@@ -24,13 +24,23 @@ from nestd.clock import Clock
 from nestd.errors import InvalidInputError
 from nestd.events import types
 from nestd.events.bus import EventBus
-from nestd.local.discovery import ModelFolders, Which, display_name, downloaded, found_models
+from nestd.local.discovery import (
+    PORTS,
+    ModelFolders,
+    Which,
+    display_name,
+    downloaded,
+    found_models,
+    other_models,
+    same_place,
+)
 from nestd.local.discovery import running as running_servers
 from nestd.local.errors import (
     AppNotInstalledError,
     LocalModelNotFoundError,
     LocalModelNotLoadedError,
     LocalServerDownError,
+    LocalServerNotFoundError,
 )
 from nestd.local.loading import LoadError, ensure_loaded
 from nestd.local.memory import mac_memory, memory_warning
@@ -42,6 +52,7 @@ from nestd.local.models import (
     LocalModel,
     LocalModelList,
     LocalModelUsage,
+    LocalServer,
     LocalServerInfo,
     LocalUsage,
     SetupState,
@@ -49,12 +60,13 @@ from nestd.local.models import (
     local_id,
     local_ref,
 )
-from nestd.local.probe import ProbedServer, ServerAddress, normalise, probe, reachable
+from nestd.local.probe import ProbedServer, ServerAddress, ServerState, normalise, probe, state
 from nestd.local.run import LocalRun, RunServer, local_run
 from nestd.local.store import LocalStore, StoredModel, StoredServer, model_id, server_id
 from nestd.local.translate.upstream import Upstream
 from nestd.platform import Platform
 from nestd.providers.base import TokenUsage
+from nestd.providers.shell_env import ShellEnvSource, no_shell_env
 
 # How long a server's answer to "are you there" holds.
 CHECK_TTL = timedelta(seconds=3)
@@ -96,10 +108,17 @@ class LocalSetup:
     memory: Callable[[], int | None] = mac_memory
     # The machine in that warning's text.
     machine: str = "Mac"
+    # The folders with the login shell's variables over the daemon's (B174): launchd gives
+    # the daemon none of what a shell profile exports, such as `HF_HOME`.
+    shell_folders: Callable[[Mapping[str, str]], ModelFolders] | None = None
 
     @classmethod
     def default(cls, home: Path, env: Mapping[str, str], platform: Platform) -> Self:
-        return cls(ModelFolders.default(home, env, platform), machine=platform.machine_noun)
+        return cls(
+            ModelFolders.default(home, env, platform),
+            machine=platform.machine_noun,
+            shell_folders=lambda shell: ModelFolders.default(home, {**env, **shell}, platform),
+        )
 
 
 async def _never() -> bool:
@@ -125,10 +144,12 @@ class LocalModels:
         signed_in: SignedIn = _never,
         claude_signed_in: SignedIn = _never,
         has_chats: SignedIn = _never,
+        shell_env: ShellEnvSource = no_shell_env,
     ) -> None:
         """`port` is the daemon's, where the translator listens. `signed_in` says whether
         any engine is signed in, `claude_signed_in` whether Claude is, and `has_chats`
-        whether this install has ever had a chat.
+        whether this install has ever had a chat. `shell_env` is the login shell's
+        environment, which may say where downloaded models are kept.
         """
         self._store = store
         self._secrets = secrets
@@ -136,6 +157,8 @@ class LocalModels:
         self._clock = clock
         self._port = port
         self._folders = setup.folders
+        self._shell_folders = setup.shell_folders
+        self._shell_env = shell_env
         self._which = setup.which
         self._launch = setup.launch
         self._memory = setup.memory
@@ -150,7 +173,7 @@ class LocalModels:
         # The engines send it to the translator; made for this daemon's life only.
         self.translator_key = token_urlsafe(32)
         self._targets: dict[str, Upstream] = {}
-        self._checked: dict[str, tuple[datetime, bool]] = {}
+        self._checked: dict[str, tuple[datetime, ServerState]] = {}
         # The context LM Studio loaded each model with for Nest, by local model id.
         self._loaded: dict[str, int] = {}
         # Why each model's last load failed, until its failed turn reports it.
@@ -190,31 +213,37 @@ class LocalModels:
 
     async def listing(self) -> LocalModelList:
         servers = {server.id: server for server in await self._store.servers()}
-        running = dict(
+        states = dict(
             zip(
                 servers,
-                await asyncio.gather(*(self._running(server) for server in servers.values())),
+                await asyncio.gather(*(self._state(server) for server in servers.values())),
                 strict=True,
             )
         )
         memory = self._memory()
+        models = await self._store.models()
         return LocalModelList(
             models=[
                 _view(
                     model,
                     servers[model.server_id],
-                    running[model.server_id],
+                    states[model.server_id],
                     memory,
                     self._machine,
                 )
-                for model in await self._store.models()
+                for model in models
+            ],
+            servers=[
+                _server_view(server, states[server.id], models) for server in servers.values()
             ],
             engine=await self.engine(),
             local_only=await self._flag(LOCAL_ONLY),
         )
 
     async def find(self) -> FoundModels:
-        """Servers running on this Mac's usual ports, and the models downloaded on it."""
+        """Servers running on this Mac's usual ports, the saved servers that are not among
+        them, asked again now, and the models downloaded on this Mac.
+        """
         added = await self._added()
         servers = await running_servers(self._client)
         memory = self._memory()
@@ -225,8 +254,32 @@ class LocalModels:
         ]
         served = {model.model for model in found}
         apps = {server.app for server in servers}
-        on_disk = await asyncio.to_thread(downloaded, self._folders, self._which, served, apps)
-        return FoundModels(running=found, downloaded=on_disk)
+        folders = (
+            self._folders
+            if self._shell_folders is None
+            else self._shell_folders(await self._shell_env())
+        )
+        on_disk = await asyncio.to_thread(downloaded, folders, self._which, served, apps)
+        seen = {same_place(server.address.address) for server in servers}
+        elsewhere = [
+            server
+            for server in await self._store.servers()
+            if same_place(server.address) not in seen
+        ]
+        for server in elsewhere:
+            self._checked.pop(server.id, None)
+        states = await asyncio.gather(*(self._state(server) for server in elsewhere))
+        models = await self._store.models()
+        return FoundModels(
+            running=found,
+            downloaded=on_disk,
+            others=[model for server in servers for model in other_models(server)],
+            saved=[
+                _server_view(server, answer, models)
+                for server, answer in zip(elsewhere, states, strict=True)
+            ],
+            ports=list(PORTS),
+        )
 
     async def check(self, address: str, key: str | None) -> CheckResult:
         where = normalise(address)
@@ -245,11 +298,15 @@ class LocalModels:
         error = (
             "no_models"
             if not models
+            else "no_api"
+            if not (server.messages or server.responses or server.chat)
             else "no_tools"
             if all(model.tools == "none" for model in models)
             else None
         )
-        return CheckResult(ok=error is None, error=error, server=info, models=models)
+        return CheckResult(
+            ok=error is None, error=error, server=info, models=models, others=other_models(server)
+        )
 
     async def add(self, address: str, key: str | None, models: list[str]) -> list[LocalModel]:
         """Store the server and the chosen models it serves; 422 for one it does not."""
@@ -275,22 +332,52 @@ class LocalModels:
             stored_model = _stored_model(offered[name], sid, sizes[name], self._clock.now())
             await self._store.add_model(stored_model)
         self._targets[sid] = self._upstream(stored)
-        self._checked[sid] = (self._clock.now(), True)
+        self._checked.pop(sid, None)
         await self._changed()
         wanted = {model_id(sid, name) for name in models}
         return [model for model in (await self.listing()).models if model.id in wanted]
 
     async def remove(self, model: str) -> None:
-        """404 for an unknown model. A server left without models goes, with its key."""
-        stored = await self._store.model(model)
-        if stored is None:
+        """404 for an unknown model. Its server stays, with its key (B174)."""
+        if await self._store.model(model) is None:
             raise LocalModelNotFoundError(model)
         await self._store.remove_model(model)
-        if not any(other.server_id == stored.server_id for other in await self._store.models()):
-            await self._store.remove_server(stored.server_id)
-            self._secrets.delete(key_account(stored.server_id))
-            self._targets.pop(stored.server_id, None)
-            self._checked.pop(stored.server_id, None)
+        await self._changed()
+
+    async def refresh(self, server_id: str) -> LocalServer:
+        """Read the saved server again: what it is, how many models it lists and what it
+        says of the added ones now. 404 for an unknown server, 409 `local_server_down`
+        when it does not answer.
+        """
+        known = await self._server(server_id)
+        where = ServerAddress(known.address, known.base_url)
+        server = await probe(self._client, where, self._key(known))
+        if server is None:
+            self._checked.pop(known.id, None)
+            raise LocalServerDownError(self._down(known))
+        stored = _stored_server(server, known.id, self._clock.now(), known.has_key)
+        await self._store.save_server(stored)
+        offered = {found.model: found for found in found_models(server, ())}
+        sizes = {model.model: model.size for model in server.models}
+        models = await self._store.models()
+        for model in models:
+            found = offered.get(model.model) if model.server_id == known.id else None
+            if found is not None:
+                await self._store.update_model(
+                    _stored_model(found, known.id, sizes[model.model], model.added_at)
+                )
+        self._targets[known.id] = self._upstream(stored)
+        self._checked.pop(known.id, None)
+        await self._changed()
+        return _server_view(stored, await self._state(stored), models)
+
+    async def remove_server(self, server_id: str) -> None:
+        """The server goes with its models and its key; 404 for an unknown one."""
+        known = await self._server(server_id)
+        await self._store.remove_server(known.id)
+        self._secrets.delete(key_account(known.id))
+        self._targets.pop(known.id, None)
+        self._checked.pop(known.id, None)
         await self._changed()
 
     # Settings
@@ -480,12 +567,21 @@ class LocalModels:
             raise LocalModelNotFoundError(local_id(model))
         return stored, server
 
+    async def _server(self, server_id: str) -> StoredServer:
+        server = await self._store.server(server_id)
+        if server is None:
+            raise LocalServerNotFoundError(server_id)
+        return server
+
     async def _running(self, server: StoredServer) -> bool:
+        return (await self._state(server)).answers
+
+    async def _state(self, server: StoredServer) -> ServerState:
         now = self._clock.now()
         checked = self._checked.get(server.id)
         if checked is not None and now - checked[0] < CHECK_TTL:
             return checked[1]
-        answer = await reachable(self._client, server.base_url, self._key(server))
+        answer = await state(self._client, server.base_url, self._key(server), server.app)
         self._checked[server.id] = (now, answer)
         return answer
 
@@ -535,6 +631,7 @@ def _stored_server(server: ProbedServer, sid: str, now: datetime, has_key: bool)
         has_chat=server.chat,
         has_key=has_key,
         checked_at=now,
+        served=len(server.models),
     )
 
 
@@ -555,10 +652,24 @@ def _stored_model(found: FoundModel, sid: str, size: int | None, now: datetime) 
     )
 
 
+def _server_view(
+    server: StoredServer, answer: ServerState, models: Sequence[StoredModel]
+) -> LocalServer:
+    return LocalServer(
+        id=server.id,
+        address=server.address,
+        app=server.app,
+        running=answer.answers,
+        has_key=server.has_key,
+        added=sum(1 for model in models if model.server_id == server.id),
+        served=server.served,
+    )
+
+
 def _view(
     model: StoredModel,
     server: StoredServer,
-    running: bool,
+    answer: ServerState,
     memory: int | None,
     machine: str,
 ) -> LocalModel:
@@ -574,7 +685,8 @@ def _view(
         weak_reason=model.weak_reason,
         vision=model.vision,
         thinking=model.thinking,
-        running=running,
+        running=answer.answers,
         has_key=server.has_key,
         memory_warning=memory_warning(model.size, memory, machine),
+        loaded=None if answer.loaded is None else model.model in answer.loaded,
     )

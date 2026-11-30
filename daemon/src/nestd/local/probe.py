@@ -8,11 +8,17 @@ told by what only it answers (D206): LM Studio lists `models` at `/api/v1/models
 size, `/api/ps` the context of a loaded one), llama.cpp answers `/props`. Other servers
 answer some of the same paths: a server answering `/api/v0/models` and `/api/tags` is
 neither app (seen live), and LM Studio answers 200 to every path. A server that is none of
-them gets no name. Embedding models are left out: they cannot chat.
+them gets no name.
+
+A model's kind (B174) is what the server says of it: LM Studio's `type`, Ollama's
+capabilities, an OpenAI-style entry's `labels`, `type`, `task` or `mode`. Only when the
+server says nothing does a name such as `whisper-large` decide. Whether a model is loaded
+is read where the server says it, and is unknown everywhere else.
 """
 
 import asyncio
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
@@ -20,6 +26,7 @@ import httpx
 from pydantic import JsonValue
 
 from nestd.errors import InvalidInputError
+from nestd.local.models import ModelKind
 from nestd.providers.codex_items import items, obj, text
 
 TIMEOUT = httpx.Timeout(2.0)
@@ -32,11 +39,44 @@ OLLAMA_DEFAULT_CONTEXT = 4096
 _OLLAMA_GREETING = "Ollama is running"
 _SIZE = re.compile(r"^(\d+(?:\.\d+)?)\s*[Bb]$")
 _HOST = re.compile(r"^[A-Za-z0-9.-]+$|^\[[0-9A-Fa-f:.]+\]$")
+_PATH = re.compile(r"^(/(?!\.{1,2}(/|$))[A-Za-z0-9._~-]+)*$")
+# What a pasted API address ends with after the server's own base.
+_PASTED = re.compile(r"/v1(/models|/chat/completions|/responses|/messages)?$")
+_LM_STUDIO = "LM Studio"
+_OLLAMA = "Ollama"
+_LLAMA_CPP = "llama.cpp"
+# The words servers use for a model's kind; a chat word wins over the others.
+_CHAT_WORDS = frozenset({"chat", "llm", "vlm", "language", "completion", "text-generation"})
+_KIND_WORDS: dict[str, ModelKind] = {
+    "embedding": "embedding",
+    "embeddings": "embedding",
+    "rerank": "reranker",
+    "reranker": "reranker",
+    "reranking": "reranker",
+    "audio": "audio",
+    "transcription": "audio",
+    "audio_transcription": "audio",
+    "stt": "audio",
+    "tts": "speech",
+    "speech": "speech",
+    "audio_speech": "speech",
+    "image": "image",
+    "image_generation": "image",
+    "diffusion": "image",
+}
+# Names that tell the kind when the server says nothing.
+_KIND_NAMES: tuple[tuple[re.Pattern[str], ModelKind], ...] = (
+    (re.compile(r"embed"), "embedding"),
+    (re.compile(r"rerank"), "reranker"),
+    (re.compile(r"whisper"), "audio"),
+    (re.compile(r"kokoro|\btts\b"), "speech"),
+    (re.compile(r"stable-diffusion|sdxl|sd-turbo|\bflux\b"), "image"),
+)
 
 
 @dataclass(frozen=True)
 class ServerAddress:
-    # `host:port`, as stored.
+    # `host:port` and the server's base path if it has one, as stored.
     address: str
     base_url: str
 
@@ -53,6 +93,16 @@ class ProbedModel:
     thinking: bool
     # Bytes on disk, which loading takes in memory, when the server says.
     size: int | None = None
+    kind: ModelKind = "chat"
+    # Whether the server has it loaded now; None when the server does not say.
+    loaded: bool | None = None
+
+
+@dataclass(frozen=True)
+class ServerState:
+    answers: bool
+    # The ids of its loaded models, when the server says which are.
+    loaded: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -72,13 +122,16 @@ class _Details:
     tools: bool | None = None
     vision: bool = False
     thinking: bool = False
-    embedding: bool = False
     size: int | None = None
+    # None when the server does not say.
+    kind: ModelKind | None = None
+    loaded: bool | None = None
 
 
 def normalise(typed: str) -> ServerAddress:
-    """`host:port` and the base URL from what the user typed: a scheme, a path such as
-    `/v1` and a trailing slash may be given; 422 for anything else.
+    """The address and the base URL from what the user typed: a scheme and a trailing
+    slash may be given, a pasted `/v1` or `/v1/models` is left off, and any other path is
+    the server's base (B174); 422 for anything else.
     """
     raw = typed.strip()
     if raw and "://" not in raw:
@@ -90,11 +143,17 @@ def normalise(typed: str) -> ServerAddress:
         raise InvalidInputError(f"not a server address: {typed!r}") from error
     netloc = parts.netloc.rsplit("@", 1)[-1]
     host = netloc.rsplit(":", 1)[0] if port is not None else netloc
-    if parts.scheme not in ("http", "https") or not host or _HOST.fullmatch(host) is None:
+    path = _PASTED.sub("", parts.path.rstrip("/"))
+    if (
+        parts.scheme not in ("http", "https")
+        or not host
+        or _HOST.fullmatch(host) is None
+        or _PATH.fullmatch(path) is None
+    ):
         raise InvalidInputError(f"not a server address: {typed!r}")
     host = host.lower()
     port = port or (443 if parts.scheme == "https" else 80)
-    return ServerAddress(f"{host}:{port}", f"{parts.scheme}://{host}:{port}")
+    return ServerAddress(f"{host}:{port}{path}", f"{parts.scheme}://{host}:{port}{path}")
 
 
 def auth_headers(key: str | None) -> dict[str, str]:
@@ -102,12 +161,38 @@ def auth_headers(key: str | None) -> dict[str, str]:
     return {} if key is None else {"Authorization": f"Bearer {key}", "x-api-key": key}
 
 
-async def reachable(client: httpx.AsyncClient, base_url: str, key: str | None) -> bool:
+async def state(
+    client: httpx.AsyncClient, base_url: str, key: str | None, app: str | None
+) -> ServerState:
+    """Whether the server answers and, where `app` or its model list says, what is loaded."""
+    headers = auth_headers(key)
     try:
-        await client.get(f"{base_url}/v1/models", headers=auth_headers(key), timeout=TIMEOUT)
+        listing = await client.get(f"{base_url}/v1/models", headers=headers, timeout=TIMEOUT)
     except httpx.HTTPError:
-        return False
-    return True
+        return ServerState(answers=False)
+    if app == _LM_STUDIO:
+        answer = await _get(client, f"{base_url}/api/v0/models", headers)
+        said = {
+            model: found.loaded
+            for model, found in _lm_studio(answer).items()
+            if found.loaded is not None
+        }
+    elif app == _OLLAMA:
+        running = await _get(client, f"{base_url}/api/ps", headers)
+        names = None if running is None else _ollama_running(running)
+        return ServerState(answers=True, loaded=None if names is None else frozenset(names))
+    else:
+        entries = _listed(listing)
+        said = {
+            model: loaded
+            for model, entry in entries
+            if (loaded := _entry_loaded(entry)) is not None
+        }
+        if not said and app == _LLAMA_CPP and len(entries) == 1:
+            said = {entries[0][0]: True}
+    if not said:
+        return ServerState(answers=True)
+    return ServerState(answers=True, loaded=frozenset(model for model, on in said.items() if on))
 
 
 async def probe(
@@ -128,8 +213,7 @@ async def probe(
     models: list[ProbedModel] = []
     for model, entry in entries:
         found = details.get(model) or _generic(entry)
-        if found.embedding or "embed" in model.lower():
-            continue
+        loaded = found.loaded if found.loaded is not None else _entry_loaded(entry)
         models.append(
             ProbedModel(
                 model,
@@ -139,6 +223,8 @@ async def probe(
                 found.vision,
                 found.thinking,
                 found.size,
+                found.kind or _named_kind(model) or "chat",
+                loaded,
             )
         )
     if app is None and any(text(entry.get("owned_by")) == "vllm" for _, entry in entries):
@@ -166,14 +252,47 @@ def _listed(response: httpx.Response) -> list[tuple[str, dict[str, JsonValue]]]:
 
 def _generic(entry: dict[str, JsonValue]) -> _Details:
     """What an OpenAI-style list entry tells: vLLM's `max_model_len`, other servers'
-    `context_length`, llama.cpp's training context.
+    `context_length`, llama.cpp's training context, and the `labels` some servers give
+    (`chat`, `tool-calling`, `vision`, `reasoning`, `embeddings`...), which never say
+    that a model cannot call tools.
     """
     context = (
         _number(entry.get("max_model_len"))
         or _number(entry.get("context_length"))
         or _number(obj(entry.get("meta")).get("n_ctx_train"))
     )
-    return _Details(context=context)
+    labels = [text(label).lower() for label in items(entry.get("labels"))]
+    said = [*labels, *(text(entry.get(field)).lower() for field in ("type", "task", "mode"))]
+    return _Details(
+        context=context,
+        tools=True if "tool-calling" in labels else None,
+        vision="vision" in labels,
+        thinking="reasoning" in labels,
+        kind=_said_kind(said),
+    )
+
+
+def _said_kind(words: Iterable[str]) -> ModelKind | None:
+    """The kind the server's own words give; None when none of them is about a kind."""
+    found: ModelKind | None = None
+    for word in words:
+        if word in _CHAT_WORDS:
+            return "chat"
+        found = found or _KIND_WORDS.get(word)
+    return found
+
+
+def _named_kind(model: str) -> ModelKind | None:
+    name = model.lower()
+    return next((kind for pattern, kind in _KIND_NAMES if pattern.search(name)), None)
+
+
+def _entry_loaded(entry: dict[str, JsonValue]) -> bool | None:
+    """llama.cpp serving several models gives each one's `status`."""
+    value = text(obj(entry.get("status")).get("value"))
+    if value == "loaded":
+        return True
+    return False if value in ("unloaded", "loading") else None
 
 
 async def _app(
@@ -183,19 +302,21 @@ async def _app(
     if isinstance(obj(lm_studio).get("models"), list):
         sizes = _sizes(lm_studio, "key", "size_bytes")
         listed = await _get(client, f"{base}/api/v0/models", headers)
-        return "LM Studio", {
+        return _LM_STUDIO, {
             model: replace(found, size=sizes.get(model))
             for model, found in _lm_studio(listed).items()
         }
     if await _is_ollama(client, base, headers):
         sizes = _sizes(await _get(client, f"{base}/api/tags", headers), "name", "size")
-        return "Ollama", {
+        return _OLLAMA, {
             model: replace(found, size=sizes.get(model))
             for model, found in (await _ollama(client, base, headers, models)).items()
         }
     props = await _get(client, f"{base}/props", headers)
     if props is not None:
-        return "llama.cpp", dict.fromkeys(models, _llama_cpp(props))
+        # Started with one model, it has that one loaded.
+        only = replace(_llama_cpp(props), loaded=True if len(models) == 1 else None)
+        return _LLAMA_CPP, dict.fromkeys(models, only)
     return None, {}
 
 
@@ -217,13 +338,15 @@ def _lm_studio(answer: JsonValue | None) -> dict[str, _Details]:
         capabilities = entry.get("capabilities")
         listed = [text(c) for c in items(capabilities)]
         kind = text(entry.get("type"))
+        state = text(entry.get("state"))
         details[text(entry.get("id"))] = _Details(
             context=_number(entry.get("loaded_context_length"))
             or _number(entry.get("max_context_length")),
             tools=None if capabilities is None else "tool_use" in listed,
             vision=kind == "vlm",
             thinking="reasoning" in listed,
-            embedding=kind == "embeddings",
+            kind=_said_kind([kind]),
+            loaded=state == "loaded" if state else None,
         )
     return details
 
@@ -232,14 +355,23 @@ async def _ollama(
     client: httpx.AsyncClient, base: str, headers: dict[str, str], models: list[str]
 ) -> dict[str, _Details]:
     running = await _get(client, f"{base}/api/ps", headers)
-    contexts = {
-        text(obj(entry).get("name")): _number(obj(entry).get("context_length"))
-        for entry in items(obj(running).get("models"))
-    }
+    contexts = {} if running is None else _ollama_running(running)
     shown = await asyncio.gather(*(_show(client, base, headers, model) for model in models))
     return {
-        model: replace(found, context=contexts.get(model) or OLLAMA_DEFAULT_CONTEXT)
+        model: replace(
+            found,
+            context=contexts.get(model) or OLLAMA_DEFAULT_CONTEXT,
+            loaded=None if running is None else model in contexts,
+        )
         for model, found in zip(models, shown, strict=True)
+    }
+
+
+def _ollama_running(answer: JsonValue) -> dict[str, int | None]:
+    """Each model `/api/ps` lists as loaded, with the context it runs with."""
+    return {
+        text(obj(entry).get("name")): _number(obj(entry).get("context_length"))
+        for entry in items(obj(answer).get("models"))
     }
 
 
@@ -255,7 +387,7 @@ async def _show(
         tools=None if not isinstance(capabilities, list) else "tools" in listed,
         vision="vision" in listed,
         thinking="thinking" in listed,
-        embedding="embedding" in listed and "completion" not in listed,
+        kind=_said_kind(listed),
     )
 
 

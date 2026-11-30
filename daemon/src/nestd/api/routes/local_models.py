@@ -14,6 +14,7 @@ from nestd.local.models import (
     FoundModels,
     LocalModel,
     LocalModelList,
+    LocalServer,
     LocalUsage,
     SetEngine,
     StartServer,
@@ -28,15 +29,17 @@ class AddedModels(BaseModel):
 
 @router.get("/models")
 async def list_models(ctx: Context) -> LocalModelList:
-    """Each model with whether its server answers now, the engine local chats run on and
-    whether the user chose local models only.
+    """Each model with whether its server answers and has it loaded now, each saved
+    server, the engine local chats run on and whether the user chose local models only.
     """
     return await ctx.local.listing()
 
 
 @router.get("/find")
 async def find_models(ctx: Context) -> FoundModels:
-    """Servers running on this Mac's usual ports and the models downloaded on it."""
+    """Servers running on this Mac's usual ports, the other saved servers and the models
+    downloaded on it.
+    """
     return await ctx.local.find()
 
 
@@ -57,6 +60,21 @@ async def add_models(body: AddModels, ctx: Context) -> AddedModels:
 @router.delete("/models/{model_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_model(model_id: str, ctx: Context) -> Response:
     await ctx.local.remove(model_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/servers/{server_id}/refresh")
+async def refresh_server(server_id: str, ctx: Context) -> LocalServer:
+    """Read a saved server again: what it is, how many models it lists and what it says of
+    the added ones now; 409 `local_server_down` when it does not answer.
+    """
+    return await ctx.local.refresh(server_id)
+
+
+@router.delete("/servers/{server_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_server(server_id: str, ctx: Context) -> Response:
+    """The server goes with its models and its key."""
+    await ctx.local.remove_server(server_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

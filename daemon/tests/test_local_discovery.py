@@ -258,10 +258,8 @@ def test_only_language_models_count_in_the_hugging_face_cache(tmp_path: Path) ->
 
 
 HINTS = {
-    "LM Studio": "Downloaded in LM Studio: start its server to use it.",
-    "Ollama": "Downloaded with Ollama: start Ollama to use it.",
-    "Hugging Face": (
-        "In the Hugging Face cache: serve it with mlx-lm or llama.cpp, then enter its address."
-    ),
-    "llama.cpp": "In llama.cpp's cache: serve it with llama-server, then enter its address.",
+    "LM Studio": "start LM Studio to use it",
+    "Ollama": "start Ollama to use it",
+    "Hugging Face": "start a server that serves it",
+    "llama.cpp": "start a server that serves it",
 }
