@@ -30,14 +30,6 @@
 .px-none-box > .px-es-new {
   margin-top: 16px;
 }
-.px-none-hint {
-  margin-top: 16px;
-  font-size: var(--fs-meta);
-  color: var(--t3);
-}
-.px-none-box .px-es-row {
-  margin-top: 8px;
-}
 .px-es-row {
   display: flex;
   flex-wrap: wrap;

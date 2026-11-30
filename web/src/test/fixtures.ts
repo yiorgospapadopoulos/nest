@@ -33,6 +33,7 @@ import type {
   PixieReport,
   PixieTeam,
   QueuedMessage,
+  RecommendedPixie,
   RepoConfig,
   RunStatus,
   Session,
@@ -249,6 +250,20 @@ export function pixie(overrides: Partial<Pixie> = {}): Pixie {
     unread_action_reports: 0,
     created_at: "2026-10-13T09:00:00Z",
     updated_at: "2026-10-13T09:00:00Z",
+    ...overrides,
+  };
+}
+
+export function recommendedPixie(overrides: Partial<RecommendedPixie> = {}): RecommendedPixie {
+  return {
+    name: "Reviewer",
+    slug: "reviewer",
+    mascot: "moth",
+    color: "#8B7CF6",
+    job: "Reviews a change it did not build",
+    project_access: "read",
+    effort: "high",
+    soul: "You are Reviewer.",
     ...overrides,
   };
 }

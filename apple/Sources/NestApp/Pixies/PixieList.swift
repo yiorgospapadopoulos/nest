@@ -10,6 +10,7 @@ import SwiftUI
 struct PixieList: View {
     private static let bottomPadding = 8.0
     @Environment(Shell.self) private var shell
+    @State private var newPixieOpen = false
 
     var body: some View {
         let sections = shell.pixieSections
@@ -26,7 +27,7 @@ struct PixieList: View {
 
             HStack(spacing: 0) {
                 NewButton(title: "New pixie", icon: Icon.plus, takesSidebarFocus: true) {
-                    shell.createPixie(CreatePixieRequest(name: "New pixie"), details: true)
+                    newPixieOpen = true
                 }
                 NewButton(title: "New team", icon: "person.2") { shell.ask(.newTeam) }
             }
@@ -66,6 +67,7 @@ struct PixieList: View {
         .sideSurface()
         .resizableSidebar()
         .pixiePrompts()
+        .newPixieSheet(isPresented: $newPixieOpen)
     }
 }
 

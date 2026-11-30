@@ -1016,6 +1016,45 @@
             }
         }
 
+        func recommendedPixies() async throws -> [RecommendedPixie] {
+            Self.recommended
+        }
+
+        func addRecommendedPixie(_ slug: String) async throws -> Pixie {
+            guard let recommended = Self.recommended.first(where: { $0.slug == slug }) else {
+                throw APIError.notFound("unknown recommended pixie")
+            }
+            var pixie = try await createPixie(
+                CreatePixieRequest(
+                    name: recommended.name, slug: recommended.slug, mascot: recommended.mascot,
+                    color: recommended.color, soul: recommended.soul))
+            pixie.slug = recommended.slug
+            lock.withLock {
+                if let index = pixieList.firstIndex(where: { $0.id == pixie.id }) {
+                    pixieList[index] = pixie
+                }
+            }
+            return pixie
+        }
+
+        func draftPixie(description: String) async throws -> PixieDraft {
+            PixieDraft(
+                name: "Docs keeper", slug: "docs-keeper", mascot: .sprig,
+                soul: "You keep the docs in step with the code.", projectAccess: .edit,
+                effort: .medium)
+        }
+
+        private static let recommended = [
+            RecommendedPixie(
+                name: "Reviewer", slug: "reviewer", mascot: .moth, color: "#0090FF",
+                job: "Reviews what was built and says what to fix", projectAccess: .read,
+                effort: .high, soul: "You review."),
+            RecommendedPixie(
+                name: "Tester", slug: "tester", mascot: .star, color: "#46A758",
+                job: "Puts the latest work in front of you to try", projectAccess: .edit,
+                effort: .medium, soul: "You test."),
+        ]
+
         func updatePixie(_ id: String, _ request: UpdatePixieRequest) async throws -> Pixie {
             try lock.withLock {
                 guard let index = pixieList.firstIndex(where: { $0.id == id }) else {

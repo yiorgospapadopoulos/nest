@@ -1,11 +1,11 @@
-import { DEFAULT_COLOR, TEMPLATES } from "../../screens/pixies/templates.ts";
+import { DEFAULT_COLOR } from "../../screens/pixies/templates.ts";
 import { useShell } from "../shell/context.ts";
 import { Button } from "../ui/controls.tsx";
 import { PxGlyph } from "./glyphs.tsx";
 import { Sprite } from "./Sprite.tsx";
 import "./empty.css";
 
-/** New pixie, which opens the new pixie's pane and its details to set it up. */
+/** New pixie, which opens the New pixie sheet (B171). */
 export function NewPixieButton({ size = "regular" }: { size?: "regular" | "large" }) {
   const shell = useShell();
   return (
@@ -14,7 +14,7 @@ export function NewPixieButton({ size = "regular" }: { size?: "regular" | "large
       size={size}
       className="px-es-new"
       onClick={() => {
-        shell.createPixie({ name: "New pixie" }, true);
+        shell.newPixie();
       }}
     >
       <PxGlyph name="plus" />
@@ -23,9 +23,8 @@ export function NewPixieButton({ size = "regular" }: { size?: "regular" | "large
   );
 }
 
-/** "Create your first pixie", with New pixie and the Reviewer and Tester starters (D072). */
+/** "Create your first pixie", with New pixie (D072, B171). */
 export function NoPixies() {
-  const shell = useShell();
   return (
     <div className="px-none">
       <div className="px-none-box">
@@ -33,25 +32,6 @@ export function NoPixies() {
         <h2>Create your first pixie</h2>
         <p>A pixie is an agent you keep: its own soul, memory and one ongoing chat.</p>
         <NewPixieButton size="large" />
-        <span className="px-none-hint">Or start from a template</span>
-        <div className="px-es-row">
-          {TEMPLATES.map((template) => (
-            <Button
-              key={template.name}
-              size="large"
-              title={`A ${template.name.toLowerCase()} with a starter soul`}
-              onClick={() => {
-                shell.createPixie(
-                  { name: template.name, mascot: template.mascot, soul: template.soul },
-                  false,
-                );
-              }}
-            >
-              <Sprite mascot={template.mascot} color={DEFAULT_COLOR} size={14} />
-              {template.name}
-            </Button>
-          ))}
-        </div>
       </div>
     </div>
   );

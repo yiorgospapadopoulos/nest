@@ -422,15 +422,19 @@ final class Shell {
         Task { @MainActor in self.openPixie(id) }
     }
 
-    /// New pixie and the starters open the new pixie's pane; New pixie also opens its
-    /// details to set it up.
+    /// Creates the pixie and opens it (`showCreatedPixie`); a failure shows in a toast.
     func createPixie(_ request: CreatePixieRequest, details: Bool) {
         run("Could not create the pixie") {
             // The daemon fills in the rest from Settings > Pixies (B81).
             let created = try await self.pixies.create(request)
-            self.openPixie(created.id)
-            withAnimation(.smooth(duration: 0.22)) { self.pixieDetailsOpen = details }
+            self.showCreatedPixie(created, details: details)
         }
+    }
+
+    /// A pixie just created opens its pane, with its details or without.
+    func showCreatedPixie(_ pixie: Pixie, details: Bool) {
+        openPixie(pixie.id)
+        withAnimation(.smooth(duration: 0.22)) { pixieDetailsOpen = details }
     }
 
     /// Saves one change at once; there is no form to submit (D072). A pixie in Auto moved

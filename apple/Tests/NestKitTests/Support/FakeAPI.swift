@@ -107,6 +107,11 @@ final class FakeAPI: NestAPI {
         var worktreeSettings = WorktreeSettings()
         var notificationRules = NotificationRules()
         var pixieSkills: [PixieSkillChoice] = []
+        var recommendedPixies: [RecommendedPixie] = []
+        /// What a draft answers.
+        var pixieDraft = PixieDraft(
+            name: "Drafted", slug: "drafted", mascot: .moth, soul: "", projectAccess: .read,
+            effort: .medium)
         var github = GitHubAccount(
             state: .signedIn, login: "octo", checkedAt: Date(timeIntervalSince1970: 0))
         /// Every engine's accounts (B98), what a refresh answers, and the page a sign-in
@@ -886,6 +891,28 @@ final class FakeAPI: NestAPI {
             state.pixies.append(pixie)
             return pixie
         }
+    }
+
+    func recommendedPixies() async throws -> [RecommendedPixie] {
+        try call("recommendedPixies") { $0.recommendedPixies }
+    }
+
+    func addRecommendedPixie(_ slug: String) async throws -> Pixie {
+        try call("addRecommendedPixie", slug) { state in
+            let recommended = state.recommendedPixies.first { $0.slug == slug }!
+            var pixie = Fixture.decode(Pixie.self, "pixie")
+            pixie.id = "new-\(state.pixies.count)"
+            pixie.name = recommended.name
+            pixie.slug = recommended.slug
+            pixie.mascot = recommended.mascot
+            pixie.color = recommended.color
+            state.pixies.append(pixie)
+            return pixie
+        }
+    }
+
+    func draftPixie(description: String) async throws -> PixieDraft {
+        try call("draftPixie", description) { $0.pixieDraft }
     }
 
     /// Waits at the "updatePixie" gate after taking the change, as the daemon answers.

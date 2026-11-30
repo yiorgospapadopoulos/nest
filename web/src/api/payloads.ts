@@ -2,6 +2,10 @@ import { ApiError } from "./client.ts";
 import type {
   Approval,
   ArtifactStorageChange,
+  Effort,
+  Mascot,
+  PermissionMode,
+  ProjectAccess,
   ContextUsage,
   EngineAccount,
   EngineUpdates,
@@ -116,6 +120,37 @@ export function computerAskOf(approval: Approval): ComputerAsk | null {
     name,
     question: str(approval.payload.title) ?? `Let this chat use ${name}?`,
     reason: str(approval.payload.reason),
+  };
+}
+
+/** A chat asks to make a pixie (B171): it exists only once the user creates it. */
+export interface PixieAsk {
+  question: string;
+  name: string;
+  slug: string;
+  mascot: Mascot;
+  soul: string;
+  project_access: ProjectAccess;
+  effort: Effort | null;
+  permission_mode: PermissionMode;
+}
+
+/** The pixie of a `create_pixie` card; null for any other approval. */
+export function pixieAskOf(approval: Approval): PixieAsk | null {
+  if (approval.kind !== "permission" || approval.payload.tool !== "create_pixie") return null;
+  const pixie = obj(approval.payload.pixie);
+  const name = str(pixie.name);
+  const slug = str(pixie.slug);
+  if (name === null || slug === null) return null;
+  return {
+    question: str(approval.payload.title) ?? `Create the pixie ${name}?`,
+    name,
+    slug,
+    mascot: (str(pixie.mascot) ?? "bluebell") as Mascot,
+    soul: str(pixie.soul) ?? "",
+    project_access: (str(pixie.project_access) ?? "edit") as ProjectAccess,
+    effort: str(pixie.effort) as Effort | null,
+    permission_mode: (str(pixie.permission_mode) ?? "default") as PermissionMode,
   };
 }
 

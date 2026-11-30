@@ -1,0 +1,174 @@
+/* The New pixie sheet (B171): describe one, Blank, and the recommended pixies. */
+.pxn .dkh-body {
+  padding: 14px 14px 8px;
+}
+.pxn-ask {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--dk-line);
+  border-radius: var(--radius-mac-button);
+  background: var(--mac-composer);
+}
+.pxn-ask textarea,
+.pxn-soul textarea {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+}
+.pxn-ask textarea::placeholder {
+  color: var(--t3);
+}
+.pxn-error {
+  margin: 8px 2px 0;
+  font-size: var(--fs-meta);
+  color: var(--mac-bad);
+}
+.pxn-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pxn-list > li + li {
+  border-top: 1px solid var(--dk-line);
+}
+.pxn-row,
+.pxn-blank {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 6px;
+}
+.pxn-blank {
+  border: 0;
+  border-radius: var(--radius-mac-button);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pxn-blank:hover {
+  background: var(--mac-hover);
+}
+.pxn-blank-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px dashed var(--t3);
+  border-radius: 5px;
+  color: var(--t2);
+}
+.pxn-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: var(--fs-body);
+  color: var(--t1);
+}
+.pxn-text b {
+  font-weight: 600;
+}
+.pxn-handle,
+.pxn-added {
+  color: var(--t3);
+  font-size: var(--fs-meta);
+}
+.pxn-added {
+  padding: 0 8px;
+}
+.pxn-job {
+  overflow: hidden;
+  color: var(--t2);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pxn-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pxn-said {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--dk-line);
+  border-radius: var(--radius-mac-button);
+  background: var(--mac-composer);
+  color: var(--t2);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pxn-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pxn-name {
+  width: 100%;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-mac-button);
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+}
+.pxn-name:hover,
+.pxn-name:focus {
+  border-color: var(--line-strong);
+}
+.pxn-soul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pxn-soul > span {
+  color: var(--t3);
+  font-size: var(--fs-meta);
+}
+.pxn-soul textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--dk-line);
+  border-radius: var(--radius-mac-button);
+  background: var(--mac-composer);
+  resize: vertical;
+}
+.pxn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pxn-chips span {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--mac-raised);
+  color: var(--t2);
+  font-size: var(--fs-meta);
+}
+.pxn-act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-bottom: 6px;
+}

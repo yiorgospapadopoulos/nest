@@ -131,6 +131,11 @@ class AppPaths:
         return self.data_dir / "names"
 
     @property
+    def drafts_dir(self) -> Path:
+        """The empty folder of the small calls that draft a pixie (B171)."""
+        return self.data_dir / "drafts"
+
+    @property
     def guides_dir(self) -> Path:
         """The empty folder of the calls that write review guides (B149)."""
         return self.data_dir / "guides"

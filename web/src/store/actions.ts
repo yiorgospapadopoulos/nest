@@ -40,9 +40,11 @@ import type {
   PageUsage,
   Pixie,
   PixieActivity,
+  PixieDraft,
   PixieSearchHit,
   PixieSkill,
   PixieTeam,
+  RecommendedPixie,
   RemotesRefresh,
   RepoConfig,
   ResolveBody,
@@ -550,6 +552,24 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       const created = await attempt(() => api.createPixie(body));
       if (created !== null) dispatch({ type: "pixie", pixie: created });
       return created;
+    },
+    /** The pixies added in one click (B171); null, after a toast, when they cannot load. */
+    recommendedPixies(): Promise<RecommendedPixie[] | null> {
+      return attempt(() => api.recommendedPixies());
+    },
+    async addRecommendedPixie(slug: string): Promise<Pixie | null> {
+      const created = await attempt(() => api.addRecommendedPixie(slug));
+      if (created !== null) dispatch({ type: "pixie", pixie: created });
+      return created;
+    },
+    /** A draft from the description, or why none came, to show in place (B171). */
+    async draftPixie(description: string): Promise<PixieDraft | { error: string }> {
+      try {
+        return await api.draftPixie(description);
+      } catch (error) {
+        if (error instanceof ApiError && error.unauthorized) report(error);
+        return { error: error instanceof Error ? error.message : String(error) };
+      }
     },
     /** Every skill a pixie may be given (B85); null, after a toast, when it cannot load. */
     pixieSkills(): Promise<PixieSkill[] | null> {

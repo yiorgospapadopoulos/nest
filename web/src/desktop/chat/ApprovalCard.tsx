@@ -3,7 +3,13 @@
 // transcript (`inline`) a quiet coloured label names it; the Needs you panel (`panel`)
 // shows it under its own row.
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { computerAskOf, mergeOf, questionsOf, type QuestionView } from "../../api/payloads.ts";
+import {
+  computerAskOf,
+  mergeOf,
+  pixieAskOf,
+  questionsOf,
+  type QuestionView,
+} from "../../api/payloads.ts";
 import type { Approval, PlanMode, SessionDiff } from "../../api/types.ts";
 import {
   usePermission,
@@ -20,6 +26,7 @@ import { Button, Segmented, Toggle } from "../ui/controls.tsx";
 import { DiffBar, DiffCounts } from "./bits.tsx";
 import { ComputerAskBody } from "./Computer.tsx";
 import { Glyph } from "./glyphs.tsx";
+import { PixieAskBody } from "./PixieAsk.tsx";
 import { PublishSheet } from "./PublishSheet.tsx";
 import { useQuestionPicks } from "./questionPicks.ts";
 import { DiffSheet } from "./ReviewSheets.tsx";
@@ -36,27 +43,31 @@ const TITLES: Record<Approval["kind"], string> = {
   restack: "Branch to move",
 };
 
-const COMPUTER_TITLE = "Needs approval";
+// A card only the user answers: a chat asks to use an app or to make a pixie.
+const ASK_TITLE = "Needs approval";
 
 export function ApprovalCard({ approval, style }: { approval: Approval; style: CardStyle }) {
   const { state } = useStore();
   const session = state.sessions[approval.session_id];
   const green = approval.kind === "review" || approval.kind === "merge";
   const computer = computerAskOf(approval);
+  const pixie = pixieAskOf(approval);
   const title =
     approval.kind === "question"
       ? `Question from ${engineName(state, session?.provider)}`
-      : computer !== null
-        ? COMPUTER_TITLE
+      : computer !== null || pixie !== null
+        ? ASK_TITLE
         : TITLES[approval.kind];
   let body: ReactNode;
   switch (approval.kind) {
     case "permission":
       body =
-        computer === null ? (
-          <PermissionBody approval={approval} />
-        ) : (
+        computer !== null ? (
           <ComputerAskBody approval={approval} ask={computer} />
+        ) : pixie !== null ? (
+          <PixieAskBody approval={approval} ask={pixie} />
+        ) : (
+          <PermissionBody approval={approval} />
         );
       break;
     case "question":

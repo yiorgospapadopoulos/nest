@@ -12,6 +12,8 @@ public final class PixiesStore {
     public private(set) var soulLines: [String: String] = [:]
     /// The skills a pixie may be given, once read (`loadSkillChoices`, B85).
     public private(set) var skillChoices: [PixieSkillChoice]?
+    /// The ready-made pixies New pixie offers, once read (`loadRecommended`, B171).
+    public private(set) var recommended: [RecommendedPixie]?
     /// Pixies whose soul was asked for or read.
     private var soulsAsked: Set<String> = []
 
@@ -50,6 +52,15 @@ public final class PixiesStore {
         skillChoices = try await api.pixieSkills()
     }
 
+    public func loadRecommended() async throws {
+        recommended = try await api.recommendedPixies()
+    }
+
+    /// The user has a pixie with its handle, hidden or not: it shows as added.
+    public func isAdded(_ recommended: RecommendedPixie) -> Bool {
+        pixies.contains { $0.slug == recommended.slug }
+    }
+
     public func apply(_ event: Event) {
         switch event.body {
         case .pixieUpdated(let pixie): receive(pixie)
@@ -71,6 +82,16 @@ public final class PixiesStore {
     @discardableResult
     public func create(_ request: CreatePixieRequest) async throws -> Pixie {
         store(try await api.createPixie(request))
+    }
+
+    @discardableResult
+    public func addRecommended(_ slug: String) async throws -> Pixie {
+        store(try await api.addRecommendedPixie(slug))
+    }
+
+    /// Creates nothing: `PixieDraft.request` does, once the user says so.
+    public func draft(_ description: String) async throws -> PixieDraft {
+        try await api.draftPixie(description: description)
     }
 
     /// Shows the change at once and saves it after the pixie's earlier saves. Once the

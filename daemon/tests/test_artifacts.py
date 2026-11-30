@@ -43,6 +43,7 @@ type Tools = dict[str, AgentTool]
 ALLOWED = [
     "mcp__nest__artifact_guide",
     "mcp__nest__create_artifact",
+    "mcp__nest__create_pixie",
     "mcp__nest__read_artifact",
     "mcp__nest__update_artifact",
 ]
@@ -104,6 +105,7 @@ async def test_every_chat_run_gets_the_artifact_tools(
         "update_artifact",
         "read_artifact",
         "artifact_guide",
+        "create_pixie",
         "worktree",
     ]
     assert run.spec.tools == ()

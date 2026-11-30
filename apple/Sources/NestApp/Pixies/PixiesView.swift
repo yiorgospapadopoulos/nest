@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Pixies tab: the pixie list, the workspace where pixies open as panes like chats
 /// (B37) or the pixies' artifacts (B79), and the focused pixie's details on the right; or
-/// the starters while there are no pixies (D072).
+/// the first pixie to create while there are none (D072).
 struct PixiesView: View {
     static let detailsWidth = 320.0
     @Environment(Shell.self) private var shell
@@ -99,24 +99,24 @@ struct NoPixiePanes: View {
     }
 }
 
-/// New pixie, which opens the new pixie's pane and its details to set it up.
+/// New pixie, which opens its sheet (B171).
 private struct NewPixieButton: View {
-    @Environment(Shell.self) private var shell
+    var height = Metrics.buttonHeight
+    @State private var open = false
 
     var body: some View {
         Button {
-            shell.createPixie(CreatePixieRequest(name: "New pixie"), details: true)
+            open = true
         } label: {
             Label("New pixie", systemImage: Icon.plus)
         }
-        .buttonStyle(.nest(.primary))
+        .buttonStyle(.nest(.primary, height: height))
+        .newPixieSheet(isPresented: $open)
     }
 }
 
-/// "Create your first pixie", with New pixie and the Reviewer and Tester starters.
+/// "Create your first pixie", with New pixie.
 private struct NoPixiesView: View {
-    @Environment(Shell.self) private var shell
-
     var body: some View {
         VStack(spacing: 0) {
             SpriteView(mascot: .bluebell, color: PixieColor.standard, size: 64)
@@ -129,33 +129,8 @@ private struct NoPixiesView: View {
                 .foregroundStyle(Palette.t2)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
-            Button {
-                shell.createPixie(CreatePixieRequest(name: "New pixie"), details: true)
-            } label: {
-                Label("New pixie", systemImage: Icon.plus)
-            }
-            .buttonStyle(.nest(.primary, height: 26))
-            .padding(.top, 16)
-            Text("Or start from a template")
-                .font(.ui(TypeSize.meta))
-                .foregroundStyle(Palette.t3)
+            NewPixieButton(height: 26)
                 .padding(.top, 16)
-            HStack(spacing: 6) {
-                ForEach(PixieTemplate.all, id: \.name) { template in
-                    Button {
-                        shell.createPixie(template.request, details: false)
-                    } label: {
-                        HStack(spacing: 8) {
-                            SpriteView(
-                                mascot: template.mascot, color: PixieColor.standard, size: 14)
-                            Text(template.name)
-                        }
-                    }
-                    .buttonStyle(.nest(height: 26))
-                    .help("A \(template.name.lowercased()) with a starter soul")
-                }
-            }
-            .padding(.top, 8)
         }
         .padding(EdgeInsets(top: 28, leading: 32, bottom: 28, trailing: 32))
         .frame(width: 400)

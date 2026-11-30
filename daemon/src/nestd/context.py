@@ -113,6 +113,8 @@ from nestd.pixies.agents import PixieAgents, native_subagents
 from nestd.pixies.call_runs import PixieCallRuns
 from nestd.pixies.call_store import BridgedCallStore, CallStore
 from nestd.pixies.calls import PixieCallLog
+from nestd.pixies.create_tool import create_pixie_tools
+from nestd.pixies.drafts import PixieDrafter
 from nestd.pixies.files import PixieFiles
 from nestd.pixies.habit_events import HabitEvents
 from nestd.pixies.habit_store import HabitStore
@@ -252,6 +254,8 @@ class AppContext:
     sign_ins: SignInStore
     chat_defaults: ChatDefaults
     pixies: PixieService
+    # New pixies drafted from a description (B171).
+    pixie_drafts: PixieDrafter
     pixie_calls: PixieCallLog
     # The pixies runs call with call_pixie (B112).
     pixie_call_runs: PixieCallRuns
@@ -675,6 +679,13 @@ class AppContext:
             nest_tools=lambda session: (
                 *artifact_tools(artifacts, session),
                 *computer_tools(computer, session),
+                *create_pixie_tools(
+                    session,
+                    ask=sessions.choose,
+                    create=pixies.create,
+                    taken=taken_handles,
+                    defaults=lambda request: request.with_defaults(context.settings.pixies),
+                ),
             ),
             call_tools=lambda session, agents: call_runs.tools(session, agents),
             engines=[
@@ -740,6 +751,10 @@ class AppContext:
             machine=system.machine_noun,
         )
         teams = TeamService(team_store, pixie_store, bus)
+
+        async def taken_handles() -> set[str]:
+            return await pixie_store.slugs() | await teams.handles()
+
         pixies = PixieService(
             pixie_store,
             pixie_files,
@@ -1083,6 +1098,11 @@ class AppContext:
             sign_ins=sign_ins,
             chat_defaults=ChatDefaults(lambda: sessions.engines, sign_ins, local.engine),
             pixies=pixies,
+            pixie_drafts=PixieDrafter(
+                engine=lambda: sessions.engines.default,
+                folder=paths.drafts_dir,
+                taken=taken_handles,
+            ),
             pixie_calls=pixie_calls,
             pixie_call_runs=call_runs,
             teams=teams,

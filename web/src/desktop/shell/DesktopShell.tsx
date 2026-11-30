@@ -159,6 +159,12 @@ export function DesktopShell() {
     const setTabs = (change: (tabs: Desk["tabs"]) => Desk["tabs"]) => {
       setDesk((d) => ({ ...d, tabs: change(withRepos(d.tabs, repoNames)) }));
     };
+    // A pixie just made: its pane, and with `details` its details to set it up.
+    const openCreated = (id: string, details: boolean) => {
+      setTabs(selectPixies);
+      updateIn(null, (s) => s.openChat(id, size.current));
+      setPixieDetailsOpen(details);
+    };
     const openPane = (pane: string) => {
       update((s) => s.openChat(pane, size.current));
     };
@@ -294,11 +300,16 @@ export function DesktopShell() {
       setPixieDetailsOpen,
       createPixie: (body, details) => {
         void actions.createPixie(body).then((created) => {
-          if (created === null) return;
-          setTabs(selectPixies);
-          updateIn(null, (s) => s.openChat(created.id, size.current));
-          setPixieDetailsOpen(details);
+          if (created !== null) openCreated(created.id, details);
         });
+      },
+      addRecommendedPixie: (slug) => {
+        void actions.addRecommendedPixie(slug).then((created) => {
+          if (created !== null) openCreated(created.id, false);
+        });
+      },
+      newPixie: () => {
+        setSheet({ newPixie: true });
       },
       showsHiddenPixies,
       setShowsHiddenPixies,

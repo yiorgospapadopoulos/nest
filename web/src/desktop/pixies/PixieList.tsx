@@ -82,7 +82,7 @@ export function PixieList() {
           title="New pixie"
           icon="plus"
           onClick={() => {
-            shell.createPixie({ name: "New pixie" }, true);
+            shell.newPixie();
           }}
         />
         <NewButton

@@ -61,6 +61,10 @@ export interface Shell {
   setPixieDetailsOpen: (open: boolean) => void;
   // Creates a pixie and opens its pane; with `details`, its details too, to set it up.
   createPixie: (body: CreatePixieBody, details: boolean) => void;
+  // Adds the recommended pixie `slug` and opens its pane (B171).
+  addRecommendedPixie: (slug: string) => void;
+  // The New pixie sheet: describe one, start blank, or add a recommended one (B171).
+  newPixie: () => void;
   // The Pixies list shows hidden pixies too.
   showsHiddenPixies: boolean;
   setShowsHiddenPixies: (shown: boolean) => void;
@@ -103,7 +107,7 @@ export type WorkTarget =
   | { pixie: { session: string; pixie: string } }
   | { team: { session: string; team: string; members: string[] } };
 
-export type ShellSheet = { habitRun: string } | { work: WorkTarget };
+export type ShellSheet = { habitRun: string } | { work: WorkTarget } | { newPixie: true };
 
 export const ShellContext = createContext<Shell | null>(null);
 

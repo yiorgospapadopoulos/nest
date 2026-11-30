@@ -346,6 +346,11 @@ public struct CreatePixieRequest: Encodable, Sendable, Hashable {
     }
 }
 
+/// `POST /api/pixies/draft`.
+struct DraftPixieRequest: Encodable {
+    var description: String
+}
+
 /// `PATCH /api/pixies/{id}`; nil fields are left unchanged.
 public struct UpdatePixieRequest: Encodable, Sendable, Hashable {
     public var name: String?

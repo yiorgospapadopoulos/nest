@@ -1420,6 +1420,41 @@ button.dc-line:disabled {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* A chat's new pixie (B171): who it is, its whole soul and its settings. */
+.dc-pixie {
+  margin: 7px 0 5px;
+  padding: 8px 10px;
+  border-radius: var(--radius-mac-button);
+  background: var(--soft);
+}
+.dc-pixie-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dc-pixie-who b {
+  font-weight: 600;
+}
+.dc-pixie-who span {
+  color: var(--t3);
+}
+.dc-pixie-soul {
+  max-height: 16em;
+  margin: 6px 0 0;
+  overflow-y: auto;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.dc-pixie-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--t2);
+}
 .dc-ask-acts {
   display: flex;
   flex-wrap: wrap;

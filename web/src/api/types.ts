@@ -1202,6 +1202,29 @@ export type UpdatePixieBody = Partial<Omit<PixieSettings, "compact_at">> & {
   team_id?: string | null;
 };
 
+/** A pixie the apps add in one click (B171), as docs/recommended-pixies.md has it. */
+export interface RecommendedPixie {
+  name: string;
+  slug: string;
+  mascot: Mascot;
+  color: string;
+  // Its one job, in a line.
+  job: string;
+  project_access: ProjectAccess;
+  effort: Effort;
+  soul: string;
+}
+
+/** A pixie written from the user's description, to change before creating it (B171). */
+export interface PixieDraft {
+  name: string;
+  slug: string;
+  mascot: Mascot;
+  soul: string;
+  project_access: ProjectAccess;
+  effort: Effort;
+}
+
 /** A pixie file's text and the hash a later write must name. */
 export interface PixieFile {
   text: string;
