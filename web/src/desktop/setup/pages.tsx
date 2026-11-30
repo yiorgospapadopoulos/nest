@@ -266,8 +266,8 @@ export function TailscalePage({ check, checking, onCheck }: CheckedProps) {
       {reachable(stage) && (
         <Line mark="ok">{`Shared with your devices at ${shown.detail ?? ""}`}</Line>
       )}
-      {shown.state === "ok" && <Line mark="ok">Your iPhone is paired</Line>}
-      {pairing && <Line mark="now">Open that address on your iPhone and enter this code</Line>}
+      {shown.state === "ok" && <Line mark="ok">Your phone is paired</Line>}
+      {pairing && <Line mark="now">Open that address on your phone and enter this code</Line>}
       {pairing && code !== null && (
         <PairingCodeView code={code} className="su-code" onNewCode={newCode} />
       )}
@@ -349,7 +349,7 @@ export function NotificationsPage({ onSent }: { onSent: () => void }) {
           />
         </SwitchGroupRow>
         <SwitchGroupRow
-          title="iPhone"
+          title="Phone"
           line={
             <span className="su-sline">Turn on in Settings &gt; Notifications on the phone</span>
           }
@@ -357,7 +357,7 @@ export function NotificationsPage({ onSent }: { onSent: () => void }) {
           <Toggle
             checked={(push?.devices ?? 0) > 0}
             onChange={() => undefined}
-            label="iPhone notifications"
+            label="Phone notifications"
             disabled
           />
         </SwitchGroupRow>

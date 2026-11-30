@@ -70,7 +70,7 @@ describe("the first chat's model", () => {
 describe("Tailscale's stage", () => {
   const check = (stage: string | null): SetupCheck => ({
     id: "tailscale",
-    title: "Tailscale and iPhone",
+    title: "Tailscale and phone",
     state: "missing",
     message: "",
     detail: null,

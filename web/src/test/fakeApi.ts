@@ -207,9 +207,9 @@ export function fakeApi(): FakeApi {
     }),
     shareTailscale: vi.fn<Api["shareTailscale"]>().mockResolvedValue({
       id: "tailscale",
-      title: "Tailscale and iPhone",
+      title: "Tailscale and phone",
       state: "missing",
-      message: "Nest is shared. Pair your iPhone.",
+      message: "Nest is shared. Pair your phone.",
       detail: "computer.tailnet.ts.net",
       fix: null,
       importance: "optional",

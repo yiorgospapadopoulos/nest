@@ -39,7 +39,7 @@ describe("the daemon's machine", () => {
     api.repos.mockRejectedValueOnce(new ApiError(401, "not authenticated"));
     await renderApp({ api, ready: false });
 
-    const form = await screen.findByRole("form", { name: "Pair this iPhone" });
+    const form = await screen.findByRole("form", { name: "Pair this phone" });
     expect(form).toHaveTextContent("On your Mac, run nestd pair, or open Settings > Devices");
   });
 
@@ -119,8 +119,8 @@ describe("the daemon's machine", () => {
     });
     expect(within(card).getByText("mac.ts.net")).toHaveClass("mono");
     expect(card).toHaveTextContent(
-      "This app is Mac mini's. For another machine, open its address in Safari and add it to " +
-        "the Home Screen: each one is its own app with its own pairing.",
+      "This app is Mac mini's. For another machine, open its address in the browser and add it " +
+        "to the home screen: each one is its own app with its own pairing.",
     );
     // Above the list of pages.
     const pages = screen.getByRole("navigation", { name: "Settings" });

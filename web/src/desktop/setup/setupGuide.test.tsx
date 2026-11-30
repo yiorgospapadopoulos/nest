@@ -229,7 +229,7 @@ describe("the guide's steps", () => {
     expect(await screen.findByText("No notification service answers.")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "This computer's notifications" })).not.toBeChecked();
     await waitFor(() => {
-      expect(screen.getByRole("switch", { name: "iPhone notifications" })).toBeChecked();
+      expect(screen.getByRole("switch", { name: "Phone notifications" })).toBeChecked();
     });
     // ntfy is in Settings only (B130).
     expect(screen.queryByRole("switch", { name: "Send to ntfy" })).not.toBeInTheDocument();
@@ -274,7 +274,7 @@ describe("the guide's steps", () => {
     });
 
     expect(
-      await screen.findByText("Your iPhone is paired", undefined, { timeout: 5000 }),
+      await screen.findByText("Your phone is paired", undefined, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Pairing code")).not.toBeInTheDocument();
   });

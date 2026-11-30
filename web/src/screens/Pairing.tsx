@@ -12,7 +12,7 @@ function normalizeCode(text: string): string {
 export function Pairing() {
   const { state, actions, address } = useStore();
   const [code, setCode] = useState("");
-  const [name, setName] = useState("iPhone");
+  const [name, setName] = useState("Phone");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const ready = code.length === CODE_LENGTH && name.trim() !== "" && !busy;
@@ -33,7 +33,7 @@ export function Pairing() {
     <main className="center">
       <form className="pair gl" onSubmit={(e) => void submit(e)} aria-labelledby="pair-title">
         <h1 id="pair-title">
-          {state.machine === null ? "Pair this iPhone" : `Pair with ${state.machine}`}
+          {state.machine === null ? "Pair this phone" : `Pair with ${state.machine}`}
         </h1>
         <p>
           On {state.machine ?? "your Mac"}, run <code>nestd pair</code>, or open Settings &gt;

@@ -193,7 +193,7 @@ function ConnectedTo() {
         </div>
         <p className="srow note">
           This app is {state.machine ?? "your Mac"}&apos;s. For another machine, open its address in
-          Safari and add it to the Home Screen: each one is its own app with its own pairing.
+          the browser and add it to the home screen: each one is its own app with its own pairing.
         </p>
       </div>
     </section>

@@ -26,7 +26,7 @@ describe("App", () => {
   it("tells the daemon while it is on screen, and not before it is paired", async () => {
     const api = unpaired();
     const { unmount } = await renderApp({ api, ready: false });
-    await screen.findByRole("heading", { name: "Pair this iPhone" });
+    await screen.findByRole("heading", { name: "Pair this phone" });
     expect(api.reportVisibility).not.toHaveBeenCalled();
     unmount();
 
