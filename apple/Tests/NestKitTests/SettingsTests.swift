@@ -145,10 +145,10 @@ import Testing
         let usage = StorageUsage(
             totalBytes: 1_000_000_000, chatsBytes: 400_000_000, attachmentsBytes: 200_000_000,
             artifactsBytes: 0, enginesBytes: 200_000_000, backupsBytes: 100_000_000,
-            otherBytes: 100_000_000)
+            appBytes: 50_000_000, otherBytes: 50_000_000)
         let shares = StorageText.shares(usage)
         #expect(shares.map(\.part) == StorageText.Part.allCases)
-        #expect(shares.map(\.share) == [0.4, 0.2, 0, 0.2, 0.1, 0, 0.1])
+        #expect(shares.map(\.share) == [0.4, 0.2, 0, 0.2, 0.1, 0, 0.05, 0.05])
         #expect(
             StorageText.shares(
                 StorageUsage(
@@ -157,10 +157,24 @@ import Testing
             ).isEmpty)
     }
 
+    @Test func storageDecodesNestItselfAsRequired() throws {
+        let fields = """
+            "total_bytes": 9, "chats_bytes": 1, "attachments_bytes": 1, "artifacts_bytes": 1,
+            "engines_bytes": 1, "backups_bytes": 1, "logs_bytes": 1, "other_bytes": 1
+            """
+        let usage = try JSONDecoder().decode(
+            StorageUsage.self, from: Data("{\(fields), \"app_bytes\": 1}".utf8))
+        #expect(usage.appBytes == 1)
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(StorageUsage.self, from: Data("{\(fields)}".utf8))
+        }
+    }
+
     @Test func ledgerNamesPartsAndSharesInWholePercents() {
         #expect(
             StorageText.Part.allCases.map(\.name) == [
-                "Chats", "Attachments", "Artifacts", "Engines", "Backups", "Logs", "Other",
+                "Chats", "Attachments", "Artifacts", "Engines", "Backups", "Logs", "Nest itself",
+                "Other",
             ])
         #expect(StorageText.share(0) == "0%")
         #expect(StorageText.share(0.0004) == "<1%")
@@ -174,11 +188,13 @@ import Testing
         let lines = StorageText.ledger(usage)
         #expect(lines.map(\.part) == StorageText.Part.allCases)
         #expect(
-            lines.map(\.size) == ["14 MB", "2 MB", "8 KB", "0 bytes", "0 bytes", "3 MB", "392 KB"])
-        #expect(lines.map(\.share) == ["74%", "8%", "<1%", "0%", "0%", "16%", "2%"])
+            lines.map(\.size) == [
+                "14 MB", "2 MB", "8 KB", "0 bytes", "0 bytes", "3 MB", "0 bytes", "392 KB",
+            ])
+        #expect(lines.map(\.share) == ["74%", "8%", "<1%", "0%", "0%", "16%", "0%", "2%"])
         let empty = StorageUsage(
             totalBytes: 0, chatsBytes: 0, attachmentsBytes: 0, artifactsBytes: 0, otherBytes: 0)
-        #expect(StorageText.ledger(empty).map(\.share) == Array(repeating: "0%", count: 7))
+        #expect(StorageText.ledger(empty).map(\.share) == Array(repeating: "0%", count: 8))
     }
 
     @Test func ledgerSegmentsKeepTinyPartsVisibleAndFillTheWidth() {
@@ -271,9 +287,9 @@ import Testing
     @Test func pagesHaveTitlesAndSearchFindsRows() {
         #expect(
             SettingsPage.fixed.map(\.title) == [
-                "General", "Appearance", "Notifications", "Agents", "Computer use",
-                "Terminal agents", "Usage", "Performance", "Storage", "Pixies", "Accounts",
-                "Devices", "Keyboard shortcuts", "Configuration", "Features",
+                "General", "Accounts", "Appearance", "Notifications", "Agents", "Computer use",
+                "Terminal agents", "Usage", "Performance", "Storage", "Pixies", "Devices",
+                "Keyboard shortcuts", "Configuration", "Features",
             ])
         // B97: plugins, marketplaces, skills, MCP servers and connectors live there now.
         for word in ["plugins", "marketplaces", "skills", "mcp servers", "connectors", "hooks"] {

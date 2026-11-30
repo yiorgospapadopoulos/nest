@@ -25,7 +25,7 @@ struct AccountsPage: View {
     }
 }
 
-/// An engine's accounts as a radio group: the check marks the one turns run on, and a click
+/// An engine's accounts as a radio group: the mark is on the one turns run on, and a click
 /// on another signed-in row moves it. Then Add and the Resets menu.
 private struct EngineAccounts: View {
     let provider: String
@@ -36,6 +36,7 @@ private struct EngineAccounts: View {
         let engine = AccountText.engine(provider)
         SettingsSection(title: "", bare: true) {
             AccountsHeader(engine: provider, title: engine)
+                .settingsHelp(AccountText.pickAccountHelp)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(store.accounts(of: provider)) { account in
                     AccountRow(account: account)
@@ -224,7 +225,7 @@ private enum AccountConfirmation: Identifiable {
     var id: Self { self }
 }
 
-/// One account: the check and its mark, its title with the plan and email, then its two
+/// One account: the radio mark and its avatar, its title with the plan and email, then its two
 /// limits and login, or what signing in waits on, and its menu.
 private struct AccountRow: View {
     let account: EngineAccount
@@ -237,7 +238,7 @@ private struct AccountRow: View {
             title: account.title, detail: AccountText.detail(account),
             rename: rename
         ) {
-            SettingsCheckBox(on: account.active)
+            SettingsRadio(on: account.active)
                 .accessibilityElement()
                 .accessibilityLabel(
                     "Use \(account.title) for \(AccountText.engine(account.provider))"
@@ -571,7 +572,9 @@ private struct MoreEngineRow: View {
                     Fireflies()
                 }
                 StatusLabel(
-                    tone: setup.ready ? .review : .done, label: setup.state, hollow: !setup.ready)
+                    tone: setup.ready ? .review : .done, label: setup.state, hollow: !setup.ready
+                )
+                .settingsHelp(setup.stateHelp)
                 action
             }
         }

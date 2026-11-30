@@ -14,7 +14,7 @@ public enum StorageText {
     }
 
     public enum Part: Sendable, Hashable, CaseIterable {
-        case chats, attachments, artifacts, engines, backups, logs, other
+        case chats, attachments, artifacts, engines, backups, logs, app, other
 
         public var name: String {
             switch self {
@@ -24,7 +24,18 @@ public enum StorageText {
             case .engines: "Engines"
             case .backups: "Backups"
             case .logs: "Logs"
+            case .app: "Nest itself"
             case .other: "Other"
+            }
+        }
+
+        /// What the part holds, shown while the pointer rests on its name (B173).
+        public var help: String? {
+            switch self {
+            case .app: "The background service and the Python it runs on. Nest needs it to run."
+            case .other:
+                "The shared browser's profile, your pixies' files and the General chats' folder."
+            default: nil
             }
         }
     }
@@ -73,7 +84,8 @@ public enum StorageText {
         [
             (.chats, usage.chatsBytes), (.attachments, usage.attachmentsBytes),
             (.artifacts, usage.artifactsBytes), (.engines, usage.enginesBytes),
-            (.backups, usage.backupsBytes), (.logs, usage.logsBytes), (.other, usage.otherBytes),
+            (.backups, usage.backupsBytes), (.logs, usage.logsBytes), (.app, usage.appBytes),
+            (.other, usage.otherBytes),
         ]
     }
 
@@ -100,6 +112,18 @@ public enum PixieSettingsText {
     public static let maxRunningChoices = [1, 2, 3, 5]
     public static let maxPerDayChoices = [3, 5, 10, 20]
     public static let habitUsageChoices = [70, 80, 90, 100]
+
+    /// The hover text of the rows of "New pixies start with" and Habits (B173).
+    public static let modelHelp =
+        "The Claude model a new pixie runs on. Each pixie can change its own."
+    public static let autonomyHelp = "What a new pixie may do with the chats in your projects."
+    public static let projectFilesHelp =
+        "Whether a new pixie may edit your projects, only read them, or work only in its own folder."
+    public static let maxRunningHelp =
+        "The most chats one pixie may have running at the same time."
+    public static let maxPerDayHelp = "The most chats one pixie may start in a day."
+    public static let habitUsageHelp =
+        "Counts your 5-hour and weekly Claude limits. If either is over this, the habit skips that run."
 
     /// The choices, with a value the daemon holds that is not one of them, in order.
     public static func choices(_ base: [Int], including value: Int?) -> [Int] {
@@ -148,6 +172,10 @@ public enum AccountText {
         case nil: "Not checked"
         }
     }
+
+    /// The hover text on Claude's and Codex's section titles (B173).
+    public static let pickAccountHelp =
+        "Chats run on the selected account. Pick another to switch."
 
     /// "5 hour 64% · 23:40"; a window past its reset, or without a reset time, has no time.
     public static func limitLine(_ limit: AccountLimit, now: Date, calendar: Calendar) -> String {

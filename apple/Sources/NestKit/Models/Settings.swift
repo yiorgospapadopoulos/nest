@@ -12,11 +12,15 @@ public struct StorageUsage: Codable, Sendable, Hashable {
     /// Copies of the database and of changed config files.
     public var backupsBytes: Int
     public var logsBytes: Int
+    /// A released install's own service and the Python it runs on (B173); none in a checkout.
+    public var appBytes: Int
+    /// The shared browser's profile, the pixies' files and General's chats' folder.
     public var otherBytes: Int
 
     public init(
         totalBytes: Int, chatsBytes: Int, attachmentsBytes: Int, artifactsBytes: Int,
-        enginesBytes: Int = 0, backupsBytes: Int = 0, logsBytes: Int = 0, otherBytes: Int
+        enginesBytes: Int = 0, backupsBytes: Int = 0, logsBytes: Int = 0, appBytes: Int = 0,
+        otherBytes: Int
     ) {
         self.totalBytes = totalBytes
         self.chatsBytes = chatsBytes
@@ -25,6 +29,7 @@ public struct StorageUsage: Codable, Sendable, Hashable {
         self.enginesBytes = enginesBytes
         self.backupsBytes = backupsBytes
         self.logsBytes = logsBytes
+        self.appBytes = appBytes
         self.otherBytes = otherBytes
     }
 
@@ -36,6 +41,7 @@ public struct StorageUsage: Codable, Sendable, Hashable {
         case enginesBytes = "engines_bytes"
         case backupsBytes = "backups_bytes"
         case logsBytes = "logs_bytes"
+        case appBytes = "app_bytes"
         case otherBytes = "other_bytes"
     }
 }
