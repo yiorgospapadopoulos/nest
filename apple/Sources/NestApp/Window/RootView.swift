@@ -151,6 +151,11 @@ struct ShellView: View {
             }
         }
         .onChange(of: shell.model.local.isFirstRun, initial: true) { shell.startGuideIfFirstRun() }
+        .onChange(of: shell.releaseNoteDue && content == .projects, initial: true) { _, due in
+            if due {
+                shell.show(.releaseNote)
+            }
+        }
         // What needs the user, and the pixies' unread reports that need action (B42).
         .onChange(
             of: [shell.sessions.attention(), shell.reports.unreadActions()], initial: true
