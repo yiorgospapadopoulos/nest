@@ -83,6 +83,7 @@ pub struct AppState {
     pub settings_path: PathBuf,
     pub settings: Mutex<Settings>,
     pub pill_size: Mutex<window::PillSize>,
+    pub pill_home: Mutex<window::PillHome>,
     /// The last maximized state sent to each window (`nest://maximized`).
     pub maximized: Mutex<HashMap<String, bool>>,
     /// Whether GTK's scale follows the display's while Nest runs: Nest chose XWayland and

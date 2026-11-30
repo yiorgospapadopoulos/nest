@@ -268,8 +268,71 @@ fn middle_of(position: (i32, i32), size: tauri::PhysicalSize<u32>) -> (f64, f64)
     )
 }
 
-/// Centres the pill window at the top of the primary monitor, `size.room` tall, taking
-/// clicks only on the pill's shape centred at its top.
+/// Where the pill hangs on a monitor: across all of it, from the top of its work area, so
+/// below a top bar.
+pub fn pill_strip(screen: Screen) -> Area {
+    Area {
+        x: screen.frame.x,
+        y: screen.work.y,
+        width: screen.frame.width,
+        height: screen.work.height,
+    }
+}
+
+/// What decides the pill's monitor (physical px): the main window's middle where it was
+/// last seen, and the monitor the pill was put on for it.
+#[derive(Default)]
+pub struct PillHome {
+    main_middle: Option<(f64, f64)>,
+    monitor: Option<Area>,
+}
+
+/// Notes where the main window is before it has moved: at `position` if given (where it was
+/// last time, as a window that starts hidden is not there yet), else where it is now.
+pub fn pill_starts_by_main(
+    main: &WebviewWindow,
+    position: Option<(i32, i32)>,
+) -> tauri::Result<()> {
+    let position = match position {
+        Some(position) => position,
+        None => {
+            let at = main.outer_position()?;
+            (at.x, at.y)
+        }
+    };
+    // The inside's size, known before the window is first shown; it has no frame.
+    let middle = middle_of(position, main.inner_size()?);
+    let state = main.state::<AppState>();
+    state.pill_home.lock().unwrap().main_middle = Some(middle);
+    Ok(())
+}
+
+/// The pill follows the main window, now at `position`, to another monitor. A hidden or
+/// minimised window does not move, so the pill stays on the monitor Nest was last on.
+pub fn pill_follows_main(main: &Window, position: (i32, i32)) -> tauri::Result<()> {
+    let middle = middle_of(position, main.outer_size()?);
+    let state = main.state::<AppState>();
+    let before = {
+        let mut home = state.pill_home.lock().unwrap();
+        home.main_middle = Some(middle);
+        home.monitor
+    };
+    // Most moves stay on the monitor, and need no look at the monitors.
+    if before.is_some_and(|monitor| distance_squared(monitor, middle) == 0.0) {
+        return Ok(());
+    }
+    let now = screen_at(middle, &screens(main.available_monitors()?)).map(|screen| screen.frame);
+    if now != before {
+        if let Some(pill) = main.app_handle().get_webview_window(PILL) {
+            let size = *state.pill_size.lock().unwrap();
+            place_pill(&pill, size)?;
+        }
+    }
+    Ok(())
+}
+
+/// Centres the pill window on the monitor the main window is on, at the top of its work
+/// area, `size.room` tall, taking clicks only on the pill's shape centred at its top.
 ///
 /// The window keeps one width and grows only downwards: when it grew sideways on hover, a
 /// click already on its way was handled against the moved page and missed the strip. The
@@ -281,23 +344,20 @@ pub fn place_pill(pill: &WebviewWindow, size: PillSize) -> tauri::Result<()> {
         room,
     } = size;
     let window_width = width.max(PILL_WINDOW_WIDTH);
-    let monitor = match pill.primary_monitor()? {
-        Some(monitor) => Some(monitor),
-        None => pill.current_monitor()?,
+    let screens = screens(pill.available_monitors()?);
+    let screen = {
+        let state = pill.state::<AppState>();
+        let mut home = state.pill_home.lock().unwrap();
+        let screen = home
+            .main_middle
+            .and_then(|middle| screen_at(middle, &screens));
+        home.monitor = screen.map(|screen| screen.frame);
+        screen
     };
-    // In physical px: the platform turns it into the window's own units, whose scale can
-    // differ from the monitor's after the display's scale changed while Nest ran.
-    let monitor = monitor.map(|monitor| {
-        let (origin, area) = (monitor.position(), monitor.size());
-        crate::platform::Area {
-            x: origin.x,
-            y: origin.y,
-            width: area.width as i32,
-            height: area.height as i32,
-        }
-    });
     let frame = crate::platform::Frame {
-        monitor,
+        // In physical px: the platform turns it into the window's own units, whose scale
+        // can differ from the monitor's after the display's scale changed while Nest ran.
+        monitor: screen.map(pill_strip),
         top: PILL_TOP_MARGIN,
         width: window_width.round() as i32,
         height: room.round() as i32,
@@ -550,6 +610,79 @@ mod tests {
             clamp_into((5000, 40), (1280, 820), (1920, 0, 2560, 1440)),
             (3200, 40)
         );
+    }
+
+    fn screen(frame: (i32, i32, i32, i32), bar: i32) -> Screen {
+        let (x, y, width, height) = frame;
+        Screen {
+            frame: Area {
+                x,
+                y,
+                width,
+                height,
+            },
+            work: Area {
+                x,
+                y: y + bar,
+                width,
+                height: height - bar,
+            },
+        }
+    }
+
+    // Regression (B176.1, the first outside tester): the pill went to the primary monitor,
+    // or with none to whichever it was on, so it showed on a monitor Nest was not on.
+    #[test]
+    fn the_pill_lives_on_the_monitor_under_the_main_window_s_middle() {
+        let left = screen((0, 0, 1920, 1080), 32);
+        let right = screen((1920, 0, 2560, 1440), 0);
+        let both = [left, right];
+        let size = tauri::PhysicalSize::new(1280, 820);
+        assert_eq!(screen_at(middle_of((100, 100), size), &both), Some(left));
+        assert_eq!(screen_at(middle_of((2400, 300), size), &both), Some(right));
+        // Across the edge: the side its middle is on.
+        assert_eq!(screen_at(middle_of((1200, 100), size), &both), Some(left));
+        assert_eq!(screen_at(middle_of((1400, 100), size), &both), Some(right));
+        // Its middle off every monitor: the nearest.
+        assert_eq!(screen_at(middle_of((-900, 100), size), &both), Some(left));
+        assert_eq!(screen_at(middle_of((2400, 1300), size), &both), Some(right));
+        assert_eq!(screen_at((0.0, 0.0), &[]), None);
+
+        // Two 4K monitors at 2x, the window on the right half of the left one: asked in
+        // GTK's units, this point is past the left monitor.
+        let left = screen((0, 0, 3840, 2160), 64);
+        let right = screen((3840, 0, 3840, 2160), 64);
+        let size = tauri::PhysicalSize::new(1600, 1200);
+        assert_eq!(
+            screen_at(middle_of((2000, 400), size), &[left, right]),
+            Some(left)
+        );
+    }
+
+    // Regression (B176.1, the first outside tester): the pill hung from the monitor's very
+    // top, behind a top bar.
+    #[test]
+    fn the_pill_hangs_from_the_top_of_the_work_area() {
+        // A top bar: centred on the monitor, below the bar.
+        let strip = pill_strip(screen((1920, 200, 2560, 1440), 48));
+        assert_eq!((strip.x, strip.y, strip.width), (1920, 248, 2560));
+        // A dock on the left takes work area but not the pill's centre.
+        let docked = Screen {
+            frame: Area {
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+            },
+            work: Area {
+                x: 70,
+                y: 0,
+                width: 1850,
+                height: 1080,
+            },
+        };
+        let strip = pill_strip(docked);
+        assert_eq!((strip.x, strip.y, strip.width), (0, 0, 1920));
     }
 
     #[test]

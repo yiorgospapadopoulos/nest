@@ -433,13 +433,14 @@ pub struct Area {
     pub height: i32,
 }
 
-/// A window centred at the top of a monitor, how big it is in logical px, and its
-/// corners' radius.
+/// A window centred at the top of a monitor's work area, how big it is in logical px, and
+/// its corners' radius.
 #[derive(Clone, Copy, Debug)]
 pub struct Frame {
-    /// The monitor; None for the screen's origin.
+    /// What the window is centred at the top of: a monitor's width, from the top of its
+    /// work area; None for the screen's origin.
     pub monitor: Option<Area>,
-    /// From the monitor's top, logical px.
+    /// From that top, logical px.
     pub top: i32,
     pub width: i32,
     pub height: i32,
