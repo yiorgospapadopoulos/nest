@@ -85,6 +85,8 @@ PS_TIMEOUT_SECONDS = 3.0
 type ProcessParents = Callable[[], Awaitable[Mapping[int, int]]]
 # A process's session id.
 type SessionOf = Callable[[int], int]
+# A process's control group; None where it cannot be told.
+type GroupOf = Callable[[int], str | None]
 
 
 async def process_parents(
@@ -123,6 +125,15 @@ def session_of(pid: int) -> int:
         return pid
 
 
+def group_of(pid: int, proc: Path = Path("/proc")) -> str | None:
+    """The process's control group, which on Linux it keeps from what started it, whatever
+    session it moves to; None when it cannot be read, as on macOS, which has none."""
+    try:
+        return (proc / str(pid) / "cgroup").read_text(encoding="utf-8").strip() or None
+    except (OSError, ValueError):
+        return None
+
+
 def runs_under(pid: int, ancestor: int, parents: Mapping[int, int]) -> bool:
     """Whether `ancestor` is `pid` or one of its parents."""
     seen: set[int] = set()
@@ -136,17 +147,25 @@ def runs_under(pid: int, ancestor: int, parents: Mapping[int, int]) -> bool:
 
 
 def runs_under_daemon(
-    pid: int, daemon_pid: int, parents: Mapping[int, int], session: SessionOf
+    pid: int, daemon_pid: int, parents: Mapping[int, int], session: SessionOf, group: GroupOf
 ) -> bool:
     """Runs under the daemon, or is in a session whose leader runs under the daemon or is
-    gone (a terminal's or an app's session keeps its leader; an app launchd starts leads
-    its own)."""
+    gone (a terminal's session keeps its leader; an app launchd starts leads its own).
+
+    A gone leader is no sign of Nest on Linux: the app's update helper leads a session,
+    opens the app in it and ends, and some desktops start every app that way. There the
+    control group tells, as an agent's command stays in the daemon's whatever it detaches
+    from: a process in another one was not started by Nest.
+    """
     if runs_under(pid, daemon_pid, parents):
         return True
     leader = session(pid)
     if leader == pid:
         return False
-    return leader not in parents or runs_under(leader, daemon_pid, parents)
+    if leader in parents:
+        return runs_under(leader, daemon_pid, parents)
+    own, other = group(daemon_pid), group(pid)
+    return own is None or other is None or own == other
 
 
 class PrivateSocket:
@@ -236,6 +255,7 @@ class TokenSocket(PrivateSocket):
         peer_pid: PeerPid = read_peer_pid,
         parents: ProcessParents = process_parents,
         session: SessionOf = session_of,
+        group: GroupOf = group_of,
         close_wait: float = CLOSE_WAIT,
     ) -> None:
         """`tokens` gives the current token for each connection; `uid` is who may ask
@@ -249,6 +269,7 @@ class TokenSocket(PrivateSocket):
         self._peer_pid = peer_pid
         self._parents = parents
         self._session = session
+        self._group = group
         # One token read at a time: a token that needs rotating is rotated once.
         self._reading = asyncio.Lock()
 
@@ -273,7 +294,7 @@ class TokenSocket(PrivateSocket):
             logger.warning("refused a token request from process %d, which has exited", pid)
             return
         # Unlike outside.sock, a process left to launchd may ask: the Mac app is one.
-        if runs_under_daemon(pid, self._daemon_pid, parents, self._session):
+        if runs_under_daemon(pid, self._daemon_pid, parents, self._session, self._group):
             logger.warning("refused a token request from process %d, inside Nest", pid)
             return
         async with self._reading:

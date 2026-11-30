@@ -18,11 +18,13 @@ from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 
 from nestd.auth.token_socket import (
+    GroupOf,
     PeerPid,
     PeerUid,
     PrivateSocket,
     ProcessParents,
     SessionOf,
+    group_of,
     process_parents,
     read_peer_pid,
     read_peer_uid,
@@ -53,6 +55,7 @@ class ClientSocket(PrivateSocket):
         peer_pid: PeerPid = read_peer_pid,
         parents: ProcessParents = process_parents,
         session: SessionOf = session_of,
+        group: GroupOf = group_of,
     ) -> None:
         super().__init__(path, what="outside clients' tokens")
         self._issue = issue
@@ -62,6 +65,7 @@ class ClientSocket(PrivateSocket):
         self._peer_pid = peer_pid
         self._parents = parents
         self._session = session
+        self._group = group
 
     async def respond(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         sock = writer.get_extra_info("socket")
@@ -107,4 +111,4 @@ class ClientSocket(PrivateSocket):
         under the daemon (`runs_under_daemon`)."""
         if parents.get(pid, 1) <= 1:
             return True
-        return runs_under_daemon(pid, self._daemon_pid, parents, self._session)
+        return runs_under_daemon(pid, self._daemon_pid, parents, self._session, self._group)

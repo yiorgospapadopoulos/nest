@@ -20,6 +20,7 @@ from nestd.auth.token_socket import (
     TokenSocket,
     TokenSocketError,
     TokenSource,
+    group_of,
     process_parents,
     read_peer_uid,
 )
@@ -46,12 +47,14 @@ def serving(
     *,
     parents: Mapping[int, int] | None = None,
     sessions: Mapping[int, int] | None = None,
+    groups: Mapping[int, str] | None = None,
     uid: int | None = None,
     peer_uid: PeerUid = read_peer_uid,
     close_wait: float = CLOSE_WAIT,
 ) -> TokenSocket:
     """A token socket that sees the asker as process 900 in the given process tree, as
-    every test connects from this test process."""
+    every test connects from this test process. No control group is known unless `groups`
+    names it, as on macOS."""
     tree = {ASKER: 80, 80: 1} if parents is None else parents
 
     async def read_parents() -> Mapping[int, int]:
@@ -64,6 +67,7 @@ def serving(
         peer_pid=lambda _: ASKER,
         parents=read_parents,
         session=lambda pid: (sessions or {}).get(pid, pid),
+        group=lambda pid: (groups or {}).get(pid),
         uid=uid,
         peer_uid=peer_uid,
         close_wait=close_wait,
@@ -225,6 +229,63 @@ async def test_a_process_in_an_agents_session_gets_no_token(folder: Path) -> Non
     finally:
         await server.stop()
     assert calls == []
+
+
+async def test_an_app_whose_session_leader_is_gone_gets_the_token_on_linux(folder: Path) -> None:
+    """Regression (2026-11-30): after an update on Linux the app is opened by a helper that
+    leads its session and then ends, and some desktops start every app that way. The daemon
+    took it for an agent's command and refused it, so the app said the background service
+    was not running. Its control group says Nest did not start it."""
+    _, source = tokens("tok")
+    server = serving(
+        folder / SOCKET_NAME,
+        source,
+        parents={ASKER: 1, DAEMON: 1},
+        sessions={ASKER: 870},
+        groups={ASKER: "0::/app.slice/app-nest.scope", DAEMON: "0::/app.slice/nest.service"},
+    )
+    await server.start()
+    try:
+        assert await ask(folder / SOCKET_NAME) == b"tok\n"
+    finally:
+        await server.stop()
+
+
+@pytest.mark.parametrize(
+    "groups",
+    [
+        # Still in the daemon's control group: an agent's command began it.
+        {ASKER: "0::/app.slice/nest.service", DAEMON: "0::/app.slice/nest.service"},
+        # Nothing tells, as on macOS.
+        {},
+        {DAEMON: "0::/app.slice/nest.service"},
+    ],
+)
+async def test_what_an_agents_command_left_behind_gets_no_token(
+    folder: Path, groups: Mapping[int, str]
+) -> None:
+    """Its shell led the session and is gone (B159 R02)."""
+    calls, source = tokens("secret-token")
+    server = serving(
+        folder / SOCKET_NAME,
+        source,
+        parents={ASKER: 1, DAEMON: 1},
+        sessions={ASKER: 870},
+        groups=groups,
+    )
+    await server.start()
+    try:
+        assert await ask(folder / SOCKET_NAME) == b""
+    finally:
+        await server.stop()
+    assert calls == []
+
+
+def test_a_control_group_is_read_from_proc_and_unknown_without_it(tmp_path: Path) -> None:
+    (tmp_path / "900").mkdir()
+    (tmp_path / "900" / "cgroup").write_text("0::/app.slice/nest.service\n", encoding="utf-8")
+    assert group_of(900, tmp_path) == "0::/app.slice/nest.service"
+    assert group_of(901, tmp_path) is None
 
 
 async def test_a_caller_that_already_exited_gets_no_token(folder: Path) -> None:

@@ -345,6 +345,7 @@ async def serve(
         peer_pid=lambda _: 900,
         parents=read_parents,
         session=lambda pid: (sessions or {}).get(pid, pid),
+        group=lambda _: None,
     )
     await server.start()
     return server
@@ -410,6 +411,7 @@ async def test_a_process_list_that_times_out_is_a_plain_refusal(
         peer_pid=lambda _: 900,
         parents=slow_parents,
         session=lambda pid: pid,
+        group=lambda _: None,
     )
     await server.start()
     try:
