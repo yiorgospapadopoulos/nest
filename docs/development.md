@@ -7,10 +7,10 @@ For working on Nest itself. To use it, see the [README](../README.md) and [Using
 | Path | What |
 |---|---|
 | `daemon/` | Python daemon (FastAPI, websockets, Claude Agent SDK, Codex app-server, SQLite). Runs on the Mac as a background service. |
-| `web/` | The web app (React, TypeScript, Vite), served by the daemon: the iPhone PWA, the Linux app's interface and the Mac app's chat panes. |
+| `web/` | The web app (React, TypeScript, Vite), served by the daemon: the phone PWA, the Linux app's interface and the Mac app's chat panes. |
 | `apple/` | Native Mac app: a Swift package with the `NestKit` logic library and the `NestApp` SwiftUI executable; its chat transcripts are the web chat in web views. |
 | `desktop/` | Linux desktop app (Tauri 2, Rust) around the web UI's desktop layout (`web/desktop.html`), built in Docker. |
-| `design/` | `tokens.toml`, the design tokens shared by both clients (`make tokens` regenerates the CSS and Swift outputs). Both clients use the `[colors.mac]` palette and lane colours; the Mac also its `mac_*` radii and spacing (Swift `DesignTokens.Colors.Mac`), the iPhone its `phone_*` type sizes, row height and card radius (CSS `--typography-size-phone-*`, `--spacing-phone-row`, `--radius-phone-card`). The iPhone no longer offers glass themes or wallpapers; their token tables are still generated but unused. |
+| `design/` | `tokens.toml`, the design tokens shared by both clients (`make tokens` regenerates the CSS and Swift outputs). Both clients use the `[colors.mac]` palette and lane colours; the Mac also its `mac_*` radii and spacing (Swift `DesignTokens.Colors.Mac`), the phone its `phone_*` type sizes, row height and card radius (CSS `--typography-size-phone-*`, `--spacing-phone-row`, `--radius-phone-card`). The iPhone no longer offers glass themes or wallpapers; their token tables are still generated but unused. |
 
 ## Prerequisites
 
@@ -19,7 +19,7 @@ For working on Nest itself. To use it, see the [README](../README.md) and [Using
 - Claude Code, logged in with your subscription
 - Optional, for Codex chats: a Codex login with a ChatGPT plan (Settings > Accounts > Codex > Sign in on the Mac, or `codex login`). The Codex binary comes with the daemon's dependencies (`openai-codex-cli-bin`), so nothing else is installed.
 - Optional, for the other engines (OpenCode, Gemini CLI, Copilot CLI, Grok Build): nothing to install; `make install` fetches the versions Nest lists with npm (see More engines). Antigravity is downloaded on first use. Cursor agent is the exception: Nest does not fetch it, so it needs your own install of Cursor's CLI (`agent`). `nestd engines registry` shows where the ACP Registry lists newer versions than Nest pins
-- Xcode 27 or later (Mac app), Tailscale (iPhone access), the `gh` CLI logged in (pull requests)
+- Xcode 27 or later (Mac app), Tailscale (phone access), the `gh` CLI logged in (pull requests)
 
 ## Development
 
@@ -108,7 +108,7 @@ The app's only entitlement is the microphone, for dictation (`apple/support/Nest
 
 ## The Mac app
 
-The app icon is the nightshade pixie in the standard violet on a black tile, the same in every appearance and icon style. `nestd design icon` (`make icon`) renders it from `design/mascots.toml` without an image library: `apple/support/AppIcon-1024.png` and the `.icns` built from it, the sprite alone for `apple/support/AppIcon.icon`, and the iPhone's `web/build/icons`. `make app` compiles the `.icon` bundle with `actool` into the app's `Assets.car`, which macOS 26 draws the Dock and Finder icon from; `actool` also writes flat images into it for macOS 15, the oldest the app runs on. The committed PNGs must match a fresh render (a daemon test checks), so run `make icon` after changing the sprite.
+The app icon is the nightshade pixie in the standard violet on a black tile, the same in every appearance and icon style. `nestd design icon` (`make icon`) renders it from `design/mascots.toml` without an image library: `apple/support/AppIcon-1024.png` and the `.icns` built from it, the sprite alone for `apple/support/AppIcon.icon`, and the phone's `web/build/icons`. `make app` compiles the `.icon` bundle with `actool` into the app's `Assets.car`, which macOS 26 draws the Dock and Finder icon from; `actool` also writes flat images into it for macOS 15, the oldest the app runs on. The committed PNGs must match a fresh render (a daemon test checks), so run `make icon` after changing the sprite.
 
 The Mac app gets its device token from the running daemon over a private socket, so it never asks for the login keychain password. When the daemon is not running, the window shows it as unreachable with Start Nest service, and the app asks for the token again once the daemon is up. `make app` signs the app with a self-signed code-signing certificate named `Nest Local Signing` when the login keychain has one (Certificate Assistant > Create a Certificate, Self-Signed Root, Code Signing, then Always Trust for Code Signing in Keychain Access), else with `Harness Local Signing`, the one made before the rename, and ad hoc otherwise. It needs no Apple account. Every build runs under the hardened runtime with the release's entitlements, so a developer build meets the same limits as a release.
 
@@ -149,7 +149,7 @@ uv run nestd pair               # print a one-time pairing code for a new device
 
 ## A daemon on another machine
 
-The Mac app can use a Nest daemon on another machine on the tailnet (a second Mac now, a Linux box later) instead of the one on this Mac, one at a time. That machine needs its own Nest install with the service running, its own `tailscale serve --bg 8765` (what Share with my devices runs; see iPhone in the [README](../README.md#iphone)), its own clones of the repos and its own `~/.config/nest` (nothing syncs between machines), and its own `claude`, `codex` and `gh` logins.
+The Mac app can use a Nest daemon on another machine on the tailnet (a second Mac now, a Linux box later) instead of the one on this Mac, one at a time. That machine needs its own Nest install with the service running, its own `tailscale serve --bg 8765` (what Share with my devices runs; see Phone in the [README](../README.md#phone)), its own clones of the repos and its own `~/.config/nest` (nothing syncs between machines), and its own `claude`, `codex` and `gh` logins.
 
 - **Token:** each remote's device token is a login Keychain item the app makes itself (service `nest`, account `remote-device-token <address>`), read without a prompt also by later builds signed with the same local identity. This Mac's daemon still hands its token over `token.sock`. `NEST_DAEMON_URL` and `NEST_DATA_DIR` stay a launch-time override for This Mac only (test daemons).
 - `GET /api/health` answers `machine`, the daemon machine's name (macOS's computer name, else the host name without `.local`).
@@ -178,7 +178,7 @@ Nest was called harness until October 2026. What it kept under the old name move
 - **Keychain.** A secret missing under the service `nest` is read from `harness` and written under `nest`; the old item stays.
 - **Phone and worktrees.** A phone paired before keeps working: its `harness_token` cookie is still accepted. Worktrees made before (`<repo>/.claude/worktrees/harness-<id>`) are still Nest's own.
 - **Mac app.** `make install-app` installs `/Applications/Nest.app` (bundle id `local.nest.app`) and removes `/Applications/Harness.app`. On its first launch Nest copies the old app's settings (`local.harness.app`, keeping any it already has, with background paths following) and its backgrounds folder (`~/Library/Application Support/local.harness.app/`, left in place). macOS asks again for microphone and speech recognition, which belong to the app's bundle id.
-- **iPhone app.** Choices saved on the device (`harness.appearance`, `harness.drafts`, `harness.foldedTeams`, `harness.showAutomatedChats`) are moved to `nest.*` on the first start; the old offline cache is dropped. A Home Screen icon added before keeps its old name until it is added again.
+- **Phone app.** Choices saved on the device (`harness.appearance`, `harness.drafts`, `harness.foldedTeams`, `harness.showAutomatedChats`) are moved to `nest.*` on the first start; the old offline cache is dropped. A home screen icon added before keeps its old name until it is added again.
 
 ## API overview
 
