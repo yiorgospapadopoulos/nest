@@ -372,8 +372,12 @@ struct SettingsSection<Content: View>: View {
     let title: String
     /// Rows draw their own lines; other content, such as a list, goes in bare.
     var bare = false
+    /// What the title means, shown while the pointer rests on it (B173).
+    var help: String?
     /// A quiet note at the title's far end, with its symbol, such as "Drag to reorder".
     var hint: (symbol: String, text: String)?
+    /// A quiet link at the title's far end to a related page (B173).
+    var link: (text: String, action: @MainActor () -> Void)?
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -383,10 +387,26 @@ struct SettingsSection<Content: View>: View {
                     Text(title)
                         .font(.ui(11, .semibold))
                         .foregroundStyle(Palette.t2)
+                        .settingsHelp(help)
                     if let hint {
                         Spacer(minLength: 8)
                         Image(systemName: hint.symbol).font(.system(size: 9))
                         Text(hint.text).font(.ui(11))
+                    }
+                    if let link {
+                        Spacer(minLength: 8)
+                        // At the title's size: LinkButtonStyle sets a row's.
+                        Button(action: link.action) {
+                            HoverReader { hovering in
+                                Text(link.text)
+                                    .font(.ui(11))
+                                    .foregroundStyle(Palette.link)
+                                    .underline(hovering)
+                                    .contentShape(Rectangle())
+                                    .pointerStyle(.link)
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .foregroundStyle(Palette.t3)
@@ -407,6 +427,8 @@ struct SettingsSection<Content: View>: View {
 /// the right, over a thin line.
 struct SettingsRow<Leading: View, Control: View>: View {
     let label: String
+    /// What the label means, shown while the pointer rests on it (B173).
+    var help: String?
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let control: () -> Control
 
@@ -417,6 +439,7 @@ struct SettingsRow<Leading: View, Control: View>: View {
                 Text(label)
                     .font(.ui(TypeSize.ui, .medium))
                     .fixedSize(horizontal: false, vertical: true)
+                    .settingsHelp(help)
             }
             Spacer(minLength: 8)
             HStack(spacing: 6) { control() }
@@ -428,8 +451,19 @@ struct SettingsRow<Leading: View, Control: View>: View {
 }
 
 extension SettingsRow where Leading == EmptyView {
-    init(label: String, @ViewBuilder control: @escaping () -> Control) {
-        self.init(label: label, leading: { EmptyView() }, control: control)
+    init(label: String, help: String? = nil, @ViewBuilder control: @escaping () -> Control) {
+        self.init(label: label, help: help, leading: { EmptyView() }, control: control)
+    }
+}
+
+extension View {
+    /// Plain text shown while the pointer rests here, with no mark of its own (B173).
+    @ViewBuilder func settingsHelp(_ text: String?) -> some View {
+        if let text {
+            help(text)
+        } else {
+            self
+        }
     }
 }
 
@@ -478,8 +512,7 @@ struct SettingsListRow<Leading: View, Trailing: View>: View {
     }
 }
 
-/// A boxed checkmark, filled while on: one of several choices, such as what the top bar
-/// shows or the account in use.
+/// A boxed checkmark, filled while on: several of many, such as what the top bar shows.
 struct SettingsCheckBox: View {
     let on: Bool
 
@@ -495,6 +528,18 @@ struct SettingsCheckBox: View {
                 .opacity(on ? 1 : 0)
         }
         .frame(width: 16, height: 16)
+    }
+}
+
+/// A ring, thick while on, so its centre reads as a dot: one of many, such as the account
+/// chats run on (B173).
+struct SettingsRadio: View {
+    let on: Bool
+
+    var body: some View {
+        Circle()
+            .strokeBorder(on ? Palette.t1 : Palette.t3, lineWidth: on ? 4.5 : 1.5)
+            .frame(width: 14, height: 14)
     }
 }
 
