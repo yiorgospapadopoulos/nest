@@ -125,7 +125,7 @@ public enum SettingsPage: Sendable, Hashable {
                 "Waiting on you", "Activity", "Advanced", "Mac app", "What changed",
             ]
         // The groups' and features' names come from the daemon, through `listed`.
-        case .features: ["New"]
+        case .features: ["New", "Release notes"]
         case .shortcuts:
             ["Restore defaults"] + ShortcutGroup.allCases.map(\.rawValue)
                 + ShortcutAction.allCases.map(\.title)

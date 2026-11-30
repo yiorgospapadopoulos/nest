@@ -1534,6 +1534,17 @@
             }
         }
 
+        /// None, so the note after an update never covers a sample.
+        func releaseNotes() async throws -> ReleaseNotes {
+            ReleaseNotes(releases: [])
+        }
+
+        func markReleaseNotesSeen(_ version: String, place: ReleaseNotesPlace) async throws
+            -> ReleaseNotes
+        {
+            ReleaseNotes(releases: [])
+        }
+
         func perf() async throws -> PerfView {
             lock.withLock { currentPerf() }
         }

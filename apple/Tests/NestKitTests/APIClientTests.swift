@@ -936,6 +936,14 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
             "POST", "/api/features/seen", body: #"{"ids":["branch-map","review"]}"#,
             response: Fixture.text("features")
         ) { _ = try await $0.markFeaturesShown(["branch-map", "review"]) },
+        // B175: release notes.
+        RouteCase(
+            "GET", "/api/release-notes", response: #"{"releases": [], "after_update": null}"#
+        ) { _ = try await $0.releaseNotes() },
+        RouteCase(
+            "POST", "/api/release-notes/seen", body: #"{"place":"note","version":"0.3.0"}"#,
+            response: #"{"releases": [], "after_update": null}"#
+        ) { _ = try await $0.markReleaseNotesSeen("0.3.0", place: .note) },
         // B115: Settings > Performance.
         RouteCase("GET", "/api/perf", response: Fixture.text("perf")) { _ = try await $0.perf() },
         RouteCase(
