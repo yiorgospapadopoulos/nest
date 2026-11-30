@@ -754,6 +754,19 @@ describe("the composer's menus", () => {
     expect(api.updateSession).not.toHaveBeenCalled();
   });
 
+  // B170: it opened Settings > Agents, which has no way to add one.
+  it("opens Add local model from the model list on Settings > Accounts", async () => {
+    const api = fakeApi();
+    await openDesktop({ chats: [session({ title: "Chat" })], panes: ["s1"], api });
+    const pane = await screen.findByRole("region", { name: "Chat" });
+    fireEvent.pointerDown(await within(pane).findByRole("button", { name: /^Model:/ }), {
+      button: 0,
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add local model…" }));
+    expect(await screen.findByRole("dialog", { name: "Add local model" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Accounts" })).toBeInTheDocument();
+  });
+
   it("opens the palette with /resume's search typed in, sending nothing", async () => {
     const api = fakeApi();
     const chats = [session({ title: "Fix the header" }), session({ id: "s2", title: "Tidy CSS" })];

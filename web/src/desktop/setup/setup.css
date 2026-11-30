@@ -131,10 +131,14 @@
 }
 .su-step {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   margin: 0;
   overflow-wrap: anywhere;
+}
+/* Beside the first line, also when the text wraps. */
+.su-step .su-mark {
+  margin-top: 2.5px;
 }
 .su-rows {
   display: flex;

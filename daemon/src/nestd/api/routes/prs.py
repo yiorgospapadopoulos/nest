@@ -4,7 +4,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel, ConfigDict
 
 from nestd.api.deps import Context, RequireDevice
-from nestd.prs.models import AutoMergeRequest, MergeRequest, PrListItem
+from nestd.prs.models import AutoMergeRequest, MergeCall, PrListItem
 from nestd.sessions.models import SendResult, Session
 
 router = APIRouter(prefix="/api", dependencies=[RequireDevice])
@@ -67,12 +67,15 @@ async def review_settings(session_id: str, body: ReviewSettings, ctx: Context) -
 
 
 @router.post("/sessions/{session_id}/merge")
-async def merge(session_id: str, ctx: Context, body: MergeRequest | None = None) -> Session:
-    """Merge the pull request with gh (squash by default). A movable chat stays open with its
-    worktree; any other session closes and its worktree is removed. A failed merge returns
+async def merge(session_id: str, ctx: Context, body: MergeCall | None = None) -> Session:
+    """Merge the pull request with gh (squash by default), only at `head`, the commit the
+    merge card showed (else the one Nest last read; 409 when Nest never read it). A movable
+    chat stays open with its worktree; any other session closes and its worktree is
+    removed. A failed merge, such as one refused because the pull request moved, returns
     502 with gh's stderr and changes nothing.
     """
-    return await ctx.prs.merge(session_id, body or MergeRequest())
+    call = body or MergeCall()
+    return await ctx.prs.merge(session_id, call, head=call.head)
 
 
 @router.patch("/sessions/{session_id}/pr/auto-merge")

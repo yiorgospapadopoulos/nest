@@ -283,7 +283,8 @@ public final class ApprovalsStore {
     public func merge(
         _ approval: Approval, method: MergeMethod = .squash, deleteBranch: Bool = false
     ) async throws -> Session {
-        let request = MergeRequest(method: method, deleteBranch: deleteBranch)
+        let request = MergeRequest(
+            method: method, deleteBranch: deleteBranch, head: approval.merge?.headSHA)
         let session = try await track(approval) {
             try await self.api.merge(approval.sessionID, request)
         }

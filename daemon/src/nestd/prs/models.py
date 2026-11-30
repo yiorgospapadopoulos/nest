@@ -143,6 +143,14 @@ class MergeRequest(BaseModel):
     delete_branch: bool = False
 
 
+class MergeCall(MergeRequest):
+    """A merge the user clicked."""
+
+    # The head the merge card showed, so GitHub refuses if commits landed since; without it
+    # (older apps), the head Nest last read (B172 item 14).
+    head: str | None = None
+
+
 class MergeWhenReady(MergeRequest):
     """A merge the user asked for once the checks pass (B149)."""
 

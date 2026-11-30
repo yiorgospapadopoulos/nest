@@ -7,6 +7,7 @@ import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Button } from "../../ui/controls.tsx";
 import { Menu } from "../../ui/Menu.tsx";
+import { useShell } from "../../shell/context.ts";
 import { SettingsListRow, SettingsSection } from "../rows.tsx";
 import { Glyph, StatusLabel, type StatusTone } from "../config/parts.tsx";
 import { Confirm } from "../../sheets/Alert.tsx";
@@ -31,7 +32,8 @@ const TONES: Record<ReturnType<typeof localState>["tone"], StatusTone> = {
  */
 export function LocalModelsSection() {
   const { state, actions } = useStore();
-  const [adding, setAdding] = useState(false);
+  // In the shell, so a chat's model list can open it too (B170).
+  const shell = useShell();
   useEffect(() => {
     void actions.loadLocalModels();
   }, [actions]);
@@ -51,7 +53,7 @@ export function LocalModelsSection() {
       <div className={has ? "dka-tools" : "dka-tools first"}>
         <Button
           onClick={() => {
-            setAdding(true);
+            shell.openAddLocal();
           }}
         >
           <Icon name="plus" />
@@ -59,10 +61,10 @@ export function LocalModelsSection() {
         </Button>
       </div>
       {has && list !== null && <p className="dka-note">{localNote(list.engine)}</p>}
-      {adding && (
+      {shell.addingLocal && (
         <AddLocalSheet
           onClose={() => {
-            setAdding(false);
+            shell.closeAddLocal();
           }}
         />
       )}

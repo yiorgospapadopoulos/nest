@@ -2,10 +2,13 @@
 
 Its model list comes from `/v1/models`. Which APIs it answers is found by posting an empty
 object to each: 404 or 405 means missing, anything else (400, 422...) present. The app is
-told by cheap signals: LM Studio answers `/api/v0/models` (context, tool use and vision per
-model), Ollama `/api/tags` (`/api/show` per model gives its tools, vision, thinking and
-size, `/api/ps` the context of a loaded one), llama.cpp `/props`. Embedding models are left
-out: they cannot chat.
+told by what only it answers (D206): LM Studio lists `models` at `/api/v1/models` (then
+`/api/v0/models` gives context, tool use and vision per model), Ollama says
+"Ollama is running" at `/` (`/api/show` per model gives its tools, vision, thinking and
+size, `/api/ps` the context of a loaded one), llama.cpp answers `/props`. Other servers
+answer some of the same paths: a server answering `/api/v0/models` and `/api/tags` is
+neither app (seen live), and LM Studio answers 200 to every path. A server that is none of
+them gets no name. Embedding models are left out: they cannot chat.
 """
 
 import asyncio
@@ -26,6 +29,7 @@ CHAT = "/v1/chat/completions"
 _MISSING = frozenset({404, 405})
 # Ollama runs every model with this context unless told otherwise (on Macs under 24 GiB).
 OLLAMA_DEFAULT_CONTEXT = 4096
+_OLLAMA_GREETING = "Ollama is running"
 _SIZE = re.compile(r"^(\d+(?:\.\d+)?)\s*[Bb]$")
 _HOST = re.compile(r"^[A-Za-z0-9.-]+$|^\[[0-9A-Fa-f:.]+\]$")
 
@@ -175,16 +179,16 @@ def _generic(entry: dict[str, JsonValue]) -> _Details:
 async def _app(
     client: httpx.AsyncClient, base: str, headers: dict[str, str], models: list[str]
 ) -> tuple[str | None, dict[str, _Details]]:
-    lm_studio = await _get(client, f"{base}/api/v0/models", headers)
-    if lm_studio is not None:
-        sizes = _sizes(await _get(client, f"{base}/api/v1/models", headers), "key", "size_bytes")
+    lm_studio = await _get(client, f"{base}/api/v1/models", headers)
+    if isinstance(obj(lm_studio).get("models"), list):
+        sizes = _sizes(lm_studio, "key", "size_bytes")
+        listed = await _get(client, f"{base}/api/v0/models", headers)
         return "LM Studio", {
             model: replace(found, size=sizes.get(model))
-            for model, found in _lm_studio(lm_studio).items()
+            for model, found in _lm_studio(listed).items()
         }
-    tags = await _get(client, f"{base}/api/tags", headers)
-    if tags is not None:
-        sizes = _sizes(tags, "name", "size")
+    if await _is_ollama(client, base, headers):
+        sizes = _sizes(await _get(client, f"{base}/api/tags", headers), "name", "size")
         return "Ollama", {
             model: replace(found, size=sizes.get(model))
             for model, found in (await _ollama(client, base, headers, models)).items()
@@ -206,7 +210,7 @@ def _sizes(answer: JsonValue | None, name: str, size: str) -> dict[str, int]:
     return found
 
 
-def _lm_studio(answer: JsonValue) -> dict[str, _Details]:
+def _lm_studio(answer: JsonValue | None) -> dict[str, _Details]:
     details: dict[str, _Details] = {}
     for raw in items(obj(answer).get("data")):
         entry = obj(raw)
@@ -261,6 +265,14 @@ def _llama_cpp(props: JsonValue) -> _Details:
         answer.get("n_ctx")
     )
     return _Details(context=context, vision=obj(answer.get("modalities")).get("vision") is True)
+
+
+async def _is_ollama(client: httpx.AsyncClient, base: str, headers: dict[str, str]) -> bool:
+    try:
+        response = await client.get(f"{base}/", headers=headers, timeout=TIMEOUT)
+    except httpx.HTTPError:
+        return False
+    return response.status_code == 200 and response.text.strip() == _OLLAMA_GREETING
 
 
 async def _get(client: httpx.AsyncClient, url: str, headers: dict[str, str]) -> JsonValue | None:

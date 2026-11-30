@@ -204,6 +204,7 @@ def check_tailscale(machine: Machine) -> Check:
 
 
 _SERVE_LIMIT = 20.0
+_REASON_LIMIT = 400
 _TAILSCALE_LINK = re.compile(r"https://login\.tailscale\.com/\S+")
 
 
@@ -230,7 +231,8 @@ def _root_port(serve_status: str) -> int | None:
 
 def share_on_tailnet(machine: Machine) -> Check:
     """`tailscale serve` for the user, so the guide needs no Terminal. The first time on a
-    tailnet Tailscale asks to turn HTTPS on: its link comes back to open.
+    tailnet Tailscale asks to turn HTTPS on: its link comes back to open. Any other failure
+    comes back in Tailscale's own words (B170).
     """
     program = _tailscale_program(machine)
     if program is None:
@@ -247,10 +249,14 @@ def share_on_tailnet(machine: Machine) -> Check:
             }
         )
     done = machine.command(program, "serve", "--bg", str(machine.port), limit=_SERVE_LIMIT)
-    link = _TAILSCALE_LINK.search(done.stdout + done.stderr)
     check = check_tailscale(machine)
-    if link is None or check.stage != "share":
+    if check.stage != "share":
         return check
+    link = _TAILSCALE_LINK.search(done.stdout + done.stderr)
+    if link is None:
+        said = " ".join((done.stderr.strip() or done.stdout.strip()).split())
+        reason = said[:_REASON_LIMIT] or f"it gave no reason (exit code {done.returncode})"
+        return check.model_copy(update={"message": f"Tailscale could not share Nest: {reason}"})
     return check.model_copy(
         update={
             "message": "Turn on HTTPS for your tailnet at this link, then share again.",

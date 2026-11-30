@@ -17,8 +17,8 @@ export function AddProjectPage() {
   const api = useApi();
   const bridge = useBridge();
   const shell = useShell();
-  // The daemon reads a leading ~ as this computer's home.
-  const [path, setPath] = useState("~/");
+  // Empty, so one press of Add cannot make the home folder a project (B170).
+  const [path, setPath] = useState("");
   const [adding, setAdding] = useState(false);
   const empty = path.trim() === "";
 

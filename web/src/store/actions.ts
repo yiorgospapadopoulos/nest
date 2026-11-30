@@ -84,7 +84,7 @@ import {
   saveUsageBarHidden,
 } from "./devicePrefs.ts";
 import { CLAUDE } from "./catalog.ts";
-import { storageChangeOf } from "../api/payloads.ts";
+import { mergeOf, storageChangeOf } from "../api/payloads.ts";
 import { isoDay } from "../format.ts";
 import { filterKey } from "./artifacts.ts";
 import { nudgeText } from "./selectors.ts";
@@ -1002,7 +1002,11 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
      */
     async merge(approval: Approval, number: number, deleteBranch = false): Promise<boolean> {
       const updated = await attempt(() =>
-        api.merge(approval.session_id, { method: "squash", delete_branch: deleteBranch }),
+        api.merge(approval.session_id, {
+          method: "squash",
+          delete_branch: deleteBranch,
+          ...headOf(approval),
+        }),
       );
       if (updated === null) return false;
       dispatch({ type: "session", session: updated });
@@ -1751,4 +1755,10 @@ async function readPageUsage(api: Api, now: Date): Promise<PageUsage> {
     today: { tokens: today.tokens.total, sessions: today.sessions },
     week: { tokens: week.tokens.total, sessions: week.sessions },
   };
+}
+
+/** The commit the merge card showed, which the merge is pinned to (B172 item 14). */
+function headOf(approval: Approval): { head?: string } {
+  const head = mergeOf(approval).head;
+  return head === null ? {} : { head };
 }

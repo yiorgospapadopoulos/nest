@@ -432,7 +432,10 @@ function UndoUpdateRow() {
   const undo = useUpdateRestart("undo");
   const undoing = undo.restarting === "undo";
   if (state.updates.status?.can_undo !== true && !undoing) return null;
-  const question = undo.asking === null ? null : restartQuestion("undo", undo.asking);
+  const question =
+    undo.asking === null
+      ? null
+      : restartQuestion("undo", undo.asking, state.updates.status?.undo_version ?? null);
   return (
     <>
       <SettingsRow label="Undo update">

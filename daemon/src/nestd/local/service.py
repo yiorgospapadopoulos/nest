@@ -49,7 +49,7 @@ from nestd.local.models import (
     local_id,
     local_ref,
 )
-from nestd.local.probe import ProbedServer, normalise, probe, reachable
+from nestd.local.probe import ProbedServer, ServerAddress, normalise, probe, reachable
 from nestd.local.run import LocalRun, RunServer, local_run
 from nestd.local.store import LocalStore, StoredModel, StoredServer, model_id, server_id
 from nestd.local.translate.upstream import Upstream
@@ -408,6 +408,8 @@ class LocalModels:
                 self._client, server.base_url, self._key(server), stored.model, loading
             )
         except LoadError as error:
+            if await self._relabelled(server):
+                return
             details: dict[str, JsonValue] = {
                 "app": server.app,
                 "address": server.address,
@@ -416,6 +418,20 @@ class LocalModels:
             failure = LocalModelNotLoadedError(details, str(error))
             self._failed[stored.id] = failure.state_details()
             raise failure from error
+
+    async def _relabelled(self, server: StoredServer) -> bool:
+        """Whether the server answers as another app than the one stored, and is stored as
+        that now. Before B170 any server answering `/api/v0/models` was stored as LM Studio.
+        """
+        where = ServerAddress(server.address, server.base_url)
+        probed = await probe(self._client, where, self._key(server))
+        if probed is None or probed.app == server.app:
+            return False
+        stored = _stored_server(probed, server.id, self._clock.now(), server.has_key)
+        await self._store.save_server(stored)
+        self._targets[server.id] = self._upstream(stored)
+        await self._changed()
+        return True
 
     async def down(self, model: str) -> dict[str, JsonValue] | None:
         """What a failed turn's clients show: that its model could not be loaded, else

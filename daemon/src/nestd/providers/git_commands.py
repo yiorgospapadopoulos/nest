@@ -29,7 +29,8 @@ which use the same variables. For gh, flags may stand before or after the group.
 without `-X GET`. `gh api graphql` with fields passes only with no `mutation`, no `@`, no
 `--input` and nothing the shell expands. `gh repo sync` and `gh alias` writes are refused
 too, and so is what hands out the token or a stored password: every `gh auth` action but
-`status` without `-t` or `--show-token`, `git credential` and git's credential helpers.
+`status` without `-t` or `--show-token`, `gh config get oauth_token` (where gh keeps the
+token in its own file), `git credential` and git's credential helpers.
 Other gh writes, such as `gh release create`, are not looked at.
 
 A word that holds a command line of its own (`sh -c "..."`, `eval "..."`,
@@ -332,6 +333,8 @@ def _gh_writes(args: Sequence[str], text: str) -> bool:
             return _gh_api_writes(args[index + 1 :], text)
         if not group and word == "auth":
             return _gh_auth_reveals(args[index + 1 :])
+        if not group and word == "config":
+            return _gh_config_reveals(args[index + 1 :])
         if group or word not in _GH_WRITES:
             return False
         group = word
@@ -373,6 +376,18 @@ def _gh_auth_reveals(args: Sequence[str]) -> bool:
         or _SHOW_TOKEN_SHORT.fullmatch(word)
         for word in call
     )
+
+
+def _gh_config_reveals(args: Sequence[str]) -> bool:
+    """`gh config get oauth_token` prints the token where gh keeps it in its hosts file
+    rather than the system keyring (B172 item 2); a key built at run time could be it.
+    Flag values (`-h github.com`) can stand before the action, so any word that names a
+    token or is built at run time counts, wherever it is.
+    """
+    call = [word for word in _until_separator(args) if not word.startswith("-")]
+    if "get" not in (word.lower() for word in call):
+        return any(_DYNAMIC.search(word) for word in call)
+    return any(_DYNAMIC.search(word) or "token" in word.lower() for word in call)
 
 
 def _gh_api_flags(call: Sequence[str]) -> tuple[list[tuple[str, str]], list[str]]:

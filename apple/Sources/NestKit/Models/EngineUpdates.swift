@@ -13,6 +13,8 @@ public struct EngineUpdates: Codable, Sendable, Hashable {
     /// The chats a relaunch would interrupt right now.
     public var busyChats: Int
     public var canUndo: Bool
+    /// The Nest version Undo goes back to; nil when it goes back to the engines from before.
+    public var undoVersion: String?
     /// A plain sentence for the user, until dismissed.
     public var notice: String?
     /// A new Nest that Relaunch installs (B130).
@@ -22,13 +24,14 @@ public struct EngineUpdates: Codable, Sendable, Hashable {
 
     public init(
         state: Phase = .idle, engines: [EngineUpdate] = [], busyChats: Int = 0,
-        canUndo: Bool = false, notice: String? = nil, app: AppUpdate? = nil,
-        appFile: AppFile? = nil
+        canUndo: Bool = false, undoVersion: String? = nil, notice: String? = nil,
+        app: AppUpdate? = nil, appFile: AppFile? = nil
     ) {
         self.state = state
         self.engines = engines
         self.busyChats = busyChats
         self.canUndo = canUndo
+        self.undoVersion = undoVersion
         self.notice = notice
         self.app = app
         self.appFile = appFile
@@ -38,6 +41,7 @@ public struct EngineUpdates: Codable, Sendable, Hashable {
         case state, engines, notice, app
         case busyChats = "busy_chats"
         case canUndo = "can_undo"
+        case undoVersion = "undo_version"
         case appFile = "app_file"
     }
 }

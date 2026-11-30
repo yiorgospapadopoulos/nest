@@ -216,10 +216,13 @@ private struct TailscalePage: View {
                     FixAction(fix: fix)
                 }
                 if stage == .share {
-                    // Tailscale's link to turn HTTPS on for the tailnet, then share again.
-                    if let fix = check.fix {
+                    // The share's own answer says why Nest is not shared yet: Tailscale's
+                    // link to turn HTTPS on, or its words when it failed (B170).
+                    if shell.model.setup.shareAnswer == check {
                         MarkLine(mark: .now, text: check.message)
-                        FixAction(fix: fix)
+                        if let fix = check.fix {
+                            FixAction(fix: fix)
+                        }
                     }
                     ShareButton()
                 }
@@ -243,6 +246,18 @@ private struct TailscalePage: View {
             if pairing {
                 shell.settingsChange("Could not create a pairing code") {
                     try await devices.createPairingCode()
+                }
+            }
+        }
+        // The phone pairs on the phone: while the code shows the devices are asked, and a
+        // paired one has the checks asked again, which ends the step (B170).
+        .task(id: pairing) {
+            guard pairing else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                if await devices.hasPairedDevice() {
+                    shell.recheckSetup()
+                    return
                 }
             }
         }
@@ -283,7 +298,7 @@ private struct NotificationsStepPage: View {
                 address: SystemAnswers.notificationSettings
             ) { await permissions.askNotifications() }
             SwitchRow(
-                title: "iPhone", line: "Turn on in Account > Notifications on the phone",
+                title: "iPhone", line: "Turn on in Settings > Notifications on the phone",
                 divided: true
             ) {
                 // Turned on on the phone itself, so it only shows here.
@@ -311,11 +326,11 @@ private struct DictationStepPage: View {
             PermissionRow(
                 title: "Microphone", answer: permissions.microphone,
                 address: SystemAnswers.microphoneSettings
-            ) { await permissions.askDictation() }
+            ) { await permissions.askMicrophone() }
             PermissionRow(
                 title: "Speech recognition", answer: permissions.speech,
                 address: SystemAnswers.speechSettings, divided: true
-            ) { await permissions.askDictation() }
+            ) { await permissions.askSpeech() }
         }
     }
 }
