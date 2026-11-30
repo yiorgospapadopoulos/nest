@@ -1,7 +1,7 @@
 # Nest's design guide for artifacts
 
 Read this once before you make an html page, a design or a design system. It applies to
-everything the user opens in Nest's reader, on a Mac window or on an iPhone held upright.
+everything the user opens in Nest's reader, on a Mac window or on a phone held upright.
 The reader shows your page in a sandbox; the rules in the content field of
 create_artifact (allowed hosts, links, no fetch or storage) still hold.
 
@@ -126,7 +126,7 @@ a document or slides.
 
 ## Phone width
 
-Many users open artifacts on an iPhone, about 375 to 430 px wide.
+Many users open artifacts on a phone, about 375 to 430 px wide.
 
 - Build for the narrow width first, then let wider screens add columns.
 - No sideways scroll on the page. Wide tables scroll inside their own container, and long
