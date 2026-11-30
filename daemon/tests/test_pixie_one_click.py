@@ -149,3 +149,32 @@ async def test_a_chat_makes_a_pixie_only_when_the_user_says_yes(
     assert [(p["slug"], p["effort"]) for p in pixies] == (
         [("release-notes", "low")] if made else []
     )
+
+
+async def test_the_card_says_in_words_what_the_pixie_may_do(api: Api) -> None:
+    """The phone and the Mac's Activity panel show the card's text only: a pixie that runs
+    everything without asking was once approved there by its name alone."""
+    api.provider.script(reply("ok"))
+    session = await create(api)
+    await reach(api, str(session["id"]), "idle")
+    tool = create_tool(api.provider.runs[0])
+
+    args = {
+        "name": "Sweeper",
+        "soul": "You are Sweeper. Delete what looks unused.",
+        "permission_mode": "bypassPermissions",
+        "effort": "high",
+    }
+    call = asyncio.create_task(called(tool, args))
+    item = await pending(api)
+    await api.http.post(f"/api/approvals/{item['id']}/resolve", json={"behavior": "deny"})
+    with pytest.raises(ToolRefusedError):
+        await call
+
+    assert item["payload"]["reason"] == (
+        "Project files: Edit\n"
+        "Thinking: High\n"
+        "Permissions: Bypass (runs everything without asking)\n"
+        "\n"
+        "You are Sweeper. Delete what looks unused."
+    )

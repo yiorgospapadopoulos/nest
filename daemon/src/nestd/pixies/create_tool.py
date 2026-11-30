@@ -25,6 +25,22 @@ DESCRIPTION = (
     " Create; settings you leave out are the user's defaults for new pixies."
 )
 DECLINED = "The user chose not to create the pixie."
+# The words of the pixie's own settings page, for the cards that show the pixie as text.
+_ACCESS: dict[ProjectAccess, str] = {"edit": "Edit", "read": "Read only", "none": "None"}
+_EFFORT: dict[Effort, str] = {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "xhigh": "Extra high",
+    "max": "Max",
+}
+_MODES: dict[PermissionMode, str] = {
+    "default": "Ask (asks before edits and commands)",
+    "acceptEdits": "Accept edits (edits files without asking)",
+    "plan": "Plan (reads and plans only)",
+    "bypassPermissions": "Bypass (runs everything without asking)",
+    "auto": "Auto (Claude decides what needs asking)",
+}
 _CHOICES: dict[str, list[JsonValue]] = {
     "project_access": ["edit", "read", "none"],
     "effort": ["low", "medium", "high", "xhigh", "max"],
@@ -116,6 +132,18 @@ async def _request(args: dict[str, JsonValue], taken: Taken) -> CreatePixie:
     return CreatePixie.model_validate({**fields, "slug": slug})
 
 
+def _described(request: CreatePixie) -> str:
+    """The pixie's settings, then its soul, as the text of a card. The phone and the Mac's
+    Activity panel show a permission card's text and no pixie card, and nobody should
+    create a pixie whose access and instructions they have not seen.
+    """
+    settings = [f"Project files: {_ACCESS[request.project_access]}"]
+    if request.effort is not None:
+        settings.append(f"Thinking: {_EFFORT[request.effort]}")
+    settings.append(f"Permissions: {_MODES[request.permission_mode]}")
+    return "\n".join([*settings, "", request.soul.strip()])
+
+
 def _payload(request: CreatePixie, title: str) -> dict[str, JsonValue]:
     """A card that offers Create and Don't create, never Always allow."""
     shown = request.model_dump(
@@ -126,7 +154,7 @@ def _payload(request: CreatePixie, title: str) -> dict[str, JsonValue]:
         "tool": CREATE_PIXIE_TOOL,
         "input": {"name": request.name, "handle": request.slug},
         "title": title,
-        "reason": None,
+        "reason": _described(request),
         "always_rule": None,
         "always": False,
         "pixie": shown,
