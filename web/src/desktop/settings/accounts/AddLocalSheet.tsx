@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
-import type { CheckResult, FoundModel, FoundModels } from "../../../api/types.ts";
+import type { FoundModel, OtherModel } from "../../../api/types.ts";
 import {
+  ADDRESS_HINT,
+  ADDRESS_LABEL,
   addTitle,
-  checkedLine,
   downloadedLine,
+  foundPlace,
   foundTag,
   foundWarnings,
-  localPlace,
+  KIND_LABELS,
+  noneFound,
+  savedState,
+  searchLabel,
+  serverLine,
+  TOOLS_NOTE,
 } from "../../../screens/settings/accountText.ts";
+import { isChosen, modelKey, type AddTab } from "../../../screens/settings/addLocal.ts";
+import { useAddLocal, type AddLocal } from "../../../screens/settings/useAddLocal.ts";
 import { useStore } from "../../../store/context.ts";
 import { startLabel } from "../../../store/local.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
@@ -16,7 +24,7 @@ import { SheetFrame } from "../../sheets/SheetFrame.tsx";
 import { Button, TextField } from "../../ui/controls.tsx";
 import { CheckBox, Failure, WarningLine } from "../rows.tsx";
 import { SegmentPicker, StatusLabel } from "../config/parts.tsx";
-import { isChosen, modelKey, picked, withFound, type AddTab } from "./addLocal.ts";
+import { LOCAL_TONES } from "./tones.ts";
 
 const TABS: readonly (readonly [AddTab, string])[] = [
   ["find", "Find on this computer"],
@@ -24,81 +32,22 @@ const TABS: readonly (readonly [AddTab, string])[] = [
 ];
 
 /**
- * Add local model (B106), as LocalModelsSection.swift's AddLocalSheet: Find on this
- * computer lists the running servers' models (those good at tools chosen) and the
- * downloaded ones with Start; Enter address checks a server, with an optional key. Add
- * sends each server's chosen models.
+ * Add local model (B106, B174), as LocalModelsSection.swift's AddLocalSheet: Find on this
+ * computer lists the running servers' models, the saved servers Find does not look for and
+ * the downloaded models with Start; Enter address checks a server, with an optional key.
+ * Nothing starts chosen. Add sends each server's chosen models. With `address` it opens on
+ * that saved server's models.
  */
-export function AddLocalSheet({ onClose }: { onClose: () => void }) {
+export function AddLocalSheet({
+  onClose,
+  address = null,
+}: {
+  onClose: () => void;
+  address?: string | null;
+}) {
   const { state, actions } = useStore();
-  const [tab, setTab] = useState<AddTab>("find");
-  const [found, setFound] = useState<FoundModels | null>(null);
-  // It looks as soon as it opens.
-  const [finding, setFinding] = useState(true);
-  const [address, setAddress] = useState("");
-  const [key, setKey] = useState("");
-  const [check, setCheck] = useState<{ result: CheckResult; address: string } | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
-
-  const show = useCallback((result: FoundModels | null) => {
-    setFinding(false);
-    if (result === null) return;
-    setFound(result);
-    setChosen((before) => withFound(before, result.running, "find"));
-  }, []);
-  useEffect(() => {
-    void actions.findLocalModels().then(show);
-  }, [actions, show]);
-  const find = () => {
-    setFinding(true);
-    void actions.findLocalModels().then(show);
-  };
-
-  const typedKey = key.trim() === "" ? null : key.trim();
-  const checkAddress = () => {
-    const typed = address.trim();
-    if (typed === "" || checking) return;
-    setChecking(true);
-    void actions.checkLocalServer(typed, typedKey).then((result) => {
-      setChecking(false);
-      if (result === null) return;
-      setCheck({ result, address: typed });
-      setChosen((before) => withFound(before, result.models, "address"));
-    });
-  };
-
-  const choices =
-    tab === "find" ? (found?.running ?? []) : check?.result.ok === true ? check.result.models : [];
-  const toAdd = picked(chosen, choices);
-  const add = () => {
-    if (toAdd.length === 0 || adding) return;
-    setAdding(true);
-    void actions.addLocalModels(toAdd, tab === "address" ? typedKey : null).then((done) => {
-      setAdding(false);
-      if (done) onClose();
-    });
-  };
-  const toggle = (model: FoundModel) => {
-    if (model.added) return;
-    setChosen((before) => {
-      const next = new Set(before);
-      if (!next.delete(modelKey(model))) next.add(modelKey(model));
-      return next;
-    });
-  };
-  const line = check === null ? null : checkedLine(check.result, check.address);
-  const rows = choices.map((model) => (
-    <FoundRow
-      key={modelKey(model)}
-      model={model}
-      on={isChosen(chosen, model)}
-      onToggle={() => {
-        toggle(model);
-      }}
-    />
-  ));
+  const sheet = useAddLocal(onClose, address);
+  const { found } = sheet;
 
   return (
     <SheetFrame
@@ -108,34 +57,89 @@ export function AddLocalSheet({ onClose }: { onClose: () => void }) {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button kind="primary" disabled={toAdd.length === 0 || adding} onClick={add}>
-            {addTitle(toAdd.length)}
+          <Button
+            kind="primary"
+            disabled={sheet.toAdd.length === 0 || sheet.adding}
+            onClick={sheet.add}
+          >
+            {addTitle(sheet.toAdd.length)}
           </Button>
         </>
       }
     >
       <div className="dka-add">
-        <SegmentPicker label="Where to look" options={TABS} value={tab} onChange={setTab} />
-        {tab === "find" ? (
+        <SegmentPicker
+          label="Where to look"
+          options={TABS}
+          value={sheet.tab}
+          onChange={sheet.chooseTab}
+        />
+        {sheet.tab === "find" ? (
           <>
             <div className="dka-add-note">
               <span>
                 Looked for running servers and in the LM Studio, Ollama and Hugging Face model
                 folders.
               </span>
-              {finding && <Fireflies />}
-              <Button kind="plain" disabled={finding} onClick={find}>
+              {sheet.finding && <Fireflies />}
+              <Button kind="plain" disabled={sheet.finding} onClick={() => void sheet.find()}>
                 <Icon name="restart" />
                 Look again
               </Button>
             </div>
             <div className="dka-add-list">
-              <h3 className="dka-add-h">Running now</h3>
-              {found !== null && choices.length === 0 && (
-                <p className="dka-add-row none">No model server is running on this computer.</p>
+              <h3 className="dka-add-h">Running</h3>
+              {found !== null && sheet.total === 0 ? (
+                <p className="dka-add-row none">
+                  <span>
+                    {noneFound(found.ports)}{" "}
+                    <button
+                      type="button"
+                      className="dka-add-link"
+                      onClick={() => {
+                        sheet.chooseTab("address");
+                      }}
+                    >
+                      Enter address
+                    </button>
+                    .
+                  </span>
+                </p>
+              ) : (
+                found !== null && <ModelList sheet={sheet} />
               )}
-              {rows}
             </div>
+            {found !== null && found.saved.length > 0 && (
+              <div className="dka-add-list">
+                <h3 className="dka-add-h">Saved servers</h3>
+                {found.saved.map((server) => {
+                  const status = savedState(server);
+                  return (
+                    <div key={server.id} className="dka-add-row saved">
+                      <span className="dka-add-t">
+                        <span className="mono">{server.address}</span>
+                        <span className="meta">{serverLine(server)}</span>
+                      </span>
+                      <StatusLabel
+                        tone={LOCAL_TONES[status.tone]}
+                        label={status.label}
+                        hollow={!server.running}
+                      />
+                      {server.running && (
+                        <Button
+                          aria-label={`Show models of ${server.address}`}
+                          onClick={() => {
+                            sheet.showSaved(server);
+                          }}
+                        >
+                          Show models
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {found !== null && found.downloaded.length > 0 && (
               <div className="dka-add-list">
                 <h3 className="dka-add-h">Downloaded, not running</h3>
@@ -153,7 +157,7 @@ export function AddLocalSheet({ onClose }: { onClose: () => void }) {
                         disabled={state.local.starting.includes(model.start)}
                         onClick={() => {
                           const app = model.start;
-                          if (app !== null) void actions.startLocalServer(app).then(find);
+                          if (app !== null) void actions.startLocalServer(app).then(sheet.find);
                         }}
                       >
                         {startLabel(model.start)}
@@ -170,41 +174,46 @@ export function AddLocalSheet({ onClose }: { onClose: () => void }) {
               className="dka-add-field"
               onSubmit={(event) => {
                 event.preventDefault();
-                checkAddress();
+                sheet.check();
               }}
             >
-              <span className="dka-add-label">Where the model runs</span>
+              <span className="dka-add-label">{ADDRESS_LABEL}</span>
               <span className="dka-add-line">
                 <TextField
-                  label="Where the model runs"
-                  placeholder="localhost:8080"
-                  value={address}
-                  onChange={setAddress}
+                  label={ADDRESS_LABEL}
+                  mono
+                  value={sheet.address}
+                  onChange={sheet.setAddress}
                   autoFocus
                 />
-                {checking && <Fireflies />}
-                <Button type="submit" disabled={address.trim() === "" || checking}>
+                {sheet.checking && <Fireflies />}
+                <Button type="submit" disabled={sheet.address.trim() === "" || sheet.checking}>
                   Check
                 </Button>
               </span>
+              <span className="meta">{ADDRESS_HINT}</span>
             </form>
             <label className="dka-add-field">
               <span className="dka-add-label">Key, only if the server asks for one</span>
               <TextField
                 type="password"
                 label="Key, only if the server asks for one"
-                placeholder="None"
-                value={key}
-                onChange={setKey}
+                placeholder={sheet.keySaved ? "Saved" : "None"}
+                value={sheet.key}
+                onChange={sheet.setKey}
               />
             </label>
-            {line !== null &&
-              (line.ok ? (
-                <StatusLabel tone="review" label={line.text} />
+            {sheet.line !== null &&
+              (sheet.line.ok ? (
+                <StatusLabel tone="review" label={sheet.line.text} />
               ) : (
-                <Failure text={line.text} />
+                <Failure text={sheet.line.text} />
               ))}
-            {rows.length > 0 && <div className="dka-add-list">{rows}</div>}
+            {sheet.total > 0 && (
+              <div className="dka-add-list">
+                <ModelList sheet={sheet} />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -212,13 +221,65 @@ export function AddLocalSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** A model a server offers: its checkbox, name and where it runs, its warnings and tag. */
+/**
+ * One list: search with All and None, the chat models, the models that cannot chat greyed
+ * at the end with their kind, and what "Good at tools" means.
+ */
+function ModelList({ sheet }: { sheet: AddLocal }) {
+  const search = searchLabel(sheet.total);
+  return (
+    <>
+      <div className="dka-add-bar">
+        <TextField
+          type="search"
+          label={search}
+          placeholder={search}
+          value={sheet.query}
+          onChange={sheet.setQuery}
+        />
+        <Button kind="plain" onClick={sheet.all}>
+          All
+        </Button>
+        <Button kind="plain" onClick={sheet.none}>
+          None
+        </Button>
+      </div>
+      {sheet.shown.map((model) => (
+        <FoundRow
+          key={modelKey(model)}
+          model={model}
+          place={foundPlace(model, sheet.withServer)}
+          on={isChosen(sheet.chosen, model)}
+          onToggle={() => {
+            sheet.toggle(model);
+          }}
+        />
+      ))}
+      {sheet.shown.length === 0 && sheet.shownOthers.length === 0 && (
+        <p className="dka-add-row none">No model matches the search.</p>
+      )}
+      {sheet.shownOthers.length > 0 && (
+        <>
+          <h3 className="dka-add-h">Not chat models</h3>
+          {sheet.shownOthers.map((model) => (
+            <OtherRow key={modelKey(model)} model={model} />
+          ))}
+        </>
+      )}
+      <p className="dka-add-foot">{TOOLS_NOTE}</p>
+    </>
+  );
+}
+
+/** A model a server offers: its checkbox, name and line, its warnings and tag. */
 function FoundRow({
   model,
+  place,
   on,
   onToggle,
 }: {
   model: FoundModel;
+  place: string;
   on: boolean;
   onToggle: () => void;
 }) {
@@ -238,12 +299,23 @@ function FoundRow({
       </span>
       <span className="dka-add-t">
         <span>{model.name}</span>
-        <span className="meta">{localPlace(model)}</span>
+        {place !== "" && <span className="meta">{place}</span>}
         {foundWarnings(model).map((warning) => (
           <WarningLine key={warning} text={warning} />
         ))}
       </span>
       {tag !== null && <span className={model.added ? "meta" : "good"}>{tag}</span>}
     </button>
+  );
+}
+
+/** A model that cannot chat: greyed, with its kind, never chosen. */
+function OtherRow({ model }: { model: OtherModel }) {
+  return (
+    <div className="dka-add-row other">
+      <CheckBox on={false} />
+      <span className="dka-add-t">{model.name}</span>
+      <span className="meta">{KIND_LABELS[model.kind]}</span>
+    </div>
   );
 }
