@@ -4,6 +4,7 @@ import { useStore } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { newIds } from "./featureNew.ts";
 import { textRuns } from "./featureText.ts";
+import { ReleaseNotesList } from "./ReleaseNotesList.tsx";
 import { Loading } from "./rows.tsx";
 
 const INTRO = "What makes Nest different, by area. The README has every detail.";
@@ -21,15 +22,21 @@ interface Props {
 }
 
 /**
- * Settings > Features (B103): what makes Nest different, by area, as the Mac's page. What
+ * Settings > Features (B103): every version's release notes (B175), then what makes Nest
+ * different, by area, as the Mac's page. What
  * was new when the page first showed stays new until the user leaves Settings, and a group
  * opens when it has something new, unless the user opened or closed it by hand.
  */
 export function FeaturesPage(props: Props) {
   const { state } = useStore();
   const catalog = state.settings.features;
-  if (catalog === null) return <Loading />;
-  return <Groups catalog={catalog} {...props} />;
+  return (
+    <>
+      {/* Above both, so the list stays mounted when the areas arrive. */}
+      <ReleaseNotesList />
+      {catalog === null ? <Loading /> : <Groups catalog={catalog} {...props} />}
+    </>
+  );
 }
 
 function Groups({ catalog, visitNew, onShow }: Props & { catalog: FeaturesCatalog }) {
