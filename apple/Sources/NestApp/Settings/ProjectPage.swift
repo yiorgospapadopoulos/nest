@@ -556,6 +556,8 @@ struct AddProjectPage: View {
 struct AddProjectForm: View {
     /// The field's width; nil fills what the buttons leave.
     var fieldWidth: CGFloat? = 260
+    /// What Choose… does where the form cannot stay up behind a panel; nil fills the field.
+    var choose: (() -> Void)?
     let add: (URL) -> Void
     // Empty, so one press of Add cannot make the home folder a project (B170).
     @State private var path = ""
@@ -566,19 +568,15 @@ struct AddProjectForm: View {
                 .font(.mono(TypeSize.meta))
                 .frame(width: fieldWidth)
                 .frame(maxWidth: fieldWidth == nil ? .infinity : nil)
-            Button("Choose…", action: choose).buttonStyle(.nest(.soft))
+            Button("Choose…", action: choose ?? fill).buttonStyle(.nest(.soft))
             Button("Add", action: submit)
                 .buttonStyle(.nest(.primary))
                 .disabled(path.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 
-    private func choose() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
+    private func fill() {
+        let panel = FolderPicker.panel(prompt: "Choose")
         if panel.runModal() == .OK, let url = panel.url {
             path = url.path
         }
@@ -588,6 +586,36 @@ struct AddProjectForm: View {
         let text = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         add(URL(fileURLWithPath: (text as NSString).expandingTildeInPath))
+    }
+}
+
+/// The folder panel of Add project.
+@MainActor
+enum FolderPicker {
+    static func panel(prompt: String) -> NSOpenPanel {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = prompt
+        return panel
+    }
+
+    /// As a sheet on the window, adding the folder picked; a window of its own only when
+    /// there is none.
+    static func present(then add: @escaping @MainActor (URL) -> Void) {
+        let panel = panel(prompt: "Add")
+        guard let window = NSApp.mainWindow ?? NSApp.keyWindow else {
+            if panel.runModal() == .OK, let url = panel.url {
+                add(url)
+            }
+            return
+        }
+        panel.beginSheetModal(for: window) { response in
+            if response == .OK, let url = panel.url {
+                add(url)
+            }
+        }
     }
 }
 

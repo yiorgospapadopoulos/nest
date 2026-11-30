@@ -26,6 +26,8 @@ struct TabStrip: View {
     @Environment(Shell.self) private var shell
     @Environment(\.reducedMotion) private var reduceMotion
     @State private var addingProject = false
+    /// Choose… was pressed: the folder panel opens once the popover has gone.
+    @State private var choosingFolder = false
     /// The project tab being dragged to a new place, if any.
     @State private var drag: TabDrag?
     /// One project tab's width plus the spacing; every project tab has the same width.
@@ -127,8 +129,22 @@ struct TabStrip: View {
         .help("Open another project")
         .accessibilityLabel("Open another project")
         .popover(isPresented: $addingProject, arrowEdge: .bottom) {
-            AddProjectPopover { addingProject = false }
-                .environment(shell)
+            AddProjectPopover {
+                addingProject = false
+            } chooseFolder: {
+                choosingFolder = true
+                addingProject = false
+            }
+            .environment(shell)
+            .onDisappear {
+                guard choosingFolder else { return }
+                choosingFolder = false
+                // The next turn of the run loop, so the sheet slides down from the window
+                // instead of racing the popover's close.
+                DispatchQueue.main.async {
+                    FolderPicker.present { shell.addProject(at: $0) }
+                }
+            }
         }
     }
 }
@@ -572,6 +588,9 @@ private struct SearchButton: View {
 /// (B173).
 private struct AddProjectPopover: View {
     let dismiss: () -> Void
+    /// Closes the popover and opens the folder panel: a click in a panel closes a popover,
+    /// and the form in it would go with the folder just picked.
+    let chooseFolder: () -> Void
     @Environment(Shell.self) private var shell
     @State private var adding = false
 
@@ -601,7 +620,7 @@ private struct AddProjectPopover: View {
                 Separator().padding(.vertical, 4)
             }
             if adding {
-                AddProjectForm(fieldWidth: nil) { url in
+                AddProjectForm(fieldWidth: nil, choose: chooseFolder) { url in
                     shell.addProject(at: url)
                     dismiss()
                 }
