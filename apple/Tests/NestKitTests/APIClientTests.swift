@@ -40,7 +40,8 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
         """
     static let storageJSON = """
         {"total_bytes": 10, "chats_bytes": 4, "attachments_bytes": 3, "artifacts_bytes": 0,
-         "engines_bytes": 1, "backups_bytes": 1, "logs_bytes": 0, "other_bytes": 1}
+         "engines_bytes": 1, "backups_bytes": 1, "logs_bytes": 0, "app_bytes": 0,
+         "other_bytes": 1}
         """
     static let githubJSON = """
         {"state": "signed_in", "login": "octo", "checked_at": "2026-10-17T09:00:00Z"}
@@ -936,6 +937,14 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
             "POST", "/api/features/seen", body: #"{"ids":["branch-map","review"]}"#,
             response: Fixture.text("features")
         ) { _ = try await $0.markFeaturesShown(["branch-map", "review"]) },
+        // B175: release notes.
+        RouteCase(
+            "GET", "/api/release-notes", response: #"{"releases": [], "after_update": null}"#
+        ) { _ = try await $0.releaseNotes() },
+        RouteCase(
+            "POST", "/api/release-notes/seen", body: #"{"place":"note","version":"0.3.0"}"#,
+            response: #"{"releases": [], "after_update": null}"#
+        ) { _ = try await $0.markReleaseNotesSeen("0.3.0", place: .note) },
         // B115: Settings > Performance.
         RouteCase("GET", "/api/perf", response: Fixture.text("perf")) { _ = try await $0.perf() },
         RouteCase(

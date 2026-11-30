@@ -40,6 +40,8 @@ import type {
   FeaturesCatalog,
   FileText,
   McpServer,
+  ReleaseNotes,
+  ReleaseNotesPlace,
   ProjectConfiguration,
   ProviderList,
   SharedItem,
@@ -487,6 +489,10 @@ export interface Api {
   features(): Promise<FeaturesCatalog>;
   // The features this device shows (1 to 500 ids); answers the catalog as `features`.
   markFeaturesSeen(ids: string[]): Promise<FeaturesCatalog>;
+  // Every version's notes (B175), with what is news on this device.
+  releaseNotes(): Promise<ReleaseNotes>;
+  // This device saw a version's notes in `place`; answers the notes as `releaseNotes`.
+  markReleaseNotesSeen(version: string, place: ReleaseNotesPlace): Promise<ReleaseNotes>;
   // Claude Code's plugins, skills and marketplaces (D104); writes answer 204.
   plugins(): Promise<InstalledPlugin[]>;
   marketplaces(): Promise<Marketplace[]>;
@@ -1403,6 +1409,14 @@ export class HttpApi implements Api {
 
   markFeaturesSeen(ids: string[]) {
     return this.json<FeaturesCatalog>("POST", "/api/features/seen", { ids });
+  }
+
+  releaseNotes() {
+    return this.json<ReleaseNotes>("GET", "/api/release-notes");
+  }
+
+  markReleaseNotesSeen(version: string, place: ReleaseNotesPlace) {
+    return this.json<ReleaseNotes>("POST", "/api/release-notes/seen", { version, place });
   }
 
   plugins() {

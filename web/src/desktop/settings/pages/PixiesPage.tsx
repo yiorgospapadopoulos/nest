@@ -1,5 +1,10 @@
 import type { Autonomy, PixieDefaults, ProjectAccess } from "../../../api/types.ts";
-import { AUTONOMY, PROJECT_ACCESS } from "../../../screens/pixies/options.ts";
+import {
+  AUTONOMY,
+  HABIT_USAGE_LABEL,
+  PIXIE_HELP,
+  PROJECT_ACCESS,
+} from "../../../screens/pixies/options.ts";
 import { CLAUDE, isSelected, modelLabel } from "../../../store/catalog.ts";
 import { useStore } from "../../../store/context.ts";
 import { catalogFor, pixieList } from "../../../store/selectors.ts";
@@ -29,8 +34,8 @@ const UNLOADED: PixieDefaults = {
   habit_usage_percent: 80,
 };
 
-const entries = <T extends string>(choices: Record<T, { label: string }>) =>
-  Object.entries(choices) as [T, { label: string }][];
+const entries = <T extends string>(choices: Record<T, { label: string; hint: string }>) =>
+  Object.entries(choices) as [T, { label: string; hint: string }][];
 
 /**
  * The pixies with Open, Show hidden pixies and New pixie, then what new pixies start with
@@ -134,13 +139,14 @@ function PixieDefaultsSections() {
   ];
   const numbers = (
     label: string,
+    help: string,
     value: number,
     base: readonly number[],
     pick: (value: number) => void,
     text: (value: number) => string = String,
     width = 70,
   ) => (
-    <SettingsRow label={label}>
+    <SettingsRow label={label} help={help}>
       <Dropdown
         label={label}
         title={text(value)}
@@ -160,7 +166,7 @@ function PixieDefaultsSections() {
   return (
     <>
       <SettingsSection title="New pixies start with">
-        <SettingsRow label="Model">
+        <SettingsRow label="Model" help={PIXIE_HELP.model}>
           <Dropdown
             label="Model"
             title={modelLabel(catalog, settings.model)}
@@ -168,15 +174,16 @@ function PixieDefaultsSections() {
             items={modelItems}
           />
         </SettingsRow>
-        <SettingsRow label="Autonomy">
+        <SettingsRow label="Autonomy" help={PIXIE_HELP.autonomy}>
           <Dropdown
             label="Autonomy"
             title={AUTONOMY[settings.autonomy].label}
             width={130}
             disabled={disabled}
             items={() =>
-              entries<Autonomy>(AUTONOMY).map(([autonomy, { label }]) => ({
+              entries<Autonomy>(AUTONOMY).map(([autonomy, { label, hint }]) => ({
                 title: label,
+                detail: hint,
                 onSelect: () => {
                   change({ autonomy });
                 },
@@ -184,7 +191,7 @@ function PixieDefaultsSections() {
             }
           />
         </SettingsRow>
-        <SettingsRow label="Project files">
+        <SettingsRow label="Project files" help={PIXIE_HELP.projectFiles}>
           <fieldset className="dks3-plain" disabled={disabled}>
             <Segmented<ProjectAccess>
               label="Project files"
@@ -199,12 +206,24 @@ function PixieDefaultsSections() {
             />
           </fieldset>
         </SettingsRow>
-        {numbers("Chats running at once", settings.max_running, MAX_RUNNING_CHOICES, (n) => {
-          change({ max_running: n });
-        })}
-        {numbers("Chats started per day", settings.max_per_day, MAX_PER_DAY_CHOICES, (n) => {
-          change({ max_per_day: n });
-        })}
+        {numbers(
+          "Chats running at once",
+          PIXIE_HELP.running,
+          settings.max_running,
+          MAX_RUNNING_CHOICES,
+          (n) => {
+            change({ max_running: n });
+          },
+        )}
+        {numbers(
+          "Chats started per day",
+          PIXIE_HELP.perDay,
+          settings.max_per_day,
+          MAX_PER_DAY_CHOICES,
+          (n) => {
+            change({ max_per_day: n });
+          },
+        )}
       </SettingsSection>
       <SettingsSection title="Habits">
         <SwitchRow
@@ -216,7 +235,8 @@ function PixieDefaultsSections() {
           }}
         />
         {numbers(
-          "Skip habit runs above",
+          HABIT_USAGE_LABEL,
+          PIXIE_HELP.habitUsage,
           settings.habit_usage_percent,
           HABIT_USAGE_CHOICES,
           (n) => {

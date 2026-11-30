@@ -280,6 +280,11 @@ public protocol NestAPI: Sendable {
     /// Reports the features this device shows; only the first report of each counts.
     /// Answers the catalog as `features()` would.
     func markFeaturesShown(_ ids: [String]) async throws -> FeaturesCatalog
+    /// Every version's release notes with what is news on this device (B175).
+    func releaseNotes() async throws -> ReleaseNotes
+    /// Reports where this device saw a version's notes; answers as `releaseNotes()` would.
+    func markReleaseNotesSeen(_ version: String, place: ReleaseNotesPlace) async throws
+        -> ReleaseNotes
     /// Settings > Performance (B115): the latest and previous results of every section.
     func perf() async throws -> PerfView
     /// Starts a run of the daemon's sections (none: all of them) in the background; a 409

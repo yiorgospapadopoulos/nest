@@ -1,0 +1,89 @@
+/* The notes shown once after an update (B175): a sheet in the middle of the dimmed window. */
+.dkn-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--surface-scrim);
+}
+.dkn {
+  width: 460px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 22px 24px 18px;
+  border-radius: var(--radius-mac-sheet);
+  background: linear-gradient(var(--sheet), var(--sheet)), var(--bg);
+  color: var(--t1);
+  box-shadow:
+    0 0 0 1px var(--mac-divider),
+    0 24px 70px rgba(0, 0, 0, 0.4);
+  font-size: 13px;
+}
+.dkn-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.dkn-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.dkn-head span {
+  color: var(--t3);
+}
+.dkn .dk-notes {
+  min-height: 0;
+  overflow-y: auto;
+  gap: 9px;
+  line-height: 1.5;
+  scrollbar-width: none;
+}
+.dkn-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 22px;
+}
+.dkn-earlier {
+  margin-right: auto;
+  color: var(--t2);
+  font-size: 12px;
+}
+.dkn-earlier:hover {
+  color: var(--t1);
+}
+
+/* A version's changes, one a line behind a small dot; also Settings > Features' list. */
+.dk-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dk-notes li {
+  position: relative;
+  padding-left: 14px;
+}
+.dk-notes li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.64em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--t3);
+}

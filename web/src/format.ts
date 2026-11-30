@@ -69,6 +69,16 @@ export function countdown(ms: number): string {
   return rest === 0 ? hours : `${hours} ${String(rest)} min`;
 }
 
+/** A release's day (YYYY-MM-DD) as "29 November" or "29 Nov", with the year if not this one. */
+export function releaseDay(day: string, now: Date, month: "long" | "short"): string {
+  const [year = 0, monthNumber = 1, dayNumber = 1] = day.split("-").map(Number);
+  return new Date(year, monthNumber - 1, dayNumber).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month,
+    ...(year === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+}
+
 /** "October" for 10. */
 export function monthName(month: number): string {
   return new Date(2000, month - 1, 1).toLocaleDateString("en-GB", { month: "long" });

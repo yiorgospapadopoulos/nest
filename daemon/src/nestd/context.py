@@ -14,6 +14,7 @@ from typing import Self
 import httpx
 from claude_agent_sdk import ClaudeSDKClient
 
+from nestd import __version__
 from nestd.accounts.active import ActiveAccounts
 from nestd.accounts.github import GithubAccount
 from nestd.accounts.profiles import CLAUDE as CLAUDE_ACCOUNTS
@@ -155,6 +156,9 @@ from nestd.prs.monitor import PrMonitor
 from nestd.prs.service import PullRequests
 from nestd.prs.stacks import Stacks
 from nestd.reactions import SessionReactions, StateFollower
+from nestd.release_notes.arrival import arrival
+from nestd.release_notes.notes import default_folder, load_releases
+from nestd.release_notes.service import ReleaseNotes
 from nestd.repos.branch_watch import BranchWatch
 from nestd.repos.fetching import RepoFetcher
 from nestd.repos.places import PlaceBook
@@ -288,6 +292,8 @@ class AppContext:
     configuration_watcher: ConfigurationWatcher
     # Settings > Features (B103).
     features: Features
+    # Each version's notes, and what is news on a device (B175).
+    release_notes: ReleaseNotes
     # None when the paths name no socket, as in tests.
     token_socket: TokenSocket | None
     # Terminal agents (B151): what outside clients may do, and the socket that hands them
@@ -1159,6 +1165,13 @@ class AppContext:
             ),
             features=Features(
                 FeatureStore(db, clock), clock, zone, packaged_catalog().for_platform(system.name)
+            ),
+            release_notes=ReleaseNotes(
+                db,
+                clock,
+                load_releases(default_folder()),
+                __version__,
+                arrival(paths.daemon_dir, __version__),
             ),
             # Each request gets the current token: a revoked local device is given a new one.
             token_socket=None

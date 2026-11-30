@@ -24,6 +24,7 @@ public final class LiveSync {
     let branchMaps: BranchMapStore
     let runs: RunStore
     let updates: UpdatesStore
+    let releaseNotes: ReleaseNotesStore
     /// The island around the notch (B114), set by the app model.
     var island: IslandStore?
     /// Settings > Performance (B115), set by the app model.
@@ -48,7 +49,7 @@ public final class LiveSync {
         habits: HabitsStore,
         chatPixies: ChatPixiesStore, accounts: AccountsStore, extensions: ExtensionsStore,
         configuration: ConfigurationStore, artifacts: ArtifactsStore, branchMaps: BranchMapStore,
-        runs: RunStore, updates: UpdatesStore
+        runs: RunStore, updates: UpdatesStore, releaseNotes: ReleaseNotesStore
     ) {
         self.source = source
         self.app = app
@@ -71,6 +72,7 @@ public final class LiveSync {
         self.branchMaps = branchMaps
         self.runs = runs
         self.updates = updates
+        self.releaseNotes = releaseNotes
     }
 
     /// Runs until the task is cancelled or the daemon refuses the connection. A cancelled
@@ -87,6 +89,7 @@ public final class LiveSync {
                     app.connection = .connected
                     await refresh()
                     await updates.connected()
+                    await releaseNotes.load()
                     onConnected?()
                 case .reconnecting(let attempt, let delay):
                     app.connection = .reconnecting(attempt: attempt, delay: delay)
@@ -263,6 +266,8 @@ public final class AppModel {
     public let runs: RunStore
     /// The engine updates (B121).
     public let updates: UpdatesStore
+    /// Every version's release notes (B175).
+    public let releaseNotes: ReleaseNotesStore
     /// The island around the notch (B114).
     public let island: IslandStore
     public let live: LiveSync
@@ -333,6 +338,7 @@ public final class AppModel {
         issues = IssuesStore(api: api, store: daemonPreferences ?? preferences)
         runs = RunStore(api: api)
         updates = UpdatesStore(api: api)
+        releaseNotes = ReleaseNotesStore(api: api)
         live = LiveSync(
             source: events, app: app, sessions: sessions, approvals: approvals,
             activity: activity, usage: usage, connectors: connectors,
@@ -340,7 +346,7 @@ public final class AppModel {
             reports: reports,
             habits: habits, chatPixies: chatPixies, accounts: accounts, extensions: extensions,
             configuration: configuration, artifacts: artifacts, branchMaps: branchMaps,
-            runs: runs, updates: updates)
+            runs: runs, updates: updates, releaseNotes: releaseNotes)
         island = IslandStore(
             api: api, store: preferences, sessions: sessions, approvals: approvals,
             activity: activity, chatPixies: chatPixies, pixies: pixies, now: now)

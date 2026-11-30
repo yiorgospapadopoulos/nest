@@ -1,4 +1,11 @@
-import { BLOCKED, KINDS, PERMISSIONS, useComputerPage } from "../../../screens/chat/useComputer.ts";
+import {
+  BLOCKED,
+  CHATS_SWITCH,
+  KINDS,
+  PERMISSIONS,
+  PIXIES_SWITCH,
+  useComputerPage,
+} from "../../../screens/chat/useComputer.ts";
 import { Toggle } from "../../ui/controls.tsx";
 import { SettingsRow, SettingsSection, SwitchRow, Value } from "../rows.tsx";
 
@@ -13,9 +20,9 @@ export function ComputerPage() {
     status !== null && (status.accessibility !== null || status.screen_recording !== null);
   return (
     <>
-      <SettingsSection>
+      <SettingsSection title="Chats">
         <SwitchRow
-          label="Let chats use apps"
+          label={CHATS_SWITCH}
           on={settings?.enabled ?? false}
           disabled={disabled}
           onChange={(enabled) => {
@@ -35,9 +42,9 @@ export function ComputerPage() {
           ))}
         </SettingsSection>
       )}
-      <SettingsSection>
+      <SettingsSection title="Pixies">
         <SwitchRow
-          label="Pixies may use it"
+          label={PIXIES_SWITCH}
           on={settings?.pixies ?? false}
           disabled={disabled}
           onChange={(pixies) => {
@@ -47,11 +54,11 @@ export function ComputerPage() {
       </SettingsSection>
       {status !== null && (
         <SettingsSection title="Simulators and browser">
-          {KINDS.map(({ kind, label, get }) => {
+          {KINDS.map(({ kind, label, get, help }) => {
             const found = status.kinds.find((k) => k.kind === kind);
             if (found === undefined) return null;
             return (
-              <SettingsRow key={kind} label={label}>
+              <SettingsRow key={kind} label={label} help={help}>
                 {found.ready ? (
                   <span className="dks-cu-ok">Ready</span>
                 ) : (

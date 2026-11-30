@@ -65,6 +65,7 @@ async def test_space_used_is_split_by_kind(api: Api) -> None:
         "engines_bytes",
         "backups_bytes",
         "logs_bytes",
+        "app_bytes",
         "other_bytes",
     }
     assert body["attachments_bytes"] == 1000
@@ -87,6 +88,11 @@ def test_other_is_split_into_engines_backups_and_logs(tmp_path: Path) -> None:
         "nest.db.b89-backup-20261018-shm": 300,
         "config-backups/2026-11-07-op/settings.toml": 400,
         "logs/nestd.log": 1000,
+        # A released install's own daemon, uv with its Python, and service launcher: the
+        # first outside tester saw these as an unexplained "Other" of over 1 GB (B173).
+        "daemon/0.1.1/bin/python": 2000,
+        "bin/uv": 3000,
+        "service/Nest": 4000,
         "pixies/one/notes.md": 5000,
     }
     for name, size in files.items():
@@ -100,6 +106,7 @@ def test_other_is_split_into_engines_backups_and_logs(tmp_path: Path) -> None:
     assert usage.engines_bytes == 30
     assert usage.backups_bytes == 1000
     assert usage.logs_bytes == 1000
+    assert usage.app_bytes == 9000
     assert usage.other_bytes == 5000 + (paths.data_dir / "elsewhere").lstat().st_size
     assert usage.total_bytes == sum(files.values()) + usage.other_bytes - 5000
 

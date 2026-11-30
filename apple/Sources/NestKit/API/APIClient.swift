@@ -516,6 +516,18 @@ public struct APIClient: NestAPI {
         try await call("POST", ["features", "seen"], body: FeaturesSeenRequest(ids: ids))
     }
 
+    public func releaseNotes() async throws -> ReleaseNotes {
+        try await get("release-notes")
+    }
+
+    public func markReleaseNotesSeen(_ version: String, place: ReleaseNotesPlace) async throws
+        -> ReleaseNotes
+    {
+        try await call(
+            "POST", ["release-notes", "seen"],
+            body: ReleaseNotesSeenRequest(version: version, place: place))
+    }
+
     public func perf() async throws -> PerfView {
         try await get("perf")
     }

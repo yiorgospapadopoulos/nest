@@ -11,6 +11,7 @@ import os
 import tempfile
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 
@@ -49,6 +50,7 @@ from nestd.providers.acp_engines import ACP_ENGINES
 from nestd.providers.acp_process import AcpLaunch
 from nestd.providers.acp_rpc import AcpRpcError
 from nestd.providers.shell_env import LoginShellEnv, login_shell
+from nestd.release_notes.arrival import note_arrival
 from nestd.runtime import Runtime, default_runtime
 from nestd.service.base import ServiceError, ServiceManager
 from nestd.service.launchd import LEGACY_LABEL, LaunchdService
@@ -206,6 +208,7 @@ def _serve(args: argparse.Namespace, paths: AppPaths, rt: Runtime) -> int:
     os.environ.pop(SWITCHED_ENV, None)
     if is_packaged():
         note_start(paths.daemon_dir, __version__)
+        note_arrival(paths.daemon_dir, __version__, datetime.now(UTC))
     _name_the_service(paths, rt)
     # Engine processes inherit the daemon's environment (B98).
     drop_leaked_env(os.environ)

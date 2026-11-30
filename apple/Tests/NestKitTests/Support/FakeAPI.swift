@@ -165,6 +165,8 @@ final class FakeAPI: NestAPI {
         var tailscaleShare = SetupCheck(id: "tailscale", title: "Tailscale", state: .missing)
         /// Settings > Features (B103); a seen report answers it as it is then.
         var features = FeaturesCatalog(groups: [], newCount: 0)
+        /// The release notes (B175); a seen report answers them as they are then.
+        var releaseNotes = ReleaseNotes(releases: [])
         /// Settings > Performance (B115). A run marks its sections running; a recorded
         /// client section counts one more run.
         var perf = PerfView()
@@ -1319,6 +1321,16 @@ final class FakeAPI: NestAPI {
 
     func markFeaturesShown(_ ids: [String]) async throws -> FeaturesCatalog {
         try call("markFeaturesShown", ids.joined(separator: ",")) { $0.features }
+    }
+
+    func releaseNotes() async throws -> ReleaseNotes {
+        try call("releaseNotes") { $0.releaseNotes }
+    }
+
+    func markReleaseNotesSeen(_ version: String, place: ReleaseNotesPlace) async throws
+        -> ReleaseNotes
+    {
+        try call("markReleaseNotesSeen", "\(version) \(place.rawValue)") { $0.releaseNotes }
     }
 
     func perf() async throws -> PerfView {

@@ -129,7 +129,10 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
   const effort = defaults?.effort ?? null;
   return (
     <SettingsSection title="New chats">
-      <SettingsRow label="Model">
+      <SettingsRow
+        label="Model"
+        help="Local models show in this menu once you add one in Accounts."
+      >
         <Dropdown
           label="Model"
           title={loaded ? modelLabel(catalog, model) : "-"}

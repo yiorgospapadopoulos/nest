@@ -3,6 +3,7 @@ import type { UsageSettings } from "../../../api/types.ts";
 import { useStore } from "../../../store/context.ts";
 import { meterEntries, movedTo } from "../../../store/usageMeter.ts";
 import { EngineMark } from "../../shell/frame/marks.tsx";
+import { useShell } from "../../shell/context.ts";
 import { UsagePanel } from "../../shell/frame/UsagePanel.tsx";
 import { Toggle } from "../../ui/controls.tsx";
 import { choiceItems } from "../parts1/choices.ts";
@@ -16,7 +17,7 @@ import {
   WARN_CHOICES,
   warnLevel,
 } from "../parts1/words.ts";
-import { CheckBox, SettingsRow, SettingsSection } from "../rows.tsx";
+import { CheckBox, SectionLink, SettingsRow, SettingsSection } from "../rows.tsx";
 import "../parts1/parts1.css";
 
 /** The Mac's Usage (B86): the usage panel at the page's width, then the usage settings. */
@@ -83,7 +84,11 @@ function TopBarSection() {
   };
 
   return (
-    <SettingsSection title="Top bar shows" hint={{ icon: "lines", text: "Drag to reorder" }}>
+    <SettingsSection
+      title="Top bar shows"
+      help="The accounts whose limits show in the meter at the top right."
+      hint={{ icon: "lines", text: "Drag to reorder" }}
+    >
       {entries.map((entry, index) => {
         const moving = drag?.id === entry.id;
         const offset =
@@ -157,12 +162,24 @@ function TopBarSection() {
 /** How often the daemon asks for the limits (D031), and the warning before them. */
 function UsageLimitsSection({ settings }: { settings: UsageSettings | null }) {
   const { actions } = useStore();
+  const shell = useShell();
   const save = (change: Partial<UsageSettings>) => {
     if (settings !== null) void actions.saveSection("usage", { ...settings, ...change }, settings);
   };
   const warn = settings?.warn_percent ?? null;
   return (
-    <SettingsSection title="Usage limits">
+    <SettingsSection
+      title="Usage limits"
+      tools={
+        // The warning is set here; the notice when a limit pauses work is in Notifications.
+        <SectionLink
+          title="Notify me when a limit pauses work"
+          onOpen={() => {
+            shell.openSettings({ page: "notifications" });
+          }}
+        />
+      }
+    >
       <SettingsRow label="Check limits">
         <Dropdown
           label="Check limits"

@@ -1,5 +1,12 @@
 import { useId } from "react";
-import { BLOCKED, KINDS, PERMISSIONS, useComputerPage } from "../chat/useComputer.ts";
+import {
+  BLOCKED,
+  CHATS_SWITCH,
+  KINDS,
+  PERMISSIONS,
+  PIXIES_SWITCH,
+  useComputerPage,
+} from "../chat/useComputer.ts";
 import { Section, Status, SwitchRow } from "./rows.tsx";
 
 /**
@@ -13,9 +20,9 @@ export function ComputerPage() {
     status !== null && (status.accessibility !== null || status.screen_recording !== null);
   return (
     <>
-      <Section>
+      <Section title="Chats">
         <SwitchRow
-          label="Let chats use apps"
+          label={CHATS_SWITCH}
           on={settings?.enabled ?? false}
           disabled={disabled}
           onToggle={() => {
@@ -35,9 +42,9 @@ export function ComputerPage() {
           ))}
         </Section>
       )}
-      <Section>
+      <Section title="Pixies">
         <SwitchRow
-          label="Pixies may use it"
+          label={PIXIES_SWITCH}
           on={settings?.pixies ?? false}
           disabled={disabled}
           onToggle={() => {

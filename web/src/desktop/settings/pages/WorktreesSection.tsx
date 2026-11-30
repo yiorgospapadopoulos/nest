@@ -13,9 +13,13 @@ export function WorktreesSection({ settings }: { settings: WorktreeSettings | nu
   };
   const disabled = settings === null;
   return (
-    <SettingsSection title="Worktrees">
+    <SettingsSection
+      title="Worktrees"
+      help="A worktree is a second copy of a project on its own branch, so a chat can work without touching your files."
+    >
       <TextRow
         label="Worktrees folder"
+        help="Where new worktrees are made. Empty keeps them inside each project."
         value={settings?.folder ?? null}
         unset="Inside each project"
         message="Each project gets a folder in it. Leave it empty to keep them inside each project."
@@ -27,6 +31,7 @@ export function WorktreesSection({ settings }: { settings: WorktreeSettings | nu
       />
       <TextRow
         label="Branch name prefix"
+        help="New worktree branches start with this."
         value={settings?.branch_prefix ?? null}
         unset="-"
         message="New worktree branches start with this."
@@ -38,6 +43,7 @@ export function WorktreesSection({ settings }: { settings: WorktreeSettings | nu
       />
       <SwitchRow
         label="Check out submodules"
+        help="Also checks out the project's git submodules in each new worktree."
         on={settings?.submodules ?? false}
         disabled={disabled}
         onChange={(submodules) => {
@@ -46,6 +52,7 @@ export function WorktreesSection({ settings }: { settings: WorktreeSettings | nu
       />
       <SwitchRow
         label="Remove merged worktrees"
+        help="Removes Nest's worktrees that hold nothing new and that no open chat uses."
         on={settings?.clean_merged ?? false}
         disabled={disabled}
         onChange={(clean_merged) => {

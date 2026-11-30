@@ -387,6 +387,59 @@
   margin: 0;
 }
 
+/* The notes shown once after an update (B175): a card at the top of the chat list. */
+.rnote {
+  margin: 10px 16px 14px;
+  padding: 14px 4px 14px 16px;
+  border-radius: var(--r-card);
+  background: var(--g2);
+  box-shadow: var(--sheet-sh);
+}
+.rnote header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.rnote header b {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.rnote header span {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-meta);
+  color: var(--t3);
+}
+.rnote .rnotes {
+  padding-right: 12px;
+  font-size: var(--fs-meta);
+}
+/* A version's changes, one a line behind a small dot; also Settings > Features' list. */
+.rnotes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.45;
+}
+.rnotes li {
+  position: relative;
+  padding-left: 13px;
+}
+.rnotes li::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 0.64em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--t3);
+}
+
 /* inbox */
 .card {
   position: relative;
@@ -2292,6 +2345,9 @@ div.pxr:active {
 }
 .s-log {
   --c: var(--lane-violet);
+}
+.s-app {
+  --c: var(--lane-root);
 }
 .s-oth {
   --c: var(--fill2);

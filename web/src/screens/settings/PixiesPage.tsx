@@ -3,7 +3,7 @@ import type { Autonomy, PixieDefaults, ProjectAccess } from "../../api/types.ts"
 import { useStore } from "../../store/context.ts";
 import { CLAUDE, modelLabel } from "../../store/catalog.ts";
 import { catalogFor, pixieList } from "../../store/selectors.ts";
-import { AUTONOMY, PROJECT_ACCESS } from "../pixies/options.ts";
+import { AUTONOMY, HABIT_USAGE_LABEL, PROJECT_ACCESS } from "../pixies/options.ts";
 import type { PixieTab } from "../pixies/PixieView.tsx";
 import { Sprite } from "../pixies/Sprite.tsx";
 import { Loading, Section, SegRow, SelectRow, SwitchRow, type Choice } from "./rows.tsx";
@@ -172,7 +172,7 @@ function Defaults({ settings }: { settings: PixieDefaults }) {
           }}
         />
         <SelectRow
-          label="Skip habit runs above"
+          label={HABIT_USAGE_LABEL}
           value={settings.habit_usage_percent}
           choices={withCurrent(HABIT_PERCENT, settings.habit_usage_percent).map((n) => ({
             value: n,

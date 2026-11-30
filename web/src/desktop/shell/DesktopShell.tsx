@@ -34,6 +34,7 @@ import { Board } from "./Board.tsx";
 import { ShellContext, type Shell } from "./context.ts";
 import { loadDesk, saveDesk, type Desk } from "./desk.ts";
 import { Palette } from "./Palette.tsx";
+import { ReleaseNote } from "./ReleaseNote.tsx";
 import type { NewChatChoice } from "../chat/placePicker.ts";
 import { initTextLeft } from "./frame/gitInit.ts";
 import { useGonePlaces } from "./frame/projectMap.ts";
@@ -481,6 +482,7 @@ export function DesktopShell() {
           {settings !== null && <SettingsPanel />}
         </div>
         <ShellSheets />
+        <ReleaseNote />
         {palette && <Palette />}
       </div>
     </ShellContext>

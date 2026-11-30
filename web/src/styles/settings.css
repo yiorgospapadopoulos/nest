@@ -667,6 +667,19 @@
     transition: none;
   }
 }
+/* Release notes over the areas (B175): a version, "New" after it, its day, its changes. */
+.ft-ver {
+  font-variant-numeric: tabular-nums;
+}
+.ft-ver .fnew {
+  margin: 0 0 0 8px;
+}
+/* Over `.rnotes`, which the list shares with the card shown after an update. */
+.rnotes.ft-changes {
+  padding: 0 0 12px 12px;
+  font-size: var(--fs-meta);
+  color: var(--t2);
+}
 
 /* Accounts (B98, B116 item 1): an account's check, initial, title over its plan and email,
    its login and ⋯, then every window as a line over a thin bar. */

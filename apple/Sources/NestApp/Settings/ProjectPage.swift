@@ -513,8 +513,6 @@ private struct ProjectArtifactsTab: View {
 /// only, as the daemon's machine knows it: a picker would browse this Mac.
 struct AddProjectPage: View {
     @Environment(Shell.self) private var shell
-    // Empty, so one press of Add cannot make the home folder a project (B170).
-    @State private var path = ""
     @State private var remotePath = ""
 
     var body: some View {
@@ -544,14 +542,34 @@ struct AddProjectPage: View {
     private var localFolder: some View {
         SettingsSection(title: "") {
             SettingsRow(label: "Folder") {
-                CardField(placeholder: "Folder", text: $path, submit: add)
-                    .font(.mono(TypeSize.meta))
-                    .frame(width: 260)
-                Button("Choose…") { choose() }.buttonStyle(.nest(.soft))
-                Button("Add", action: add)
-                    .buttonStyle(.nest(.primary))
-                    .disabled(path.trimmingCharacters(in: .whitespaces).isEmpty)
+                AddProjectForm { url in
+                    shell.addProject(at: url)
+                    shell.openSettings(.project(url.standardizedFileURL.lastPathComponent))
+                }
             }
+        }
+    }
+}
+
+/// A folder typed or pasted, or filled in by Choose…, then Add, as Settings > Add project
+/// and the tabs' + both have it (B173).
+struct AddProjectForm: View {
+    /// The field's width; nil fills what the buttons leave.
+    var fieldWidth: CGFloat? = 260
+    let add: (URL) -> Void
+    // Empty, so one press of Add cannot make the home folder a project (B170).
+    @State private var path = ""
+
+    var body: some View {
+        HStack(spacing: 6) {
+            CardField(placeholder: "Folder", text: $path, submit: submit)
+                .font(.mono(TypeSize.meta))
+                .frame(width: fieldWidth)
+                .frame(maxWidth: fieldWidth == nil ? .infinity : nil)
+            Button("Choose…", action: choose).buttonStyle(.nest(.soft))
+            Button("Add", action: submit)
+                .buttonStyle(.nest(.primary))
+                .disabled(path.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 
@@ -566,12 +584,10 @@ struct AddProjectPage: View {
         }
     }
 
-    private func add() {
+    private func submit() {
         let text = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        let url = URL(fileURLWithPath: (text as NSString).expandingTildeInPath)
-        shell.addProject(at: url)
-        shell.openSettings(.project(url.standardizedFileURL.lastPathComponent))
+        add(URL(fileURLWithPath: (text as NSString).expandingTildeInPath))
     }
 }
 

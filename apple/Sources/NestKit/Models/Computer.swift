@@ -15,6 +15,17 @@ public enum ComputerKind: String, UnknownSafeEnum {
         case .unknown: "Unknown"
         }
     }
+
+    /// What its Settings row is, shown while the pointer rests on the name (B173).
+    public var help: String? {
+        switch self {
+        case .ios: "Runs iPhone apps for a chat to try."
+        case .android: "Runs Android apps for a chat to try."
+        case .browser:
+            "A Chrome window you and the chat both use, with its own profile. Sign in there to what the chat needs. Your own browser is never touched."
+        case .mac, .unknown: nil
+        }
+    }
 }
 
 /// `GET/PUT /api/computer/settings`, `[computer_use]`.

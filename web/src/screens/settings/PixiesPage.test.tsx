@@ -122,7 +122,10 @@ describe("new pixie defaults", () => {
     await user.selectOptions(screen.getByLabelText("Chats running at once"), "3");
     await user.selectOptions(screen.getByLabelText("Chats started per day"), "10");
     await user.click(screen.getByRole("switch", { name: "Pause all habits" }));
-    await user.selectOptions(screen.getByLabelText("Skip habit runs above"), "90");
+    await user.selectOptions(
+      screen.getByLabelText("Skip habit runs when Claude usage is over"),
+      "90",
+    );
 
     expect(api.savePixieDefaults).toHaveBeenLastCalledWith({
       model: "opus",
@@ -152,7 +155,9 @@ describe("new pixie defaults", () => {
     });
     expect(screen.getByLabelText("Chats running at once")).toHaveValue("7");
     expect(screen.getByLabelText("Chats started per day")).toHaveValue("50");
-    expect(screen.getByLabelText("Skip habit runs above")).toHaveDisplayValue("60%");
+    expect(screen.getByLabelText("Skip habit runs when Claude usage is over")).toHaveDisplayValue(
+      "60%",
+    );
   });
 
   it("works without the model list, and puts back a refused change", async () => {

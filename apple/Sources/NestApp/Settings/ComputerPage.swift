@@ -3,7 +3,7 @@ import NestKit
 import SwiftUI
 
 /// Settings > Computer use (B150): the master switch, the helper's two permissions as macOS
-/// reports them, whether pixies may use it, and whether the
+/// reports them, whether pixies and habits may use it, and whether the
 /// simulators and the shared browser can be used here. The status is read again whenever
 /// Nest comes back, as the permissions change in System Settings.
 struct ComputerPage: View {
@@ -13,7 +13,7 @@ struct ComputerPage: View {
         let store = shell.model.computer
         let settings = store.settings ?? ComputerUseSettings()
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSection(title: "") {
+            SettingsSection(title: "Chats") {
                 SettingsRow(label: "Let chats use apps") {
                     Switch(isOn: settings.enabled) { change { $0.enabled.toggle() } }
                         .accessibilityLabel("Let chats use apps")
@@ -29,10 +29,10 @@ struct ComputerPage: View {
                         granted: status.screenRecording)
                 }
             }
-            SettingsSection(title: "") {
-                SettingsRow(label: "Pixies may use it") {
+            SettingsSection(title: "Pixies") {
+                SettingsRow(label: "Let pixies and habits use apps") {
                     Switch(isOn: settings.pixies) { change { $0.pixies.toggle() } }
-                        .accessibilityLabel("Pixies may use it")
+                        .accessibilityLabel("Let pixies and habits use apps")
                 }
             }
             if let status = store.status {
@@ -121,7 +121,7 @@ private struct KindRow: View {
     let availability: ComputerAvailability?
 
     var body: some View {
-        SettingsRow(label: kind.title) {
+        SettingsRow(label: kind.title, help: kind.help) {
             if let availability, !availability.ready {
                 SettingsValue(text: availability.reason ?? "Not available")
                 if let link = availability.link.flatMap(SafeLink.url) {

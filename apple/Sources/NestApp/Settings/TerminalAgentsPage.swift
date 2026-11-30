@@ -36,12 +36,13 @@ private struct ClientRow: View {
     @Environment(Shell.self) private var shell
 
     var body: some View {
-        SettingsRow(label: client.label) {
+        SettingsRow(label: client.label, help: client.help) {
             if client.on {
                 DropdownMenu(title: (client.access ?? .unknown).title) {
                     ForEach(OutsideAccess.choices, id: \.self) { access in
                         OptionItem(
-                            title: access.title, detail: "", checked: access == client.access
+                            title: access.title, detail: access.detail,
+                            checked: access == client.access
                         ) {
                             set(access)
                         }

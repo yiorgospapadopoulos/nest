@@ -100,6 +100,7 @@ private struct CheckNestSheet: View {
 
 private struct CheckRow: View {
     let check: SetupCheck
+    @Environment(Shell.self) private var shell
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -125,6 +126,15 @@ private struct CheckRow: View {
                         FixAction(fix: fix)
                     }
                 }
+                .padding(.leading, 22)
+            }
+            // ntfy has no fix of its own; its settings are on a page (B173).
+            if check.id == "ntfy", check.state != .ok {
+                Button("Open Notifications") {
+                    shell.setupSheet = nil
+                    shell.openSettings(.notifications)
+                }
+                .buttonStyle(.nest(.soft))
                 .padding(.leading, 22)
             }
         }

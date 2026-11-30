@@ -8,6 +8,7 @@ import { Icon } from "../../../ui/Icon.tsx";
 import { useSettingsVisit } from "../context.ts";
 import { featuresFooter, featuresIntro, linuxKeys } from "../parts1/words.ts";
 import "../parts1/parts1.css";
+import { ReleaseNotesList } from "./ReleaseNotesList.tsx";
 
 type Open = Record<string, boolean>;
 
@@ -16,24 +17,30 @@ const shownIds = (catalog: FeaturesCatalog, open: Open) =>
   catalog.groups.filter((g) => open[g.id] === true).flatMap((g) => g.features.map((f) => f.id));
 
 /**
- * The Mac's Features (B103): what makes Nest different, one fold-open row per area. The
+ * The Mac's Features (B103): every version's release notes (B175), then what makes Nest
+ * different, one fold-open row per area. The
  * features the page shows are reported at once; their "New", the groups' dots and the
  * sidebar's count stay until Settings closes.
  */
 export function FeaturesPage() {
   const { state } = useStore();
   const catalog = state.settings.features;
-  if (catalog === null) {
-    return (
-      <div className="dkf">
-        <p className="dkf-intro">{featuresIntro(0)}</p>
-        <div className="dkf-loading">
-          <Fireflies />
-        </div>
-      </div>
-    );
-  }
-  return <Groups catalog={catalog} />;
+  return (
+    <div className="dkf">
+      {/* Above both, so the list stays mounted when the areas arrive. */}
+      <ReleaseNotesList />
+      {catalog === null ? (
+        <>
+          <p className="dkf-intro">{featuresIntro(0)}</p>
+          <div className="dkf-loading">
+            <Fireflies />
+          </div>
+        </>
+      ) : (
+        <Groups catalog={catalog} />
+      )}
+    </div>
+  );
 }
 
 function Groups({ catalog }: { catalog: FeaturesCatalog }) {
@@ -65,7 +72,7 @@ function Groups({ catalog }: { catalog: FeaturesCatalog }) {
   const all = catalog.groups.flatMap((g) => g.features);
   const count = all.filter((f) => fresh.has(f.id)).length;
   return (
-    <div className="dkf">
+    <>
       <p className="dkf-intro">{featuresIntro(count)}</p>
       <div className="dkf-groups">
         {catalog.groups.map((group) => {
@@ -100,7 +107,7 @@ function Groups({ catalog }: { catalog: FeaturesCatalog }) {
         })}
       </div>
       <p className="dkf-footer">{featuresFooter(all.length)}</p>
-    </div>
+    </>
   );
 }
 

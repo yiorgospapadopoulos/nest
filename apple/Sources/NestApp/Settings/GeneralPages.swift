@@ -10,7 +10,11 @@ struct GeneralPage: View {
     var body: some View {
         let show = shell.settings.showAutomatedChats
         SettingsSection(title: "Sidebar") {
-            SettingsRow(label: "Show automated chats") {
+            SettingsRow(
+                label: "Show automated chats",
+                help:
+                    "Chats a program started through an Agent SDK, such as an automated review. They are hidden unless this is on."
+            ) {
                 Switch(isOn: show) { shell.setShowAutomatedChats(!show) }
                     .accessibilityLabel("Show automated chats")
             }
@@ -21,6 +25,15 @@ struct GeneralPage: View {
             RestartRow()
             UpdateRow()
             UndoUpdateRow()
+        }
+        // Dictation uses Apple's recogniser, so there is nothing to choose; the section says
+        // so, as the other apps have a menu here (B173).
+        SettingsSection(title: "Voice input") {
+            SettingsRow(
+                label: "Speech model",
+                help:
+                    "The mic uses Apple's speech recognition on this Mac, so there is nothing to choose or download."
+            ) { SettingsValue(text: "Built into macOS") }
         }
         // Each in a section of its own, so it is clear what is what (B130).
         SetupSection()
@@ -164,7 +177,9 @@ private struct StorageLedger: View {
                 ForEach(StorageText.ledger(usage), id: \.part) { part, size, share in
                     GridRow {
                         Circle().fill(part.color).frame(width: 8, height: 8)
-                        Text(part.name).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(part.name)
+                            .settingsHelp(part.help)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         Text(size).gridColumnAlignment(.trailing)
                         Text(share)
                             .foregroundStyle(Palette.t3)
@@ -210,6 +225,7 @@ extension StorageText.Part {
         case .engines: Color(DesignTokens.Colors.Lane.pink)
         case .backups: Color(DesignTokens.Colors.Lane.teal)
         case .logs: Color(DesignTokens.Colors.Lane.violet)
+        case .app: Color(DesignTokens.Colors.Lane.root)
         case .other: Palette.raised
         }
     }

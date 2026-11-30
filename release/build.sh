@@ -26,6 +26,8 @@ commit="$(git rev-parse HEAD)"
   exit 1
 }
 [[ -f "$notes" ]] || { echo "release: write $notes first" >&2; exit 1; }
+# Every version's notes ship in the wheel (B175), so one that cannot be read stops here.
+(cd daemon && uv run --locked python -m nestd.release_notes.notes "$root/release/notes")
 if wants macos; then
   # macOS keeps an installed Nest's permissions for one team only. Falling back would make
   # every user grant them again, so a missing certificate stops the release (D163).
@@ -74,11 +76,13 @@ mkdir -p "$out"
 (cd web && npm ci --no-audit --no-fund && npm run build)
 
 if wants daemon; then
-  rm -rf daemon/src/nestd/web_dist
-  trap 'rm -rf "$root/daemon/src/nestd/web_dist"' EXIT
+  inside=(daemon/src/nestd/web_dist daemon/src/nestd/release_notes/versions)
+  rm -rf "${inside[@]}"
+  trap 'cd "$root" && rm -rf "${inside[@]}"' EXIT
   cp -R web/dist daemon/src/nestd/web_dist
+  cp -R release/notes daemon/src/nestd/release_notes/versions
   (cd daemon && uv build --wheel --out-dir "$root/$out")
-  rm -rf daemon/src/nestd/web_dist
+  rm -rf "${inside[@]}"
   rm -f "$out/.gitignore"
   (cd daemon && uv export --frozen --no-dev --no-emit-project --format requirements.txt \
     --output-file "$root/$out/nestd-$version-requirements.txt" --quiet)
