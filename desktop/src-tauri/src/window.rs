@@ -8,6 +8,7 @@ use tauri::{
 
 use crate::artifact;
 use crate::commands::AppState;
+use crate::platform::Area;
 
 pub const MAIN: &str = "main";
 /// The main window's smallest inside, in the page's px.
@@ -207,6 +208,66 @@ pub fn create_pill(app: &AppHandle, on_top: bool) -> tauri::Result<WebviewWindow
 /// The pill window's width: the open pill's (LIST_WIDTH in web/src/desktop/Pill.tsx).
 const PILL_WINDOW_WIDTH: f64 = 420.0;
 
+/// A monitor in physical px: all of it, and its work area, which bars and docks leave free.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Screen {
+    pub frame: Area,
+    pub work: Area,
+}
+
+fn screens(monitors: Vec<tauri::Monitor>) -> Vec<Screen> {
+    let area = |x: i32, y: i32, width: u32, height: u32| Area {
+        x,
+        y,
+        width: width as i32,
+        height: height as i32,
+    };
+    monitors
+        .iter()
+        .map(|monitor| {
+            let (origin, size, work) = (monitor.position(), monitor.size(), monitor.work_area());
+            Screen {
+                frame: area(origin.x, origin.y, size.width, size.height),
+                work: area(
+                    work.position.x,
+                    work.position.y,
+                    work.size.width,
+                    work.size.height,
+                ),
+            }
+        })
+        .collect()
+}
+
+/// How far `point` is from `area`, squared; 0 inside it.
+fn distance_squared(area: Area, point: (f64, f64)) -> f64 {
+    let outside = |at: f64, start: i32, length: i32| {
+        let (start, end) = (f64::from(start), f64::from(start + length));
+        (start - at).max(at - end).max(0.0)
+    };
+    let across = outside(point.0, area.x, area.width);
+    let down = outside(point.1, area.y, area.height);
+    across * across + down * down
+}
+
+/// The monitor `point` is on (physical px), else the nearest one.
+///
+/// Worked out here: tauri's `monitor_from_point` takes physical px but asks GTK in GTK's own
+/// units, so at 2x with two monitors it named the wrong one.
+pub fn screen_at(point: (f64, f64), screens: &[Screen]) -> Option<Screen> {
+    screens.iter().copied().min_by(|a, b| {
+        distance_squared(a.frame, point).total_cmp(&distance_squared(b.frame, point))
+    })
+}
+
+/// The middle of a window `size` big at `position`.
+fn middle_of(position: (i32, i32), size: tauri::PhysicalSize<u32>) -> (f64, f64) {
+    (
+        f64::from(position.0) + f64::from(size.width) / 2.0,
+        f64::from(position.1) + f64::from(size.height) / 2.0,
+    )
+}
+
 /// Centres the pill window at the top of the primary monitor, `size.room` tall, taking
 /// clicks only on the pill's shape centred at its top.
 ///
@@ -296,7 +357,7 @@ pub fn clamp_into(
 }
 
 /// Moves the main window wholly onto the work area of the monitor under its middle (else
-/// the primary one), from `position` if given, else from where it is.
+/// the nearest one), from `position` if given, else from where it is.
 pub fn keep_main_on_screen(
     main: &WebviewWindow,
     position: Option<(i32, i32)>,
@@ -316,21 +377,14 @@ pub fn keep_main_on_screen(
             (at.x, at.y)
         }
     };
-    let middle = (
-        f64::from(x) + f64::from(size.width) / 2.0,
-        f64::from(y) + f64::from(size.height) / 2.0,
-    );
-    let monitor = match main.monitor_from_point(middle.0, middle.1)? {
-        Some(monitor) => Some(monitor),
-        None => main.primary_monitor()?,
-    };
-    let Some(monitor) = monitor else {
+    let screens = screens(main.available_monitors()?);
+    let Some(screen) = screen_at(middle_of((x, y), size), &screens) else {
         return Ok(());
     };
-    let area = monitor.work_area();
+    let area = screen.work;
     let fitted = tauri::PhysicalSize::new(
-        size.width.min(area.size.width),
-        size.height.min(area.size.height),
+        size.width.min(area.width as u32),
+        size.height.min(area.height as u32),
     );
     if fitted != size {
         main.set_size(fitted)?;
@@ -339,12 +393,7 @@ pub fn keep_main_on_screen(
     let target = clamp_into(
         (x, y),
         (size.width, size.height),
-        (
-            area.position.x,
-            area.position.y,
-            area.size.width,
-            area.size.height,
-        ),
+        (area.x, area.y, area.width as u32, area.height as u32),
     );
     if position.is_some() || target != (x, y) {
         main.set_position(tauri::PhysicalPosition::new(target.0, target.1))?;
