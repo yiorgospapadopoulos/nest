@@ -26,8 +26,6 @@ struct TabStrip: View {
     @Environment(Shell.self) private var shell
     @Environment(\.reducedMotion) private var reduceMotion
     @State private var addingProject = false
-    /// Add folder was picked: the panel opens once the popover has gone.
-    @State private var choosingFolder = false
     /// The project tab being dragged to a new place, if any.
     @State private var drag: TabDrag?
     /// One project tab's width plus the spacing; every project tab has the same width.
@@ -129,28 +127,8 @@ struct TabStrip: View {
         .help("Open another project")
         .accessibilityLabel("Open another project")
         .popover(isPresented: $addingProject, arrowEdge: .bottom) {
-            AddProjectPopover {
-                addingProject = false
-            } chooseFolder: {
-                addingProject = false
-                // A remote's folders are typed in Settings: the picker would browse this
-                // Mac (B105).
-                if shell.isRemote {
-                    shell.openSettings(.addProject)
-                } else {
-                    choosingFolder = true
-                }
-            }
-            .environment(shell)
-            .onDisappear {
-                guard choosingFolder else { return }
-                choosingFolder = false
-                // The next turn of the run loop, so the sheet slides down from the window
-                // instead of racing the popover's close.
-                DispatchQueue.main.async {
-                    FolderPicker.present { shell.addProject(at: $0) }
-                }
-            }
+            AddProjectPopover { addingProject = false }
+                .environment(shell)
         }
     }
 }
@@ -590,11 +568,12 @@ private struct SearchButton: View {
     }
 }
 
-/// Open repos to pick from, or a folder to add.
+/// Open repos to pick from, or a folder to add with the same form as Settings > Add project
+/// (B173).
 private struct AddProjectPopover: View {
     let dismiss: () -> Void
-    let chooseFolder: () -> Void
     @Environment(Shell.self) private var shell
+    @State private var adding = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -621,34 +600,28 @@ private struct AddProjectPopover: View {
             if !shell.app.closedRepos.isEmpty {
                 Separator().padding(.vertical, 4)
             }
-            MenuRow(icon: Icon.folder, title: "Add folder…", detail: nil, action: chooseFolder)
+            if adding {
+                AddProjectForm(fieldWidth: nil) { url in
+                    shell.addProject(at: url)
+                    dismiss()
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+            } else {
+                MenuRow(icon: Icon.folder, title: "Add project…", detail: nil, action: add)
+            }
         }
         .padding(10)
-        .frame(width: 280)
+        .frame(width: adding ? 360 : 280)
     }
-}
 
-/// The folder panel, as a sheet on the window; a window of its own only when there is none.
-@MainActor
-enum FolderPicker {
-    static func present(then open: @escaping @MainActor (URL) -> Void) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Open"
-        panel.message = "Choose a folder to open as a project"
-        guard let window = NSApp.mainWindow ?? NSApp.keyWindow else {
-            if panel.runModal() == .OK, let url = panel.url {
-                open(url)
-            }
-            return
-        }
-        panel.beginSheetModal(for: window) { response in
-            if response == .OK, let url = panel.url {
-                open(url)
-            }
+    /// A remote's folders are typed in Settings: the picker would browse this Mac (B105).
+    private func add() {
+        if shell.isRemote {
+            dismiss()
+            shell.openSettings(.addProject)
+        } else {
+            adding = true
         }
     }
 }
