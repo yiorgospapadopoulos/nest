@@ -67,8 +67,14 @@ pub fn save_soon(app: &tauri::AppHandle) {
             settled
         };
         if settled {
-            record_scale(&app);
-            let _ = app.save_window_state(flags());
+            // On the main thread: the plugin holds its lock while it asks the main thread
+            // about each window, and takes the same lock there on every move. Saved from
+            // this thread, a move that came during the save froze Nest for good (B176.1).
+            let saver = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                record_scale(&saver);
+                let _ = saver.save_window_state(flags());
+            });
             return;
         }
     });
