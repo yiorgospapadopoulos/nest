@@ -3,6 +3,7 @@ import type { AccountProvider, EngineAccount, PairingCode, SetupCheck } from "..
 import { useStore } from "../../store/context.ts";
 import type { DraftModel } from "../layout/project.ts";
 import { otherEngines } from "../settings/accounts/engineSetup.ts";
+import { AddLocalSheet } from "../settings/accounts/AddLocalSheet.tsx";
 import { MoreEngineRows } from "../settings/accounts/MoreEngines.tsx";
 import { useSignIn } from "../settings/accounts/signIn.ts";
 import { FoldChevron } from "../settings/config/parts.tsx";
@@ -72,14 +73,18 @@ function EngineRow({
 /**
  * Claude Code, Codex or local models, through the same actions as Settings > Accounts, and
  * every other engine under More engines, opened here: the guide never leaves for Settings.
+ * Add local model opens Settings' own sheet over the guide (B174); one added model passes
+ * the step, with or without a sign-in.
  */
 export function EnginePage({ onChanged }: { onChanged: () => void }) {
   const { state, actions } = useStore();
-  const api = useApi();
   const [more, setMore] = useState(false);
+  const [addingLocal, setAddingLocal] = useState(false);
   const others = otherEngines(state.providers ?? []);
   const accounts = state.settings.accounts ?? [];
-  const localOnly = state.local.list?.local_only === true;
+  const local = state.local.list;
+  // An install that chose local models only before B174 keeps its tick.
+  const hasLocal = local !== null && (local.models.length > 0 || local.local_only);
   const signedIn = accounts.filter((account) => account.signed_in === true).length;
   useEffect(() => {
     void actions.loadAccounts();
@@ -90,11 +95,6 @@ export function EnginePage({ onChanged }: { onChanged: () => void }) {
   useEffect(() => {
     if (signedIn > 0) onChanged();
   }, [signedIn, onChanged]);
-  const chooseLocal = async () => {
-    await api.useLocalOnly();
-    await actions.loadLocalModels();
-    onChanged();
-  };
   return (
     <div className="su-rows">
       {ENGINES.map(({ provider, title }) => (
@@ -107,19 +107,14 @@ export function EnginePage({ onChanged }: { onChanged: () => void }) {
       ))}
       <div className="su-row">
         <b>Local models</b>
-        {localOnly ? (
-          <StepMark mark="ok" />
-        ) : (
-          <Button
-            onClick={() => {
-              chooseLocal().catch((error: unknown) => {
-                actions.toast(error instanceof Error ? error.message : String(error), "error");
-              });
-            }}
-          >
-            Use local models only
-          </Button>
-        )}
+        {hasLocal && <StepMark mark="ok" />}
+        <Button
+          onClick={() => {
+            setAddingLocal(true);
+          }}
+        >
+          Add local model
+        </Button>
       </div>
       {others.length > 0 && (
         <div className="su-row">
@@ -137,6 +132,15 @@ export function EnginePage({ onChanged }: { onChanged: () => void }) {
         </div>
       )}
       {more && others.length > 0 && <MoreEngineRows setups={others} />}
+      {addingLocal && (
+        <AddLocalSheet
+          onClose={() => {
+            setAddingLocal(false);
+            // The sheet read the list after adding; the check is worth asking again.
+            onChanged();
+          }}
+        />
+      )}
     </div>
   );
 }
