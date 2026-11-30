@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 LOCAL_PREFIX = "local:"
 
 type ToolsRating = Literal["good", "weak", "none", "unknown"]
+# What a served model is for; only a chat model can run a chat.
+type ModelKind = Literal["chat", "embedding", "audio", "speech", "image", "reranker"]
 # The apps Nest can start: LM Studio's server and Ollama.
 type StartApp = Literal["lmstudio", "ollama"]
 # The engine local chats run on.
@@ -45,10 +47,28 @@ class LocalModel(BaseModel):
     has_key: bool
     # When it takes much of this Mac's memory, one sentence saying so.
     memory_warning: str | None = None
+    # Whether its server has it loaded now; None when the server does not say.
+    loaded: bool | None = None
+
+
+class LocalServer(BaseModel):
+    """A saved server (B174); it stays until removed, also with none of its models added."""
+
+    id: str
+    address: str
+    app: str | None
+    # Whether it answers now.
+    running: bool
+    has_key: bool
+    # How many of its models Nest has.
+    added: int
+    # How many models it listed when last read; None for one saved before this was kept.
+    served: int | None
 
 
 class LocalModelList(BaseModel):
     models: list[LocalModel]
+    servers: list[LocalServer] = []
     engine: LocalEngine
     local_only: bool
 
@@ -68,6 +88,17 @@ class FoundModel(BaseModel):
     added: bool
     # When it takes much of this Mac's memory, one sentence saying so.
     memory_warning: str | None = None
+    # Whether its server has it loaded now; None when the server does not say.
+    loaded: bool | None = None
+
+
+class OtherModel(BaseModel):
+    """A model a server serves that cannot run a chat: shown with its kind, never added."""
+
+    address: str
+    model: str
+    name: str
+    kind: ModelKind
 
 
 class DownloadedModel(BaseModel):
@@ -86,6 +117,12 @@ class DownloadedModel(BaseModel):
 class FoundModels(BaseModel):
     running: list[FoundModel]
     downloaded: list[DownloadedModel]
+    # The running servers' models that cannot chat.
+    others: list[OtherModel] = []
+    # The saved servers that are not among the running ones, asked again now.
+    saved: list[LocalServer] = []
+    # The ports that were tried.
+    ports: list[int] = []
 
 
 class LocalServerInfo(BaseModel):
@@ -97,7 +134,8 @@ class LocalServerInfo(BaseModel):
     chat: bool
 
 
-type CheckError = Literal["unreachable", "no_tools", "no_models"]
+# `no_api`: it lists models but answers none of the three chat APIs.
+type CheckError = Literal["unreachable", "no_tools", "no_models", "no_api"]
 
 
 class CheckResult(BaseModel):
@@ -105,6 +143,7 @@ class CheckResult(BaseModel):
     error: CheckError | None
     server: LocalServerInfo | None
     models: list[FoundModel]
+    others: list[OtherModel] = []
 
 
 class LocalModelUsage(BaseModel):

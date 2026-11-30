@@ -667,13 +667,13 @@ block = "B98"
 id = "local-models"
 group = "engines"
 name = "Local models"
-text = "Models running on your Mac or network work like a subscription, free and with no sign in."
+text = "Models running on your Mac or network work like a subscription, free and with no sign in. Each model server is saved with its address, and you refresh its models, add more of them or remove it from one row."
 where = "Settings › Accounts"
 added = 2026-10-21
-changed = 2026-11-02
+changed = 2026-11-30
 block = "B106"
 [features.linux]
-text = "Models running on your computer or network work like a subscription, free and with no sign in."
+text = "Models running on your computer or network work like a subscription, free and with no sign in. Each model server is saved with its address, and you refresh its models, add more of them or remove it from one row."
 
 [[features]]
 id = "shared-setup"

@@ -7,11 +7,13 @@ import Testing
 @Suite struct LocalModelTextTests {
     static func model(
         _ name: String, app: String? = "LM Studio", context: Int? = 65_536,
-        tools: LocalToolUse = .good, reason: String? = nil, running: Bool = true
+        tools: LocalToolUse = .good, reason: String? = nil, running: Bool = true,
+        loaded: Bool? = nil
     ) -> LocalModel {
         LocalModel(
             id: "lm_\(name)", serverID: "s", model: name, name: name, address: "localhost:1234",
-            app: app, context: context, tools: tools, weakReason: reason, running: running)
+            app: app, context: context, tools: tools, weakReason: reason, running: running,
+            loaded: loaded)
     }
 
     @Test func contextIsInThousandsOfTokens() {
@@ -25,36 +27,109 @@ import Testing
         #expect(LocalModelText.context(nil) == nil)
     }
 
-    @Test func aModelsPlaceNamesItsAppAddressAndContext() {
-        #expect(
-            LocalModelText.place(Self.model("q"))
-                == "LM Studio · localhost:1234 · 64k context")
-        #expect(
-            LocalModelText.place(Self.model("q", app: nil, context: nil)) == "localhost:1234")
+    /// On Find a row names its server; in one server's own list only the context and
+    /// whether it is loaded.
+    @Test func aFoundModelsLineNamesItsServerOnlyOnFind() {
         let found = FoundModel(
-            address: "localhost:11434", app: "Ollama", model: "l", name: "l", context: 4_096)
-        #expect(LocalModelText.place(found) == "Ollama · localhost:11434 · 4k context")
+            address: "localhost:1234", app: "LM Studio", model: "q", name: "q", context: 65_536,
+            loaded: true)
+        #expect(
+            LocalModelText.foundPlace(found, withServer: true)
+                == "LM Studio · localhost:1234 · 64k context · loaded")
+        #expect(LocalModelText.foundPlace(found, withServer: false) == "64k context · loaded")
+        let bare = FoundModel(address: "localhost:8080", model: "m", name: "m", loaded: false)
+        #expect(LocalModelText.foundPlace(bare, withServer: false) == "")
+        #expect(LocalModelText.foundPlace(bare, withServer: true) == "localhost:8080")
     }
 
-    /// Ready, not running with the app to start, weak at tools, or without them.
-    @Test func aRowSaysItsState() {
+    /// "2 of 14 models added", the key when saved, and the count alone for a server saved
+    /// before its total was kept.
+    @Test func aServerSaysHowManyOfItsModelsWereAdded() {
+        let server = LocalModelServer(
+            id: "s", address: "localhost:1234", app: "LM Studio", added: 2, served: 14)
+        #expect(LocalModelText.serverLine(server) == "2 of 14 models added")
+        #expect(LocalModelText.serverTitle(server) == "LM Studio")
+        var keyed = server
+        keyed.hasKey = true
+        #expect(LocalModelText.serverLine(keyed) == "2 of 14 models added · key saved")
+        let older = LocalModelServer(id: "s", address: "10.0.0.5:8080", added: 1)
+        #expect(LocalModelText.serverLine(older) == "1 model added")
+        #expect(LocalModelText.serverTitle(older) == "10.0.0.5:8080")
         #expect(
-            LocalModelText.state(Self.model("q"))
-                == LocalModelText.RowState(text: "Ready", tone: .review))
+            LocalModelText.serverLine(LocalModelServer(id: "s", address: "a", added: 2))
+                == "2 models added")
+    }
+
+    @Test func aServerSaysWhetherItAnswers() {
+        let up = LocalModelServer(id: "s", address: "a")
+        var down = up
+        down.running = false
         #expect(
-            LocalModelText.state(Self.model("q", running: false))
+            LocalModelText.serverState(up)
+                == LocalModelText.RowState(text: "Answers", tone: .review))
+        #expect(
+            LocalModelText.serverState(down)
                 == LocalModelText.RowState(text: "Server not running", tone: .waiting))
+        #expect(LocalModelText.savedState(up).text == "Answers")
         #expect(
-            LocalModelText.state(Self.model("q", tools: .weak))
-                == LocalModelText.RowState(text: "Weak at tools", tone: .waiting))
-        #expect(
-            LocalModelText.state(Self.model("q", tools: .noTools))
-                == LocalModelText.RowState(text: "Can't use tools", tone: .failed))
-        #expect(
-            LocalModelText.state(Self.model("q", tools: .weak, running: false)).text
-                == "Server not running")
+            LocalModelText.savedState(down)
+                == LocalModelText.RowState(text: "Not answering", tone: .waiting))
         #expect(LocalModelText.start(.ollama) == "Start Ollama")
         #expect(LocalModelText.start(.lmstudio) == "Start LM Studio")
+    }
+
+    /// Removing a server says what goes with it.
+    @Test func removingAServerSaysWhatGoesWithIt() {
+        let keep =
+            "Chats on its models keep their history; choose another model to go on with them."
+        #expect(
+            LocalModelText.removeServerMessage(LocalModelServer(id: "s", address: "a")) == keep)
+        #expect(
+            LocalModelText.removeServerMessage(
+                LocalModelServer(id: "s", address: "a", hasKey: true, added: 1))
+                == "Its model goes with it. Its saved key is deleted. \(keep)")
+        #expect(
+            LocalModelText.removeServerMessage(LocalModelServer(id: "s", address: "a", added: 3))
+                == "Its 3 models go with it. \(keep)")
+    }
+
+    /// Tools first, then loaded where the server says, and nothing while it does not answer.
+    @Test func aModelUnderItsServerSaysItsState() {
+        #expect(LocalModelText.modelState(Self.model("q")) == nil)
+        #expect(
+            LocalModelText.modelState(Self.model("q", loaded: true))
+                == LocalModelText.RowState(text: "Loaded", tone: .review))
+        #expect(
+            LocalModelText.modelState(Self.model("q", loaded: false))
+                == LocalModelText.RowState(text: "Not loaded", tone: .done))
+        #expect(
+            LocalModelText.modelState(Self.model("q", tools: .weak, loaded: true))
+                == LocalModelText.RowState(text: "Weak at tools", tone: .waiting))
+        #expect(
+            LocalModelText.modelState(Self.model("q", tools: .noTools, loaded: true))
+                == LocalModelText.RowState(text: "Can't use tools", tone: .failed))
+        #expect(
+            LocalModelText.modelState(Self.model("q", tools: .weak, running: false, loaded: true))
+                == nil)
+        #expect(LocalModelText.modelDetail(Self.model("q", context: 131_072)) == "128k context")
+        #expect(LocalModelText.modelDetail(Self.model("q", context: nil)) == nil)
+    }
+
+    /// The ports Find tried, joined as a sentence.
+    @Test func noneFoundNamesThePortsTried() {
+        #expect(
+            LocalModelText.noneFound(ports: [1234, 11434, 8080, 9931, 8000, 5001])
+                == "None found on the usual ports: 1234, 11434, 8080, 9931, 8000 and 5001. For another port or a server under a path, use"
+        )
+        #expect(
+            LocalModelText.noneFound(ports: [1234])
+                == "None found on the usual ports: 1234. For another port or a server under a path, use"
+        )
+        #expect(
+            LocalModelText.noneFound(ports: [])
+                == "None found. For another port or a server under a path, use")
+        #expect(LocalModelText.search(count: 36) == "Search 36 models")
+        #expect(LocalModelText.search(count: 1) == "Search 1 model")
     }
 
     /// The model menu's line: where it runs, or why it may fail, or that it is off.
@@ -112,55 +187,82 @@ import Testing
         #expect(LocalModelText.add(count: 2) == "Add 2 models")
     }
 
-    /// The line under Check: what was found and which engines run on it, or why not.
+    /// The line under Check: what answered at the address it gives, counting the models
+    /// that cannot chat, and which engines chats on it run on.
     @Test func checkingSaysWhatAnswered() {
         let server = LocalServerInfo(
             address: "localhost:8080", app: nil, messages: false, responses: false, chat: true)
         let model = FoundModel(address: "localhost:8080", model: "m", name: "m")
-        let found = LocalCheck(ok: true, server: server, models: [model])
+        let other = OtherModel(address: "localhost:8080", model: "e", name: "e", kind: .embedding)
+        let found = LocalCheck(ok: true, server: server, models: [model], others: [other])
         #expect(
-            LocalModelText.checked(found, address: "localhost:8080")
+            LocalModelText.checked(found, typed: "http://localhost:8080/v1")
                 == LocalModelText.CheckLine(
                     text:
-                        "Found a server at localhost:8080 with 1 model. It works with Claude Code and Codex.",
+                        "A server answered at localhost:8080 with 2 models. Chats on it can run on Claude Code or Codex.",
                     ok: true))
         var claudeOnly = LocalCheck(
             ok: true,
             server: LocalServerInfo(
                 address: "x", app: "Ollama", messages: true, responses: false, chat: false),
-            models: [model, model])
+            models: [model])
         #expect(
-            LocalModelText.checked(claudeOnly, address: "x").text
-                == "Found Ollama at x with 2 models. It works with Claude Code.")
+            LocalModelText.checked(claudeOnly, typed: "x").text
+                == "Ollama answered at x with 1 model. Chats on it run on Claude Code.")
         claudeOnly.server = LocalServerInfo(
             address: "x", app: nil, messages: false, responses: true, chat: false)
         #expect(
-            LocalModelText.checked(claudeOnly, address: "x").text
-                == "Found a server at x with 2 models. It works with Codex.")
+            LocalModelText.checked(claudeOnly, typed: "x").text
+                == "A server answered at x with 1 model. Chats on it run on Codex.")
+    }
+
+    /// A server none of whose chat APIs answers is never called usable, even when the daemon
+    /// says ok: it once read "It works with .".
+    @Test func aServerWithoutAChatAPIIsNeverUsable() {
+        let noAPI =
+            "The server at x answered, but it has none of the chat APIs that Claude Code and Codex use, so chats can't run on it."
+        let silent = LocalServerInfo(
+            address: "x", app: "LM Studio", messages: false, responses: false, chat: false)
+        let model = FoundModel(address: "x", model: "m", name: "m")
         #expect(
             LocalModelText.checked(
-                LocalCheck(ok: false, error: .unreachable), address: "localhost:8081")
+                LocalCheck(ok: true, server: silent, models: [model]), typed: "x")
+                == LocalModelText.CheckLine(text: noAPI, ok: false))
+        #expect(
+            LocalModelText.checked(LocalCheck(ok: false, error: .noAPI), typed: "x")
+                == LocalModelText.CheckLine(text: noAPI, ok: false))
+        #expect(
+            LocalModelText.checked(LocalCheck(ok: false, error: .unknown), typed: "x").text == noAPI
+        )
+        #expect(LocalModelText.checked(LocalCheck(ok: false), typed: "x").text == noAPI)
+        // Ok without a server says nothing works either.
+        #expect(
+            LocalModelText.checked(LocalCheck(ok: true, models: [model]), typed: "x").ok == false)
+    }
+
+    @Test func aFailedCheckSaysWhy() {
+        #expect(
+            LocalModelText.checked(
+                LocalCheck(ok: false, error: .unreachable), typed: "localhost:8081")
                 == LocalModelText.CheckLine(
                     text:
                         "Nothing answered at localhost:8081. Start the app that serves your model, then Check again.",
                     ok: false))
         #expect(
-            LocalModelText.checked(
-                LocalCheck(ok: false, error: .noTools), address: "localhost:5001"
-            )
-            .text
+            LocalModelText.checked(LocalCheck(ok: false, error: .noTools), typed: "localhost:5001")
+                .text
                 == "The server at localhost:5001 answered, but it can't run tools, so an agent can't edit files or run commands on it."
         )
         #expect(
-            LocalModelText.checked(LocalCheck(ok: false, error: .noModels), address: "a").text
+            LocalModelText.checked(LocalCheck(ok: false, error: .noModels), typed: "a").text
                 == "The server at a answered, but it has no models loaded. Load one, then Check again."
         )
+        let others = LocalCheck(
+            ok: false, error: .noModels,
+            others: [OtherModel(address: "a", model: "w", name: "w", kind: .audio)])
         #expect(
-            LocalModelText.checked(LocalCheck(ok: false, error: .unknown), address: "a").text
-                == "The server at a can't run agents.")
-        #expect(
-            LocalModelText.checked(LocalCheck(ok: false), address: "a").text
-                == "The server at a can't run agents.")
+            LocalModelText.checked(others, typed: "a").text
+                == "The server at a answered, but none of its models can chat.")
     }
 
     @Test func theWeakBarNamesTheModel() {

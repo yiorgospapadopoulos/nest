@@ -193,7 +193,7 @@ export function SwitchRow({
 }
 
 interface ListRowProps {
-  title: string;
+  title: ReactNode;
   detail?: string | null;
   mono?: boolean;
   // A line under the detail in the wait colour, with the warning sign.

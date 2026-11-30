@@ -2,7 +2,13 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { SetupCheck } from "../../api/types.ts";
-import { engineAccount } from "../../test/accounts.ts";
+import {
+  engineAccount,
+  foundModel,
+  foundModels,
+  localList,
+  localModel,
+} from "../../test/accounts.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
 import { socketFactory } from "../../test/fakeSocket.ts";
 import { acpProvider, claudeProvider, device, engineUpdates } from "../../test/fixtures.ts";
@@ -103,18 +109,26 @@ describe("the setup guide on a new install", () => {
     });
   });
 
-  it("re-reads the checks after Use local models only and stays in the guide", async () => {
+  it("adds a local model from the guide with Settings' own sheet, then re-reads the checks", async () => {
     const api = firstRun([check("engine")]);
+    api.findLocalModels.mockResolvedValue(foundModels({ running: [foundModel()] }));
     const { user } = renderGuide(api);
     await screen.findByRole("heading", { name: "Sign in to an engine" });
+    // The choice never said what it did while Claude stayed ticked (B174).
+    expect(screen.queryByRole("button", { name: /only/ })).toBeNull();
     api.setupChecks.mockResolvedValue({ checks: [check("engine", { state: "ok" })] });
+    api.localModels.mockResolvedValue(localList([localModel()]));
 
-    await user.click(screen.getByRole("button", { name: "Use local models only" }));
+    await user.click(screen.getByRole("button", { name: "Add local model" }));
+    const sheet = screen.getByRole("dialog", { name: "Add local model" });
+    await user.click(await within(sheet).findByRole("checkbox", { name: "Add qwen3-coder-30b" }));
+    await user.click(within(sheet).getByRole("button", { name: "Add 1 model" }));
 
-    expect(api.useLocalOnly).toHaveBeenCalledOnce();
+    expect(api.addLocalModels).toHaveBeenCalledWith("localhost:1234", null, ["qwen3-coder-30b"]);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     });
+    expect(screen.queryByRole("dialog", { name: "Add local model" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Sign in to an engine" })).toBeInTheDocument();
   });
 

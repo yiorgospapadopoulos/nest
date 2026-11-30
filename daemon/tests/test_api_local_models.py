@@ -53,6 +53,8 @@ async def add_coder(api: Api, mac: LocalMac) -> None:
         ("GET", "/api/local/find"),
         ("POST", "/api/local/check"),
         ("DELETE", "/api/local/models/x"),
+        ("POST", "/api/local/servers/x/refresh"),
+        ("DELETE", "/api/local/servers/x"),
         ("PUT", "/api/local/engine"),
         ("POST", "/api/local/start"),
         ("GET", "/api/local/usage"),
@@ -69,6 +71,7 @@ async def test_the_routes_need_a_device(api: Api, method: str, path: str) -> Non
 async def test_models_are_checked_added_listed_and_removed(api: Api, mac: LocalMac) -> None:
     assert (await api.http.get("/api/local/models")).json() == {
         "models": [],
+        "servers": [],
         "engine": "claude",
         "local_only": False,
     }
@@ -102,6 +105,32 @@ async def test_models_are_checked_added_listed_and_removed(api: Api, mac: LocalM
     assert (await api.http.delete(f"/api/local/models/{CODER}")).status_code == 204
     assert (await api.http.delete(f"/api/local/models/{CODER}")).status_code == 404
     assert (await api.http.get("/api/local/models")).json()["models"] == []
+
+
+async def test_a_saved_server_is_listed_refreshed_and_removed(api: Api, mac: LocalMac) -> None:
+    await add_coder(api, mac)
+    server = {
+        "id": LMS,
+        "address": "127.0.0.1:1234",
+        "app": "LM Studio",
+        "running": True,
+        "has_key": False,
+        "added": 1,
+        "served": 3,
+    }
+
+    assert (await api.http.get("/api/local/models")).json()["servers"] == [server]
+    refreshed = await api.http.post(f"/api/local/servers/{LMS}/refresh")
+    assert (refreshed.status_code, refreshed.json()) == (200, server)
+    mac.network.servers["127.0.0.1:1234"].down = True
+    down = await api.http.post(f"/api/local/servers/{LMS}/refresh")
+    assert (down.status_code, down.json()["code"]) == (409, "local_server_down")
+    assert (await api.http.post("/api/local/servers/ls_nope/refresh")).status_code == 404
+
+    assert (await api.http.delete(f"/api/local/servers/{LMS}")).status_code == 204
+    assert (await api.http.delete(f"/api/local/servers/{LMS}")).status_code == 404
+    listed = (await api.http.get("/api/local/models")).json()
+    assert (listed["models"], listed["servers"]) == ([], [])
 
 
 async def test_bad_requests_are_refused(api: Api, mac: LocalMac) -> None:
@@ -139,7 +168,7 @@ async def test_find_lists_what_runs_and_what_is_downloaded(api: Api, mac: LocalM
             "name": "gemma3:4b",
             "source": "Ollama",
             "path": str(manifest / "gemma3" / "4b"),
-            "hint": "Downloaded with Ollama: start Ollama to use it.",
+            "hint": "start Ollama to use it",
             "start": "ollama",
         }
     ]

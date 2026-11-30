@@ -25,6 +25,7 @@ function localModel(overrides: Partial<LocalModel> = {}): LocalModel {
     running: true,
     has_key: false,
     memory_warning: null,
+    loaded: null,
     ...overrides,
   };
 }
@@ -41,7 +42,7 @@ const STOPPED = localModel({
 
 function withLocal(api: FakeApi, models: LocalModel[] = [READY, WEAK, STOPPED]) {
   api.providers.mockResolvedValue({ providers: [claudeProvider(), codexProvider()] });
-  api.localModels.mockResolvedValue({ models, engine: "claude", local_only: false });
+  api.localModels.mockResolvedValue({ models, servers: [], engine: "claude", local_only: false });
   api.repos.mockResolvedValue([repo("todo-ui")]);
   return api;
 }

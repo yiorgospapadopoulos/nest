@@ -35,6 +35,27 @@
   width: 11px;
   height: 11px;
 }
+/* A saved server heads its models (B174). */
+.dka-server .dks-ltitle {
+  font-weight: 600;
+}
+.dka-server .mono,
+.dka-add .mono {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.dka-server .place {
+  font-weight: 400;
+}
+.dka-model .dks-lrow {
+  padding-left: 18px;
+}
+.dka-model .dks-ltitle {
+  font-weight: 400;
+}
+.dka-model.off .dks-lrow > :not(.dks-ctl) {
+  opacity: 0.45;
+}
 .dka-note {
   margin: 0;
   padding-top: 8px;
@@ -232,11 +253,23 @@
 /* Add local model. */
 .dka-add {
   display: grid;
+  /* A long line wraps inside the sheet instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding-top: 12px;
 }
 .dka-add > .dkc-seg {
   justify-self: start;
+}
+/* The line under Check is a sentence: it wraps, with its dot on the first line. */
+.dka-add > .dkc-status {
+  display: flex;
+  align-items: baseline;
+  white-space: normal;
+  line-height: 1.4;
+}
+.dka-add > .dkc-status i {
+  flex: none;
 }
 .dka-add-note {
   display: flex;
@@ -268,6 +301,34 @@
 }
 .dka-add-row.none {
   font-size: 11px;
+  color: var(--t3);
+}
+.dka-add-row.saved {
+  align-items: center;
+}
+.dka-add-row.other {
+  opacity: 0.45;
+}
+.dka-add-link {
+  padding: 0;
+  font: inherit;
+  color: var(--link);
+}
+.dka-add-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+.dka-add-bar .dk-field {
+  flex: 1;
+}
+.dka-add-foot {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--dk-line);
+  font-size: 11px;
+  line-height: 1.4;
   color: var(--t3);
 }
 .dka-add-row.pick:disabled {

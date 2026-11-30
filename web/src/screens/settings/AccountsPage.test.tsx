@@ -8,6 +8,7 @@ import {
   accountWindow,
   codexAccount,
   engineAccount,
+  localList,
   localModel,
 } from "../../test/accounts.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
@@ -178,11 +179,7 @@ describe("engine accounts (B98)", () => {
     const api = withAccounts([
       engineAccount({ signed_in: false, name: null, title: "Claude", email: null, plan: null }),
     ]);
-    api.localModels.mockResolvedValue({
-      models: [localModel()],
-      engine: "claude",
-      local_only: false,
-    });
+    api.localModels.mockResolvedValue(localList([localModel()]));
     await openAccounts(api);
 
     const claude = await screen.findByRole("region", { name: "Claude" });

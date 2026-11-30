@@ -11,7 +11,7 @@ from typing import Self
 import httpx
 
 from nestd.local.memory import memory_warning
-from nestd.local.models import DownloadedModel, FoundModel, StartApp
+from nestd.local.models import DownloadedModel, FoundModel, OtherModel, StartApp
 from nestd.local.probe import ProbedServer, normalise, probe
 from nestd.local.weak import rate
 from nestd.platform import Platform
@@ -19,13 +19,12 @@ from nestd.platform import Platform
 # LM Studio, Ollama, llama.cpp (before and since 2026-10-09), vLLM and Lemonade, and
 # KoboldCpp-style servers.
 PORTS = (1234, 11434, 8080, 9931, 8000, 5001)
+# Shown after the source, as "LM Studio · start LM Studio to use it".
 _HINTS = {
-    "LM Studio": "Downloaded in LM Studio: start its server to use it.",
-    "Ollama": "Downloaded with Ollama: start Ollama to use it.",
-    "Hugging Face": (
-        "In the Hugging Face cache: serve it with mlx-lm or llama.cpp, then enter its address."
-    ),
-    "llama.cpp": "In llama.cpp's cache: serve it with llama-server, then enter its address.",
+    "LM Studio": "start LM Studio to use it",
+    "Ollama": "start Ollama to use it",
+    "Hugging Face": "start a server that serves it",
+    "llama.cpp": "start a server that serves it",
 }
 _OLLAMA_REGISTRY = "registry.ollama.ai"
 _SUFFIXES = (".gguf", "-gguf", "-mlx", ":latest")
@@ -68,12 +67,14 @@ def found_models(
     memory: int | None = None,
     machine: str = "Mac",
 ) -> list[FoundModel]:
-    """The server's models, rated; `added` holds the (address, model) pairs Nest has, and
-    `memory` is this Mac's in bytes.
+    """The server's chat models, rated; `added` holds the (address, model) pairs Nest has,
+    and `memory` is this Mac's in bytes.
     """
     address = server.address.address
     found: list[FoundModel] = []
     for model in server.models:
+        if model.kind != "chat":
+            continue
         tools, reason = rate(
             name=model.model,
             params=model.params,
@@ -94,9 +95,33 @@ def found_models(
                 thinking=model.thinking,
                 added=(address, model.model) in added,
                 memory_warning=memory_warning(model.size, memory, machine),
+                loaded=model.loaded,
             )
         )
     return found
+
+
+def other_models(server: ProbedServer) -> list[OtherModel]:
+    """The server's models that cannot chat, with their kind."""
+    return [
+        OtherModel(
+            address=server.address.address,
+            model=model.model,
+            name=display_name(model.model),
+            kind=model.kind,
+        )
+        for model in server.models
+        if model.kind != "chat"
+    ]
+
+
+def same_place(address: str) -> str:
+    """An address as `localhost` and `127.0.0.1` compare: Find asks the second."""
+    return (
+        address.replace("localhost:", "127.0.0.1:", 1)
+        if address.startswith("localhost:")
+        else address
+    )
 
 
 def display_name(model: str) -> str:

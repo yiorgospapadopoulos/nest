@@ -44,6 +44,7 @@ import {
   engineUpdates,
   projectConfiguration,
 } from "./fixtures.ts";
+import { foundModels, localServer } from "./accounts.ts";
 import { defined } from "./defined.ts";
 
 export type FakeApi = { [K in keyof Api]: Mock<Api[K]> };
@@ -197,9 +198,6 @@ export function fakeApi(): FakeApi {
     finishSetup: vi
       .fn<Api["finishSetup"]>()
       .mockResolvedValue({ first_run: false, local_only: false }),
-    useLocalOnly: vi
-      .fn<Api["useLocalOnly"]>()
-      .mockResolvedValue({ first_run: false, local_only: true }),
     setupChecks: vi.fn<Api["setupChecks"]>().mockResolvedValue({ checks: [] }),
     setupReport: vi.fn<Api["setupReport"]>().mockResolvedValue({
       path: "/home/me/.local/share/nest/reports/r.txt",
@@ -257,13 +255,13 @@ export function fakeApi(): FakeApi {
     openLimitReset: vi.fn<Api["openLimitReset"]>().mockResolvedValue(null),
     localModels: vi
       .fn<Api["localModels"]>()
-      .mockResolvedValue({ models: [], engine: "claude", local_only: false }),
-    findLocalModels: vi
-      .fn<Api["findLocalModels"]>()
-      .mockResolvedValue({ running: [], downloaded: [] }),
+      .mockResolvedValue({ models: [], servers: [], engine: "claude", local_only: false }),
+    findLocalModels: vi.fn<Api["findLocalModels"]>().mockResolvedValue(foundModels()),
     checkLocalServer: vi.fn<Api["checkLocalServer"]>(),
     addLocalModels: vi.fn<Api["addLocalModels"]>().mockResolvedValue({ models: [] }),
     removeLocalModel: vi.fn<Api["removeLocalModel"]>().mockResolvedValue(null),
+    refreshLocalServer: vi.fn<Api["refreshLocalServer"]>().mockResolvedValue(localServer()),
+    removeLocalServer: vi.fn<Api["removeLocalServer"]>().mockResolvedValue(null),
     setLocalEngine: vi.fn<Api["setLocalEngine"]>().mockResolvedValue(null),
     startLocalServer: vi.fn<Api["startLocalServer"]>().mockResolvedValue(null),
     localUsage: vi.fn<Api["localUsage"]>().mockResolvedValue({ today_tokens: 0, models: [] }),

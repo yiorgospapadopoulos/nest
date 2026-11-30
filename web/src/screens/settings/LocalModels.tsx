@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { LocalApp, LocalEngine, LocalModel } from "../../api/types.ts";
+import { Fragment, useState } from "react";
+import type { LocalApp, LocalEngine, LocalModel, LocalServer } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 import { startLabel } from "../../store/local.ts";
 import { Icon } from "../../ui/Icon.tsx";
@@ -7,48 +7,77 @@ import { ActionSheet } from "../../ui/Sheet.tsx";
 import { ChoiceSheet } from "../pixies/ChoiceSheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { Mark } from "./AccountRows.tsx";
-import { localEngineName, localNote, localPlace, localState } from "./accountText.ts";
+import {
+  localEngineName,
+  localNote,
+  modelDetail,
+  modelState,
+  removeServerMessage,
+  serverLine,
+  serverState,
+  serverTitle,
+} from "./accountText.ts";
 import { AddLocalModel } from "./AddLocalModel.tsx";
 import { Loading, Section, Status } from "./rows.tsx";
 
 const ENGINES: LocalEngine[] = ["claude", "codex"];
 
-// The apps Nest can start, by the label the daemon gives a model's app.
+// The apps Nest can start, by the label the daemon gives a server's app.
 const APPS: Record<string, LocalApp> = { "LM Studio": "lmstudio", Ollama: "ollama" };
 
 /**
- * Settings > Accounts' local models (B106, D129): each added model with where it runs and
- * its state, tapped for Start and Remove; the engine local chats run on; Add local model.
+ * Settings > Accounts' local models (B106, D129, B174): each saved server heads its models,
+ * tapped for Start, Refresh models, Show models and Remove; each model under it, tapped for
+ * Remove; the engine local chats run on; Add local model.
  */
 export function LocalModels() {
   const { state, actions } = useStore();
-  const [acting, setActing] = useState<LocalModel | null>(null);
+  const [model, setModel] = useState<LocalModel | null>(null);
+  const [server, setServer] = useState<LocalServer | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [adding, setAdding] = useState(false);
+  // The sheet, on a saved server's models when opened with its address.
+  const [adding, setAdding] = useState<{ address: string | null } | null>(null);
   const list = state.local.list;
   if (list === null) return <Loading title="Local models" />;
   const has = list.models.length > 0;
   return (
     <Section title="Local models" className="acct" mark={<Mark name="local" />}>
-      {list.models.map((model) => {
-        const status = localState(model);
+      {list.servers.map((saved) => {
+        const status = serverState(saved);
         return (
-          <button
-            key={model.id}
-            className="srow acloc"
-            onClick={() => {
-              setActing(model);
-            }}
-          >
-            <span className="slab">
-              <span>{model.name}</span>
-              <span className="hint">{localPlace(model)}</span>
-              {model.memory_warning !== null && (
-                <span className="hint acwarn">{model.memory_warning}</span>
-              )}
-            </span>
-            <Status tone={status.tone} label={status.label} />
-          </button>
+          <Fragment key={saved.id}>
+            <button
+              className="srow acloc acsrv"
+              onClick={() => {
+                setServer(saved);
+              }}
+            >
+              <span className="slab">
+                <span>
+                  {saved.app === null ? (
+                    <b className="mono">{saved.address}</b>
+                  ) : (
+                    <>
+                      <b>{saved.app}</b> <span className="mono">{saved.address}</span>
+                    </>
+                  )}
+                </span>
+                <span className="hint">{serverLine(saved)}</span>
+              </span>
+              <Status tone={status.tone} label={status.label} />
+            </button>
+            {list.models
+              .filter((entry) => entry.server_id === saved.id)
+              .map((entry) => (
+                <ModelRow
+                  key={entry.id}
+                  model={entry}
+                  onOpen={() => {
+                    setModel(entry);
+                  }}
+                />
+              ))}
+          </Fragment>
         );
       })}
       {has && (
@@ -66,7 +95,7 @@ export function LocalModels() {
       <button
         className="srow slink acadd"
         onClick={() => {
-          setAdding(true);
+          setAdding({ address: null });
         }}
       >
         <span className="cn">
@@ -75,11 +104,22 @@ export function LocalModels() {
         </span>
       </button>
       {has && <p className="srow note">{localNote(list.engine)}</p>}
-      {acting !== null && (
+      {model !== null && (
         <ModelActions
-          model={acting}
+          model={model}
           onClose={() => {
-            setActing(null);
+            setModel(null);
+          }}
+        />
+      )}
+      {server !== null && (
+        <ServerActions
+          server={server}
+          onShow={() => {
+            setAdding({ address: server.address });
+          }}
+          onClose={() => {
+            setServer(null);
           }}
         />
       )}
@@ -94,10 +134,11 @@ export function LocalModels() {
           }}
         />
       )}
-      {adding && (
+      {adding !== null && (
         <AddLocalModel
+          address={adding.address}
           onClose={() => {
-            setAdding(false);
+            setAdding(null);
           }}
         />
       )}
@@ -105,11 +146,112 @@ export function LocalModels() {
   );
 }
 
-/** A model's menu: Start its app while its server is not running, and Remove, which asks. */
-function ModelActions({ model, onClose }: { model: LocalModel; onClose: () => void }) {
+function ModelRow({ model, onOpen }: { model: LocalModel; onOpen: () => void }) {
+  const status = modelState(model);
+  const detail = modelDetail(model);
+  return (
+    <button
+      className={model.running ? "srow acloc acmod" : "srow acloc acmod off"}
+      onClick={onOpen}
+    >
+      <span className="slab">
+        <span>{model.name}</span>
+        {detail !== null && <span className="hint">{detail}</span>}
+        {model.memory_warning !== null && (
+          <span className="hint acwarn">{model.memory_warning}</span>
+        )}
+      </span>
+      {status !== null && <Status tone={status.tone} label={status.label} />}
+    </button>
+  );
+}
+
+/**
+ * A server's menu: Start its app while it is not running, Refresh models and Show models
+ * while it is, and Remove, which asks and takes its models and key with it.
+ */
+function ServerActions({
+  server,
+  onShow,
+  onClose,
+}: {
+  server: LocalServer;
+  onShow: () => void;
+  onClose: () => void;
+}) {
   const { state, actions } = useStore();
   const [removing, setRemoving] = useState(false);
-  const app = model.app === null ? undefined : APPS[model.app];
+  const app = server.app === null ? undefined : APPS[server.app];
+  const name = serverTitle(server);
+  if (removing) {
+    return (
+      <Confirm
+        title={`Remove ${name}?`}
+        about={removeServerMessage(server)}
+        action="Remove"
+        onConfirm={() => void actions.removeLocalServer(server.id)}
+        onClose={onClose}
+      />
+    );
+  }
+  return (
+    <ActionSheet label={`Actions for ${name}`} title={<b>{name}</b>} onClose={onClose}>
+      {!server.running && app !== undefined && (
+        <button
+          className="asi"
+          role="menuitem"
+          disabled={state.local.starting.includes(app)}
+          onClick={() => {
+            onClose();
+            void actions.startLocalServer(app);
+          }}
+        >
+          <Icon name="play" />
+          <span>{startLabel(app)}</span>
+        </button>
+      )}
+      <button
+        className="asi"
+        role="menuitem"
+        disabled={!server.running}
+        onClick={() => {
+          onClose();
+          void actions.refreshLocalServer(server.id);
+        }}
+      >
+        <Icon name="restart" />
+        <span>Refresh models</span>
+      </button>
+      <button
+        className="asi"
+        role="menuitem"
+        disabled={!server.running}
+        onClick={() => {
+          onClose();
+          onShow();
+        }}
+      >
+        <Icon name="plus" />
+        <span>Show models</span>
+      </button>
+      <button
+        className="asi dng"
+        role="menuitem"
+        onClick={() => {
+          setRemoving(true);
+        }}
+      >
+        <Icon name="trash" />
+        <span>Remove</span>
+      </button>
+    </ActionSheet>
+  );
+}
+
+/** A model's menu: Remove, which asks. */
+function ModelActions({ model, onClose }: { model: LocalModel; onClose: () => void }) {
+  const { actions } = useStore();
+  const [removing, setRemoving] = useState(false);
   if (removing) {
     return (
       <Confirm
@@ -132,20 +274,6 @@ function ModelActions({ model, onClose }: { model: LocalModel; onClose: () => vo
       }
       onClose={onClose}
     >
-      {!model.running && app !== undefined && (
-        <button
-          className="asi"
-          role="menuitem"
-          disabled={state.local.starting.includes(app)}
-          onClick={() => {
-            onClose();
-            void actions.startLocalServer(app);
-          }}
-        >
-          <Icon name="play" />
-          <span>{startLabel(app)}</span>
-        </button>
-      )}
       <button
         className="asi dng"
         role="menuitem"

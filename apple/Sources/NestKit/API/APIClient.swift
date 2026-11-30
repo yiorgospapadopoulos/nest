@@ -1163,6 +1163,14 @@ public struct APIClient: NestAPI {
         try await perform("DELETE", ["local", "models", id])
     }
 
+    public func refreshLocalServer(_ id: String) async throws -> LocalModelServer {
+        try await call("POST", ["local", "servers", id, "refresh"])
+    }
+
+    public func removeLocalServer(_ id: String) async throws {
+        try await perform("DELETE", ["local", "servers", id])
+    }
+
     public func setLocalEngine(_ engine: String) async throws {
         try await perform("PUT", ["local", "engine"], body: LocalEngineRequest(engine: engine))
     }
@@ -1177,10 +1185,6 @@ public struct APIClient: NestAPI {
 
     public func setup() async throws -> SetupState {
         try await get("setup")
-    }
-
-    public func useLocalOnly() async throws {
-        try await perform("POST", ["setup", "local-only"])
     }
 
     public func finishSetup() async throws {

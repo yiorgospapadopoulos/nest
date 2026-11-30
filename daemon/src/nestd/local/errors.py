@@ -46,6 +46,11 @@ class LocalModelNotFoundError(NotFoundError):
         super().__init__(f"no local model {model_id!r}")
 
 
+class LocalServerNotFoundError(NotFoundError):
+    def __init__(self, server_id: str) -> None:
+        super().__init__(f"no local server {server_id!r}")
+
+
 class LocalUnsupportedError(ConflictError):
     """What a local model cannot do, refused like an engine's missing feature (D113)."""
 

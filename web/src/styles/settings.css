@@ -759,6 +759,18 @@
   flex: 1;
   max-width: none;
 }
+/* A saved server heads its models (B174); a model whose server is not running is dimmed. */
+.set .acmod {
+  padding-left: 30px;
+}
+.set .acmod.off .slab {
+  opacity: 0.45;
+}
+.set .acloc .mono,
+.set .addrow .mono {
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+}
 .set .acadd .cn {
   gap: 8px;
   color: var(--t1);
@@ -869,6 +881,35 @@
 .addfield .cfg-search {
   flex: 1;
   min-width: 0;
+}
+.addform .addhint {
+  margin: -6px 0 6px;
+  color: var(--t3);
+}
+/* The search over a server's models, with All and None. */
+.addbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 16px 8px;
+}
+.addbar .cfg-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.addbar .lnk {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+.set .addrow.other {
+  opacity: 0.45;
+}
+.addfoot {
+  margin: 8px 16px 12px;
+  font-size: var(--fs-meta);
+  color: var(--t3);
 }
 .addline {
   margin: 6px 16px 10px;

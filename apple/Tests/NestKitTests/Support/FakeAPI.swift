@@ -1877,6 +1877,19 @@ final class FakeAPI: NestAPI {
         try call("removeLocalModel", id) { $0.localList.models.removeAll { $0.id == id } }
     }
 
+    func refreshLocalServer(_ id: String) async throws -> LocalModelServer {
+        try call("refreshLocalServer", id) { state in
+            state.localList.servers.first { $0.id == id } ?? LocalModelServer(id: id, address: "")
+        }
+    }
+
+    func removeLocalServer(_ id: String) async throws {
+        try call("removeLocalServer", id) { state in
+            state.localList.servers.removeAll { $0.id == id }
+            state.localList.models.removeAll { $0.serverID == id }
+        }
+    }
+
     func setLocalEngine(_ engine: String) async throws {
         try call("setLocalEngine", engine) { $0.localList.engine = engine }
     }
@@ -1891,13 +1904,6 @@ final class FakeAPI: NestAPI {
 
     func setup() async throws -> SetupState {
         try call("setup") { $0.setup }
-    }
-
-    func useLocalOnly() async throws {
-        try call("useLocalOnly") { state in
-            state.setup = SetupState(firstRun: false, localOnly: true)
-            state.localList.localOnly = true
-        }
     }
 
     func finishSetup() async throws {

@@ -1951,7 +1951,7 @@ final class Shell {
 
     // MARK: Setup (B130)
 
-    /// The guide on a first run; one already open, as after Use local models only, which
+    /// The guide on a first run; one already open, as after adding a local model, which
     /// also ends the first run, stays.
     func startGuideIfFirstRun() {
         if model.local.isFirstRun, guide == nil {
@@ -2058,14 +2058,18 @@ final class Shell {
         }
     }
 
-    /// Settings > Accounts with the Add local model sheet, on Find on this Mac (looking at
-    /// once) or Enter address (B106).
-    func openAddLocal(_ tab: AddLocalFlow.Tab = .find) {
-        let flow = AddLocalFlow(store: model.local, tab: tab)
+    /// Settings > Accounts with the Add local model sheet, on Find on this Mac or Enter
+    /// address (B106), looking at once. Opened on a saved server's `address`, it checks that
+    /// server at once (B174). Over the setup guide the sheet opens where it is.
+    func openAddLocal(_ tab: AddLocalFlow.Tab = .find, address: String? = nil) {
+        let flow = AddLocalFlow(store: model.local, tab: tab, address: address)
         addLocal = flow
-        openSettings(.accounts)
-        if tab == .find {
-            settingsChange("Could not look for local models") { try await flow.find() }
+        if guide == nil {
+            openSettings(.accounts)
+        }
+        settingsChange("Could not look for local models") { try await flow.find() }
+        if address != nil {
+            settingsChange("Could not check the address") { try await flow.checkAddress() }
         }
     }
 

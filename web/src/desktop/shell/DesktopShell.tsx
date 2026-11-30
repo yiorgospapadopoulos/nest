@@ -61,7 +61,7 @@ export function DesktopShell() {
   const storage = deviceStorage();
   const [saved, setDesk] = useState<Desk>(() => loadDesk(storage));
   const [settings, setSettings] = useState<Shell["settings"]>(null);
-  const [addingLocal, setAddingLocal] = useState(false);
+  const [addingLocal, setAddingLocal] = useState<{ address: string | null } | null>(null);
   const [guide, setGuide] = useState<Shell["guide"]>(null);
   const [guideStep, setGuideStep] = useState<StepId>("engine");
   const [palette, setPalette] = useState(false);
@@ -348,20 +348,20 @@ export function DesktopShell() {
       settings,
       openSettings: (target) => {
         setPalette(false);
-        setAddingLocal(false);
+        setAddingLocal(null);
         setSettings(placeOf(target));
       },
       closeSettings: () => {
         setSettings(null);
       },
       addingLocal,
-      openAddLocal: () => {
+      openAddLocal: (address) => {
         setPalette(false);
         setSettings({ page: "accounts" });
-        setAddingLocal(true);
+        setAddingLocal({ address: address ?? null });
       },
       closeAddLocal: () => {
-        setAddingLocal(false);
+        setAddingLocal(null);
       },
       openArtifacts: (name) => {
         setSettings(null);

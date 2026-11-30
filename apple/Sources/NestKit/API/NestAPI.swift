@@ -425,9 +425,11 @@ public protocol NestAPI: Sendable {
 
     // MARK: Local models (B106)
 
-    /// The added local models, the engine local chats run on and the local-only choice.
+    /// The added local models, their saved servers, the engine local chats run on and the
+    /// local-only choice.
     func localModels() async throws -> LocalModelList
-    /// Running servers on this Mac and models waiting in the model folders.
+    /// Running servers on this Mac, the saved servers asked again, and models waiting in the
+    /// model folders.
     func findLocalModels() async throws -> LocalFind
     /// Whether the server at the address can run agents, and its models.
     func checkLocalServer(address: String, key: String?) async throws -> LocalCheck
@@ -435,6 +437,10 @@ public protocol NestAPI: Sendable {
     func addLocalModels(address: String, key: String?, models: [String]) async throws
         -> [LocalModel]
     func removeLocalModel(_ id: String) async throws
+    /// Reads the saved server's models again (B174); `localServerDown` when it does not answer.
+    func refreshLocalServer(_ id: String) async throws -> LocalModelServer
+    /// The server goes with its models and its key (B174).
+    func removeLocalServer(_ id: String) async throws
     /// The engine new local chats run on: "claude" or "codex".
     func setLocalEngine(_ engine: String) async throws
     /// Starts the app's server; `notFound` when the app is not installed.
@@ -442,8 +448,6 @@ public protocol NestAPI: Sendable {
     func localUsage() async throws -> LocalUsage
     /// Whether to show the setup guide.
     func setup() async throws -> SetupState
-    /// The user chose local models only; this finishes the setup too.
-    func useLocalOnly() async throws
     func finishSetup() async throws
     /// Every check of the guide and Check Nest; it can take several seconds.
     func setupChecks() async throws -> [SetupCheck]

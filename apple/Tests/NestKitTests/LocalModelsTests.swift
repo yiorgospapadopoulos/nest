@@ -94,14 +94,40 @@ import Testing
         #expect(!LocalModel.isLocal(nil))
     }
 
-    @Test func decodesTheListWithItsEngineAndLocalOnly() {
+    @Test func decodesTheListWithItsServersEngineAndLocalOnly() {
+        let loaded = Self.modelJSON.replacingOccurrences(
+            of: #""has_key": false}"#, with: #""has_key": false, "loaded": false}"#)
         let list = Fixture.decode(
             LocalModelList.self,
-            json: #"{"models": [\#(Self.modelJSON)], "engine": "codex", "local_only": true}"#)
+            json: """
+                {"models": [\(loaded)], "engine": "codex", "local_only": true,
+                 "servers": [{"id": "srv1", "address": "localhost:1234", "app": "LM Studio",
+                   "running": true, "has_key": true, "added": 1, "served": 14},
+                  {"id": "srv2", "address": "10.0.0.5:8080", "app": null, "running": false,
+                   "has_key": false, "added": 0, "served": null}]}
+                """)
         #expect(list.models.map(\.id) == ["lm_1"])
+        #expect(list.models[0].loaded == false)
         #expect(list.engine == "codex")
         #expect(list.localOnly)
+        #expect(
+            list.servers == [
+                LocalModelServer(
+                    id: "srv1", address: "localhost:1234", app: "LM Studio", hasKey: true,
+                    added: 1, served: 14),
+                LocalModelServer(id: "srv2", address: "10.0.0.5:8080", running: false),
+            ])
+        #expect(list.servers[0].startApp == .lmstudio)
         #expect(LocalModelList(models: []).engine == "claude")
+    }
+
+    /// A daemon before B174 sends no servers, and no loaded state on its models.
+    @Test func decodesAnOlderListWithoutServers() {
+        let list = Fixture.decode(
+            LocalModelList.self,
+            json: #"{"models": [\#(Self.modelJSON)], "engine": "claude", "local_only": false}"#)
+        #expect(list.servers.isEmpty)
+        #expect(list.models[0].loaded == nil)
     }
 
     @Test func decodesWhatFindOnThisMacFound() {
@@ -127,6 +153,36 @@ import Testing
         #expect(found.added)
         #expect(find.downloaded.map(\.start) == [.ollama, nil])
         #expect(find.downloaded[0].id == "/Users/x/.ollama/models/manifests/devstral")
+        // A daemon before B174 sends neither the other models, the saved servers nor the ports.
+        #expect(find.others.isEmpty)
+        #expect(find.saved.isEmpty)
+        #expect(find.ports.isEmpty)
+        #expect(found.loaded == nil)
+    }
+
+    /// Models that cannot chat with their kind, an unknown kind kept; the saved servers and
+    /// the ports tried.
+    @Test func decodesWhatFindFoundBesidesChatModels() {
+        let find = Fixture.decode(
+            LocalFind.self,
+            json: """
+                {"running": [{"address": "localhost:1234", "app": "LM Studio", "model": "q",
+                  "name": "q", "context": null, "tools": "good", "weak_reason": null,
+                  "vision": false, "thinking": false, "added": false, "loaded": true}],
+                 "downloaded": [],
+                 "others": [{"address": "localhost:1234", "model": "e", "name": "E",
+                   "kind": "embedding"},
+                  {"address": "localhost:1234", "model": "v", "name": "V", "kind": "video"}],
+                 "saved": [{"id": "srv2", "address": "10.0.0.5:8080", "app": null,
+                   "running": true, "has_key": true, "added": 2, "served": 36}],
+                 "ports": [1234, 11434]}
+                """)
+        #expect(find.running[0].loaded == true)
+        #expect(find.others.map(\.kind) == [.embedding, .unknown])
+        #expect(find.others[0].id == "localhost:1234/e")
+        #expect(find.saved.map(\.id) == ["srv2"])
+        #expect(find.saved[0].served == 36)
+        #expect(find.ports == [1234, 11434])
     }
 
     @Test func decodesACheckAndWhichEnginesItServes() {
@@ -144,10 +200,23 @@ import Testing
         #expect(check.server?.worksWithClaude == true)
         #expect(check.server?.worksWithCodex == true)
         #expect(check.models.map(\.name) == ["Q"])
+        #expect(check.others.isEmpty)
         let failed = Fixture.decode(
             LocalCheck.self,
             json: #"{"ok": false, "error": "no_tools", "server": null, "models": []}"#)
         #expect(failed.error == .noTools)
+        let noAPI = Fixture.decode(
+            LocalCheck.self,
+            json: """
+                {"ok": false, "error": "no_api", "server": null, "models": [],
+                 "others": [{"address": "a", "model": "w", "name": "W", "kind": "audio"}]}
+                """)
+        #expect(noAPI.error == .noAPI)
+        #expect(noAPI.others.map(\.kind) == [.audio])
+        let newer = Fixture.decode(
+            LocalCheck.self,
+            json: #"{"ok": false, "error": "too_far", "server": null, "models": []}"#)
+        #expect(newer.error == .unknown)
         let messagesOnly = LocalServerInfo(
             address: "a", app: nil, messages: true, responses: false, chat: false)
         #expect(messagesOnly.worksWithClaude)
@@ -222,6 +291,17 @@ import Testing
         RouteCase("DELETE", "/api/local/models/lm_1", response: "") {
             try await $0.removeLocalModel("lm_1")
         },
+        RouteCase(
+            "POST", "/api/local/servers/srv1/refresh",
+            response:
+                #"{"id": "srv1", "address": "localhost:1234", "app": "LM Studio", "running": true, "has_key": false, "added": 1, "served": 14}"#
+        ) {
+            let server = try await $0.refreshLocalServer("srv1")
+            #expect(server.served == 14)
+        },
+        RouteCase("DELETE", "/api/local/servers/srv1", response: "") {
+            try await $0.removeLocalServer("srv1")
+        },
         RouteCase("PUT", "/api/local/engine", body: #"{"engine":"codex"}"#, response: "") {
             try await $0.setLocalEngine("codex")
         },
@@ -237,9 +317,6 @@ import Testing
         RouteCase("GET", "/api/setup", response: #"{"first_run": true, "local_only": false}"#) {
             let setup = try await $0.setup()
             #expect(setup.firstRun)
-        },
-        RouteCase("POST", "/api/setup/local-only", response: "") {
-            try await $0.useLocalOnly()
         },
         RouteCase("POST", "/api/setup/done", response: "") {
             try await $0.finishSetup()

@@ -79,9 +79,10 @@ export interface Shell {
   // Opens Settings on a page or a project's page; General when neither is given.
   openSettings: (target?: SettingsTarget) => void;
   closeSettings: () => void;
-  // Settings > Accounts' Add local model sheet shows, as the Mac's openAddLocal (B170).
-  addingLocal: boolean;
-  openAddLocal: () => void;
+  // Settings > Accounts' Add local model sheet shows, as the Mac's openAddLocal (B170); on
+  // a saved server's models when opened with its address (B174).
+  addingLocal: { address: string | null } | null;
+  openAddLocal: (address?: string) => void;
   closeAddLocal: () => void;
   // A project's tab on its Artifacts view, from its Settings page (B79, B170).
   openArtifacts: (project: string) => void;

@@ -23,8 +23,9 @@ struct SetupGuideView: View {
             NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
         ) { _ in shell.recheckSetup() }
         .overlay {
-            // Only a guide opened from Settings can be left this way.
-            if !flow.firstRun {
+            // Only a guide opened from Settings can be left this way; Escape closes the Add
+            // local model sheet over it first.
+            if !flow.firstRun, shell.addLocal == nil {
                 Button("Close") { shell.closeGuide() }
                     .keyboardShortcut(.cancelAction)
                     .opacity(0)
@@ -32,6 +33,8 @@ struct SetupGuideView: View {
                     .accessibilityHidden(true)
             }
         }
+        // The Engine step's Add local model opens over the guide (B174).
+        .overlay { AddLocalModal() }
     }
 }
 

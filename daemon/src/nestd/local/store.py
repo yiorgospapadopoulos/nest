@@ -11,7 +11,10 @@ from pydantic import JsonValue
 from nestd.local.models import ToolsRating
 from nestd.storage.db import Database
 
-_SERVER = "id, address, base_url, app, has_messages, has_responses, has_chat, has_key, checked_at"
+_SERVER = (
+    "id, address, base_url, app, has_messages, has_responses, has_chat, has_key, checked_at,"
+    " models_served"
+)
 _MODEL = (
     "id, server_id, model, name, context, tools, weak_reason, vision, thinking, size_bytes,"
     " position, added_at"
@@ -29,6 +32,8 @@ class StoredServer:
     has_chat: bool
     has_key: bool
     checked_at: datetime
+    # How many models it listed when last read; None for one saved before B174.
+    served: int | None = None
 
 
 @dataclass(frozen=True)
@@ -81,11 +86,11 @@ class LocalStore:
     async def save_server(self, server: StoredServer) -> None:
         """Added, or updated with what it answered now."""
         await self._db.execute(
-            f"INSERT INTO local_servers ({_SERVER}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"  # noqa: S608
+            f"INSERT INTO local_servers ({_SERVER}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"  # noqa: S608
             " ON CONFLICT (id) DO UPDATE SET base_url = excluded.base_url, app = excluded.app,"
             " has_messages = excluded.has_messages, has_responses = excluded.has_responses,"
             " has_chat = excluded.has_chat, has_key = excluded.has_key,"
-            " checked_at = excluded.checked_at",
+            " checked_at = excluded.checked_at, models_served = excluded.models_served",
             (
                 server.id,
                 server.address,
@@ -96,6 +101,7 @@ class LocalStore:
                 int(server.has_chat),
                 int(server.has_key),
                 server.checked_at.isoformat(),
+                server.served,
             ),
         )
 
@@ -135,6 +141,22 @@ class LocalStore:
                 int(model.thinking),
                 model.size,
                 model.added_at.isoformat(),
+            ),
+        )
+
+    async def update_model(self, model: StoredModel) -> None:
+        """What its server says of it now; its place in the order stays."""
+        await self._db.execute(
+            "UPDATE local_models SET context = ?, tools = ?, weak_reason = ?, vision = ?,"
+            " thinking = ?, size_bytes = ? WHERE id = ?",
+            (
+                model.context,
+                model.tools,
+                model.weak_reason,
+                int(model.vision),
+                int(model.thinking),
+                model.size,
+                model.id,
             ),
         )
 
@@ -185,6 +207,7 @@ def _server(row: Row) -> StoredServer:
         has_chat=bool(row["has_chat"]),
         has_key=bool(row["has_key"]),
         checked_at=datetime.fromisoformat(row["checked_at"]),
+        served=row["models_served"],
     )
 
 

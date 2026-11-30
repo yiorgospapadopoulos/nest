@@ -406,6 +406,8 @@ class AppContext:
         # Local models stand in only when no subscription engine is signed in: an ACP engine
         # does not count (B107).
         logins = SignedIn(account_store, active, sign_ins)
+        shell = login_shell(os.environ, os.getuid())
+        shell_env = shell_env or LoginShellEnv(shell).get
         local = LocalModels(
             store=LocalStore(db),
             secrets=secrets,
@@ -417,6 +419,7 @@ class AppContext:
             signed_in=logins.any,
             claude_signed_in=logins.claude,
             has_chats=lambda: _has_chats(db),
+            shell_env=shell_env,
         )
         await local.load()
         pixie_store = PixieStore(db, clock)
@@ -533,8 +536,6 @@ class AppContext:
         pixie_files = PixieFiles(paths.pixies_dir)
         team_store = TeamStore(db, clock)
         activity = ActivityStore(db, clock)
-        shell = login_shell(os.environ, os.getuid())
-        shell_env = shell_env or LoginShellEnv(shell).get
         acp_setup = acp_setup or AcpSetup()
 
         async def engine_state(engine: AcpEngine, state: InstallState) -> None:

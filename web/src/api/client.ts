@@ -18,6 +18,7 @@ import type {
   LocalApp,
   LocalEngine,
   LocalModelList,
+  LocalServer,
   LocalUsage,
   AgentDefaults,
   CodexAccount,
@@ -322,7 +323,6 @@ export interface Api {
   // The setup guide and its checks (B130).
   setup(): Promise<SetupState>;
   finishSetup(): Promise<SetupState>;
-  useLocalOnly(): Promise<SetupState>;
   setupChecks(): Promise<{ checks: SetupCheck[] }>;
   // The app's own answers for the checks only it can make replace the daemon's.
   setupReport(answers?: SetupCheck[]): Promise<SetupReport>;
@@ -470,6 +470,10 @@ export interface Api {
   // serve; a key goes to the Mac's Keychain.
   addLocalModels(address: string, key: string | null, models: string[]): Promise<AddedLocalModels>;
   removeLocalModel(id: string): Promise<null>;
+  // Reads a saved server again; 409 `local_server_down` when it does not answer.
+  refreshLocalServer(id: string): Promise<LocalServer>;
+  // The server goes with its models and its key.
+  removeLocalServer(id: string): Promise<null>;
   setLocalEngine(engine: LocalEngine): Promise<null>;
   // 202 at once; 404 when the app is not installed.
   startLocalServer(app: LocalApp): Promise<null>;
@@ -973,10 +977,6 @@ export class HttpApi implements Api {
 
   finishSetup() {
     return this.json<SetupState>("POST", "/api/setup/done");
-  }
-
-  useLocalOnly() {
-    return this.json<SetupState>("POST", "/api/setup/local-only");
   }
 
   setupChecks() {
@@ -1588,6 +1588,14 @@ export class HttpApi implements Api {
 
   removeLocalModel(id: string) {
     return this.json<null>("DELETE", `${LOCAL}/models/${encodeURIComponent(id)}`);
+  }
+
+  refreshLocalServer(id: string) {
+    return this.json<LocalServer>("POST", `${LOCAL}/servers/${encodeURIComponent(id)}/refresh`);
+  }
+
+  removeLocalServer(id: string) {
+    return this.json<null>("DELETE", `${LOCAL}/servers/${encodeURIComponent(id)}`);
   }
 
   setLocalEngine(engine: LocalEngine) {

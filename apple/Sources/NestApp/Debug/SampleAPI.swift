@@ -272,8 +272,8 @@
         func setLocalModels(_ on: Bool, engine: String = ProviderInfo.claude) {
             lock.withLock {
                 localList = LocalModelList(
-                    models: on ? SampleLocal.models : [], engine: engine,
-                    localOnly: localList.localOnly)
+                    models: on ? SampleLocal.models : [], servers: on ? SampleLocal.servers : [],
+                    engine: engine, localOnly: localList.localOnly)
             }
         }
 
@@ -2179,7 +2179,9 @@
                     found.added = added.contains(found.model)
                     return found
                 },
-                downloaded: SampleLocal.downloaded)
+                downloaded: SampleLocal.downloaded, others: SampleLocal.others,
+                saved: lock.withLock { localList.servers }.filter { $0.id != "srv_lms" },
+                ports: SampleLocal.ports)
         }
 
         func checkLocalServer(address: String, key: String?) async throws -> LocalCheck {
@@ -2198,6 +2200,22 @@
             lock.withLock { localList.models.removeAll { $0.id == id } }
         }
 
+        func refreshLocalServer(_ id: String) async throws -> LocalModelServer {
+            try lock.withLock {
+                guard let server = localList.servers.first(where: { $0.id == id }) else {
+                    throw APIError.notFound("No such server")
+                }
+                return server
+            }
+        }
+
+        func removeLocalServer(_ id: String) async throws {
+            lock.withLock {
+                localList.servers.removeAll { $0.id == id }
+                localList.models.removeAll { $0.serverID == id }
+            }
+        }
+
         func setLocalEngine(_ engine: String) async throws {
             lock.withLock { localList.engine = engine }
         }
@@ -2210,13 +2228,6 @@
 
         func setup() async throws -> SetupState {
             lock.withLock { setupState }
-        }
-
-        func useLocalOnly() async throws {
-            lock.withLock {
-                setupState = SetupState(firstRun: false, localOnly: true)
-                localList.localOnly = true
-            }
         }
 
         func finishSetup() async throws {
@@ -3682,10 +3693,11 @@
             LocalModel(
                 id: "lm_qwen30", serverID: "srv_lms", model: "qwen3-coder-30b",
                 name: "qwen3-coder-30b", address: "localhost:1234", app: "LM Studio",
-                context: 65_536),
+                context: 65_536, loaded: true),
             LocalModel(
                 id: "lm_gptoss", serverID: "srv_lms", model: "gpt-oss-20b", name: "gpt-oss-20b",
-                address: "localhost:1234", app: "LM Studio", context: 131_072, thinking: true),
+                address: "localhost:1234", app: "LM Studio", context: 131_072, thinking: true,
+                loaded: false),
             LocalModel(
                 id: "lm_devstral", serverID: "srv_ollama", model: "devstral-small-2",
                 name: "devstral-small-2", address: "localhost:11434", app: "Ollama",
@@ -3700,13 +3712,36 @@
                 memoryWarning: memoryWarning),
         ]
 
+        /// LM Studio answers, Ollama does not, and a server on the network has a key and none
+        /// of its models added.
+        static let servers = [
+            LocalModelServer(
+                id: "srv_lms", address: "localhost:1234", app: "LM Studio", added: 4, served: 14),
+            LocalModelServer(
+                id: "srv_ollama", address: "localhost:11434", app: "Ollama", running: false,
+                added: 1),
+            LocalModelServer(
+                id: "srv_box", address: "192.168.1.20:8080", hasKey: true, added: 0, served: 3),
+        ]
+
+        static let others = [
+            OtherModel(
+                address: "localhost:1234", model: "text-embedding-nomic-embed-text-v1.5",
+                name: "text-embedding-nomic-embed-text-v1.5", kind: .embedding),
+            OtherModel(
+                address: "localhost:1234", model: "whisper-large-v3", name: "whisper-large-v3",
+                kind: .audio),
+        ]
+
+        static let ports = [1234, 11434, 8080, 9931, 8000, 5001]
+
         static let memoryWarning =
             "Needs about 65 GB of this Mac's 24 GB: other work may slow down or the Mac may stall."
 
         static let running = [
             FoundModel(
                 address: "localhost:1234", app: "LM Studio", model: "qwen3-coder-30b",
-                name: "qwen3-coder-30b", context: 65_536),
+                name: "qwen3-coder-30b", context: 65_536, loaded: true),
             FoundModel(
                 address: "localhost:1234", app: "LM Studio", model: "gpt-oss-20b",
                 name: "gpt-oss-20b", context: 131_072, thinking: true),
@@ -3736,8 +3771,9 @@
                 hint: "open it in an app that serves MLX models, such as LM Studio", start: nil),
         ]
 
-        /// localhost:8080 serves one model through Chat Completions; localhost:5001 has no
-        /// tool use; anything else does not answer.
+        /// localhost:8080 serves one chat model through Chat Completions and an embedding
+        /// one; localhost:5001 has no tool use; localhost:9000 answers none of the chat APIs;
+        /// anything else does not answer.
         static func check(_ address: String) -> LocalCheck {
             switch address {
             case "localhost:8080":
@@ -3748,10 +3784,21 @@
                     models: [
                         FoundModel(
                             address: address, model: "qwen3-coder-30b-a3b-mlx",
-                            name: "Qwen3-Coder-30B-A3B (MLX)", context: 65_536)
+                            name: "Qwen3-Coder-30B-A3B (MLX)", context: 65_536, loaded: true)
+                    ],
+                    others: [
+                        OtherModel(
+                            address: address, model: "bge-reranker-v2", name: "bge-reranker-v2",
+                            kind: .reranker)
                     ])
             case "localhost:5001":
                 LocalCheck(ok: false, error: .noTools)
+            case "localhost:9000":
+                LocalCheck(
+                    ok: true,
+                    server: LocalServerInfo(
+                        address: address, app: nil, messages: false, responses: false,
+                        chat: false))
             default:
                 LocalCheck(ok: false, error: .unreachable)
             }

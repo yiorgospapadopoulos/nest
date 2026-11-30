@@ -893,12 +893,14 @@
             try await accounts.load()
         }
 
-        /// B106: Settings > Accounts with local models (two ready, Ollama's not running, one
-        /// weak); Add local model on Find on this Mac and on Enter address (found, nothing
-        /// answered, no tools); the model menu's Local section and its engine submenu, drawn
+        /// B106, B174: Settings > Accounts with local models under their servers (LM Studio
+        /// answering with a loaded, a not loaded and a weak model, Ollama's not running, one
+        /// on the network with none added); Add local model on Find on this Mac and on Enter
+        /// address (found, nothing answered, no tools, no chat API), then Find with saved
+        /// servers and a search; the model menu's Local section and its engine submenu, drawn
         /// as static lists; a chat on a local model with nothing signed in (the top bar's
         /// local chip, Thinking not available) and its attach menu; the weak-at-tools bar
-        /// with the server-down card; Accounts after Use local models only; the first run.
+        /// with the server-down card; the first run.
         /// B108: the Run control in each state, and the run output pane.
         private static func renderDevServers(
             _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
@@ -993,11 +995,24 @@
             try await pairSettings(controller, .accounts, "b106-add-address", folder)
             for (address, name) in [
                 ("localhost:8081", "unreachable"), ("localhost:5001", "no-tools"),
+                ("localhost:9000", "no-api"),
             ] {
                 flow.address = address
                 try await flow.checkAddress()
                 try await pairSettings(controller, .accounts, "b106-add-address-\(name)", folder)
             }
+            shell.addLocal = nil
+
+            // Saved servers in Find, and a search over the list (B174).
+            sample.setLocalModels(true)
+            await local.load()
+            let saved = AddLocalFlow(store: local)
+            try await saved.find()
+            shell.addLocal = saved
+            try await pairSettings(controller, .accounts, "b174-add-find-saved", folder)
+            saved.query = "qwen"
+            saved.chooseAll()
+            try await pairSettings(controller, .accounts, "b174-add-find-search", folder)
             shell.addLocal = nil
 
             sample.setLocalModels(true)
@@ -1056,9 +1071,6 @@
             )
             try await pair(controller, "b106-chat-down", folder)
             local.clearDown("c1")
-
-            try await local.useLocalOnly()
-            try await pairSettings(controller, .accounts, "b106-accounts-local-only", folder)
 
             sample.setLocalModels(false)
             sample.setFirstRun(true)
