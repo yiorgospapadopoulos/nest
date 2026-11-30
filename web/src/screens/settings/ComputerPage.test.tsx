@@ -42,7 +42,7 @@ describe("Settings > Computer use (B150)", () => {
     await user.click(screen.getByRole("button", { name: "Open on Mac" }));
     expect(api.askComputerPermission).toHaveBeenCalledWith("screen_recording");
 
-    await user.click(screen.getByRole("switch", { name: "Pixies may use it" }));
+    await user.click(screen.getByRole("switch", { name: "Let pixies and habits use apps" }));
     expect(api.saveComputerSettings).toHaveBeenLastCalledWith({
       enabled: true,
       pixies: true,

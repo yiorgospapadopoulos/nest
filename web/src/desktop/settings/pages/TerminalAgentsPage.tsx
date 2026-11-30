@@ -4,6 +4,7 @@ import {
   ACCESS_CHOICES,
   FIRST_ACCESS,
   accessLabel,
+  clientHelp,
   commandLine,
   useTerminalAgents,
 } from "../../../screens/settings/terminalAgents.ts";
@@ -30,13 +31,14 @@ export function TerminalAgentsPage() {
           { type: "section", title: "Access" },
           ...ACCESS_CHOICES.map((choice) => ({
             title: choice.label,
+            detail: choice.detail,
             checked: choice.value === client.access,
             onSelect: () => void set(client.kind, choice.value),
           })),
         ];
         return (
           <SettingsSection key={client.kind}>
-            <SettingsRow label={client.label}>
+            <SettingsRow label={client.label} help={clientHelp(client.kind)}>
               {client.on && (
                 <Dropdown
                   label={`${client.label} access`}

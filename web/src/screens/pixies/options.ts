@@ -36,6 +36,21 @@ export const AUTONOMY: Record<Autonomy, Choice> = {
   },
 };
 
+// Settings > Pixies in words both clients share (B173).
+export const HABIT_USAGE_LABEL = "Skip habit runs when Claude usage is over";
+
+/** What a row of Settings > Pixies says while the pointer rests on its label. */
+export const PIXIE_HELP = {
+  model: "The Claude model a new pixie runs on. Each pixie can change its own.",
+  autonomy: "What a new pixie may do with the chats in your projects.",
+  projectFiles:
+    "Whether a new pixie may edit your projects, only read them, or work only in its own folder.",
+  running: "The most chats one pixie may have running at the same time.",
+  perDay: "The most chats one pixie may start in a day.",
+  habitUsage:
+    "Counts your 5-hour and weekly Claude limits. If either is over this, the habit skips that run.",
+};
+
 /** "1 report needs action", "3 reports need action". */
 export function actionText(count: number): string {
   return count === 1 ? "1 report needs action" : `${String(count)} reports need action`;
