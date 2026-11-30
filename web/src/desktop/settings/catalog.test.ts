@@ -57,7 +57,7 @@ describe("the settings catalog", () => {
     expect(matches(page("general"), "  ")).toBe(true);
     expect(matches(page("notifications"), "pixie reports")).toBe(true);
     expect(matches(page("shortcuts"), "new terminal")).toBe(true);
-    expect(matches(page("devices"), "grain")).toBe(false);
+    expect(matches(page("devices"), "island")).toBe(false);
     for (const place of [...FIXED_PAGES.map(page), { project: "x" }, page("addProject")]) {
       expect(placeLabels(place).length).toBeGreaterThan(0);
     }
@@ -67,13 +67,22 @@ describe("the settings catalog", () => {
     const all = listed(["nest", "cv"], "");
     expect(all.pages).toEqual(FIXED_PAGES.map(page));
     expect(all.projects).toEqual([{ project: "nest" }, { project: "cv" }, page("addProject")]);
-    const grain = listed(["nest"], "grain");
-    expect(grain.pages).toEqual([page("appearance")]);
-    expect(grain.projects).toEqual([]);
+    const island = listed(["nest"], "island");
+    expect(island.pages).toEqual([page("appearance")]);
+    expect(island.projects).toEqual([]);
     expect(listed(["nest", "cv"], "cv").projects).toEqual([{ project: "cv" }]);
     expect(listed(["nest"], "default branch").projects).toEqual([{ project: "nest" }]);
     // The Features page is found by the daemon's group and feature names.
     expect(listed([], "branch map", ["Branch map"]).pages).toEqual([page("features")]);
+  });
+
+  // B170: the first outside tester found these, which this app has no rows for.
+  it("finds no chat background rows", () => {
+    for (const query of ["chat background", "image", "grain"]) {
+      const found = listed(["nest"], query);
+      expect(found.pages).toEqual([]);
+      expect(found.projects).toEqual([]);
+    }
   });
 
   it("gives a plain folder no Worktrees or Triggers tab", () => {

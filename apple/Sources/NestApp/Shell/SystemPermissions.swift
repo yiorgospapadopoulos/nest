@@ -17,10 +17,17 @@ final class SystemPermissions {
         speech = DictationAccess.speech
     }
 
-    /// The button that asks now, instead of at the first dictation.
-    func askDictation() async {
+    /// The guide's switches ask now, instead of at the first dictation, each for its own
+    /// permission only: a refused one never keeps the other from being asked (B170).
+    func askMicrophone() async {
         guard DictationAccess.canAsk else { return }
-        _ = await DictationAccess.request()
+        _ = await DictationAccess.microphoneStatus()
+        await refresh()
+    }
+
+    func askSpeech() async {
+        guard DictationAccess.canAsk else { return }
+        _ = await DictationAccess.speechStatus()
         await refresh()
     }
 

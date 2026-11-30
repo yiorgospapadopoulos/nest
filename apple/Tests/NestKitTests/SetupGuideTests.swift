@@ -160,6 +160,31 @@ import Testing
         #expect(!store.sharing)
     }
 
+    /// Regression (B170): a share that failed gave no reason, as the guide showed a share's
+    /// answer only when it carried a link.
+    @Test func aShareThatFailsKeepsItsReasonUntilTheChecksAreAskedAgain() async throws {
+        let api = FakeAPI()
+        let waiting = SetupCheck(
+            id: "tailscale", title: "Tailscale", state: .missing, stage: "share")
+        let failed = SetupCheck(
+            id: "tailscale", title: "Tailscale", state: .missing,
+            message: "Tailscale could not share Nest: Access denied: serve config denied",
+            stage: "share")
+        api.set {
+            $0.setupChecks = [waiting]
+            $0.tailscaleShare = failed
+        }
+        let store = SetupChecksStore(api: api)
+        await store.refresh()
+
+        try await store.shareTailscale()
+        #expect(store.checks == [failed])
+        #expect(store.shareAnswer == store.checks?.first)
+
+        await store.refresh()
+        #expect(store.shareAnswer != store.checks?.first)
+    }
+
     @Test func checkNestPutsWhatMattersMostOnTop() {
         let checks = [
             SetupCheck(id: "fine", title: "", state: .ok),

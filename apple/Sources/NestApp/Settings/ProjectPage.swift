@@ -513,8 +513,9 @@ private struct ProjectArtifactsTab: View {
 /// only, as the daemon's machine knows it: a picker would browse this Mac.
 struct AddProjectPage: View {
     @Environment(Shell.self) private var shell
-    @State private var path = NSHomeDirectory() + "/"
-    @State private var remotePath = "~/"
+    // Empty, so one press of Add cannot make the home folder a project (B170).
+    @State private var path = ""
+    @State private var remotePath = ""
 
     var body: some View {
         if shell.isRemote {

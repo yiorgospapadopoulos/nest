@@ -166,6 +166,16 @@ private let tuesday = Date(timeIntervalSince1970: 1_791_288_000)
                 == "Last seen now")
     }
 
+    /// Regression (B170): the guide's pairing step asks this to end by itself. The fixture's
+    /// phone is revoked, so only the newly paired one counts.
+    @Test func aPairedPhoneIsNoticedAndARevokedOneIsNot() async {
+        #expect(!(await store.hasPairedDevice()))
+        api.set { $0.devices += [device("phone")] }
+        #expect(await store.hasPairedDevice())
+        api.fail("devices")
+        #expect(!(await store.hasPairedDevice()))
+    }
+
     @Test func theClockDefaultsToNow() {
         let live = DevicesStore(api: api)
         #expect(live.lastSeenText(device("phone", seen: Date())) == "Last seen now")

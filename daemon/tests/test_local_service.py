@@ -25,7 +25,15 @@ from nestd.platform import MACOS
 from nestd.providers.base import TokenUsage
 from nestd.storage.db import Database
 from tests.fakes import FakeClock, FakeSecretStore
-from tests.local_support import ModelServer, Network, llama_cpp, lm_studio, mlx, ollama
+from tests.local_support import (
+    ModelServer,
+    Network,
+    lemonade,
+    llama_cpp,
+    lm_studio,
+    mlx,
+    ollama,
+)
 
 LMS = server_id("127.0.0.1:1234")
 CODER = model_id(LMS, "qwen/qwen3-coder-30b")
@@ -452,7 +460,35 @@ async def test_other_servers_are_not_asked_to_load(env: Env) -> None:
         local_ref(model_id(server_id("127.0.0.1:11434"), "qwen3:32b")), notice
     )
 
-    assert all(not r.url.path.startswith("/api/v1/") for r in server.requests)
+    assert all(r.url.path != "/api/v1/models/load" for r in server.requests)
+
+
+async def test_a_server_stored_as_lm_studio_that_is_not_one_runs_and_loses_the_name(
+    env: Env,
+) -> None:
+    """Servers added before B170 keep the wrong name until a run finds it out."""
+    server = env.network.add(lemonade(1234))
+    server.on("GET", "/api/v1/models", httpx.Response(200, json={"models": []}))
+    await env.local.add("127.0.0.1:1234", None, ["Qwen3-4B-GGUF"])
+    model = local_ref(model_id(LMS, "Qwen3-4B-GGUF"))
+    stored = await env.local.resolve(LMS)
+    assert stored is not None
+    assert stored.app == "LM Studio"
+    server.on("GET", "/api/v1/models", server.routes["GET", "/v1/models"])
+
+    async def notice(_text: str) -> None:
+        return None
+
+    await env.local.load_model(model, notice)
+
+    upstream = await env.local.resolve(LMS)
+    assert upstream is not None
+    assert (upstream.app, upstream.usage_counts_cache) == (None, False)
+    assert await env.local.down(model) is None
+    # Nothing is loaded for it again.
+    asked = len(server.requests)
+    await env.local.load_model(model, notice)
+    assert len(server.requests) == asked
 
 
 async def test_a_model_too_big_for_this_mac_says_so_when_found_and_added(env: Env) -> None:

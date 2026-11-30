@@ -557,7 +557,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
     entries.push({
       title: "Add local model…",
       onSelect: () => {
-        shell?.openSettings({ page: "agents" });
+        shell?.openAddLocal();
       },
     });
     return entries;

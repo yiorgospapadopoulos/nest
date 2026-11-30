@@ -83,6 +83,8 @@ def lm_studio(port: int = 1234) -> ModelServer:
         {"id": "qwen/qwen3-4b", "object": "model"},
         {"id": "text-embedding-nomic-embed-text-v1.5", "object": "model"},
     )
+    # Its own list, which tells it from the servers answering `/api/v0/models` too.
+    server.on("GET", "/api/v1/models", httpx.Response(200, json={"models": []}))
     return server.on(
         "GET",
         "/api/v0/models",
@@ -120,6 +122,7 @@ def ollama(port: int = 11434) -> ModelServer:
     """Ollama 0.14 with one tool model on the default 4k context and one without tools."""
     server = ModelServer(port).apis(*ALL_APIS)
     server.models({"id": "qwen3:32b"}, {"id": "gemma3:27b"}, {"id": "nomic-embed-text:latest"})
+    server.on("GET", "/", httpx.Response(200, text="Ollama is running"))
     server.on("GET", "/api/tags", httpx.Response(200, json={"models": []}))
     server.on(
         "GET",
@@ -144,6 +147,29 @@ def ollama(port: int = 11434) -> ModelServer:
         return httpx.Response(404) if found is None else httpx.Response(200, json=found)
 
     return server.on("POST", "/api/show", show)
+
+
+def lemonade(port: int = 13305) -> ModelServer:
+    """Lemonade 2026.48 (live): its model list in the OpenAI shape on LM Studio's paths too,
+    and Ollama's list paths, without being either app.
+    """
+    server = ModelServer(port).apis(*ALL_APIS)
+    listing = httpx.Response(
+        200,
+        json={
+            "object": "list",
+            "data": [{"id": "Qwen3-4B-GGUF", "owned_by": "lemonade", "context_length": 262144}],
+        },
+    )
+    for path in ("/v1/models", "/api/v0/models", "/api/v1/models"):
+        server.on("GET", path, listing)
+    server.on("GET", "/", httpx.Response(404, json={"error": "index.html not found"}))
+    tags = {"models": [{"name": "Qwen3-4B-GGUF:latest", "size": 2_500_000_000}]}
+    server.on("GET", "/api/tags", httpx.Response(200, json=tags))
+    server.on("GET", "/api/ps", httpx.Response(200, json={"models": []}))
+    return server.on(
+        "POST", "/api/show", httpx.Response(200, json={"capabilities": ["completion", "tools"]})
+    )
 
 
 def llama_cpp(port: int = 9931) -> ModelServer:

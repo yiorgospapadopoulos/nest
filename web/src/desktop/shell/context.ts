@@ -75,6 +75,12 @@ export interface Shell {
   // Opens Settings on a page or a project's page; General when neither is given.
   openSettings: (target?: SettingsTarget) => void;
   closeSettings: () => void;
+  // Settings > Accounts' Add local model sheet shows, as the Mac's openAddLocal (B170).
+  addingLocal: boolean;
+  openAddLocal: () => void;
+  closeAddLocal: () => void;
+  // A project's tab on its Artifacts view, from its Settings page (B79, B170).
+  openArtifacts: (project: string) => void;
   // The setup guide over the whole window: "first" on a new install, "again" when a page
   // sends the user to one of its steps, such as Pair a device to Tailscale's.
   guide: "first" | "again" | null;

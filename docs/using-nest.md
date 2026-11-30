@@ -90,7 +90,7 @@ The Copy buttons need the page served over HTTPS, as browsers only allow copying
 
 ## iPhone access
 
-The iPhone reaches Nest through Tailscale, a free private network between your own devices, never the public internet. The setup guide's Tailscale and iPhone step does it for you: install Tailscale, sign in, then Share with my devices. By hand, run this once on the Mac:
+The iPhone reaches Nest through Tailscale, a free private network between your own devices, never the public internet. The setup guide's Tailscale and iPhone step does it for you: install Tailscale, sign in, then Share with my devices. If Tailscale refuses, the step shows its reason in Tailscale's own words (on Linux, often that `tailscale serve` needs `sudo tailscale set --operator=$USER` once). Once Nest is shared the step shows a pairing code, and turns to paired by itself when the phone has entered it. By hand, run this once on the Mac:
 
 ```bash
 tailscale serve --bg 8765
@@ -372,6 +372,8 @@ A model server on this Mac or the network is added like an account (Settings > A
 |---|---|
 | LM Studio 0.4.1+, Ollama 0.14+, llama.cpp (`llama-server`), Lemonade, vLLM | Codex natively on the OpenAI Responses API; Claude Code through Nest's proxy on the daemon (`/local/<server id>`, 127.0.0.1 only), which passes it to the server's Anthropic Messages API with fixes that keep the server's prompt cache working and its token counts right |
 | mlx-lm, other Chat Completions servers | Both through Nest's translator on the daemon (the same `/local/<server id>`), which speaks the missing API to the server's `/v1/chat/completions` |
+
+Nest names a server's app only when the server answers something only that app does: LM Studio lists `models` at `/api/v1/models`, Ollama says "Ollama is running" at `/`, llama.cpp answers `/props`, and vLLM signs its model list. Every other server is added without an app name, also one that answers LM Studio's or Ollama's paths in its own way, as Lemonade does: nothing is loaded for it before a run and no app is offered to start. A server saved as LM Studio by an earlier version that is not one loses the name the first time a chat runs on it.
 
 Requirements: the model must call tools (agents do nothing else), and its context at least 64k tokens (Claude Code's first request alone is about 20 thousand tokens, and with less it compacts the chat after almost every step). Nest rates each model: **Good at tools**, **Weak at tools** (under 14B parameters, or a context under 64k, with how to fix it, such as setting Ollama's context to 64k: Ollama runs every model with 4k unless told otherwise), **no tool use** (refused) or unknown. Find on this Mac (`GET /api/local/find`) looks for servers on ports 1234, 11434, 8080, 9931, 8000 and 5001 and for downloaded models in LM Studio's, Ollama's, Hugging Face's and llama.cpp's folders (`OLLAMA_MODELS`, `HF_HUB_CACHE` and `HF_HOME` respected; a running app's folder is left to its server, and only language models count in the Hugging Face cache); Nest can start LM Studio's server or Ollama (`POST /api/local/start`) and never installs anything. A server's key, if it has one, is kept in the Keychain.
 

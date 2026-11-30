@@ -6,7 +6,7 @@ import pytest
 
 from nestd.errors import InvalidInputError
 from nestd.local.probe import ProbedModel, ServerAddress, normalise, probe, reachable
-from tests.local_support import ModelServer, Network, llama_cpp, lm_studio, mlx, ollama
+from tests.local_support import ModelServer, Network, lemonade, llama_cpp, lm_studio, mlx, ollama
 
 
 @pytest.mark.parametrize(
@@ -111,6 +111,19 @@ async def test_a_plain_server_is_unlabelled(network: Network, client: httpx.Asyn
     )
 
 
+async def test_a_server_answering_other_apps_paths_is_not_called_by_their_names(
+    network: Network, client: httpx.AsyncClient
+) -> None:
+    """The first outside tester's server was called LM Studio, then failed every run (B170)."""
+    server = network.add(lemonade())
+
+    found = await probe(client, normalise(server.address), None)
+
+    assert found is not None
+    assert (found.app, found.messages, found.responses, found.chat) == (None, True, True, True)
+    assert found.models == (ProbedModel("Qwen3-4B-GGUF", 262144, None, None, False, False),)
+
+
 async def test_vllm_is_known_by_its_model_list(network: Network, client: httpx.AsyncClient) -> None:
     server = ModelServer(8000).apis("/v1/messages", "/v1/chat/completions")
     server.models(
@@ -178,6 +191,7 @@ async def test_odd_answers_from_the_app_apis_are_ignored(
         raise httpx.ReadTimeout("slow", request=request)
 
     server.on("GET", "/api/v0/models", broken)
+    server.on("GET", "/", httpx.Response(200, text="Ollama is running\n"))
     server.on("GET", "/api/tags", httpx.Response(200, json=["not", "an", "object"]))
     server.on("GET", "/api/ps", httpx.Response(200, content=b"not json"))
 
@@ -204,6 +218,7 @@ async def test_lm_studio_entries_without_capabilities_say_nothing_of_tools(
     network: Network, client: httpx.AsyncClient
 ) -> None:
     server = ModelServer(1234).apis("/v1/chat/completions").models({"id": "a"}, {"id": "b"})
+    server.on("GET", "/api/v1/models", httpx.Response(200, json={"models": []}))
     server.on(
         "GET",
         "/api/v0/models",

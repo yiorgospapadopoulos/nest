@@ -10,6 +10,9 @@ public final class SetupChecksStore {
     public private(set) var reporting = false
     /// `tailscale serve` is being run.
     public private(set) var sharing = false
+    /// The last share's own answer. While it is the Tailscale check it says why Nest is not
+    /// shared yet: Tailscale's link to turn HTTPS on, or its words when it failed (B170).
+    public private(set) var shareAnswer: SetupCheck?
     @ObservationIgnored private var latest = 0
 
     let api: any NestAPI
@@ -59,6 +62,7 @@ public final class SetupChecksStore {
         sharing = true
         defer { sharing = false }
         let answer = try await api.shareTailscale()
+        shareAnswer = answer
         if let index = checks?.firstIndex(where: { $0.id == answer.id }) {
             checks?[index] = answer
         }

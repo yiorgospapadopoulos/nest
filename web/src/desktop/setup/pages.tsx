@@ -196,6 +196,8 @@ function ShareButton({ onShared }: { onShared: (check: SetupCheck) => void }) {
   );
 }
 
+const PAIRED_POLL_MS = 2000;
+
 /**
  * Tailscale step by step, as far as the check says it has come: installed, signed in,
  * shared, then the pairing code in place, never before Nest is reachable.
@@ -217,7 +219,27 @@ export function TailscalePage({ check, checking, onCheck }: CheckedProps) {
   useEffect(() => {
     if (pairing) newCode();
   }, [pairing, newCode]);
+  // The phone pairs on the phone: while the code shows the devices are asked, and a paired
+  // one has the checks asked again, which ends the step (B170).
+  useEffect(() => {
+    if (!pairing) return undefined;
+    const timer = setInterval(() => {
+      void actions.devices().then((found) => {
+        if (found?.some((device) => !device.is_local && device.revoked_at === null) !== true) {
+          return;
+        }
+        clearInterval(timer);
+        onCheck();
+      });
+    }, PAIRED_POLL_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [pairing, actions, onCheck]);
   if (shown === undefined) return <CheckAgain checking={checking} onCheck={onCheck} />;
+  // The share's own answer says why Nest is not shared yet: Tailscale's link to turn HTTPS
+  // on, or its words when it failed (B170).
+  const answered = shown === shared?.answer;
   const onShared = (answer: SetupCheck) => {
     setShared({ after: check, answer });
     if (answer.stage !== "share") onCheck();
@@ -230,10 +252,10 @@ export function TailscalePage({ check, checking, onCheck }: CheckedProps) {
         <Line mark="ok">Tailscale is running</Line>
       )}
       {stage === "install" && shown.fix !== null && <FixAction fix={shown.fix} />}
-      {stage === "share" && shown.fix !== null && (
+      {stage === "share" && answered && (
         <>
           <Line mark="now">{shown.message}</Line>
-          <FixAction fix={shown.fix} />
+          {shown.fix !== null && <FixAction fix={shown.fix} />}
         </>
       )}
       {stage === "share" && <ShareButton onShared={onShared} />}
@@ -325,7 +347,7 @@ export function NotificationsPage({ onSent }: { onSent: () => void }) {
         <SwitchGroupRow
           title="iPhone"
           line={
-            <span className="su-sline">Turn on in Account &gt; Notifications on the phone</span>
+            <span className="su-sline">Turn on in Settings &gt; Notifications on the phone</span>
           }
         >
           <Toggle
