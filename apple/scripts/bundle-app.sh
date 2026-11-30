@@ -13,7 +13,10 @@ swift build -c release --product NestApp
 swift build -c release --product NestComputer
 bin_path="$(swift build -c release --show-bin-path)"
 
-app="build/Nest.app"
+# Full paths for the app and the icon: actool hands the work to a service that outlives
+# the call and reads a relative path from where it last ran, which can be another
+# checkout of this repository (B175).
+app="$(pwd)/build/Nest.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_path/NestApp" "$app/Contents/MacOS/Nest"
@@ -27,7 +30,7 @@ fi
 # support/AppIcon.icon (CFBundleIconName); the .icns from `make icon` stays the plain icon
 # file (CFBundleIconFile) and replaces the one actool writes. actool exits 0 even when it
 # fails, so the catalog is checked for.
-xcrun actool support/AppIcon.icon --compile "$app/Contents/Resources" --app-icon AppIcon \
+xcrun actool "$(pwd)/support/AppIcon.icon" --compile "$app/Contents/Resources" --app-icon AppIcon \
     --platform macosx --minimum-deployment-target 15.0 --target-device mac \
     --include-all-app-icons --enable-on-demand-resources NO \
     --output-partial-info-plist /dev/null >/dev/null
@@ -70,4 +73,4 @@ sign() {
 sign "$helper"
 sign --entitlements support/Nest.entitlements "$app"
 
-echo "Built $(pwd)/$app"
+echo "Built $app"

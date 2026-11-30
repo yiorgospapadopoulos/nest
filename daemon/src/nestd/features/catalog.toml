@@ -725,6 +725,15 @@ changed = 2026-11-11
 block = "B165"
 
 [[features]]
+id = "release-notes"
+group = "engines"
+name = "Release notes"
+text = "After Nest updates itself, each device shows once what changed. Every version's notes stay in Settings."
+where = "Settings > Features"
+added = 2026-11-30
+block = "B175"
+
+[[features]]
 id = "autopilot"
 group = "chats"
 name = "Autopilot"

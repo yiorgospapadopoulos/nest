@@ -94,6 +94,8 @@ enum Overlay: Equatable {
     case work(WorkTarget)
     /// A project's whole branch map, by project name (B131).
     case branchTree(String)
+    /// The notes of the version Nest was updated to, shown once (B175).
+    case releaseNote
 }
 
 /// What the Pixies tab's right-hand panel shows for the focused pixie: the details, or a
@@ -1933,6 +1935,20 @@ final class Shell {
             || setupSheet != nil
     }
 
+    // MARK: Release notes (B175)
+
+    /// The note after an update waits for the setup guide and any other sheet to go.
+    var releaseNoteDue: Bool {
+        model.releaseNotes.note != nil && guide == nil && overlay == nil
+    }
+
+    /// Earlier notes: the note goes for good and Settings opens on Features, which starts
+    /// with every version's notes.
+    func openEarlierNotes() {
+        close()
+        openSettings(.features)
+    }
+
     // MARK: Setup (B130)
 
     /// The guide on a first run; one already open, as after Use local models only, which
@@ -2101,6 +2117,10 @@ final class Shell {
     }
 
     func close() {
+        // Put away for good, however it is closed.
+        if overlay == .releaseNote {
+            model.releaseNotes.closeNote()
+        }
         // The usage popover opens on its chart again.
         if overlay == .usage {
             model.usage.hideDetails()

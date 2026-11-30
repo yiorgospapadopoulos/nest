@@ -25,6 +25,7 @@ import type {
   PluginDetails,
   PairingCode,
   PerfView,
+  ReleaseNotes,
   RepoConfig,
   RepoPatch,
   StorageUsage,
@@ -286,6 +287,30 @@ export function settingsActions(api: Api, { dispatch, attempt, quietly, toast }:
       if (ids.length === 0) return;
       const features = await quietly(() => api.markFeaturesSeen(ids));
       if (features !== null) set({ features });
+    },
+
+    /** Every version's notes and what is news on this device (B175); quiet. */
+    async loadReleaseNotes(): Promise<void> {
+      const releaseNotes = await quietly(() => api.releaseNotes());
+      if (releaseNotes !== null) set({ releaseNotes });
+    },
+
+    /**
+     * This device closed the note shown after an update. `shown` is what the page has: the
+     * note goes at once, before the daemon answers.
+     */
+    async closeReleaseNote(shown: ReleaseNotes): Promise<void> {
+      const version = shown.after_update;
+      if (version === null) return;
+      set({ releaseNotes: { ...shown, after_update: null } });
+      const releaseNotes = await quietly(() => api.markReleaseNotesSeen(version, "note"));
+      if (releaseNotes !== null) set({ releaseNotes });
+    },
+
+    /** Settings listed this version's notes on this device, which ends their "New"; quiet. */
+    async markReleaseNotesListed(version: string): Promise<void> {
+      const releaseNotes = await quietly(() => api.markReleaseNotesSeen(version, "list"));
+      if (releaseNotes !== null) set({ releaseNotes });
     },
 
     devices(): Promise<ListedDevice[] | null> {

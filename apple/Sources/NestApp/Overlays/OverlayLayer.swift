@@ -56,6 +56,7 @@ struct OverlayLayer: View {
         case .image: "Image"
         case .work: "Work"
         case .branchTree: "Branch map"
+        case .releaseNote: "Release notes"
         }
     }
 
@@ -77,6 +78,10 @@ struct OverlayLayer: View {
             WorkSheet(target: target).padding(.vertical, 40)
         case .branchTree(let project):
             BranchTreeSheet(project: project)
+                .padding(.vertical, 40)
+                .frame(maxHeight: .infinity)
+        case .releaseNote:
+            ReleaseNoteSheet()
                 .padding(.vertical, 40)
                 .frame(maxHeight: .infinity)
         case .usage:

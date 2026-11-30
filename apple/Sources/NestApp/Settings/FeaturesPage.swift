@@ -1,15 +1,16 @@
 import NestKit
 import SwiftUI
 
-/// Settings > Features (B103): what makes Nest different, one fold-open row per area. The
-/// features the page shows are reported at once; their "New", the groups' dots and the
-/// sidebar's count stay until Settings closes.
+/// Settings > Features (B103): every version's release notes (B175), then what makes Nest
+/// different, one fold-open row per area. The features the page shows are reported at once;
+/// their "New", the groups' dots and the sidebar's count stay until Settings closes.
 struct FeaturesPage: View {
     @Environment(Shell.self) private var shell
 
     var body: some View {
         let store = shell.model.features
         VStack(alignment: .leading, spacing: 0) {
+            ReleaseNotesList()
             Text(store.intro)
                 .font(.ui(TypeSize.ui))
                 .foregroundStyle(Palette.t2)
@@ -143,8 +144,8 @@ private struct FeatureRow: View {
     }
 }
 
-/// "New" in the run colour on its soft fill.
-private struct NewBadge: View {
+/// "New" in the run colour on its soft fill; also on the release notes' rows.
+struct NewBadge: View {
     var body: some View {
         Text("New")
             .font(.ui(10.5, .semibold))

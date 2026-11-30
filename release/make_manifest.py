@@ -1,4 +1,5 @@
-"""Write latest.json for a release folder: the version, its notes and each file's sha256, and
+"""Write latest.json for a release folder: the version, its notes (the changes, one a line,
+without the day the file starts with) and each file's sha256, and
 latest.json.sig, its signature by the release key in the Keychain (`release_key.py`).
 
 Every file sits on one line, because `install.sh` reads this with `sed` on machines that
@@ -19,6 +20,7 @@ from pathlib import Path
 
 from release_key import sign
 
+from nestd.release_notes.notes import parse
 from nestd.updates.signature import SIGNATURE_SUFFIX
 
 UV_ADDRESS = "https://github.com/astral-sh/uv/releases/download"
@@ -76,7 +78,7 @@ def main() -> int:
         if (found := kind_of(path.name)) is not None
     ]
     entries += [uv_entry(p, t, uv_version) for p, t in UV_TARGETS.items()]
-    notes_text = Path(notes).read_text(encoding="utf-8").strip()
+    notes_text = "\n".join(parse(version, Path(notes).read_text(encoding="utf-8")).changes)
     head: dict[str, str | bool] = {"version": version, "notes": notes_text, "commit": commit}
     if tree != "clean":
         head["dirty"] = True

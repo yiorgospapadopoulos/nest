@@ -419,6 +419,8 @@ The first time the app opens it shows a short setup guide. Afterwards **Settings
 
 An installed Nest also updates itself; a source checkout never does. A new Nest is downloaded in the background, refused unless its release is signed and its checksum matches, and tested before the same **Relaunch to update** strip shows. It keeps Claude Code and Codex at the versions you already run when they are newer than the release's own, so one relaunch is enough; if they fail its test, it comes with the release's own instead. Relaunching backs up the database into `backups-update/` in the data folder and starts the new version; if it does not answer, Nest goes back to the old one by itself and says so. **Settings > General > Undo update** goes back one version the same way, unless the update changed the database.
 
+The first time an app opens on the new version, it shows that version's release notes once: on the Mac and Linux as a sheet over the window with **Done** and **Earlier notes**, and on the iPhone as a card at the top of the Chats tab that goes with its cross. Each device shows them once, and a device paired after the update shows none. A new install shows none either.
+
 `nest doctor` in a terminal says what is wrong and how to fix it, even while Nest's service is stopped; Set up Nest shows the same checks. **Settings > General > Report a bug**, or `nest doctor --report`, writes a report into `reports/` in the data folder, with tokens, keys and the paths and addresses of your projects removed. Nest sends it nowhere: you read it first, then **Report on GitHub** opens a new issue for you to attach it to.
 
 **Settings > General > Uninstall Nest**, or `nest uninstall`, stops the service and removes the app and the `nest` command. Your chats, settings and secrets stay, and installing again brings them back, unless you choose to delete them too (`nest uninstall --delete-data`). It does not stop Tailscale sharing, and says how: `tailscale serve --https=443 off`.
@@ -534,6 +536,8 @@ Configuration shows what the agents read, from the engines' own files, so a term
 ## Features
 
 Settings > Features (right after Configuration, on the Mac and the iPhone) lists what makes Nest different, grouped by area: Getting around, Chats, Worktrees and git, Pixies, Artifacts, and Engines and devices. Each group is a row with its count that opens to its features, each with one or two plain sentences and where to find it. The list comes from `daemon/src/nestd/features/catalog.toml`, which every block that adds or changes a user-visible feature updates. A feature added or changed recently shows **New** on each device until you close Settings after that device first showed it; until then the Features tab shows a dot and the count, and each group with something new a dot. On a device's first visit, features dated that day or the day before count as new. Each device remembers which groups you opened.
+
+At the top of the page, **Release notes** lists every version of Nest with its day, newest first, each a row that opens to what changed. The version a device was updated to shows **New** and starts open the first time that device lists it; after that every row starts closed.
 
 ## Performance
 

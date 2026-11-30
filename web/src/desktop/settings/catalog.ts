@@ -241,7 +241,7 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "What changed",
   ],
   // The groups' and features' names come from the daemon, through `listed`.
-  features: ["New"],
+  features: ["New", "Release notes"],
   shortcuts: [
     ...SHORTCUT_GROUPS.map((g) => g.title),
     ...Object.values(SHORTCUTS).map((s) => s.title),

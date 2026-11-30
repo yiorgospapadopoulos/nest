@@ -12,6 +12,7 @@ import { ProjectHeader } from "./ProjectHeader.tsx";
 import { SearchField, SearchResultsList } from "./Search.tsx";
 import { PixieSection } from "../pixies/PixieSection.tsx";
 import type { PixieTab } from "../pixies/PixieView.tsx";
+import { ReleaseNoteCard } from "../ReleaseNoteCard.tsx";
 
 interface Props {
   // The project shown, or General.
@@ -167,6 +168,7 @@ export function Projects({
       />
       {/* The Mac's Pixies tab has no search over chats. */}
       {!pixies && <SearchField query={query} onQuery={setQuery} />}
+      {query.trim() === "" && <ReleaseNoteCard />}
       {!pixies && query.trim() !== "" ? (
         <SearchResultsList
           query={query}
