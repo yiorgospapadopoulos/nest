@@ -109,6 +109,7 @@ pub fn run(prepared: Prepared) {
         settings_path: prepared.settings_path,
         settings: Mutex::new(prepared.settings),
         pill_size: Mutex::new(window::PILL_SIZE),
+        pill_home: Mutex::default(),
         maximized: Mutex::default(),
         follow_display: prepared.follow_display,
         swap_tried: AtomicBool::new(false),
@@ -173,6 +174,7 @@ pub fn run(prepared: Prepared) {
             // Where it was, once shown (GNOME places a new window itself), on screen.
             window::keep_main_on_screen(&main, saved_position, None)?;
             window::keep_main_placed(&main);
+            window::pill_starts_by_main(&main, saved_position)?;
             window::create_pill(handle, pill_on_top)?;
             tray::create(handle)?;
             // Wayland without XWayland has no global shortcuts; Nest still runs.
@@ -199,8 +201,11 @@ pub fn run(prepared: Prepared) {
                     window.label(),
                 );
             }
-            WindowEvent::Moved(_) if window.label() == window::MAIN => {
+            // A resize comes with a move too, so this also sees the window grow onto another
+            // monitor.
+            WindowEvent::Moved(position) if window.label() == window::MAIN => {
                 window_state::save_soon(window.app_handle());
+                let _ = window::pill_follows_main(window, (position.x, position.y));
             }
             _ => {}
         })

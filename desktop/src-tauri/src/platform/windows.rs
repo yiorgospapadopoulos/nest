@@ -57,9 +57,10 @@ pub struct Area {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Frame {
-    /// The monitor the window is centred at the top of; None for the screen's origin.
+    /// What the window is centred at the top of: a monitor's width, from the top of its
+    /// work area; None for the screen's origin.
     pub monitor: Option<Area>,
-    /// From the monitor's top, logical px.
+    /// From that top, logical px.
     pub top: i32,
     pub width: i32,
     pub height: i32,
