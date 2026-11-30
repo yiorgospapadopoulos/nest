@@ -894,6 +894,15 @@ added = 2026-11-08
 block = "B149"
 
 [[features]]
+id = "settings-help"
+group = "around"
+name = "Settings that explain themselves"
+text = "Rest the pointer on a label in Settings and a short line says what it does, with nothing added to the page. Notifications has a test button, and Usage and Notifications lead to each other."
+where = "Settings"
+added = 2026-11-30
+block = "B173"
+
+[[features]]
 id = "terminal-agents"
 group = "around"
 name = "AI apps in your terminal use Nest"
