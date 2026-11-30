@@ -218,6 +218,25 @@ async def test_a_failed_push_keeps_the_review_and_a_retry_finishes(api: Api) -> 
     assert await approvals(api, status="pending") == []
 
 
+async def test_a_stale_index_after_the_commit_says_how_to_clear_it(api: Api) -> None:
+    """B172 item 7: the branch moved, then the index update failed; the user's own next
+    commit would undo Nest's change unless told.
+    """
+    session_id = await finished_with_changes(api)
+    lock = CommandError(["git", "update-index"], 128, "fatal: Unable to create 'index.lock'\n")
+    api.runner.failures["git update-index"] = lock
+
+    failed = await approve(api, session_id, APPROVE)
+    retried = await approve(api, session_id, APPROVE)
+
+    assert failed.status_code == 502
+    assert failed.json()["step"] == "commit"
+    assert "index.lock" in failed.json()["stderr"]
+    assert "Nest's commit is made" in failed.json()["stderr"]
+    assert "git reset -q -- " in failed.json()["stderr"]
+    assert retried.status_code == 200, retried.text
+
+
 def bare_repo(path: Path) -> Path:
     path.mkdir(parents=True)
     git(path, "init", "-q", "--bare")
@@ -1224,6 +1243,21 @@ async def test_a_run_that_may_not_push_never_gets_its_own_commits_pushed(api: Ap
     assert git(origin, "for-each-ref", "refs/heads/agent") == ""
     assert git(worktree, "rev-parse", "HEAD").strip() == head
     assert api.runner.gh_calls() == []
+
+
+async def test_commits_made_under_autopilot_stay_unreviewed_after_it_ends(api: Api) -> None:
+    """B172 item 5: ending Autopilot clears the run, but not what it committed."""
+    session_id = await finished_with_changes(api)
+    worktree = Path((await api.http.get(f"/api/sessions/{session_id}")).json()["cwd"])
+    commit_file(worktree, "deploy.sh", "echo hi\n")
+    head = git(worktree, "rev-parse", "HEAD").strip()
+    await api.ctx.bus.publish(types.SESSION_AUTOPILOT_REPORT, {"report": {}}, session_id)
+
+    refused = await approve(api, session_id)
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "unreviewed_commits"
+    assert refused.json()["commits"] == [head]
 
 
 async def test_a_run_that_may_not_push_gets_nests_own_commits_pushed(api: Api) -> None:

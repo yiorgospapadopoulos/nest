@@ -27,7 +27,9 @@ public struct RestartQuestion: Sendable, Equatable {
     public let action: String
     public let about: String
 
-    init(_ kind: UpdateRestart, busy: Int) {
+    /// `undoVersion` is the Nest version an undo goes back to, nil when it goes back to the
+    /// engines from before.
+    init(_ kind: UpdateRestart, busy: Int, undoVersion: String? = nil) {
         self.kind = kind
         switch kind {
         case .relaunch:
@@ -38,7 +40,12 @@ public struct RestartQuestion: Sendable, Equatable {
             action = "Undo update"
         }
         switch busy {
-        case 0: about = kind == .undo ? "Nest relaunches on the engines from before." : ""
+        case 0:
+            switch (kind, undoVersion) {
+            case (.relaunch, _): about = ""
+            case (.undo, let version?): about = "Nest goes back to version \(version)."
+            case (.undo, nil): about = "Nest relaunches on the engines from before."
+            }
         case 1: about = "1 chat is mid-turn. It will stop and can be resumed."
         default: about = "\(busy) chats are mid-turn. They will stop and can be resumed."
         }
@@ -135,7 +142,7 @@ public final class UpdatesStore {
         reading = false
         let busy = status?.busyChats ?? 0
         if busy > 0 || kind == .undo {
-            asking = RestartQuestion(kind, busy: busy)
+            asking = RestartQuestion(kind, busy: busy, undoVersion: status?.undoVersion)
         } else {
             try await run(kind)
         }

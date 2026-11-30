@@ -203,6 +203,7 @@ describe("mergeOf", () => {
       title: "Validate contact form",
       url: "https://github.com/me/todo-ui/pull/7",
       passed: 2,
+      head: "abc123",
     });
   });
 
@@ -212,6 +213,7 @@ describe("mergeOf", () => {
       title: "Chat title",
       url: "",
       passed: 0,
+      head: null,
     });
   });
 });

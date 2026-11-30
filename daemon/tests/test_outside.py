@@ -395,6 +395,31 @@ async def test_a_process_whose_session_leader_is_gone_gets_no_token(folder: Path
         await server.stop()
 
 
+async def test_a_process_list_that_times_out_is_a_plain_refusal(
+    folder: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """B172 item 8: refused with an answer and one log line, not a traceback."""
+
+    async def slow_parents() -> dict[int, int]:
+        raise TimeoutError
+
+    server = ClientSocket(
+        folder / "outside.sock",
+        on_only("shell"),
+        daemon_pid=500,
+        peer_pid=lambda _: 900,
+        parents=slow_parents,
+        session=lambda pid: pid,
+    )
+    await server.start()
+    try:
+        assert await ask(folder / "outside.sock", b"shell\n") == {"error": "unchecked"}
+    finally:
+        await server.stop()
+    assert all(record.exc_info is None for record in caplog.records)
+    assert "could not list the running processes" in caplog.text
+
+
 async def test_an_overlong_request_line_is_an_unknown_client(folder: Path) -> None:
     server = await serve(folder, {900: 80, 80: 1})
     try:

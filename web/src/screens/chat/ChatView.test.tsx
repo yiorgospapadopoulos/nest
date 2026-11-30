@@ -847,7 +847,11 @@ describe("pull request", () => {
     expect(within(box).getByRole("link", { name: "Open on GitHub" })).toHaveAttribute("href", url);
     await user.click(within(box).getByRole("button", { name: "Merge (squash)" }));
 
-    expect(api.merge).toHaveBeenCalledWith("s1", { method: "squash", delete_branch: false });
+    expect(api.merge).toHaveBeenCalledWith("s1", {
+      method: "squash",
+      delete_branch: false,
+      head: "abc123",
+    });
   });
 
   it("deletes the branch on merge only when asked (B96)", async () => {
@@ -864,7 +868,11 @@ describe("pull request", () => {
     await user.click(remove);
     await user.click(within(box).getByRole("button", { name: "Merge (squash)" }));
 
-    expect(api.merge).toHaveBeenCalledWith("s1", { method: "squash", delete_branch: true });
+    expect(api.merge).toHaveBeenCalledWith("s1", {
+      method: "squash",
+      delete_branch: true,
+      head: "abc123",
+    });
   });
 
   const details = async (user: Awaited<ReturnType<typeof openChat>>["user"]) => {

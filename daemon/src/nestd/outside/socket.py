@@ -90,7 +90,13 @@ class ClientSocket(PrivateSocket):
         kind = client_kind(line.decode(errors="replace").strip())
         if len(line) > REQUEST_MAX or kind is None:
             return TokenAnswer(error="unknown_client")
-        if self._inside_nest(pid, await self._parents()):
+        try:
+            parents = await self._parents()
+        except (OSError, TimeoutError):
+            # Refused all the same, without a traceback in the log (B172 item 8).
+            logger.warning("refused a client token request: could not list the running processes")
+            return TokenAnswer(error="unchecked")
+        if self._inside_nest(pid, parents):
             # Nest's own chats have their Nest tools and limits; this would reach past them.
             return TokenAnswer(error="inside_nest")
         token = await self._issue(kind)

@@ -92,6 +92,8 @@ class EngineUpdates(BaseModel):
     # Chats a relaunch would interrupt right now.
     busy_chats: int
     can_undo: bool
+    # The Nest version Undo goes back to; None when it goes back to the engines from before.
+    undo_version: str | None = None
     # A plain sentence for the user, until dismissed.
     notice: str | None
 
@@ -164,6 +166,7 @@ class UpdateService:
             selfcheck=setup.selfcheck,
             env=self._env,
             transport=setup.transport,
+            versions=setup.versions,
         )
         # The running watch of a daemon in an environment, from the boot switch.
         self.watch: TrialWatch | None = None
@@ -198,14 +201,16 @@ class UpdateService:
         if ready is not None:
             now = await asyncio.to_thread(self._setup.versions)
             engines = changes(now, ready.packages, ready.shown)
-        can_undo = state.previous is not None or await asyncio.to_thread(self._app.can_undo)
+        # A Nest version goes first, as in `undo`.
+        undo_version = await asyncio.to_thread(self._app.undo_version)
         return EngineUpdates(
             state="ready" if ready is not None or app.ready else self._phase or "none",
             engines=engines,
             app=app.ready,
             app_file=await asyncio.to_thread(self._app.app_file),
             busy_chats=self._busy_chats(),
-            can_undo=can_undo,
+            can_undo=state.previous is not None or undo_version is not None,
+            undo_version=undo_version,
             notice=app.notice or state.notice,
         )
 

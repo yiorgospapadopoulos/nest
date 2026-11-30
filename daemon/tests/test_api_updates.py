@@ -62,6 +62,7 @@ async def test_the_status_says_what_a_client_needs(api: Api) -> None:
         "app_file": None,
         "busy_chats": 2,
         "can_undo": True,
+        "undo_version": None,
         "notice": "It went back.",
     }
 

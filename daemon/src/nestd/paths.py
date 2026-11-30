@@ -176,6 +176,11 @@ class AppPaths:
         return self.data_dir / "bin"
 
     @property
+    def service_launcher(self) -> Path:
+        """What the macOS service starts, named as macOS should name the service (D207)."""
+        return self.data_dir / "service" / "Nest"
+
+    @property
     def reports_dir(self) -> Path:
         """Bug reports, which stay here until the user shares one."""
         return self.data_dir / "reports"

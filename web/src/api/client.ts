@@ -71,7 +71,7 @@ import type {
   HabitRun,
   Health,
   NestEvent,
-  MergeBody,
+  MergeCallBody,
   AutoMergeBody,
   ModelList,
   NotificationSettings,
@@ -286,7 +286,7 @@ export interface Api {
   runControl(sessionId: string, verb: RunVerb): Promise<RunStatus>;
   runOutput(sessionId: string): Promise<RunOutput>;
   // Merges the pull request, then closes the session and removes its worktree.
-  merge(sessionId: string, body: MergeBody): Promise<Session>;
+  merge(sessionId: string, body: MergeCallBody): Promise<Session>;
   // Merge once checks pass (B149); a pull request ready now is merged at once, with the
   // same refusals as `merge`.
   setAutoMerge(sessionId: string, body: AutoMergeBody): Promise<Session>;
@@ -881,7 +881,7 @@ export class HttpApi implements Api {
     return this.json<RunOutput>("GET", `${session(sessionId)}/run/output`);
   }
 
-  merge(sessionId: string, body: MergeBody) {
+  merge(sessionId: string, body: MergeCallBody) {
     return this.json<Session>("POST", `${session(sessionId)}/merge`, body);
   }
 

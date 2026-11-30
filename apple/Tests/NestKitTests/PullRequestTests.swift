@@ -106,6 +106,9 @@ private func prJSON(state: String = "open", checks: String = "failure", items: S
         #expect(
             Fixture.json(MergeRequest(method: .rebase, deleteBranch: true))
                 == #"{"delete_branch":true,"method":"rebase"}"#)
+        #expect(
+            Fixture.json(MergeRequest(head: "abc123"))
+                == #"{"delete_branch":false,"head":"abc123","method":"squash"}"#)
     }
 }
 
@@ -336,5 +339,30 @@ private func prJSON(state: String = "open", checks: String = "failure", items: S
         try await approvals.merge(merge, method: .rebase, deleteBranch: true)
 
         #expect(api.calls.filter { $0.hasPrefix("merge") } == ["merge s1 rebase delete-branch"])
+    }
+
+    /// B172 item 14: the merge names the commit its card showed, so GitHub refuses one
+    /// that moved since.
+    @Test func aMergeIsPinnedToTheCommitItsCardShowed() async throws {
+        var merge = Fixture.approval("ap-perm")
+        merge.id = "ap-merge"
+        merge.sessionID = "s1"
+        merge.kind = .merge
+        merge.payload = Fixture.decode(
+            JSONValue.self,
+            json: """
+                {"number": 12, "title": "Add RSS", "url": "https://github.com/me/r/pull/12",
+                 "head_sha": "older1",
+                 "checks": {"state": "success", "passed": 3, "failed": 0, "pending": 0}}
+                """)
+        api.set {
+            $0.sessions = [session("s1", pr: pr(checks: "success"))]
+            $0.approvals = [merge]
+        }
+        try await approvals.load()
+
+        try await approvals.merge(merge)
+
+        #expect(api.calls.filter { $0.hasPrefix("merge") } == ["merge s1 squash at older1"])
     }
 }

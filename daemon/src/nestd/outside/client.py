@@ -43,6 +43,7 @@ HANDLE = re.compile(r"[\w-]+")
 HTTP_SECONDS = 30.0
 
 M = TypeVar("M", bound=BaseModel)
+_ITEMS = TypeAdapter(list[object])
 # Gives a client kind's token; the daemon's socket, or a stand-in in tests.
 type TokenSource = Callable[[ClientKind], Awaitable[str]]
 
@@ -108,6 +109,8 @@ def _refusal(answer: TokenAnswer, kind: ClientKind) -> str:
             "This runs inside a Nest chat, which uses its own Nest tools instead, or detached"
             " from any terminal or app. Run it in your own terminal."
         )
+    if answer.error == "unchecked":
+        return "Nest could not check what started this, so it said no. Try again."
     if answer.error == "off":
         return (
             f"{LABELS[kind]} is switched off in Nest. Switch it on in Nest: Settings >"
@@ -221,7 +224,8 @@ class NestClient:
         self, model: type[M], path: str, params: Mapping[str, str] | None = None
     ) -> list[M]:
         response = await self._request("GET", path, params=params)
-        return TypeAdapter(list[model]).validate_json(response.content)
+        items = _ITEMS.validate_json(response.content)
+        return [model.model_validate(item) for item in items]
 
     async def _send(self, model: type[M], method: str, path: str, body: object) -> M:
         response = await self._request(method, path, json=body)
