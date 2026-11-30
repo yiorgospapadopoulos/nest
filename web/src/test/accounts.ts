@@ -1,9 +1,13 @@
 import type {
   AccountWindow,
+  CheckResult,
   DownloadedModel,
   EngineAccount,
   FoundModel,
+  FoundModels,
   LocalModel,
+  LocalModelList,
+  LocalServer,
 } from "../api/types.ts";
 
 // Engine accounts (B98) and local models (B106) as the daemon sends them.
@@ -98,6 +102,58 @@ export function localModel(overrides: Partial<LocalModel> = {}): LocalModel {
     running: true,
     has_key: false,
     memory_warning: null,
+    loaded: null,
+    ...overrides,
+  };
+}
+
+export function localServer(overrides: Partial<LocalServer> = {}): LocalServer {
+  return {
+    id: "lmstudio",
+    address: "localhost:1234",
+    app: "LM Studio",
+    running: true,
+    has_key: false,
+    added: 1,
+    served: 14,
+    ...overrides,
+  };
+}
+
+/** A model list whose servers are the models' own, one row each. */
+export function localList(
+  models: LocalModel[],
+  overrides: Partial<LocalModelList> = {},
+): LocalModelList {
+  const ids = [...new Set(models.map((m) => m.server_id))];
+  const servers = ids.flatMap((id) => {
+    const own = models.filter((m) => m.server_id === id);
+    const [first] = own;
+    if (first === undefined) return [];
+    const { address, app, running, has_key } = first;
+    return [localServer({ id, address, app, running, has_key, added: own.length })];
+  });
+  return { models, servers, engine: "claude", local_only: false, ...overrides };
+}
+
+export function foundModels(overrides: Partial<FoundModels> = {}): FoundModels {
+  return {
+    running: [],
+    downloaded: [],
+    others: [],
+    saved: [],
+    ports: [1234, 11434, 8080, 9931, 8000, 5001],
+    ...overrides,
+  };
+}
+
+export function checkResult(overrides: Partial<CheckResult> = {}): CheckResult {
+  return {
+    ok: true,
+    error: null,
+    server: { address: "localhost:8080", app: null, messages: false, responses: false, chat: true },
+    models: [],
+    others: [],
     ...overrides,
   };
 }
@@ -115,6 +171,7 @@ export function foundModel(overrides: Partial<FoundModel> = {}): FoundModel {
     thinking: false,
     added: false,
     memory_warning: null,
+    loaded: null,
     ...overrides,
   };
 }

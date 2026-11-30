@@ -169,6 +169,18 @@ export function accountActions(
       if (done !== null) await loadLocalModels();
     },
 
+    /** Reads the saved server again; the list is read after it either way. */
+    async refreshLocalServer(id: string): Promise<void> {
+      await attempt(() => api.refreshLocalServer(id));
+      await loadLocalModels();
+    },
+
+    /** The server goes with its models and its key. */
+    async removeLocalServer(id: string): Promise<void> {
+      const done = await attempt(() => api.removeLocalServer(id).then(() => true));
+      if (done !== null) await loadLocalModels();
+    },
+
     async setLocalEngine(engine: LocalEngine): Promise<void> {
       const done = await attempt(() => api.setLocalEngine(engine).then(() => true));
       if (done !== null) await loadLocalModels();

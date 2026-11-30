@@ -46,12 +46,14 @@ const DESKTOP_SHARED = [
   "screens/pixies/templates.ts",
   "screens/pixies/tones.ts",
   "screens/settings/accountText.ts",
+  "screens/settings/addLocal.ts",
   "screens/settings/configText.ts",
   "screens/settings/featureNew.ts",
   "screens/settings/featureText.ts",
   "screens/settings/perfText.ts",
   "screens/settings/terminalAgents.ts",
   "screens/settings/usageText.ts",
+  "screens/settings/useAddLocal.ts",
   "screens/settings/useUsage.ts",
 ];
 

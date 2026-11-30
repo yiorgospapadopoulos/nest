@@ -2202,6 +2202,8 @@ export interface BankedResetUsed {
 // Local models (B106, D129). A chat names one as `local:<id>`.
 
 export type ToolsRating = "good" | "weak" | "none" | "unknown";
+/** What a served model is for; only a chat model can run a chat. */
+export type ModelKind = "chat" | "embedding" | "audio" | "speech" | "image" | "reranker";
 /** The apps Nest can start: LM Studio's server and Ollama. */
 export type LocalApp = "lmstudio" | "ollama";
 /** The engine local chats run on. */
@@ -2227,10 +2229,27 @@ export interface LocalModel {
   has_key: boolean;
   // When it takes much of this Mac's memory, one sentence saying so.
   memory_warning: string | null;
+  // Whether its server has it loaded now; null when the server does not say.
+  loaded: boolean | null;
+}
+
+/** A saved server (B174); it stays until removed, also with none of its models added. */
+export interface LocalServer {
+  id: string;
+  address: string;
+  app: string | null;
+  // Whether it answers now.
+  running: boolean;
+  has_key: boolean;
+  // How many of its models Nest has.
+  added: number;
+  // How many models it listed when last read; null for one saved before this was kept.
+  served: number | null;
 }
 
 export interface LocalModelList {
   models: LocalModel[];
+  servers: LocalServer[];
   engine: LocalEngine;
   local_only: boolean;
 }
@@ -2248,6 +2267,16 @@ export interface FoundModel {
   thinking: boolean;
   added: boolean;
   memory_warning: string | null;
+  // Whether its server has it loaded now; null when the server does not say.
+  loaded: boolean | null;
+}
+
+/** A model a server serves that cannot run a chat: shown with its kind, never added. */
+export interface OtherModel {
+  address: string;
+  model: string;
+  name: string;
+  kind: ModelKind;
 }
 
 /** A model on disk that no running server serves. */
@@ -2266,6 +2295,12 @@ export interface DownloadedModel {
 export interface FoundModels {
   running: FoundModel[];
   downloaded: DownloadedModel[];
+  // The running servers' models that cannot chat.
+  others: OtherModel[];
+  // The saved servers that are not among the running ones, asked again now.
+  saved: LocalServer[];
+  // The ports that were tried.
+  ports: number[];
 }
 
 export interface LocalServerInfo {
@@ -2277,7 +2312,8 @@ export interface LocalServerInfo {
   chat: boolean;
 }
 
-export type CheckError = "unreachable" | "no_tools" | "no_models";
+// `no_api`: it lists models but answers none of the three chat APIs.
+export type CheckError = "unreachable" | "no_tools" | "no_models" | "no_api";
 
 /** `POST /api/local/check`: what the server at an address is and serves. */
 export interface CheckResult {
@@ -2285,6 +2321,7 @@ export interface CheckResult {
   error: CheckError | null;
   server: LocalServerInfo | null;
   models: FoundModel[];
+  others: OtherModel[];
 }
 
 export interface AddedLocalModels {
