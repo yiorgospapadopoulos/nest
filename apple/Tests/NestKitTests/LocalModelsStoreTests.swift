@@ -21,10 +21,19 @@ import Testing
         id: "lm_w", serverID: "s1", model: "qwen3-4b", name: "qwen3-4b",
         address: "localhost:1234", app: "LM Studio", context: 32_768, tools: .weak)
 
+    static let servers = [
+        LocalModelServer(
+            id: "s1", address: "localhost:1234", app: "LM Studio", added: 3, served: 14),
+        LocalModelServer(
+            id: "s2", address: "localhost:11434", app: "Ollama", running: false, added: 1),
+        LocalModelServer(id: "s3", address: "10.0.0.5:8080", hasKey: true),
+    ]
+
     init() {
         api.set {
             $0.localList = LocalModelList(
-                models: [Self.ready, Self.thinking, Self.down, Self.weak], engine: "claude")
+                models: [Self.ready, Self.thinking, Self.down, Self.weak],
+                servers: Self.servers, engine: "claude")
             $0.localUsage = LocalUsage(todayTokens: 48_600)
         }
     }
@@ -93,11 +102,57 @@ import Testing
         #expect(infos[2].description == "Ollama is not running")
     }
 
+    /// Each server lists its own models; one with none added still shows, and a model whose
+    /// server the list does not name (an older daemon) is not lost.
+    @Test func serversHoldTheirModels() async {
+        let store = await loaded()
+        #expect(store.servers.map(\.id) == ["s1", "s2", "s3"])
+        #expect(store.models(of: Self.servers[0]).map(\.id) == ["lm_q", "lm_g", "lm_w"])
+        #expect(store.models(of: Self.servers[2]).isEmpty)
+        #expect(store.modelsWithoutServer.isEmpty)
+        api.set { $0.localList.servers = [] }
+        await store.load()
+        #expect(store.modelsWithoutServer.count == 4)
+    }
+
+    /// Removing a model reads the list again; its server stays.
     @Test func removingTakesTheModelAway() async throws {
         let store = await loaded()
         try await store.remove("lm_w")
         #expect(store.models.map(\.id) == ["lm_q", "lm_g", "lm_d"])
-        #expect(api.calls.last == "removeLocalModel lm_w")
+        #expect(store.servers.map(\.id) == ["s1", "s2", "s3"])
+        #expect(
+            api.calls.suffix(4) == ["removeLocalModel lm_w", "localModels", "setup", "localUsage"])
+    }
+
+    /// Refresh asks the daemon to read the server again, then reads the list, also when the
+    /// server does not answer.
+    @Test func refreshingAServerReadsTheListAgain() async throws {
+        let store = await loaded()
+        api.set { $0.localList.servers[0].served = 15 }
+        try await store.refresh("s1")
+        #expect(
+            api.calls.suffix(4) == ["refreshLocalServer s1", "localModels", "setup", "localUsage"])
+        #expect(store.servers[0].served == 15)
+        #expect(store.refreshing.isEmpty)
+        let down = LocalServerDown(app: "Ollama", address: "localhost:11434", start: .ollama)
+        api.fail(
+            "refreshLocalServer", with: APIError.localServerDown("Ollama is not running", down))
+        await #expect(throws: APIError.self) { try await store.refresh("s2") }
+        #expect(api.calls.suffix(2) == ["setup", "localUsage"])
+        #expect(store.refreshing.isEmpty)
+    }
+
+    /// A server goes with its models.
+    @Test func removingAServerTakesItsModels() async throws {
+        let store = await loaded()
+        try await store.removeServer("s1")
+        #expect(api.calls.contains("removeLocalServer s1"))
+        #expect(store.servers.map(\.id) == ["s2", "s3"])
+        #expect(store.models.map(\.id) == ["lm_d"])
+        api.fail("removeLocalServer")
+        await #expect(throws: APIError.self) { try await store.removeServer("s2") }
+        #expect(store.servers.map(\.id) == ["s2", "s3"])
     }
 
     @Test func addingPutsTheModelsInTheList() async throws {
@@ -139,15 +194,7 @@ import Testing
         #expect(store.starting.isEmpty)
     }
 
-    @Test func choosingLocalOnlyEndsTheFirstRun() async throws {
-        api.set { $0.setup = SetupState(firstRun: true, localOnly: false) }
-        let store = await loaded()
-        try await store.useLocalOnly()
-        #expect(store.setup == SetupState(firstRun: false, localOnly: true))
-        #expect(store.localOnly)
-        #expect(!store.isFirstRun)
-        #expect(api.calls.last == "useLocalOnly")
-
+    @Test func finishingEndsTheFirstRun() async throws {
         api.set { $0.setup = SetupState(firstRun: true, localOnly: false) }
         let other = await loaded()
         try await other.finishSetup()
@@ -264,8 +311,8 @@ import Testing
     }
 }
 
-/// The Add local model sheet (B106): Find on this Mac with its choices, or an address
-/// checked, then Add.
+/// The Add local model sheet (B106, B174): Find on this Mac or an address checked, a search
+/// with All and None, then Add. Nothing starts chosen.
 @MainActor @Suite struct AddLocalFlowTests {
     let api = FakeAPI()
 
@@ -281,7 +328,11 @@ import Testing
         address: "localhost:11434", app: "Ollama", model: "llama", name: "llama3.2:3b",
         tools: .unknown)
     static let added = FoundModel(
-        address: "localhost:1234", app: "LM Studio", model: "old", name: "old", added: true)
+        address: "localhost:1234", app: "LM Studio", model: "old-qwen", name: "old", added: true)
+    static let embedding = OtherModel(
+        address: "localhost:1234", model: "nomic-embed", name: "nomic-embed", kind: .embedding)
+    static let saved = LocalModelServer(
+        id: "s3", address: "10.0.0.5:8080", hasKey: true, added: 1, served: 3)
 
     init() {
         api.set {
@@ -291,7 +342,9 @@ import Testing
                     DownloadedModel(
                         name: "d", source: "Ollama models folder", path: "/d", hint: "h",
                         start: .ollama)
-                ])
+                ],
+                others: [Self.embedding], saved: [Self.saved], ports: [1234, 11434])
+            $0.localList = LocalModelList(models: [], servers: [Self.saved])
         }
     }
 
@@ -299,56 +352,100 @@ import Testing
         AddLocalFlow(store: LocalModelsStore(api: api), tab: tab)
     }
 
-    /// A model too big for this Mac's memory is not chosen, even when good at tools, on
-    /// Find and on an address.
-    @Test func aModelTooBigForMemoryIsNotChosen() async throws {
-        var big = Self.good
-        big.model = "big"
-        big.memoryWarning = "Needs about 40 GB of this Mac's 24 GB."
-        api.set {
-            $0.localFind = LocalFind(running: [Self.good, big], downloaded: [])
-            $0.localChecks["localhost:1234"] = LocalCheck(
-                ok: true,
-                server: LocalServerInfo(
-                    address: "localhost:1234", app: nil, messages: true, responses: true,
-                    chat: true),
-                models: [big])
-        }
-        let flow = flow()
-        try await flow.find()
-        #expect(flow.isSelected(Self.good))
-        #expect(!flow.isSelected(big))
-        let address = self.flow(.address)
-        address.address = "localhost:1234"
-        try await address.checkAddress()
-        #expect(!address.isSelected(big))
-        #expect(!address.canAdd)
-    }
-
-    /// Models good at tools start chosen; weak, unknown and added ones do not.
-    @Test func findChoosesTheModelsGoodAtTools() async throws {
+    /// Nothing starts chosen, whatever its tools: only an added one shows checked.
+    @Test func nothingStartsChosen() async throws {
         let flow = flow()
         #expect(flow.choices.isEmpty)
-        #expect(flow.addTitle == "Add models")
-        #expect(!flow.canAdd)
         try await flow.find()
         #expect(flow.found?.downloaded.count == 1)
         #expect(!flow.finding)
-        #expect(flow.choices.map(\.model) == ["q30", "gpt", "q4", "llama", "old"])
+        #expect(flow.choices.map(\.model) == ["q30", "gpt", "q4", "llama", "old-qwen"])
+        #expect(flow.choices.filter(flow.isSelected).map(\.model) == ["old-qwen"])
+        #expect(flow.addTitle == "Add models")
+        #expect(!flow.canAdd)
+        // An address checked starts with nothing chosen too.
+        api.set {
+            $0.localChecks["localhost:8080"] = LocalCheck(
+                ok: true,
+                server: LocalServerInfo(
+                    address: "localhost:8080", app: nil, messages: true, responses: true,
+                    chat: true),
+                models: [FoundModel(address: "localhost:8080", model: "m", name: "m")])
+        }
+        let address = self.flow(.address)
+        address.address = "localhost:8080"
+        try await address.checkAddress()
+        #expect(address.choices.count == 1)
+        #expect(!address.canAdd)
+    }
+
+    /// All and None act on what the search shows and keep the rest as it was.
+    @Test func allAndNoneActOnWhatTheSearchShows() async throws {
+        let flow = flow()
+        try await flow.find()
+        #expect(flow.total == 6)
+        #expect(flow.searchLabel == "Search 6 models")
+        flow.toggle(Self.ollama)
+        flow.query = " QWEN "
+        #expect(flow.shown.map(\.model) == ["q30", "q4", "old-qwen"])
+        #expect(flow.shownOthers.isEmpty)
+        flow.chooseAll()
         #expect(flow.isSelected(Self.good))
-        #expect(flow.isSelected(Self.other))
-        #expect(!flow.isSelected(Self.weak))
-        #expect(!flow.isSelected(Self.ollama))
-        #expect(flow.isSelected(Self.added))
-        #expect(!flow.canToggle(Self.added))
-        #expect(flow.addTitle == "Add 2 models")
-        #expect(flow.canAdd)
-        flow.toggle(Self.weak)
-        flow.toggle(Self.other)
-        flow.toggle(Self.added)
-        #expect(flow.addTitle == "Add 2 models")
         #expect(flow.isSelected(Self.weak))
         #expect(!flow.isSelected(Self.other))
+        #expect(flow.isSelected(Self.ollama))
+        #expect(flow.addTitle == "Add 3 models")
+        flow.toggle(Self.weak)
+        flow.query = "q30"
+        flow.chooseNone()
+        #expect(!flow.isSelected(Self.good))
+        #expect(flow.addTitle == "Add 1 model")
+        // A tab of its own starts the search again.
+        flow.tab = .address
+        #expect(flow.query.isEmpty)
+    }
+
+    /// An added model shows checked, cannot be unchosen, and is never sent again.
+    @Test func anAddedModelIsNeverSentAgain() async throws {
+        let flow = flow()
+        try await flow.find()
+        flow.toggle(Self.added)
+        #expect(flow.isSelected(Self.added))
+        #expect(!flow.canToggle(Self.added))
+        flow.chooseAll()
+        flow.chooseNone()
+        #expect(flow.isSelected(Self.added))
+        flow.chooseAll()
+        try await flow.add()
+        let sent = api.calls.filter { $0.hasPrefix("addLocalModels") }
+        #expect(
+            sent == [
+                "addLocalModels localhost:1234 key=none q30,gpt,q4",
+                "addLocalModels localhost:11434 key=none llama",
+            ])
+    }
+
+    /// A model that cannot chat is listed and searched for, but never in the choices, so
+    /// never sent.
+    @Test func aModelThatCannotChatIsNeverChoosable() async throws {
+        let flow = flow()
+        try await flow.find()
+        #expect(flow.others == [Self.embedding])
+        #expect(!flow.choices.contains { $0.id == Self.embedding.id })
+        flow.query = "nomic"
+        #expect(flow.shown.isEmpty)
+        #expect(flow.shownOthers == [Self.embedding])
+        flow.chooseAll()
+        #expect(!flow.canAdd)
+        // Find with nothing running at all says so.
+        api.set { $0.localFind = LocalFind(running: [], downloaded: [], ports: [1234]) }
+        try await flow.find()
+        #expect(flow.noneFound)
+        api.set {
+            $0.localFind = LocalFind(running: [], downloaded: [], others: [Self.embedding])
+        }
+        try await flow.find()
+        #expect(!flow.noneFound)
     }
 
     @Test func aFailedFindStopsLooking() async {
@@ -359,31 +456,31 @@ import Testing
         #expect(flow.found == nil)
     }
 
-    /// Add sends each server's chosen models, with no key from Find.
+    /// Add sends each server's chosen models, with no key from Find, then reads the list.
     @Test func addSendsEachServersModels() async throws {
         let flow = flow()
         try await flow.find()
+        flow.toggle(Self.good)
         flow.toggle(Self.ollama)
         try await flow.add()
         #expect(
-            api.calls.suffix(2) == [
-                "addLocalModels localhost:1234 key=none q30,gpt",
+            api.calls.suffix(5) == [
+                "addLocalModels localhost:1234 key=none q30",
                 "addLocalModels localhost:11434 key=none llama",
+                "localModels", "setup", "localUsage",
             ])
-        #expect(flow.store.models.map(\.model) == ["q30", "gpt", "llama"])
         #expect(!flow.adding)
     }
 
-    /// Enter address: Check with the key, the server's models chosen unless weak, then Add
-    /// with the key.
+    /// Enter address: Check with the key, the server's chat models and others listed only
+    /// when it answered, then Add with the key.
     @Test func anAddressIsCheckedThenAdded() async throws {
         let server = LocalServerInfo(
             address: "localhost:8080", app: nil, messages: false, responses: false, chat: true)
         let model = FoundModel(address: "localhost:8080", model: "m", name: "M", tools: .unknown)
-        let weak = FoundModel(address: "localhost:8080", model: "w", name: "W", tools: .weak)
         api.set {
             $0.localChecks["localhost:8080"] = LocalCheck(
-                ok: true, server: server, models: [model, weak])
+                ok: true, server: server, models: [model], others: [Self.embedding])
         }
         let flow = flow(.address)
         #expect(flow.checkLine == nil)
@@ -394,12 +491,13 @@ import Testing
         try await flow.checkAddress()
         #expect(api.calls.last == "checkLocalServer localhost:8080 key=secret")
         #expect(flow.checkLine?.ok == true)
-        #expect(flow.choices.map(\.model) == ["m", "w"])
-        #expect(flow.isSelected(model))
-        #expect(!flow.isSelected(weak))
+        #expect(flow.choices.map(\.model) == ["m"])
+        #expect(flow.others == [Self.embedding])
+        #expect(!flow.withServer)
         #expect(!flow.checking)
+        flow.toggle(model)
         try await flow.add()
-        #expect(api.calls.last == "addLocalModels localhost:8080 key=secret m")
+        #expect(api.calls.contains("addLocalModels localhost:8080 key=secret m"))
     }
 
     /// A failed check lists nothing, says why, and sends no key when none was typed.
@@ -409,6 +507,7 @@ import Testing
         try await flow.checkAddress()
         #expect(api.calls.last == "checkLocalServer localhost:8081 key=none")
         #expect(flow.choices.isEmpty)
+        #expect(flow.others.isEmpty)
         #expect(flow.checkLine?.ok == false)
         #expect(flow.checkLine?.text.hasPrefix("Nothing answered at localhost:8081") == true)
         api.fail("checkLocalServer")
@@ -418,6 +517,27 @@ import Testing
         try await flow.find()
         flow.tab = .find
         #expect(flow.choices.count == 5)
+    }
+
+    /// A saved server's Show models checks its address with no key typed, so the daemon uses
+    /// the saved one; the key field says a key is saved.
+    @Test func aSavedServerIsCheckedWithItsOwnKey() async throws {
+        let store = LocalModelsStore(api: api)
+        await store.load()
+        let flow = AddLocalFlow(store: store)
+        try await flow.find()
+        #expect(!flow.keySaved)
+        flow.key = "typed"
+        try await flow.showSaved(Self.saved)
+        #expect(flow.tab == .address)
+        #expect(flow.address == "10.0.0.5:8080")
+        #expect(flow.key.isEmpty)
+        #expect(api.calls.last == "checkLocalServer 10.0.0.5:8080 key=none")
+        #expect(flow.keySaved)
+        // Opened on a saved server, the sheet starts on Enter address with it filled.
+        let opened = AddLocalFlow(store: store, address: "10.0.0.5:8080")
+        #expect(opened.tab == .address)
+        #expect(opened.address == "10.0.0.5:8080")
     }
 
     /// Start runs the app, then looks again.
@@ -432,6 +552,8 @@ import Testing
     @Test func aFailedAddKeepsTheChoices() async throws {
         let flow = flow()
         try await flow.find()
+        flow.toggle(Self.good)
+        flow.toggle(Self.other)
         api.fail("addLocalModels")
         await #expect(throws: APIError.self) { try await flow.add() }
         #expect(!flow.adding)

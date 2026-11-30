@@ -1,20 +1,25 @@
 import Foundation
 import Observation
 
-/// The Add local model sheet (B106): Find on this Mac lists the running servers' models
-/// (those good at tools chosen) and the downloaded ones; Enter address checks a server,
-/// with an optional key. Add sends each server's chosen models.
+/// The Add local model sheet (B106, B174): Find on this Mac lists the running servers'
+/// models, the saved servers Find does not look for and the downloaded models; Enter address
+/// checks a server, with an optional key. Nothing starts chosen: the user ticks what they
+/// want, with All and None over what the search shows. Add sends each server's chosen models.
 @MainActor @Observable
 public final class AddLocalFlow {
     public enum Tab: Hashable, Sendable {
         case find, address
     }
 
-    public var tab: Tab
+    /// Each tab has its own list, so the search starts again on it.
+    public var tab: Tab {
+        didSet { query = "" }
+    }
     public private(set) var found: LocalFind?
     public private(set) var finding = false
     public var address = ""
     public var key = ""
+    public var query = ""
     public private(set) var check: LocalCheck?
     /// The address the check was made for, as sent.
     public private(set) var checkedAddress: String?
@@ -25,24 +30,23 @@ public final class AddLocalFlow {
 
     public let store: LocalModelsStore
 
-    public init(store: LocalModelsStore, tab: Tab = .find) {
+    /// Opened on a saved server's `address`, it starts on Enter address with it filled.
+    public init(store: LocalModelsStore, tab: Tab = .find, address: String? = nil) {
         self.store = store
-        self.tab = tab
+        self.tab = address == nil ? tab : .address
+        self.address = address ?? ""
     }
 
-    /// Looks again: what runs now and what waits in the model folders.
+    /// Looks again: what runs now, the saved servers and what waits in the model folders.
     public func find() async throws {
         finding = true
         defer { finding = false }
-        let found = try await store.api.findLocalModels()
-        self.found = found
-        choose(found.running) { $0.tools == .good }
+        found = try await store.api.findLocalModels()
     }
 
     public var canCheck: Bool { !trimmedAddress.isEmpty && !checking }
 
-    /// Checks the typed address with the key, when one was typed; the server's models are
-    /// chosen unless weak at tools.
+    /// Checks the typed address with the key, when one was typed.
     public func checkAddress() async throws {
         let address = trimmedAddress
         checking = true
@@ -50,22 +54,59 @@ public final class AddLocalFlow {
         let check = try await store.api.checkLocalServer(address: address, key: typedKey)
         self.check = check
         checkedAddress = address
-        choose(check.models) { $0.tools == .good || $0.tools == .unknown }
+    }
+
+    /// A saved server's models, from the Find tab: its address on Enter address, checked
+    /// with no key typed, so the daemon uses the saved one.
+    public func showSaved(_ server: LocalModelServer) async throws {
+        tab = .address
+        address = server.address
+        key = ""
+        try await checkAddress()
     }
 
     /// The line under Check, once checked.
     public var checkLine: LocalModelText.CheckLine? {
         guard let check, let checkedAddress else { return nil }
-        return LocalModelText.checked(check, address: checkedAddress)
+        return LocalModelText.checked(check, typed: checkedAddress)
     }
 
-    /// The models the tab offers.
+    /// The server at the address has a key saved, which Check and Add use when none is typed.
+    public var keySaved: Bool {
+        let address = check?.server?.address ?? trimmedAddress
+        return store.servers.contains { $0.hasKey && $0.address == address }
+    }
+
+    /// The chat models the tab offers.
     public var choices: [FoundModel] {
         switch tab {
         case .find: found?.running ?? []
-        case .address: check.flatMap { $0.ok ? $0.models : nil } ?? []
+        case .address: okCheck?.models ?? []
         }
     }
+
+    /// The models the tab lists that cannot chat; never chosen.
+    public var others: [OtherModel] {
+        switch tab {
+        case .find: found?.others ?? []
+        case .address: okCheck?.others ?? []
+        }
+    }
+
+    /// Everything the list holds, for the search field's count.
+    public var total: Int { choices.count + others.count }
+
+    public var searchLabel: String { LocalModelText.search(count: total) }
+
+    public var shown: [FoundModel] { choices.filter { matches($0.name, $0.model) } }
+
+    public var shownOthers: [OtherModel] { others.filter { matches($0.name, $0.model) } }
+
+    /// On Find the rows name their server, as several may run.
+    public var withServer: Bool { tab == .find }
+
+    /// Find looked and found no model at all.
+    public var noneFound: Bool { tab == .find && found != nil && total == 0 }
 
     /// Added ones show checked.
     public func isSelected(_ model: FoundModel) -> Bool {
@@ -83,6 +124,16 @@ public final class AddLocalFlow {
         }
     }
 
+    /// Every model the search shows is chosen, on top of what was.
+    public func chooseAll() {
+        selected.formUnion(shown.filter(canToggle).map(\.id))
+    }
+
+    /// Nothing the search shows stays chosen.
+    public func chooseNone() {
+        selected.subtract(shown.map(\.id))
+    }
+
     private var chosen: [FoundModel] {
         choices.filter { !$0.added && selected.contains($0.id) }
     }
@@ -92,7 +143,7 @@ public final class AddLocalFlow {
     public var canAdd: Bool { !chosen.isEmpty && !adding }
 
     /// Adds each server's chosen models, servers in the order listed; the key goes only with
-    /// an address entered.
+    /// an address entered. The list is read after it either way, for the servers' counts.
     public func add() async throws {
         adding = true
         defer { adding = false }
@@ -102,11 +153,17 @@ public final class AddLocalFlow {
             addresses.append(model.address)
         }
         let chosen = chosen
-        for address in addresses {
-            try await store.add(
-                address: address, key: key,
-                models: chosen.filter { $0.address == address }.map(\.model))
+        do {
+            for address in addresses {
+                try await store.add(
+                    address: address, key: key,
+                    models: chosen.filter { $0.address == address }.map(\.model))
+            }
+        } catch {
+            await store.load()
+            throw error
         }
+        await store.load()
     }
 
     /// Starts the app's server, then looks again.
@@ -115,10 +172,15 @@ public final class AddLocalFlow {
         try await find()
     }
 
-    private func choose(_ models: [FoundModel], _ good: (FoundModel) -> Bool) {
-        // A model too big for this Mac's memory is left to the user to choose.
-        selected.formUnion(
-            models.filter { !$0.added && $0.memoryWarning == nil && good($0) }.map(\.id))
+    private var okCheck: LocalCheck? {
+        check.flatMap { $0.ok ? $0 : nil }
+    }
+
+    /// Whether the search shows the model: any part of its name or of the server's id for it.
+    private func matches(_ name: String, _ model: String) -> Bool {
+        let wanted = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return wanted.isEmpty || name.lowercased().contains(wanted)
+            || model.lowercased().contains(wanted)
     }
 
     private var trimmedAddress: String {

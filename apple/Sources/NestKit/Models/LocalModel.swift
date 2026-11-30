@@ -57,12 +57,15 @@ public struct LocalModel: Codable, Sendable, Hashable, Identifiable {
     /// One sentence when the model needs more of this Mac's memory than is safe; nil when
     /// fine, and from daemons before it.
     public var memoryWarning: String?
+    /// Whether its server has it loaded now; nil when the server does not say (B174).
+    public var loaded: Bool?
 
     public init(
         id: String, serverID: String, model: String, name: String, address: String,
         app: String? = nil, context: Int? = nil, tools: LocalToolUse = .good,
         weakReason: String? = nil, vision: Bool = false, thinking: Bool = false,
-        running: Bool = true, hasKey: Bool = false, memoryWarning: String? = nil
+        running: Bool = true, hasKey: Bool = false, memoryWarning: String? = nil,
+        loaded: Bool? = nil
     ) {
         self.id = id
         self.serverID = serverID
@@ -78,10 +81,11 @@ public struct LocalModel: Codable, Sendable, Hashable, Identifiable {
         self.running = running
         self.hasKey = hasKey
         self.memoryWarning = memoryWarning
+        self.loaded = loaded
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, model, name, address, app, context, tools, vision, thinking, running
+        case id, model, name, address, app, context, tools, vision, thinking, running, loaded
         case serverID = "server_id"
         case weakReason = "weak_reason"
         case hasKey = "has_key"
@@ -103,23 +107,73 @@ public struct LocalModel: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// `GET /api/local/models`: the added models, the engine new local chats run on and
-/// whether the user chose local models only.
+/// A saved server (B174): it stays until removed, also with none of its models added.
+public struct LocalModelServer: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var address: String
+    /// The serving app's label, such as "LM Studio"; nil when unknown.
+    public var app: String?
+    /// It answers now.
+    public var running: Bool
+    public var hasKey: Bool
+    /// How many of its models Nest has.
+    public var added: Int
+    /// How many models it listed when last read; nil for one saved before this was kept.
+    public var served: Int?
+
+    public init(
+        id: String, address: String, app: String? = nil, running: Bool = true,
+        hasKey: Bool = false, added: Int = 0, served: Int? = nil
+    ) {
+        self.id = id
+        self.address = address
+        self.app = app
+        self.running = running
+        self.hasKey = hasKey
+        self.added = added
+        self.served = served
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, address, app, running, added, served
+        case hasKey = "has_key"
+    }
+
+    /// The app Nest can start for it, when it knows it.
+    public var startApp: LocalApp? { LocalApp(label: app) }
+}
+
+/// `GET /api/local/models`: the added models, their saved servers, the engine new local
+/// chats run on and whether the user chose local models only before B174.
 public struct LocalModelList: Codable, Sendable, Hashable {
     public var models: [LocalModel]
+    public var servers: [LocalModelServer]
     /// "claude" or "codex".
     public var engine: String
     public var localOnly: Bool
 
-    public init(models: [LocalModel], engine: String = ProviderInfo.claude, localOnly: Bool = false)
-    {
+    public init(
+        models: [LocalModel], servers: [LocalModelServer] = [],
+        engine: String = ProviderInfo.claude,
+        localOnly: Bool = false
+    ) {
         self.models = models
+        self.servers = servers
         self.engine = engine
         self.localOnly = localOnly
     }
 
+    /// A daemon before B174 sends no servers.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        models = try container.decode([LocalModel].self, forKey: .models)
+        servers = try container.decodeIfPresent([LocalModelServer].self, forKey: .servers) ?? []
+        engine = try container.decode(String.self, forKey: .engine)
+        localOnly = try container.decode(Bool.self, forKey: .localOnly)
+    }
+
     enum CodingKeys: String, CodingKey {
-        case models, engine
+        case models, servers, engine
         case localOnly = "local_only"
     }
 }
@@ -139,11 +193,14 @@ public struct FoundModel: Codable, Sendable, Hashable, Identifiable {
     public var added: Bool
     /// One sentence when the model needs more of this Mac's memory than is safe.
     public var memoryWarning: String?
+    /// Whether its server has it loaded now; nil when the server does not say (B174).
+    public var loaded: Bool?
 
     public init(
         address: String, app: String? = nil, model: String, name: String, context: Int? = nil,
         tools: LocalToolUse = .good, weakReason: String? = nil, vision: Bool = false,
-        thinking: Bool = false, added: Bool = false, memoryWarning: String? = nil
+        thinking: Bool = false, added: Bool = false, memoryWarning: String? = nil,
+        loaded: Bool? = nil
     ) {
         self.address = address
         self.app = app
@@ -156,12 +213,35 @@ public struct FoundModel: Codable, Sendable, Hashable, Identifiable {
         self.thinking = thinking
         self.added = added
         self.memoryWarning = memoryWarning
+        self.loaded = loaded
     }
 
     enum CodingKeys: String, CodingKey {
-        case address, app, model, name, context, tools, vision, thinking, added
+        case address, app, model, name, context, tools, vision, thinking, added, loaded
         case weakReason = "weak_reason"
         case memoryWarning = "memory_warning"
+    }
+
+    public var id: String { "\(address)/\(model)" }
+}
+
+/// What a served model is for (B174); only a chat model can run a chat.
+public enum LocalModelKind: String, UnknownSafeEnum {
+    case chat, embedding, audio, speech, image, reranker, unknown
+}
+
+/// A model a server serves that cannot run a chat (B174): shown with its kind, never added.
+public struct OtherModel: Codable, Sendable, Hashable, Identifiable {
+    public var address: String
+    public var model: String
+    public var name: String
+    public var kind: LocalModelKind
+
+    public init(address: String, model: String, name: String, kind: LocalModelKind) {
+        self.address = address
+        self.model = model
+        self.name = name
+        self.kind = kind
     }
 
     public var id: String { "\(address)/\(model)" }
@@ -189,14 +269,40 @@ public struct DownloadedModel: Codable, Sendable, Hashable, Identifiable {
     public var id: String { path }
 }
 
-/// `GET /api/local/find`: what runs now and what waits in model folders.
+/// `GET /api/local/find`: what runs now, what waits in model folders, and the saved servers
+/// Find does not look for, asked again now.
 public struct LocalFind: Codable, Sendable, Hashable {
     public var running: [FoundModel]
     public var downloaded: [DownloadedModel]
+    /// The running servers' models that cannot chat.
+    public var others: [OtherModel]
+    public var saved: [LocalModelServer]
+    /// The ports that were tried.
+    public var ports: [Int]
 
-    public init(running: [FoundModel], downloaded: [DownloadedModel]) {
+    public init(
+        running: [FoundModel], downloaded: [DownloadedModel], others: [OtherModel] = [],
+        saved: [LocalModelServer] = [], ports: [Int] = []
+    ) {
         self.running = running
         self.downloaded = downloaded
+        self.others = others
+        self.saved = saved
+        self.ports = ports
+    }
+
+    /// A daemon before B174 sends neither the other models, the saved servers nor the ports.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        running = try container.decode([FoundModel].self, forKey: .running)
+        downloaded = try container.decode([DownloadedModel].self, forKey: .downloaded)
+        others = try container.decodeIfPresent([OtherModel].self, forKey: .others) ?? []
+        saved = try container.decodeIfPresent([LocalModelServer].self, forKey: .saved) ?? []
+        ports = try container.decodeIfPresent([Int].self, forKey: .ports) ?? []
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case running, downloaded, others, saved, ports
     }
 }
 
@@ -230,6 +336,8 @@ public enum LocalCheckError: String, UnknownSafeEnum {
     case unreachable
     case noTools = "no_tools"
     case noModels = "no_models"
+    /// It lists models but answers none of the chat APIs (B174).
+    case noAPI = "no_api"
     case unknown
 }
 
@@ -239,15 +347,32 @@ public struct LocalCheck: Codable, Sendable, Hashable {
     public var error: LocalCheckError?
     public var server: LocalServerInfo?
     public var models: [FoundModel]
+    /// Its models that cannot chat.
+    public var others: [OtherModel]
 
     public init(
         ok: Bool, error: LocalCheckError? = nil, server: LocalServerInfo? = nil,
-        models: [FoundModel] = []
+        models: [FoundModel] = [], others: [OtherModel] = []
     ) {
         self.ok = ok
         self.error = error
         self.server = server
         self.models = models
+        self.others = others
+    }
+
+    /// A daemon before B174 sends no other models.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        ok = try container.decode(Bool.self, forKey: .ok)
+        error = try container.decodeIfPresent(LocalCheckError.self, forKey: .error)
+        server = try container.decodeIfPresent(LocalServerInfo.self, forKey: .server)
+        models = try container.decode([FoundModel].self, forKey: .models)
+        others = try container.decodeIfPresent([OtherModel].self, forKey: .others) ?? []
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ok, error, server, models, others
     }
 }
 

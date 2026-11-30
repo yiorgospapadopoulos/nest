@@ -1,15 +1,17 @@
 import Foundation
 import Observation
 
-/// The local models (B106): the ones added, the engine local chats run on, today's tokens,
-/// whether this is a first run, the weak-at-tools warnings this device dismissed, and the chats
-/// whose server did not answer.
+/// The local models (B106): the ones added and their saved servers (B174), the engine local
+/// chats run on, today's tokens, whether this is a first run, the weak-at-tools warnings this
+/// device dismissed, and the chats whose server did not answer.
 @MainActor @Observable
 public final class LocalModelsStore {
     /// Where the dismissed warnings are kept, as model ids joined by commas.
     public static let dismissedKey = "local.weakDismissed"
 
     public private(set) var models: [LocalModel] = []
+    /// The saved servers, also those with none of their models added.
+    public private(set) var servers: [LocalModelServer] = []
     /// "claude" or "codex".
     public private(set) var engine = ProviderInfo.claude
     public private(set) var localOnly = false
@@ -23,6 +25,8 @@ public final class LocalModelsStore {
     public private(set) var serverDown: [String: LocalServerDown] = [:]
     /// Apps whose server is being started.
     public private(set) var starting: Set<LocalApp> = []
+    /// Saved servers whose models are being read again, by id.
+    public private(set) var refreshing: Set<String> = []
     /// The reload an event started last.
     public private(set) var reload: Task<Void, Never>?
     private var dismissed: Set<String>
@@ -43,6 +47,7 @@ public final class LocalModelsStore {
     public func load() async {
         if let list = try? await api.localModels() {
             models = list.models
+            servers = list.servers
             engine = list.engine
             localOnly = list.localOnly
         }
@@ -61,7 +66,8 @@ public final class LocalModelsStore {
 
     public var hasModels: Bool { !models.isEmpty }
 
-    /// Chats run without an engine sign-in: local models exist or the user chose them only.
+    /// Chats run without an engine sign-in: local models exist or the user chose them only
+    /// before B174.
     public var signInOptional: Bool { localOnly || hasModels }
 
     public var isFirstRun: Bool { setup?.firstRun == true }
@@ -99,9 +105,42 @@ public final class LocalModelsStore {
         return added
     }
 
+    /// The model's server stays, with one model fewer added.
     public func remove(_ id: String) async throws {
         try await api.removeLocalModel(id)
         models.removeAll { $0.id == id }
+        await load()
+    }
+
+    /// The server's models under it.
+    public func models(of server: LocalModelServer) -> [LocalModel] {
+        models.filter { $0.serverID == server.id }
+    }
+
+    /// Models whose server the list does not name, as from a daemon before B174.
+    public var modelsWithoutServer: [LocalModel] {
+        models.filter { model in !servers.contains { $0.id == model.serverID } }
+    }
+
+    /// Reads the server's models again; the list is read after it either way.
+    public func refresh(_ server: String) async throws {
+        refreshing.insert(server)
+        defer { refreshing.remove(server) }
+        do {
+            _ = try await api.refreshLocalServer(server)
+        } catch {
+            await load()
+            throw error
+        }
+        await load()
+    }
+
+    /// The server goes with its models and its key.
+    public func removeServer(_ id: String) async throws {
+        try await api.removeLocalServer(id)
+        servers.removeAll { $0.id == id }
+        models.removeAll { $0.serverID == id }
+        await load()
     }
 
     /// Shows the engine at once and goes back when the daemon refuses it.
@@ -122,12 +161,6 @@ public final class LocalModelsStore {
         defer { starting.remove(app) }
         try await api.startLocalServer(app)
         await load()
-    }
-
-    public func useLocalOnly() async throws {
-        try await api.useLocalOnly()
-        setup = SetupState(firstRun: false, localOnly: true)
-        localOnly = true
     }
 
     public func finishSetup() async throws {

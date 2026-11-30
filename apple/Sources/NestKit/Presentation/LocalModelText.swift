@@ -16,10 +16,16 @@ public enum LocalModelText {
     public static let addressTitle = "Enter address"
     public static let findNote =
         "Looked for running servers and in the LM Studio, Ollama and Hugging Face model folders."
-    public static let runningTitle = "Running now"
+    public static let runningTitle = "Running"
+    public static let savedTitle = "Saved servers"
     public static let downloadedTitle = "Downloaded, not running"
-    public static let nothingRunning = "No model server is running on this Mac."
-    public static let addressLabel = "Where the model runs"
+    public static let othersTitle = "Not chat models"
+    public static let refresh = "Refresh models"
+    public static let showModels = "Show models"
+    public static let noMatch = "No model matches the search."
+    public static let addressLabel = "Where the model provider runs"
+    public static let addressHint =
+        "The server's address. A path is kept, and a pasted /v1 or /v1/models is fine."
     public static let keyLabel = "Key, only if the server asks for one"
     public static let noImages = "This model can't read images"
     public static let noWebSearch = "Not available on local models"
@@ -37,36 +43,84 @@ public enum LocalModelText {
         return tokens >= 1024 ? "\(tokens / 1024)k" : "\(tokens)"
     }
 
-    /// "LM Studio · localhost:1234 · 64k context", leaving out what is unknown.
-    public static func place(app: String?, address: String, context tokens: Int?) -> String {
-        [app, address, context(tokens).map { "\($0) context" }].compactMap { $0 }
-            .joined(separator: " · ")
-    }
-
-    public static func place(_ model: LocalModel) -> String {
-        place(app: model.app, address: model.address, context: model.context)
-    }
-
-    public static func place(_ model: FoundModel) -> String {
-        place(app: model.app, address: model.address, context: model.context)
-    }
-
     /// A row's state in Settings > Accounts: a word and its tone.
     public struct RowState: Sendable, Equatable {
         public let text: String
         public let tone: StatusTone
     }
 
-    /// Not running first, since nothing else matters then.
-    public static func state(_ model: LocalModel) -> RowState {
-        if !model.running {
-            return RowState(text: "Server not running", tone: .waiting)
-        }
+    /// A saved server by name: its app, else its address.
+    public static func serverTitle(_ server: LocalModelServer) -> String {
+        server.app ?? server.address
+    }
+
+    /// "2 of 14 models added · key saved"; without the total for a server saved before it
+    /// was kept.
+    public static func serverLine(_ server: LocalModelServer) -> String {
+        let count =
+            server.served.map { "\(server.added) of \($0) models added" }
+            ?? "\(server.added) \(server.added == 1 ? "model" : "models") added"
+        return server.hasKey ? "\(count) · key saved" : count
+    }
+
+    /// Whether the server answers, in Settings > Accounts.
+    public static func serverState(_ server: LocalModelServer) -> RowState {
+        server.running
+            ? RowState(text: "Answers", tone: .review)
+            : RowState(text: "Server not running", tone: .waiting)
+    }
+
+    /// Whether a saved server answers, in the sheet's Find tab.
+    public static func savedState(_ server: LocalModelServer) -> RowState {
+        server.running
+            ? RowState(text: "Answers", tone: .review)
+            : RowState(text: "Not answering", tone: .waiting)
+    }
+
+    /// What removing a server takes with it.
+    public static func removeServerMessage(_ server: LocalModelServer) -> String {
+        let models =
+            switch server.added {
+            case 0: ""
+            case 1: "Its model goes with it. "
+            default: "Its \(server.added) models go with it. "
+            }
+        let key = server.hasKey ? "Its saved key is deleted. " : ""
+        return
+            "\(models)\(key)Chats on its models keep their history; choose another model to go on with them."
+    }
+
+    /// A model's line under its server: "128k context", or nothing when unknown.
+    public static func modelDetail(_ model: LocalModel) -> String? {
+        context(model.context).map { "\($0) context" }
+    }
+
+    /// A model's state under its server: what stands against it as an agent first, then
+    /// whether the server has it loaded, where the server says. Nothing while its server is
+    /// not running.
+    public static func modelState(_ model: LocalModel) -> RowState? {
+        guard model.running else { return nil }
         switch model.tools {
         case .weak: return RowState(text: "Weak at tools", tone: .waiting)
         case .noTools: return RowState(text: "Can't use tools", tone: .failed)
-        case .good, .unknown: return RowState(text: "Ready", tone: .review)
+        case .good, .unknown:
+            return model.loaded.map {
+                $0
+                    ? RowState(text: "Loaded", tone: .review)
+                    : RowState(text: "Not loaded", tone: .done)
+            }
         }
+    }
+
+    /// A found model's line: "LM Studio · localhost:1234 · 64k context · loaded". In one
+    /// server's own list the server is left out.
+    public static func foundPlace(_ model: FoundModel, withServer: Bool) -> String {
+        [
+            withServer ? model.app : nil,
+            withServer ? model.address : nil,
+            context(model.context).map { "\($0) context" },
+            model.loaded == true ? "loaded" : nil,
+        ].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// "Start Ollama".
@@ -107,6 +161,38 @@ public enum LocalModelText {
         }
     }
 
+    /// What "Good at tools" means, at the foot of the sheet's list.
+    public static let toolsNote =
+        "Good at tools: the server does not rule tools out, the context is 64k or more and the model is 14B or larger."
+
+    /// A model that cannot chat, by its kind; nil for a kind this app does not know.
+    public static func kind(_ kind: LocalModelKind) -> String? {
+        switch kind {
+        case .chat: "Chat"
+        case .embedding: "Embedding"
+        case .audio: "Audio"
+        case .speech: "Speech"
+        case .image: "Image"
+        case .reranker: "Reranker"
+        case .unknown: nil
+        }
+    }
+
+    /// The search field over the sheet's list.
+    public static func search(count: Int) -> String {
+        count == 1 ? "Search 1 model" : "Search \(count) models"
+    }
+
+    /// Find on this Mac with no server found; Enter address follows it as a link.
+    public static func noneFound(ports: [Int]) -> String {
+        let tried =
+            ports.count < 2
+            ? ports.map(String.init).joined()
+            : "\(ports.dropLast().map(String.init).joined(separator: ", ")) and \(ports[ports.count - 1])"
+        let place = ports.isEmpty ? "" : " on the usual ports: \(tried)"
+        return "None found\(place). For another port or a server under a path, use"
+    }
+
     /// "Ollama models folder · start Ollama to use it".
     public static func downloaded(_ model: DownloadedModel) -> String {
         "\(model.source) · \(model.hint)"
@@ -121,35 +207,50 @@ public enum LocalModelText {
         }
     }
 
-    /// The line under Check: green when the server can run agents.
+    /// The line under Check: green when chats can run on the server.
     public struct CheckLine: Sendable, Equatable {
         public let text: String
         public let ok: Bool
     }
 
-    public static func checked(_ check: LocalCheck, address: String) -> CheckLine {
-        guard check.ok, let server = check.server else {
-            return CheckLine(text: failure(check.error, address: address), ok: false)
+    /// What answered and which engines chats on it run on, or why no chat could. A server
+    /// none of whose chat APIs answers is never called usable. `typed` is the address as
+    /// sent, for when no server answered to give its own.
+    public static func checked(_ check: LocalCheck, typed: String) -> CheckLine {
+        let address = check.server?.address ?? typed
+        let engines =
+            check.server.map { server in
+                [
+                    server.worksWithClaude ? "Claude Code" : nil,
+                    server.worksWithCodex ? "Codex" : nil,
+                ].compactMap { $0 }
+            } ?? []
+        if check.ok, let server = check.server, let first = engines.first {
+            let total = check.models.count + check.others.count
+            let count = total == 1 ? "1 model" : "\(total) models"
+            let runs =
+                engines.count == 1
+                ? "Chats on it run on \(first)."
+                : "Chats on it can run on \(engines.joined(separator: " or "))."
+            return CheckLine(
+                text: "\(server.app ?? "A server") answered at \(address) with \(count). \(runs)",
+                ok: true)
         }
-        let what = server.app ?? "a server"
-        let count = check.models.count == 1 ? "1 model" : "\(check.models.count) models"
-        let engines = [
-            server.worksWithClaude ? "Claude Code" : nil, server.worksWithCodex ? "Codex" : nil,
-        ].compactMap { $0 }.joined(separator: " and ")
-        return CheckLine(
-            text: "Found \(what) at \(address) with \(count). It works with \(engines).", ok: true)
+        return CheckLine(text: failure(check, address: address), ok: false)
     }
 
-    private static func failure(_ error: LocalCheckError?, address: String) -> String {
-        switch error {
+    private static func failure(_ check: LocalCheck, address: String) -> String {
+        switch check.error {
         case .unreachable:
             "Nothing answered at \(address). Start the app that serves your model, then Check again."
         case .noTools:
             "The server at \(address) answered, but it can't run tools, so an agent can't edit files or run commands on it."
+        case .noModels where !check.others.isEmpty:
+            "The server at \(address) answered, but none of its models can chat."
         case .noModels:
             "The server at \(address) answered, but it has no models loaded. Load one, then Check again."
-        case .unknown, nil:
-            "The server at \(address) can't run agents."
+        case .noAPI, .unknown, nil:
+            "The server at \(address) answered, but it has none of the chat APIs that Claude Code and Codex use, so chats can't run on it."
         }
     }
 
