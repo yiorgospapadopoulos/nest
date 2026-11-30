@@ -18,15 +18,23 @@ public struct EngineSetup: Sendable, Equatable {
     /// An engine the user installs themselves that Nest did not find.
     public static let notOnPath = "Not on PATH: install it yourself"
 
+    /// An engine Nest installs itself that it has not yet (B173): a copy the user installed
+    /// is not used, which the state's hover text says.
+    public static let notInstalled = "Nest's copy not installed"
+    public static let notInstalledHelp =
+        "Nest runs its own copy of this engine, kept in its data folder. One you installed yourself is not used."
+
     public static let gitWarningText =
         "Nest cannot block this engine's git commands, so it may commit or push on its own."
 
     public let name: String
     public let title: String
     public let version: String?
-    /// "Ready", "Signed out", "Not checked", "No key", "Not installed", "Installing" or
-    /// "Install failed".
+    /// "Ready", "Signed out", "Not checked", "No key", "Nest's copy not installed",
+    /// "Installing" or "Install failed".
     public let state: String
+    /// What the state means, shown while the pointer rests on it.
+    public var stateHelp: String? { state == Self.notInstalled ? Self.notInstalledHelp : nil }
     public var ready: Bool { state == "Ready" }
     public let installing: Bool
     /// Why installing failed, in plain words.
@@ -51,7 +59,7 @@ public struct EngineSetup: Sendable, Equatable {
         case .notInstalled:
             (state, action) =
                 canInstall
-                ? ("Not installed", .install(again: false)) : (Self.notOnPath, .none)
+                ? (Self.notInstalled, .install(again: false)) : (Self.notOnPath, .none)
         case .installFailed:
             (state, action) = ("Install failed", canInstall ? .install(again: true) : .none)
         case .unknown:

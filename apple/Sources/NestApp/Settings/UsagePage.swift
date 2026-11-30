@@ -31,7 +31,10 @@ private struct TopBarSection: View {
         let settings = shell.settings
         let entries = UsageMeter.entries(shell.model.accounts.accounts, choice: settings.usageMeter)
         let ids = entries.map(\.id)
-        SettingsSection(title: "Top bar shows", hint: (Icon.grip, "Drag to reorder")) {
+        SettingsSection(
+            title: "Top bar shows", help: UsageMeter.topBarHelp,
+            hint: (Icon.grip, "Drag to reorder")
+        ) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 let dragged = drag?.id == entry.id
                 SettingsRow(label: entry.name) {
@@ -126,7 +129,10 @@ private struct UsageLimitsSection: View {
     var body: some View {
         let usage = shell.model.usage
         let settings = usage.settings
-        SettingsSection(title: "Usage limits") {
+        SettingsSection(
+            title: "Usage limits",
+            link: ("Notify me when a limit pauses work ›", { shell.openSettings(.notifications) })
+        ) {
             SettingsRow(label: "Check limits") {
                 DropdownMenu(title: UsageText.refreshInterval(usage.refreshMinutes)) {
                     ForEach(UsageText.refreshChoices, id: \.self) { minutes in

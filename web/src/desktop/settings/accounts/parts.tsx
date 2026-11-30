@@ -1,23 +1,39 @@
 import type { ReactNode } from "react";
 import { EngineMark } from "../../shell/frame/marks.tsx";
 import { Glyph, type GlyphName } from "../config/parts.tsx";
+import { Helped } from "../rows.tsx";
 import "./accounts.css";
 
 /**
  * An Accounts section's title line, as AccountsHeader.swift: a mark and the name in the
  * brightest text, so each engine, More engines, the local models and GitHub stand apart.
  */
-export function AccountsHeader({ title, mark }: { title: string; mark: ReactNode }) {
+export function AccountsHeader({
+  title,
+  help,
+  mark,
+}: {
+  title: string;
+  // Shown while the pointer rests on the title.
+  help?: string;
+  mark: ReactNode;
+}) {
   return (
     <h2 className="dka-head">
       {mark}
-      {title}
+      <Helped help={help}>{title}</Helped>
     </h2>
   );
 }
 
 export function EngineHeader({ engine, title }: { engine: string; title: string }) {
-  return <AccountsHeader title={title} mark={<EngineMark provider={engine} size={14} />} />;
+  return (
+    <AccountsHeader
+      title={title}
+      help="Chats run on the selected account. Pick another to switch."
+      mark={<EngineMark provider={engine} size={14} />}
+    />
+  );
 }
 
 /** A symbol in an engine mark's place. */

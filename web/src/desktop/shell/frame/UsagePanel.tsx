@@ -19,7 +19,7 @@ import {
 import { useUsage } from "../../../screens/settings/useUsage.ts";
 import { useStore } from "../../../store/context.ts";
 import { engineName } from "../../../store/selectors.ts";
-import { limitGroups } from "../../../store/usageMeter.ts";
+import { limitGroups, SELECTED } from "../../../store/usageMeter.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Button, Segmented } from "../../ui/controls.tsx";
@@ -98,7 +98,7 @@ function Chart({
           <h3>
             <EngineMark provider={group.provider} size={12} />
             <span>{group.title}</span>
-            {group.active && <small>in use</small>}
+            {group.active && <small>{SELECTED}</small>}
           </h3>
           {group.limits.length === 0 ? (
             <Limit title="Usage" window={null} now={today} />

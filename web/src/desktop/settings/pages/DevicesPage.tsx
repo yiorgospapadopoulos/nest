@@ -33,6 +33,8 @@ export function DevicesPage() {
   const [revoking, setRevoking] = useState<string[]>([]);
   const [code, setCode] = useState<PairingCode | null>(null);
   const [creating, setCreating] = useState(false);
+  // Pairing asked while the phone cannot reach Nest yet: said before the guide opens (B173).
+  const [needsTailscale, setNeedsTailscale] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -52,14 +54,15 @@ export function DevicesPage() {
   };
 
   // A code is no use before the phone can reach Nest: until Nest is shared on Tailscale,
-  // the guide's Tailscale step opens instead. Checks that cannot run leave pairing as it was.
+  // the guide's Tailscale step is offered instead. Checks that cannot run leave pairing as
+  // it was.
   const pair = async () => {
     setCreating(true);
     const checks = await api.setupChecks().catch(() => null);
     const tailscale = checks?.checks.find((check) => check.id === "tailscale");
     if (tailscale !== undefined && !reachable(tailscaleStage(tailscale))) {
       setCreating(false);
-      shell.openGuide("tailscale");
+      setNeedsTailscale(true);
       return;
     }
     await createCode();
@@ -117,6 +120,23 @@ export function DevicesPage() {
           </Button>
           {creating && <Fireflies />}
         </div>
+      )}
+      {needsTailscale && (
+        <Alert
+          title="Set up Tailscale first"
+          message="A phone reaches Nest through Tailscale, and that is not ready on this computer yet."
+          actions={[
+            {
+              title: "Set up Tailscale",
+              onSelect: () => {
+                shell.openGuide("tailscale");
+              },
+            },
+          ]}
+          onClose={() => {
+            setNeedsTailscale(false);
+          }}
+        />
       )}
       {asking !== null && (
         <Alert

@@ -3,11 +3,27 @@ import { useCallback, useEffect, useState } from "react";
 import type { OutsideAccess, OutsideClient, OutsideClientKind } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 
-export const ACCESS_CHOICES: readonly { value: OutsideAccess; label: string }[] = [
-  { value: "read", label: "Read only" },
-  { value: "message", label: "Read and message" },
-  { value: "full", label: "Full" },
+export const ACCESS_CHOICES: readonly { value: OutsideAccess; label: string; detail: string }[] = [
+  {
+    value: "read",
+    label: "Read only",
+    detail: "Sees projects, chats and pixies, and reads a chat",
+  },
+  { value: "message", label: "Read and message", detail: "Also sends a message to a chat" },
+  { value: "full", label: "Full", detail: "Also starts a chat and calls a pixie or team" },
 ];
+
+const WHO: Record<OutsideClientKind, string> = {
+  claude_code: "Claude Code",
+  codex: "Codex",
+  other: "another app that speaks MCP",
+  shell: "the nest command in a terminal",
+};
+
+/** What switching a client on does, said while the pointer rests on its name (B173). */
+export function clientHelp(kind: OutsideClientKind): string {
+  return `Lets ${WHO[kind]} work with your Nest chats from outside Nest. Access sets how far: read them, also message them, or also start chats and call pixies.`;
+}
 
 // The level a client starts at when switched on.
 export const FIRST_ACCESS: OutsideAccess = "read";

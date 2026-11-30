@@ -1396,6 +1396,8 @@ export interface StorageUsage {
   engines_bytes: number;
   backups_bytes: number;
   logs_bytes: number;
+  // A released install's own daemon, its Python and its service launcher (B173).
+  app_bytes: number;
   other_bytes: number;
 }
 
@@ -2365,7 +2367,7 @@ export interface SetupCheck {
   state: SetupCheckState;
   // What is wrong and what to do; empty when there is nothing to say.
   message: string;
-  // The short answer beside a title, such as a version or "Starts at login".
+  // The short answer beside a title, such as a version or "Starts by itself at login".
   detail: string | null;
   fix: CheckFix | null;
   importance: "required" | "recommended" | "optional";

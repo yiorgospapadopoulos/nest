@@ -490,7 +490,10 @@ extension Fixture {
             entries.map(\.name) == [
                 "Claude · Personal", "Claude · work@example.com", "Codex · Codex",
             ])
-        #expect(entries.map(\.detail) == ["Max 20x · in use", "Pro", "Signed out · in use"])
+        #expect(
+            entries.map(\.detail) == [
+                "Max 20x · selected in Accounts", "Pro", "Signed out · selected in Accounts",
+            ])
         accounts[0].active = false
         accounts[1].active = true
         let moved = UsageMeter.entries(accounts, choice: UsageMeterChoice())

@@ -8,7 +8,9 @@ from pydantic import BaseModel
 
 from nestd.paths import AppPaths
 
-type Part = Literal["chats", "attachments", "artifacts", "engines", "backups", "logs", "other"]
+type Part = Literal[
+    "chats", "attachments", "artifacts", "engines", "backups", "logs", "app", "other"
+]
 
 # Backups made by Nest's config changes, and by deploys under `backups-<block>/`.
 CONFIG_BACKUPS_DIR = "config-backups"
@@ -29,14 +31,18 @@ class StorageUsage(BaseModel):
     # Copies of the database and of changed config files.
     backups_bytes: int
     logs_bytes: int
-    # Everything else in the data folder.
+    # A released install's own daemon, the `uv` and Python it runs on and its service
+    # launcher (B173); nothing in a checkout, which runs from its own folder.
+    app_bytes: int
+    # Everything else in the data folder: the shared browser's profile, the pixies' files
+    # and where General's chats run.
     other_bytes: int
 
 
 def measure(paths: AppPaths) -> StorageUsage:
     """Sizes of the files under the data folder; links are counted, never followed."""
     sizes: dict[Part, int] = dict.fromkeys(
-        ("chats", "attachments", "artifacts", "engines", "backups", "logs", "other"), 0
+        ("chats", "attachments", "artifacts", "engines", "backups", "logs", "app", "other"), 0
     )
     try:
         entries = list(os.scandir(paths.data_dir))
@@ -54,6 +60,7 @@ def measure(paths: AppPaths) -> StorageUsage:
         engines_bytes=sizes["engines"],
         backups_bytes=sizes["backups"],
         logs_bytes=sizes["logs"],
+        app_bytes=sizes["app"],
         other_bytes=sizes["other"],
     )
 
@@ -68,6 +75,9 @@ def _part(paths: AppPaths, name: str) -> Part:
         paths.engines_dir.name: "engines",
         paths.voice_dir.name: "engines",
         paths.logs_dir.name: "logs",
+        paths.daemon_dir.name: "app",
+        paths.bin_dir.name: "app",
+        paths.service_launcher.parent.name: "app",
         CONFIG_BACKUPS_DIR: "backups",
     }
     if name in (database, f"{database}-wal", f"{database}-shm"):

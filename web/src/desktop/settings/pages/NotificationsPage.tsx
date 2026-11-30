@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import type { ReportSeverity } from "../../../api/types.ts";
 import { useStore } from "../../../store/context.ts";
 import { deviceStorage } from "../../../store/legacyKeys.ts";
-import { useApi } from "../../context.ts";
+import { useApi, useBridge } from "../../context.ts";
 import {
   loadPreferences,
   loadSound,
@@ -11,10 +11,12 @@ import {
   saveSound,
   type NotificationPreferences,
 } from "../../notifications.ts";
-import { Segmented } from "../../ui/controls.tsx";
+import { useTestNotification } from "../../setup/useTestNotification.ts";
+import { useShell } from "../../shell/context.ts";
+import { Button, Segmented } from "../../ui/controls.tsx";
 import { StatusLabel } from "../config/parts.tsx";
 import { NtfySection } from "../NtfySection.tsx";
-import { SettingsRow, SettingsSection, SwitchRow } from "../rows.tsx";
+import { SectionLink, SettingsRow, SettingsSection, SwitchRow } from "../rows.tsx";
 
 // The least severe pixie report that reaches the phone, in the Mac's words (B85).
 const LEVELS: { value: ReportSeverity; label: string }[] = [
@@ -29,13 +31,26 @@ const LEVELS: { value: ReportSeverity; label: string }[] = [
  */
 export function NotificationsPage() {
   const storage = deviceStorage();
+  const shell = useShell();
+  const bridge = useBridge();
   const [preferences, setPreferences] = useState<NotificationPreferences>(() =>
     loadPreferences(storage),
   );
   const [sound, setSound] = useState(() => loadSound(storage));
   return (
     <>
-      <SettingsSection title="Notify me about">
+      <SettingsSection
+        title="Notify me about"
+        tools={
+          // "Usage limit pauses" is switched here; the warning before a limit is in Usage.
+          <SectionLink
+            title="Warn me before a limit"
+            onOpen={() => {
+              shell.openSettings({ page: "usage" });
+            }}
+          />
+        }
+      >
         {NOTIFY_TOGGLES.map(({ kind, title }) => (
           <Fragment key={kind}>
             <SwitchRow
@@ -61,9 +76,23 @@ export function NotificationsPage() {
           }}
         />
         <PushRow />
+        {/* Only the app can send one: a browser tab has no notifications of Nest's. */}
+        {bridge.native && <TestRow />}
       </SettingsSection>
       <NtfySection />
     </>
+  );
+}
+
+/** One real notification on this computer, to see that they arrive (B173). */
+function TestRow() {
+  const { send, sent, failure } = useTestNotification();
+  return (
+    <SettingsRow label="Test notification">
+      {sent && <span className="dks-val">Sent</span>}
+      {failure !== null && <span className="dks-val fail">{failure}</span>}
+      <Button onClick={send}>Send</Button>
+    </SettingsRow>
   );
 }
 

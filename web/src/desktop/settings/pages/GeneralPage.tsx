@@ -44,6 +44,7 @@ export function GeneralPage() {
       <SettingsSection title="Sidebar">
         <SwitchRow
           label="Show automated chats"
+          help="Chats a program started through an Agent SDK, such as an automated review. They are hidden unless this is on."
           on={state.showAutomated}
           onChange={(on) => void actions.setShowAutomated(on)}
         />
@@ -73,9 +74,12 @@ function VoiceSection() {
   const shown = voiceStateLabel(status);
   return (
     <SettingsSection title="Voice input">
-      <SettingsRow label="Model">
+      <SettingsRow
+        label="Speech model"
+        help="Bigger catches more words but is slower. English only, run on this computer."
+      >
         <Dropdown
-          label="Model"
+          label="Speech model"
           title={choices.find((c) => c.value === status.model)?.label ?? status.model}
           width={180}
           disabled={status.state === "installing"}
@@ -320,7 +324,7 @@ function LinuxSection() {
         }
       />
       <SwitchRow
-        label="Start Nest when I log in"
+        label="Open the Nest window when I log in"
         on={settings.startAtLogin}
         onChange={(startAtLogin) => {
           change({ startAtLogin });

@@ -2,7 +2,13 @@ import { useEffect, useState, type PointerEvent } from "react";
 import type { AccountWindow, UsageSettings } from "../../api/types.ts";
 import { clockTime } from "../../format.ts";
 import { useStore } from "../../store/context.ts";
-import { limitGroups, meterEntries, movedTo, type MeterAccount } from "../../store/usageMeter.ts";
+import {
+  limitGroups,
+  meterEntries,
+  movedTo,
+  SELECTED,
+  type MeterAccount,
+} from "../../store/usageMeter.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { resetLine, used } from "./accountText.ts";
 import { Loading, Section, SelectRow, SwitchRow } from "./rows.tsx";
@@ -87,7 +93,7 @@ export function UsageLimits({ onDetails }: { onDetails: () => void }) {
                 {group.active && (
                   <>
                     {" "}
-                    <span className="uinuse">in use</span>
+                    <span className="uinuse">{SELECTED}</span>
                   </>
                 )}
               </h3>

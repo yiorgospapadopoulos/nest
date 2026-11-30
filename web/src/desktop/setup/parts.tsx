@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { CheckFix } from "../../api/types.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { useBridge } from "../context.ts";
@@ -6,6 +5,7 @@ import { Button } from "../ui/controls.tsx";
 import type { Mark } from "./steps.ts";
 import "./setup.css";
 import { useCopy } from "./useCopy.ts";
+import { useTestNotification } from "./useTestNotification.ts";
 
 const MARK_NAMES: Record<Mark, string> = {
   ok: "Done",
@@ -70,27 +70,9 @@ export function CheckAgain({ checking, onCheck }: { checking: boolean; onCheck: 
   );
 }
 
-const TEST_TITLE = "Nest";
-const TEST_BODY = "Notifications work.";
-
 /** Sends a real notification through the app; the answer the daemon cannot give. */
 export function TestNotification({ onSent }: { onSent?: () => void }) {
-  const bridge = useBridge();
-  const [sent, setSent] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const send = () => {
-    bridge.notify(TEST_TITLE, TEST_BODY).then(
-      () => {
-        setSent(true);
-        setFailure(null);
-        onSent?.();
-      },
-      (error: unknown) => {
-        setSent(false);
-        setFailure(error instanceof Error ? error.message : String(error));
-      },
-    );
-  };
+  const { send, sent, failure } = useTestNotification(onSent);
   return (
     <div className="su-again">
       <Button onClick={send}>Send a test notification</Button>

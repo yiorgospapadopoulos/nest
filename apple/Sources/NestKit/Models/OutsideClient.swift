@@ -22,6 +22,16 @@ public enum OutsideAccess: String, UnknownSafeEnum, CaseIterable {
         case .unknown: "Unknown"
         }
     }
+
+    /// The Access menu's line under the title (B173).
+    public var detail: String {
+        switch self {
+        case .read: "Sees projects, chats and pixies, and reads a chat"
+        case .message: "Also sends a message to a chat"
+        case .full: "Also starts a chat and calls a pixie or team"
+        case .unknown: ""
+        }
+    }
 }
 
 /// `GET /api/outside-clients`: one client as Settings > Terminal agents shows it.
@@ -36,6 +46,19 @@ public struct OutsideClient: Decodable, Sendable, Hashable, Identifiable {
     public var command: [String]?
 
     public var id: String { kind.rawValue }
+
+    /// What switching it on allows, shown while the pointer rests on its label (B173).
+    public var help: String {
+        let who =
+            switch kind {
+            case .claudeCode: "Claude Code"
+            case .codex: "Codex"
+            case .shell: "the nest command in a terminal"
+            case .other, .unknown: "another app that speaks MCP"
+            }
+        return
+            "Lets \(who) work with your Nest chats from outside Nest. Access sets how far: read them, also message them, or also start chats and call pixies."
+    }
 
     public init(
         kind: OutsideClientKind, label: String, on: Bool = false, access: OutsideAccess? = nil,

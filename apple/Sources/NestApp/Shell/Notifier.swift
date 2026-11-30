@@ -41,6 +41,32 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Settings > Notifications' Test notification (B173): one real notification, or why it
+    /// could not go, in plain words.
+    static func sendTest(sound: Bool) async -> String? {
+        guard canNotify else { return "Only the installed app can send notifications" }
+        if await answer() == .notAsked {
+            await ask()
+        }
+        guard await answer() == .allowed else {
+            return "Notifications are off for Nest in System Settings"
+        }
+        let message = UNMutableNotificationContent()
+        message.title = "Nest"
+        message.body = "Notifications work."
+        if sound {
+            message.sound = .default
+        }
+        let request = UNNotificationRequest(
+            identifier: UUID().uuidString, content: message, trigger: nil)
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            return nil
+        } catch {
+            return "Could not send it: \(error.localizedDescription)"
+        }
+    }
+
     /// A usage warning becomes a notification too when its setting is on (B81).
     private func post(_ warning: UsageWarning) {
         let usage = shell.model.usage

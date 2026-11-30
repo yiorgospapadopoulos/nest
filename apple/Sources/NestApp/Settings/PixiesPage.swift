@@ -89,7 +89,7 @@ private struct PixieDefaultsSections: View {
         let loaded = store.settings != nil
         Group {
             SettingsSection(title: "New pixies start with") {
-                SettingsRow(label: "Model") {
+                SettingsRow(label: "Model", help: PixieSettingsText.modelHelp) {
                     // Claude's models: new pixies run on Claude (B94: no default entry).
                     DropdownMenu(title: shell.agents.label(for: settings.model)) {
                         ModelItems(current: settings.model) { info in
@@ -97,25 +97,27 @@ private struct PixieDefaultsSections: View {
                         }
                     }
                 }
-                SettingsRow(label: "Autonomy") {
+                SettingsRow(label: "Autonomy", help: PixieSettingsText.autonomyHelp) {
                     DropdownMenu(title: settings.autonomy.label, width: 130) {
                         ForEach(Autonomy.choices, id: \.self) { autonomy in
                             Button(autonomy.label) { change { $0.autonomy = autonomy } }
                         }
                     }
                 }
-                SettingsRow(label: "Project files") {
+                SettingsRow(label: "Project files", help: PixieSettingsText.projectFilesHelp) {
                     Segmented(
                         options: ProjectAccess.choices.map { ($0, $0.label) },
                         selection: settings.projectAccess
                     ) { access in change { $0.projectAccess = access } }
                 }
                 NumberRow(
-                    label: "Chats running at once", value: settings.maxRunning,
+                    label: "Chats running at once", help: PixieSettingsText.maxRunningHelp,
+                    value: settings.maxRunning,
                     choices: PixieSettingsText.maxRunningChoices
                 ) { value in change { $0.maxRunning = value } }
                 NumberRow(
-                    label: "Chats started per day", value: settings.maxPerDay,
+                    label: "Chats started per day", help: PixieSettingsText.maxPerDayHelp,
+                    value: settings.maxPerDay,
                     choices: PixieSettingsText.maxPerDayChoices
                 ) { value in change { $0.maxPerDay = value } }
             }
@@ -126,7 +128,10 @@ private struct PixieDefaultsSections: View {
                     }
                     .accessibilityLabel("Pause all habits")
                 }
-                SettingsRow(label: "Skip habit runs above") {
+                SettingsRow(
+                    label: "Skip habit runs when Claude usage is over",
+                    help: PixieSettingsText.habitUsageHelp
+                ) {
                     DropdownMenu(title: "\(settings.habitUsagePercent)%", width: 100) {
                         ForEach(
                             PixieSettingsText.choices(
@@ -154,12 +159,13 @@ private struct PixieDefaultsSections: View {
 /// A number picked from a few choices, keeping one set elsewhere.
 private struct NumberRow: View {
     let label: String
+    let help: String
     let value: Int
     let choices: [Int]
     let pick: (Int) -> Void
 
     var body: some View {
-        SettingsRow(label: label) {
+        SettingsRow(label: label, help: help) {
             DropdownMenu(title: "\(value)", width: 70) {
                 ForEach(PixieSettingsText.choices(choices, including: value), id: \.self) {
                     choice in

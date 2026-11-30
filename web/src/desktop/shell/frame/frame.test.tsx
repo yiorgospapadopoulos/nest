@@ -1,4 +1,4 @@
-// The frame's menus and rows wired to what they do: the + popover's Add folder, inline
+// The frame's menus and rows wired to what they do: the + popover's Add project, inline
 // rename, the project menu's Project settings and New terminal, the Terminal button, and an
 // approval's Needs you row unfolding from outside (the pill).
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -601,24 +601,30 @@ describe("the + popover", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("registers a picked new folder and opens it", async () => {
-    const { shell, api, receive } = setup({ pick: "/Users/me/new-folder" });
+  // The + used to offer the folder dialog only, under other words than Settings > Add
+  // project: a path could not be pasted there (B173).
+  const addFolder = (path: string) => {
     fireEvent.click(screen.getByRole("button", { name: "Open another project" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add folder…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add project…" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Folder" }), { target: { value: path } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  };
+
+  it("registers a pasted new folder and opens it", async () => {
+    const { shell, api, refreshRepo } = setup();
+    addFolder("/Users/me/new-folder");
     await waitFor(() => {
       expect(shell.openProject).toHaveBeenCalledWith("new-folder");
     });
     expect(api.registerRepo).toHaveBeenCalledWith("/Users/me/new-folder");
-    expect(receive).toHaveBeenCalledWith(expect.objectContaining({ type: "repo.added" }));
+    expect(refreshRepo).toHaveBeenCalledWith("new-folder");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("opens a picked folder that is already a project without registering it again", async () => {
-    const { shell, api } = setup({ pick: "/Users/me/map-viewer" });
-    fireEvent.click(screen.getByRole("button", { name: "Open another project" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add folder…" }));
-    await waitFor(() => {
-      expect(shell.openProject).toHaveBeenCalledWith("map-viewer");
-    });
+  it("opens a pasted folder that is already a project without registering it again", () => {
+    const { shell, api } = setup();
+    addFolder("/Users/me/map-viewer");
+    expect(shell.openProject).toHaveBeenCalledWith("map-viewer");
     expect(api.registerRepo).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,7 @@ import { FixAction, StepMark, TestNotification } from "../../setup/parts.tsx";
 import { useNotified } from "../../setup/useNotified.ts";
 import type { Mark } from "../../setup/steps.ts";
 import { useChecks } from "../../setup/useChecks.ts";
+import { useShell } from "../../shell/context.ts";
 import { Button } from "../../ui/controls.tsx";
 import { Note } from "../rows.tsx";
 
@@ -20,9 +21,17 @@ const MARKS: Record<SetupCheck["state"], Mark> = {
 const shown = (check: SetupCheck) =>
   check.state !== "not_applicable" || check.message !== "" || check.detail !== null;
 
-function CheckRow({ check }: { check: SetupCheck }) {
+function CheckRow({
+  check,
+  onOpenNotifications,
+}: {
+  check: SetupCheck;
+  onOpenNotifications: () => void;
+}) {
   // The daemon cannot tell whether a notification reaches this desktop; the app can.
   const appAnswers = check.id === "notifications";
+  // ntfy is optional and set up in Settings, so its row leads there (B173).
+  const ntfy = check.id === "ntfy" && check.state !== "ok";
   const message = appAnswers ? "" : check.message;
   const [notified, markNotified] = useNotified();
   return (
@@ -32,11 +41,16 @@ function CheckRow({ check }: { check: SetupCheck }) {
         {check.title}
         {check.detail !== null && <span>{check.detail}</span>}
       </div>
-      {(message !== "" || check.fix !== null || appAnswers) && (
+      {(message !== "" || check.fix !== null || appAnswers || ntfy) && (
         <div className="su-check-more">
           {message !== "" && <p className="su-line">{message}</p>}
           {check.fix !== null && <FixAction fix={check.fix} />}
           {appAnswers && <TestNotification onSent={markNotified} />}
+          {ntfy && (
+            <div>
+              <Button onClick={onOpenNotifications}>Open Notifications</Button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -49,6 +63,7 @@ const ranked = (checks: readonly SetupCheck[]) =>
 
 /** Every check with its message and fix, the same list `nest doctor` prints. */
 export function CheckNestSheet({ onClose }: { onClose: () => void }) {
+  const shell = useShell();
   const { checks, checking, refresh } = useChecks();
   const list = useMemo(() => (checks === null ? null : ranked(checks)), [checks]);
   return (
@@ -69,7 +84,14 @@ export function CheckNestSheet({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="su-checks">
           {list.map((check) => (
-            <CheckRow key={check.id} check={check} />
+            <CheckRow
+              key={check.id}
+              check={check}
+              onOpenNotifications={() => {
+                onClose();
+                shell.openSettings({ page: "notifications" });
+              }}
+            />
           ))}
         </div>
       )}

@@ -250,6 +250,41 @@
 .dks-hint + .dks-tools {
   margin-left: 8px;
 }
+/* A section's link to the page that holds the other half (B173). */
+.dks-seclink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--link);
+  cursor: pointer;
+}
+.dks-seclink:hover {
+  text-decoration: underline;
+}
+/* A label's help (B173): it shows under a resting pointer, with nothing to see before. */
+.dks-helped {
+  cursor: default;
+}
+.dks-help {
+  position: fixed;
+  z-index: 1000;
+  width: max-content;
+  max-width: 270px;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: linear-gradient(var(--sheet), var(--sheet)), var(--bg);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 4px 14px rgba(0, 0, 0, 0.16);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--t1);
+  pointer-events: none;
+}
 .dks-rows {
   border-top: 1px solid var(--dk-line);
 }
@@ -360,6 +395,17 @@
 .dks-check.on svg {
   opacity: 1;
 }
+/* The one choice of several: a ring, thick while on (B173). */
+.dks-radio {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--t3);
+}
+.dks-radio.on {
+  box-shadow: inset 0 0 0 4.5px var(--t1);
+}
 .dks-badge {
   flex: none;
   width: 26px;
@@ -387,6 +433,9 @@
 }
 .dks-val.mono {
   font-size: 11px;
+}
+.dks-val.fail {
+  color: var(--bad);
 }
 .dks-val.lines {
   white-space: pre-line;

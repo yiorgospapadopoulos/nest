@@ -94,7 +94,7 @@ export function bytes(count: number): string {
 }
 
 export type StoragePart =
-  "chats" | "attachments" | "artifacts" | "engines" | "backups" | "logs" | "other";
+  "chats" | "attachments" | "artifacts" | "engines" | "backups" | "logs" | "app" | "other";
 
 export const PART_NAMES: Record<StoragePart, string> = {
   chats: "Chats",
@@ -103,7 +103,14 @@ export const PART_NAMES: Record<StoragePart, string> = {
   engines: "Engines",
   backups: "Backups",
   logs: "Logs",
+  app: "Nest itself",
   other: "Other",
+};
+
+/** The parts a name alone does not explain, said while the pointer rests on it (B173). */
+export const PART_HELP: Partial<Record<StoragePart, string>> = {
+  app: "The background service and the Python it runs on. Nest needs it to run.",
+  other: "The shared browser's profile, your pixies' files and the General chats' folder.",
 };
 
 function parts(usage: StorageUsage): { part: StoragePart; bytes: number }[] {
@@ -114,6 +121,7 @@ function parts(usage: StorageUsage): { part: StoragePart; bytes: number }[] {
     { part: "engines", bytes: usage.engines_bytes },
     { part: "backups", bytes: usage.backups_bytes },
     { part: "logs", bytes: usage.logs_bytes },
+    { part: "app", bytes: usage.app_bytes },
     { part: "other", bytes: usage.other_bytes },
   ];
 }

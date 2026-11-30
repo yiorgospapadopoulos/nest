@@ -1688,9 +1688,9 @@
 
         func storage() async throws -> StorageUsage {
             StorageUsage(
-                totalBytes: 3_000_000_000, chatsBytes: 820_000_000, attachmentsBytes: 540_000_000,
+                totalBytes: 3_090_000_000, chatsBytes: 820_000_000, attachmentsBytes: 540_000_000,
                 artifactsBytes: 40_000_000, enginesBytes: 1_100_000_000, backupsBytes: 470_000_000,
-                logsBytes: 10_000_000, otherBytes: 20_000_000)
+                logsBytes: 10_000_000, appBytes: 90_000_000, otherBytes: 20_000_000)
         }
 
         func storageSettings() async throws -> StorageSettings {
@@ -2225,7 +2225,7 @@
                     message: "Codex is not installed.", importance: .required),
                 SetupCheck(
                     id: "service", title: "Background service", state: .ok,
-                    detail: "Starts at login"),
+                    detail: "Starts by itself at login"),
                 SetupCheck(
                     id: "tailscale", title: "Tailscale and iPhone", state: .missing,
                     message: "Nest is shared. Pair your iPhone.",

@@ -34,6 +34,7 @@ const usage = (
   engines_bytes: engines,
   backups_bytes: backups,
   logs_bytes: logs,
+  app_bytes: 0,
   other_bytes: other,
 });
 
@@ -55,7 +56,7 @@ describe("storage words", () => {
         backups: 100_000_000,
       }),
     );
-    expect(parts.map((p) => p.share)).toEqual([0.4, 0.2, 0, 0.2, 0.1, 0, 0.1]);
+    expect(parts.map((p) => p.share)).toEqual([0.4, 0.2, 0, 0.2, 0.1, 0, 0, 0.1]);
     expect(shares(usage(0, 0, 0, 0, 0))).toEqual([]);
   });
 
@@ -78,6 +79,7 @@ describe("storage words", () => {
       "Engines",
       "Backups",
       "Logs",
+      "Nest itself",
       "Other",
     ]);
     expect(lines.map((l) => l.size)).toEqual([
@@ -87,10 +89,11 @@ describe("storage words", () => {
       "0 bytes",
       "0 bytes",
       "3 MB",
+      "0 bytes",
       "392 KB",
     ]);
-    expect(lines.map((l) => l.share)).toEqual(["74%", "8%", "<1%", "0%", "0%", "16%", "2%"]);
-    expect(ledger(usage(0, 0, 0, 0, 0)).map((l) => l.share)).toEqual(Array(7).fill("0%"));
+    expect(lines.map((l) => l.share)).toEqual(["74%", "8%", "<1%", "0%", "0%", "16%", "0%", "2%"]);
+    expect(ledger(usage(0, 0, 0, 0, 0)).map((l) => l.share)).toEqual(Array(8).fill("0%"));
   });
 
   it("keeps tiny parts visible and fills the width", () => {

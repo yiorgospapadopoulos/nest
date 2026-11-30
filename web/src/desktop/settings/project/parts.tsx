@@ -76,6 +76,7 @@ export function AddField({
 /** A row with a short text in mono, or `unset` while there is none, and Change. */
 export function TextRow({
   label,
+  help,
   value,
   unset,
   message,
@@ -84,6 +85,8 @@ export function TextRow({
   onSave,
 }: {
   label: string;
+  // Shown while the pointer rests on the label.
+  help?: string;
   value: string | null;
   unset: string;
   // The line under the alert's title.
@@ -94,7 +97,7 @@ export function TextRow({
 }) {
   const [editing, setEditing] = useState(false);
   return (
-    <SettingsRow label={label}>
+    <SettingsRow label={label} help={help}>
       {value === null ? <span className="dkp-none">{unset}</span> : <Value text={value} mono />}
       <Button
         aria-label={`Change ${label}`}

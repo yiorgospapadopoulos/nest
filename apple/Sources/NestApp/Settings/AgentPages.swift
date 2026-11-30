@@ -10,7 +10,10 @@ struct NotificationsPage: View {
     var body: some View {
         let settings = shell.settings
         let devices = shell.model.devices
-        SettingsSection(title: "Notify me about") {
+        SettingsSection(
+            title: "Notify me about",
+            link: ("Warn me before a limit ›", { shell.openSettings(.usage) })
+        ) {
             ForEach(NotificationPreferences.kindToggles, id: \.title) { toggle in
                 SettingsRow(label: toggle.title) {
                     Switch(isOn: settings.notifications[keyPath: toggle.path]) {
@@ -34,9 +37,43 @@ struct NotificationsPage: View {
                 let on = (devices.pushDevices ?? 0) > 0
                 StatusLabel(tone: on ? .review : .done, label: devices.pushText, hollow: !on)
             }
+            TestNotificationRow()
         }
         .task { try? await devices.loadPushStatus() }
         NtfySection()
+    }
+}
+
+/// Send, then a quiet "Sent", or why it could not go in the failure colour (B173).
+private struct TestNotificationRow: View {
+    @Environment(Shell.self) private var shell
+    @State private var sent = false
+    @State private var failure: String?
+    @State private var sending = false
+
+    var body: some View {
+        SettingsRow(label: "Test notification") {
+            if sent {
+                Text(failure ?? "Sent")
+                    .font(.ui(TypeSize.meta))
+                    .foregroundStyle(failure == nil ? Palette.t3 : StatusTone.failed.color)
+                    .lineLimit(2)
+            }
+            Button("Send", action: send)
+                .buttonStyle(.nest(.soft))
+                .disabled(sending)
+                .accessibilityLabel("Send a test notification")
+        }
+    }
+
+    private func send() {
+        let sound = shell.settings.notifications.sound
+        sending = true
+        Task {
+            failure = await Notifier.sendTest(sound: sound)
+            sent = true
+            sending = false
+        }
     }
 }
 
@@ -84,7 +121,9 @@ private struct NewChatsSection: View {
         let catalog = shell.providers.catalog(for: defaults.provider, claude: agents.catalog)
         let levels = catalog.thinkingLevels(for: defaults.model)
         SettingsSection(title: "New chats") {
-            SettingsRow(label: "Model") {
+            SettingsRow(
+                label: "Model", help: "Local models show in this menu once you add one in Accounts."
+            ) {
                 DropdownMenu(
                     title: shell.providers.modelTitle(
                         defaults.model, on: defaults.provider, claude: agents.catalog)
@@ -152,24 +191,37 @@ private struct WorktreesSection: View {
     var body: some View {
         let store = shell.model.worktreeSettings
         let settings = store.settings ?? WorktreeSettings()
-        SettingsSection(title: "Worktrees") {
+        SettingsSection(
+            title: "Worktrees",
+            help:
+                "A worktree is a second copy of a project on its own branch, so a chat can work without touching your files."
+        ) {
             TextSettingRow(
-                label: "Worktrees folder", value: settings.folder, unset: "Inside each project",
+                label: "Worktrees folder",
+                help: "Where new worktrees are made. Empty keeps them inside each project.",
+                value: settings.folder, unset: "Inside each project",
                 message:
                     "Each project gets a folder in it. Leave it empty to keep them inside each project.",
                 placeholder: "~/worktrees"
             ) { text in change { $0.folder = WorktreeConfig.ownText(text) } }
             TextSettingRow(
-                label: "Branch name prefix", value: store.settings?.branchPrefix, unset: "-",
+                label: "Branch name prefix", help: "New worktree branches start with this.",
+                value: store.settings?.branchPrefix, unset: "-",
                 message: "New worktree branches start with this.", placeholder: "agent/"
             ) { text in
                 change { $0.branchPrefix = text.trimmingCharacters(in: .whitespacesAndNewlines) }
             }
-            SettingsRow(label: "Check out submodules") {
+            SettingsRow(
+                label: "Check out submodules",
+                help: "Also checks out the project's git submodules in each new worktree."
+            ) {
                 Switch(isOn: settings.submodules) { change { $0.submodules.toggle() } }
                     .accessibilityLabel("Check out submodules")
             }
-            SettingsRow(label: "Remove merged worktrees") {
+            SettingsRow(
+                label: "Remove merged worktrees",
+                help: "Removes Nest's worktrees that hold nothing new and that no open chat uses."
+            ) {
                 Switch(isOn: settings.cleanMerged) { change { $0.cleanMerged.toggle() } }
                     .accessibilityLabel("Remove merged worktrees")
             }

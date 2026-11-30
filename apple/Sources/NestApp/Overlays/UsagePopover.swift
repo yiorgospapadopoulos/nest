@@ -64,7 +64,7 @@ private struct UsageChart: View {
                     .font(.ui(TypeSize.callout, .semibold))
                     .lineLimit(1)
                 if group.active {
-                    Text("in use")
+                    Text(UsageMeter.selected)
                         .font(.ui(TypeSize.meta))
                         .foregroundStyle(Palette.t3)
                 }
