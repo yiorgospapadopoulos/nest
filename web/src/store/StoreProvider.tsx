@@ -74,6 +74,8 @@ export function StoreProvider({
       onOpen: (resumed) => {
         dispatch({ type: "reconnecting", on: false });
         void actions.loadUpdates();
+        // The app around a pane shows the notes of an update (B175), never a pane.
+        if (pane === undefined) void actions.loadReleaseNotes();
         // Without a cursor, events between the snapshot and the socket may be missing,
         // including those of the chat on screen. The Claude Code chat list changes with
         // ephemeral events only, so it reloads either way, as does a chat on screen whose

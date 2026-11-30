@@ -2007,6 +2007,27 @@ export interface FeaturesCatalog {
   new_count: number;
 }
 
+/** One version's release notes (B175). */
+export interface Release {
+  version: string;
+  // YYYY-MM-DD.
+  date: string;
+  changes: string[];
+  // The version this device was updated to, until Settings has listed its notes.
+  new: boolean;
+}
+
+/** Where a device saw the notes: the note shown once after an update, or Settings' list. */
+export type ReleaseNotesPlace = "note" | "list";
+
+/** GET /api/release-notes, and what POST /api/release-notes/seen answers. */
+export interface ReleaseNotes {
+  // Newest first.
+  releases: Release[];
+  // The version whose notes this device shows once now, if any.
+  after_update: string | null;
+}
+
 // GitHub issues and pull request review comments (B101, D127).
 
 /** Which issues a project lists: all open ones, or those assigned to the user. */

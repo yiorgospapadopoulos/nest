@@ -46,6 +46,7 @@ import type {
   ProjectConfiguration,
   FeaturesCatalog,
   ProviderInfo,
+  ReleaseNotes,
 } from "../api/types.ts";
 import { NO_LOCAL, type LocalFailure, type LocalState } from "./local.ts";
 import { NO_METER_CHOICE, type UsageMeterChoice } from "./usageMeter.ts";
@@ -144,6 +145,8 @@ export interface SettingsState {
   projectConfiguration: Record<string, ProjectConfiguration>;
   // Settings > Features (B103), loaded with the settings and refreshed by each report.
   features: FeaturesCatalog | null;
+  // Every version's notes and what is news on this device (B175), read on every connect.
+  releaseNotes: ReleaseNotes | null;
   // Every engine's accounts (B98), once asked; kept current by `accounts.changed`.
   accounts: EngineAccount[] | null;
   // A Codex account's banked resets with each credit, by account id, once the list opened.
@@ -184,6 +187,7 @@ export const NO_SETTINGS: SettingsState = {
   configuration: null,
   projectConfiguration: {},
   features: null,
+  releaseNotes: null,
 };
 
 export interface State {

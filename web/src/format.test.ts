@@ -7,6 +7,7 @@ import {
   initials,
   percent,
   prLabel,
+  releaseDay,
   resetLabel,
   tokens,
 } from "./format.ts";
@@ -99,5 +100,14 @@ describe("activityTime", () => {
     const at = new Date(2026, 9, 14, 18, 30);
     expect(activityTime(at.toISOString(), new Date(2026, 9, 14, 21, 0))).toBe("18:30");
     expect(activityTime(at.toISOString(), new Date(2026, 9, 15, 9, 0))).toBe("14 Oct 18:30");
+  });
+});
+
+describe("releaseDay", () => {
+  it("names the year only for a release of another year", () => {
+    const now = new Date(2026, 11, 2);
+    expect(releaseDay("2026-11-29", now, "long")).toBe("29 November");
+    expect(releaseDay("2026-11-09", now, "short")).toBe("9 Nov");
+    expect(releaseDay("2025-12-31", now, "short")).toBe("31 Dec 2025");
   });
 });

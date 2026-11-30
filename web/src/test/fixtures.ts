@@ -3,6 +3,7 @@ import type {
   Feature,
   FeatureGroup,
   FeaturesCatalog,
+  ReleaseNotes,
   AgentDefaults,
   Approval,
   Artifact,
@@ -1376,6 +1377,23 @@ export function featuresCatalog(groups?: FeatureGroup[]): FeaturesCatalog {
   ];
   const count = shown.flatMap((g) => g.features).filter((f) => f.new).length;
   return { groups: shown, new_count: count };
+}
+
+/** Two versions' notes, none of them news on this device unless `overrides` say so. */
+export function releaseNotes(overrides: Partial<ReleaseNotes> = {}): ReleaseNotes {
+  return {
+    releases: [
+      {
+        version: "0.3.0",
+        date: "2026-11-29",
+        changes: ["Pin a chat to the top of the list.", "The Board groups its cards by project."],
+        new: false,
+      },
+      { version: "0.2.1", date: "2026-11-24", changes: ["A chat reopens faster."], new: false },
+    ],
+    after_update: null,
+    ...overrides,
+  };
 }
 
 /** Voice input set up with the Mac's default model (B154). */
