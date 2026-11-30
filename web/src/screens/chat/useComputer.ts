@@ -103,9 +103,28 @@ export const PERMISSIONS: readonly [ComputerPermission, string][] = [
 
 export const BLOCKED = "Blocked in System Settings.";
 
-// The kinds besides the Mac's own apps, as Settings lists them, with where to get them.
-export const KINDS: readonly { kind: ComputerKind; label: string; get: string }[] = [
-  { kind: "ios", label: "iOS Simulator", get: "Get Xcode" },
-  { kind: "android", label: "Android Emulator", get: "Get Android Studio" },
-  { kind: "browser", label: "Shared browser", get: "Get it" },
+export const CHATS_SWITCH = "Let chats use apps";
+export const PIXIES_SWITCH = "Let pixies and habits use apps";
+
+// The kinds besides the Mac's own apps, as Settings lists them, with where to get them and
+// what each is, said while the pointer rests on its name (B173).
+export const KINDS: readonly { kind: ComputerKind; label: string; get: string; help: string }[] = [
+  {
+    kind: "ios",
+    label: "iOS Simulator",
+    get: "Get Xcode",
+    help: "Runs iPhone apps for a chat to try.",
+  },
+  {
+    kind: "android",
+    label: "Android Emulator",
+    get: "Get Android Studio",
+    help: "Runs Android apps for a chat to try.",
+  },
+  {
+    kind: "browser",
+    label: "Shared browser",
+    get: "Get it",
+    help: "A Chrome window you and the chat both use, with its own profile. Sign in there to what the chat needs. Your own browser is never touched.",
+  },
 ];

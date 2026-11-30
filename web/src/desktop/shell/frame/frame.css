@@ -403,6 +403,19 @@
   background: var(--mac-hover);
   outline: none;
 }
+/* The folder field on its own line, then Choose… and Add at its end (B173). */
+.fr-addform {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 2px 4px 2px;
+}
+.fr-addform .dk-field {
+  flex: 1 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
 .fr-addi {
   width: 18px;
   flex: none;

@@ -1,7 +1,19 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
 import { Icon, type IconName } from "../../ui/Icon.tsx";
+import { usePlaced } from "../ui/floating.ts";
 import { Menu } from "../ui/Menu.tsx";
 import type { MenuEntry } from "../ui/menuItems.ts";
+import { anchored } from "../ui/place.ts";
 import { RenameField } from "../ui/RenameField.tsx";
 import { Toggle } from "../ui/controls.tsx";
 
@@ -9,8 +21,81 @@ import { Toggle } from "../ui/controls.tsx";
 // title over rows separated by thin lines, each row a label on the left and its control
 // on the right.
 
+// How long the pointer rests on a label before its help shows, about as a system tooltip.
+const HELP_DELAY_MS = 500;
+
+/**
+ * Text that explains itself while the pointer rests on it (B173): no icon, and nothing to
+ * see at rest. The system's own tooltip draws blank in the Linux app's web view
+ * (`useNoTooltip`), so the help is drawn here. A touch shows none.
+ */
+export function Helped({ help, children }: { help?: string | undefined; children: ReactNode }) {
+  const text = useRef<HTMLSpanElement>(null);
+  const timer = useRef<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    setOpen(false);
+  }, []);
+  useEffect(() => close, [close]);
+  // Scrolling moves the label from under the pointer without a leave.
+  useEffect(() => {
+    if (!open) return undefined;
+    document.addEventListener("wheel", close, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("wheel", close, true);
+    };
+  }, [open, close]);
+  if (help === undefined) return <>{children}</>;
+  return (
+    <span
+      ref={text}
+      className="dks-helped"
+      aria-description={help}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "touch" || timer.current !== null) return;
+        timer.current = window.setTimeout(() => {
+          setOpen(true);
+        }, HELP_DELAY_MS);
+      }}
+      onPointerLeave={close}
+      onPointerDown={close}
+    >
+      {children}
+      {open && <HelpTip anchor={text} text={help} />}
+    </span>
+  );
+}
+
+/** The help itself, under its label and kept inside the window. */
+function HelpTip({ anchor, text }: { anchor: RefObject<HTMLElement | null>; text: string }) {
+  const tip = useRef<HTMLSpanElement>(null);
+  const style = usePlaced(tip, (size, view) => {
+    const box = anchor.current?.getBoundingClientRect();
+    return anchored(
+      {
+        left: box?.left ?? 0,
+        top: box?.top ?? 0,
+        width: box?.width ?? 0,
+        height: box?.height ?? 0,
+      },
+      size,
+      view,
+    );
+  });
+  return createPortal(
+    <span ref={tip} className="dks-help" role="tooltip" style={style}>
+      {text}
+    </span>,
+    document.body,
+  );
+}
+
 interface SectionProps {
   title?: string;
+  // Shown while the pointer rests on the title.
+  help?: string;
   // Rows draw their own lines; other content, such as a list, goes in bare.
   bare?: boolean;
   // A quiet note at the title's far end, with its icon, such as "Drag to reorder".
@@ -20,14 +105,23 @@ interface SectionProps {
   children: ReactNode;
 }
 
-export function SettingsSection({ title, bare = false, hint, tools, children }: SectionProps) {
+export function SettingsSection({
+  title,
+  help,
+  bare = false,
+  hint,
+  tools,
+  children,
+}: SectionProps) {
   const id = useId();
   const titled = title !== undefined && title !== "";
   return (
     <section className="dks-sec" aria-labelledby={titled ? id : undefined}>
       {titled && (
         <div className="dks-sech">
-          <h2 id={id}>{title}</h2>
+          <h2 id={id}>
+            <Helped help={help}>{title}</Helped>
+          </h2>
           {hint !== undefined && (
             <span className="dks-hint">
               {hint.icon !== undefined && <Icon name={hint.icon} />}
@@ -42,8 +136,19 @@ export function SettingsSection({ title, bare = false, hint, tools, children }: 
   );
 }
 
+/** A quiet link at a section title's far end, to the page that holds the other half. */
+export function SectionLink({ title, onOpen }: { title: string; onOpen: () => void }) {
+  return (
+    <button type="button" className="dks-seclink" onClick={onOpen}>
+      {title} ›
+    </button>
+  );
+}
+
 interface RowProps {
   label: ReactNode;
+  // Shown while the pointer rests on the label.
+  help?: string | undefined;
   // Before the label, such as a grip or an icon.
   leading?: ReactNode;
   // Names the control by the label.
@@ -52,12 +157,14 @@ interface RowProps {
 }
 
 /** A label on the left and its control on the right, over a thin line. */
-export function SettingsRow({ label, leading, labelId, children }: RowProps) {
+export function SettingsRow({ label, help, leading, labelId, children }: RowProps) {
   return (
     <div className="dks-row">
       <span className="dks-lab">
         {leading}
-        <span id={labelId}>{label}</span>
+        <span id={labelId}>
+          <Helped help={help}>{label}</Helped>
+        </span>
       </span>
       {children !== undefined && <span className="dks-ctl">{children}</span>}
     </div>
@@ -67,17 +174,19 @@ export function SettingsRow({ label, leading, labelId, children }: RowProps) {
 /** A row with a switch named by its label. */
 export function SwitchRow({
   label,
+  help,
   on,
   onChange,
   disabled = false,
 }: {
   label: string;
+  help?: string;
   on: boolean;
   onChange: (on: boolean) => void;
   disabled?: boolean;
 }) {
   return (
-    <SettingsRow label={label}>
+    <SettingsRow label={label} help={help}>
       <Toggle checked={on} onChange={onChange} label={label} disabled={disabled} />
     </SettingsRow>
   );
@@ -147,7 +256,12 @@ export function WarningLine({ text }: { text: string }) {
   );
 }
 
-/** A boxed checkmark, filled while on: one of several choices. */
+/** A round mark, filled while on: the one choice of several (B173). */
+export function RadioMark({ on }: { on: boolean }) {
+  return <span className={on ? "dks-radio on" : "dks-radio"} aria-hidden="true" />;
+}
+
+/** A boxed checkmark, filled while on: any of several choices. */
 export function CheckBox({ on }: { on: boolean }) {
   return (
     <span className={on ? "dks-check on" : "dks-check"} aria-hidden="true">

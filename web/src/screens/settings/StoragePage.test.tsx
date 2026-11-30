@@ -34,10 +34,11 @@ describe("storage", () => {
       "Engines0 bytes0%",
       "Backups0 bytes0%",
       "Logs0 bytes0%",
+      "Nest itself0 bytes0%",
       "Other0 bytes0%",
     ]);
     const bar = screen.getByRole("img", {
-      name: "Chats 820 MB, Attachments 540 MB, Artifacts 40 MB, Engines 0 bytes, Backups 0 bytes, Logs 0 bytes, Other 0 bytes",
+      name: "Chats 820 MB, Attachments 540 MB, Artifacts 40 MB, Engines 0 bytes, Backups 0 bytes, Logs 0 bytes, Nest itself 0 bytes, Other 0 bytes",
     });
     // A part with nothing in it has no segment.
     expect([...bar.children].map((i) => i.className)).toEqual(["s-run", "s-wait", "s-rev"]);
@@ -68,6 +69,7 @@ describe("storage", () => {
         engines_bytes: 0,
         backups_bytes: 0,
         logs_bytes: 0,
+        app_bytes: 0,
         other_bytes: 5_000_000,
       }),
     );
@@ -81,6 +83,7 @@ describe("storage", () => {
       "Engines0 bytes0%",
       "Backups0 bytes0%",
       "Logs0 bytes0%",
+      "Nest itself0 bytes0%",
       "Other5 MB<1%",
     ]);
     const segments = [...screen.getByRole("img").children] as HTMLElement[];
@@ -97,7 +100,7 @@ describe("storage", () => {
     await openStorage(api);
 
     await screen.findByText("0 bytes", { selector: ".ltot" });
-    expect(legend().map((line) => line.slice(-2))).toEqual(Array(7).fill("0%"));
+    expect(legend().map((line) => line.slice(-2))).toEqual(Array(8).fill("0%"));
     expect(screen.getByRole("img").children).toHaveLength(0);
   });
 

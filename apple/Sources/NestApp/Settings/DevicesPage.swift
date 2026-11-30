@@ -8,6 +8,8 @@ struct DevicesPage: View {
     @State private var revoking: Device?
     /// Pair a device is asking whether Nest is shared on the tailnet yet.
     @State private var askingTailscale = false
+    /// Tailscale is not ready, so pairing says why before the guide opens (B173).
+    @State private var tailscaleFirst = false
 
     var body: some View {
         let devices = shell.model.devices
@@ -63,10 +65,19 @@ struct DevicesPage: View {
         } message: {
             Text("It stops working at once and has to be paired again.")
         }
+        .alert("Set up Tailscale first", isPresented: $tailscaleFirst) {
+            Button("Set up Tailscale") { shell.openGuide(at: .tailscale) }
+                .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "A phone reaches Nest through Tailscale, and that is not ready on this computer yet."
+            )
+        }
     }
 
     /// A code is no use before the phone can reach Nest: until Nest is shared on Tailscale,
-    /// the guide's Tailscale step opens instead (B130).
+    /// an alert offers the guide's Tailscale step instead (B130, B173).
     private func pair() {
         let devices = shell.model.devices
         let setup = shell.model.setup
@@ -75,7 +86,7 @@ struct DevicesPage: View {
             let needsSharing = await setup.pairingNeedsSharing()
             askingTailscale = false
             if needsSharing {
-                shell.openGuide(at: .tailscale)
+                tailscaleFirst = true
             } else {
                 try await devices.createPairingCode()
             }

@@ -107,6 +107,7 @@ function MoreEngineRow({ setup }: { setup: EngineSetup }) {
         <StatusLabel
           tone={setup.ready ? "review" : "done"}
           label={setup.state}
+          help={setup.stateHelp ?? undefined}
           hollow={!setup.ready}
         />
         {action.kind === "install" && (

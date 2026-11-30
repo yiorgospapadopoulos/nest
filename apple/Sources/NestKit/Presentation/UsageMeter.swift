@@ -27,7 +27,7 @@ public struct MeterAccount: Sendable, Equatable, Identifiable {
     public let provider: String
     /// "Claude · Personal".
     public let name: String
-    /// "Max 20x · in use", "Signed out".
+    /// "Max 20x · selected in Accounts", "Signed out".
     public let detail: String
     public let shown: Bool
 }
@@ -48,7 +48,7 @@ public struct UsageLimitGroup: Sendable, Equatable, Identifiable {
     public let id: String
     public let provider: String
     public let title: String
-    /// Turns run on it: "in use".
+    /// Turns run on it: "selected in Accounts".
     public let active: Bool
     public let limits: UsageLimits?
 
@@ -67,13 +67,19 @@ public enum UsageMeter {
     /// The chip shows this many lines at most.
     public static let chipLines = 2
 
+    /// Marks the account chats run on, in "Top bar shows" and the usage headings (B173).
+    public static let selected = "selected in Accounts"
+
+    /// The hover text on Settings > Usage's "Top bar shows" (B173).
+    public static let topBarHelp = "The accounts whose limits show in the meter at the top right."
+
     /// Every account, in the user's order.
     public static func entries(_ accounts: [EngineAccount], choice: UsageMeterChoice)
         -> [MeterAccount]
     {
         ordered(accounts, choice).map { account in
             let state = account.signedIn == false ? "Signed out" : account.plan
-            let detail = [state, account.active ? "in use" : nil].compactMap { $0 }
+            let detail = [state, account.active ? selected : nil].compactMap { $0 }
             return MeterAccount(
                 id: account.id, provider: account.provider, name: name(account),
                 detail: detail.joined(separator: " · "), shown: choice.shows(account))

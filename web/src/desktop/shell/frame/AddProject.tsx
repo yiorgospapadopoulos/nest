@@ -1,65 +1,33 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { JsonValue, RepoConfig } from "../../../api/types.ts";
 import { useStore } from "../../../store/context.ts";
 import { GENERAL } from "../../../store/general.ts";
 import { Icon } from "../../../ui/Icon.tsx";
-import { useApi, useBridge } from "../../context.ts";
 import { Popover } from "../../ui/Popover.tsx";
 import { ProjectMark } from "../bits.tsx";
 import { useShell } from "../context.ts";
-import { addProjectRows, folderChoice } from "./menus.ts";
+import { AddProjectForm } from "./AddProjectForm.tsx";
+import { addProjectRows } from "./menus.ts";
 
 /**
  * The strip's + and its popover, as the Mac's AddProjectPopover: General, the projects not
- * open with their folders, then Add folder…, which asks the system for a folder and opens
- * it as a project (registering it first when it is new).
+ * open with their folders, then Add project…, which shows the form Settings > Add project
+ * has and opens the folder as a project (registering it first when it is new).
  */
 export function AddProjectButton() {
-  const { state, actions } = useStore();
+  const { state } = useStore();
   const shell = useShell();
-  const bridge = useBridge();
-  const api = useApi();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  // The folder form, in place of the row that opened it.
+  const [adding, setAdding] = useState(false);
   const { generalDetail, closed } = addProjectRows(shell.desk.tabs.open, state.repos);
   const close = () => {
     setOpen(false);
+    setAdding(false);
   };
   const choose = (name: string) => {
     close();
     shell.openProject(name);
-  };
-  const addFolder = async () => {
-    close();
-    let path: string | null;
-    try {
-      path = await bridge.pickFolder();
-    } catch (error) {
-      actions.toast(error instanceof Error ? error.message : "Could not open the folder dialog");
-      return;
-    }
-    if (path === null) return;
-    const choice = folderChoice(path, state.repos);
-    if ("open" in choice) {
-      shell.openProject(choice.open);
-      return;
-    }
-    let repo: RepoConfig;
-    try {
-      repo = await api.registerRepo(choice.register);
-    } catch (error) {
-      actions.toast(error instanceof Error ? error.message : "Could not add the project", "error");
-      return;
-    }
-    // Shown at once, as the daemon's own event will.
-    actions.receive({
-      id: null,
-      ts: new Date().toISOString(),
-      session_id: null,
-      type: "repo.added",
-      payload: { repo: repo as unknown as JsonValue },
-    });
-    shell.openProject(repo.name);
   };
   return (
     <>
@@ -71,7 +39,8 @@ export function AddProjectButton() {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
-          setOpen(!open);
+          if (open) close();
+          else setOpen(true);
         }}
       >
         <Icon name="plus" />
@@ -107,7 +76,19 @@ export function AddProjectButton() {
             />
           ))}
           {closed.length > 0 && <hr />}
-          <Row icon={<Icon name="folder" />} title="Add folder…" onClick={() => void addFolder()} />
+          {adding ? (
+            <div className="fr-addform">
+              <AddProjectForm autoFocus onAdded={choose} />
+            </div>
+          ) : (
+            <Row
+              icon={<Icon name="folder" />}
+              title="Add project…"
+              onClick={() => {
+                setAdding(true);
+              }}
+            />
+          )}
         </Popover>
       )}
     </>

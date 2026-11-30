@@ -19,10 +19,11 @@ public enum SettingsPage: Sendable, Hashable {
     case project(String)
     case addProject
 
-    /// The pages before the projects, in order.
+    /// The pages before the projects, in order; Accounts comes second, as chats need an
+    /// account first (B173).
     public static let fixed: [SettingsPage] = [
-        .general, .appearance, .notifications, .agents, .computer, .terminal, .usage, .performance,
-        .storage, .pixies, .accounts, .devices, .shortcuts, .configuration, .features,
+        .general, .accounts, .appearance, .notifications, .agents, .computer, .terminal, .usage,
+        .performance, .storage, .pixies, .devices, .shortcuts, .configuration, .features,
     ]
 
     public var title: String {
@@ -65,14 +66,14 @@ public enum SettingsPage: Sendable, Hashable {
         case .general:
             [
                 "Sidebar", "Show automated chats", "Open in", "Default editor", "Nest",
-                "Version", "Restart Nest", "Setup", "Set up Nest", "Help", "Report a bug",
-                "Uninstall", "Uninstall Nest",
+                "Version", "Restart Nest", "Voice input", "Speech model", "Setup", "Set up Nest",
+                "Help", "Report a bug", "Uninstall", "Uninstall Nest",
             ]
         case .storage:
             [
                 "Space used", "Used by Nest", "Attachments", "Artifacts",
                 "Archive chats idle for", "Clean up", "Review large attachments", "Search index",
-                "Rebuild",
+                "Rebuild", "Nest itself",
             ]
         case .appearance:
             [
@@ -82,7 +83,7 @@ public enum SettingsPage: Sendable, Hashable {
                 "Use the free menu bar space",
             ]
         case .notifications:
-            ["Notify me about", "Delivery", "Sound"]
+            ["Notify me about", "Delivery", "Sound", "Test notification"]
                 + NotificationPreferences.kindToggles.map(\.title)
                 + ["iPhone push", "ntfy", "Server", "Topic", "Link address"]
         case .agents:
@@ -90,8 +91,9 @@ public enum SettingsPage: Sendable, Hashable {
                 + Self.worktreeLabels + ["Stuck chats"] + StuckThreshold.allCases.map(\.title)
         case .computer:
             [
-                "Let chats use apps", "Permissions", "Accessibility", "Screen Recording",
-                "Pixies may use it", "Always allowed", "Simulators and browser",
+                "Chats", "Let chats use apps", "Permissions", "Accessibility", "Screen Recording",
+                "Pixies", "Let pixies and habits use apps", "Always allowed",
+                "Simulators and browser",
             ] + [ComputerKind.ios, .android, .browser].map(\.title)
         case .terminal:
             ["Claude Code", "Codex", "Other MCP apps", "nest command", "Access"]
@@ -107,7 +109,7 @@ public enum SettingsPage: Sendable, Hashable {
                 "Your pixies", "Show hidden pixies", "Pixies and subagents can push", "New pixie",
                 "New pixies start with", "Model", "Autonomy", "Project files", "Projects",
                 "Chats running at once", "Chats started per day", "Habits", "Pause all habits",
-                "Skip habit runs above", "Reports", "Send to the phone from",
+                "Skip habit runs when Claude usage is over", "Reports", "Send to the phone from",
             ]
         case .accounts: ["Claude", "Sign in", "Sign out", "GitHub", "Check again"]
         case .configuration:

@@ -19,6 +19,7 @@ describe("settings list", () => {
         .map((b) => b.textContent),
     ).toEqual([
       "General",
+      "Accounts",
       "Appearance",
       "Notifications",
       "Agents",
@@ -28,7 +29,6 @@ describe("settings list", () => {
       "Performance",
       "Storage",
       "Pixies",
-      "Accounts",
       "Devices",
       "Configuration",
       "Features",

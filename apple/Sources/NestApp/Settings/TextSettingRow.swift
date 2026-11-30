@@ -5,6 +5,8 @@ import SwiftUI
 /// alert as Push to does.
 struct TextSettingRow: View {
     let label: String
+    /// What the label means, shown while the pointer rests on it (B173).
+    var help: String?
     let value: String?
     let unset: String
     /// The line under the alert's title.
@@ -15,7 +17,7 @@ struct TextSettingRow: View {
     @State private var text = ""
 
     var body: some View {
-        SettingsRow(label: label) {
+        SettingsRow(label: label, help: help) {
             if let value {
                 SettingsValue(text: value, mono: true)
             } else {

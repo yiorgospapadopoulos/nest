@@ -2346,6 +2346,9 @@ div.pxr:active {
 .s-log {
   --c: var(--lane-violet);
 }
+.s-app {
+  --c: var(--lane-root);
+}
 .s-oth {
   --c: var(--fill2);
 }

@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
+import { Helped } from "../rows.tsx";
 import "./config.css";
 
 // The pieces Settings > Configuration, a project's Configuration tab and Accounts share,
@@ -137,16 +138,19 @@ export type StatusTone = "review" | "waiting" | "failed" | "running" | "done";
 export function StatusLabel({
   tone,
   label,
+  help,
   hollow = false,
 }: {
   tone: StatusTone;
   label: string;
+  // Shown while the pointer rests on the word.
+  help?: string | undefined;
   hollow?: boolean;
 }) {
   return (
     <span className={`dkc-status t-${tone}`}>
       <i className={hollow ? "hollow" : undefined} aria-hidden="true" />
-      {label}
+      <Helped help={help}>{label}</Helped>
     </span>
   );
 }

@@ -1,10 +1,14 @@
 // The Settings pages and what their rows are called, for the sidebar's search, as NestKit's
 // SettingsCatalog.swift (B81).
+import { CHATS_SWITCH, PIXIES_SWITCH } from "../../screens/chat/useComputer.ts";
+import { HABIT_USAGE_LABEL } from "../../screens/pixies/options.ts";
 import { NOTIFY_TOGGLES } from "../notifications.ts";
 import { SHORTCUT_GROUPS, SHORTCUTS } from "../layout/shortcuts.ts";
 
+// Accounts comes right after General: signing in is among the first things done (B173).
 export const FIXED_PAGES = [
   "general",
+  "accounts",
   "appearance",
   "notifications",
   "agents",
@@ -14,7 +18,6 @@ export const FIXED_PAGES = [
   "performance",
   "storage",
   "pixies",
-  "accounts",
   "devices",
   "shortcuts",
   "configuration",
@@ -82,11 +85,12 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Open in",
     "Default editor",
     "Linux",
+    "Open the Nest window when I log in",
     "Nest",
     "Version",
     "Restart Nest",
     "Voice input",
-    "Model",
+    "Speech model",
     "Setup",
     "Set up Nest",
     "Help",
@@ -99,6 +103,7 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Used by Nest",
     "Attachments",
     "Artifacts",
+    "Nest itself",
     "Archive chats idle for",
     "Clean up",
     "Review large attachments",
@@ -121,6 +126,7 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Notify me about",
     "Delivery",
     "Sound",
+    "Test notification",
     ...NOTIFY_TOGGLES.map((t) => t.title),
     "iPhone push",
     "ntfy",
@@ -139,11 +145,13 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     ...STUCK,
   ],
   computer: [
-    "Let chats use apps",
+    "Chats",
+    CHATS_SWITCH,
     "Permissions",
     "Accessibility for Nest Computer",
     "Screen Recording for Nest",
-    "Pixies may use it",
+    "Pixies",
+    PIXIES_SWITCH,
     "Simulators and browser",
     "iOS Simulator",
     "Android Emulator",
@@ -160,6 +168,7 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Full",
   ],
   usage: [
+    "Top bar shows",
     "Limits",
     "5 hour",
     "Weekly",
@@ -186,7 +195,7 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Chats started per day",
     "Habits",
     "Pause all habits",
-    "Skip habit runs above",
+    HABIT_USAGE_LABEL,
     "Reports",
     "Send to the phone from",
   ],

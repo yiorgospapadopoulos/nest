@@ -8,9 +8,11 @@
 export type Tab = "inbox" | "projects" | "settings";
 
 // The Settings pages, in the order the list shows them (B81), as the Mac's: Configuration
-// replaced Extensions (B102), and Features follows it (B103).
+// replaced Extensions (B102), Features follows it (B103), and Accounts comes right after
+// General (B173).
 export const SETTINGS_PAGES = [
   "general",
+  "accounts",
   "appearance",
   "notifications",
   "agents",
@@ -20,7 +22,6 @@ export const SETTINGS_PAGES = [
   "performance",
   "storage",
   "pixies",
-  "accounts",
   "devices",
   "configuration",
   "features",
