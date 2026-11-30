@@ -30,7 +30,7 @@ The downloaded Mac app is signed and notarized by Apple, so it opens like any ot
 
 The app opens on a short guide. Each step says whether it is done, and you can skip any of them but the first and the last. Afterwards, Settings > General > Set up Nest shows every step and what is still missing.
 
-1. **Engine.** Sign in to Claude Code or Codex with your own plan, or choose local models only. Nest needs one engine to work. Claude Code signs in with its own login, which Nest opens in a terminal; it opens the sign-in page in your browser.
+1. **Engine.** Sign in to Claude Code or Codex with your own plan, or add a local model. Nest needs one engine to work. Claude Code signs in with its own login, which Nest opens in a terminal; it opens the sign-in page in your browser.
 2. **git.** On a Mac, Install opens Apple's installer for the command line tools.
 3. **GitHub.** Sign in with the `gh` tool, for pull requests and issues.
 4. **Background service.** Nest's own server on this computer, which the installer already started.
