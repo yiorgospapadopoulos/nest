@@ -21,7 +21,7 @@ export interface MeterAccount {
   provider: string;
   // "Claude · Personal".
   name: string;
-  // "Max 20x · in use", "Signed out".
+  // "Max 20x · selected in Accounts", "Signed out".
   detail: string;
   shown: boolean;
 }
@@ -31,7 +31,7 @@ export interface LimitGroup {
   id: string;
   provider: string;
   title: string;
-  // Turns run on it: "in use".
+  // Turns run on it: `SELECTED`.
   active: boolean;
   limits: AccountWindow[];
 }
@@ -75,11 +75,15 @@ function ordered(accounts: EngineAccount[], choice: UsageMeterChoice): EngineAcc
   return [...named, ...listed.filter((a) => !choice.order.includes(a.id))];
 }
 
+// The account an engine's turns run on. It says where it was chosen and nothing about a
+// sign-in: "in use" read as signed in on an account that was not (B173).
+export const SELECTED = "selected in Accounts";
+
 /** Every account, in the user's order, as "Top bar shows" lists them. */
 export function meterEntries(accounts: EngineAccount[], choice: UsageMeterChoice): MeterAccount[] {
   return ordered(accounts, choice).map((account) => {
     const state = account.signed_in === false ? "Signed out" : account.plan;
-    const detail = [state, account.active ? "in use" : null].filter((part) => part !== null);
+    const detail = [state, account.active ? SELECTED : null].filter((part) => part !== null);
     return {
       id: account.id,
       provider: account.provider,

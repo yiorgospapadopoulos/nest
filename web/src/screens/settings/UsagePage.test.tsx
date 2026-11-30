@@ -130,7 +130,7 @@ describe("usage per account (B98)", () => {
     expect(
       within(limits).getByRole("meter", { name: "Codex · me@example.com 30 day used" }),
     ).toHaveAttribute("aria-valuenow", "4");
-    expect(within(limits).getAllByText("in use")).toHaveLength(2);
+    expect(within(limits).getAllByText("selected in Accounts")).toHaveLength(2);
     expect(within(limits).queryByText(/Claude · Work/)).toBeNull();
 
     await user.click(within(limits).getByRole("button", { name: "Refresh usage" }));
@@ -187,7 +187,7 @@ describe("top bar shows (B98)", () => {
       ["Show Claude · Work in the top bar", "false"],
       ["Show Codex · me@example.com in the top bar", "true"],
     ]);
-    expect(screen.getByText("Max 20x · in use")).toBeInTheDocument();
+    expect(screen.getByText("Max 20x · selected in Accounts")).toBeInTheDocument();
 
     await user.click(screen.getByRole("checkbox", { name: "Show Claude · Work in the top bar" }));
 
@@ -250,7 +250,10 @@ describe("top bar shows (B98)", () => {
     const groups = within(screen.getByRole("region", { name: /^Limits/ }))
       .getAllByRole("heading", { level: 3 })
       .map((h) => h.textContent);
-    expect(groups).toEqual(["Codex · me@example.com in use", "Claude · Personal in use"]);
+    expect(groups).toEqual([
+      "Codex · me@example.com selected in Accounts",
+      "Claude · Personal selected in Accounts",
+    ]);
   });
 
   it("drags an account by its handle", async () => {
