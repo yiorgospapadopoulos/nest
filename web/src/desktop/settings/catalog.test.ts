@@ -16,6 +16,7 @@ describe("the settings catalog", () => {
   it("titles the pages in the Mac's order and finds pages by their rows", () => {
     expect(FIXED_PAGES.map((id) => placeTitle(page(id)))).toEqual([
       "General",
+      "Accounts",
       "Appearance",
       "Notifications",
       "Agents",
@@ -25,7 +26,6 @@ describe("the settings catalog", () => {
       "Performance",
       "Storage",
       "Pixies",
-      "Accounts",
       "Devices",
       "Keyboard shortcuts",
       "Configuration",
