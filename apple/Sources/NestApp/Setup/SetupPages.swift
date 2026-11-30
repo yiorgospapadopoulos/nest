@@ -226,11 +226,11 @@ private struct TailscalePage: View {
                     MarkLine(mark: .ok, text: "Shared with your devices at \(check.detail ?? "")")
                 }
                 if check.state == .ok {
-                    MarkLine(mark: .ok, text: "Your iPhone is paired")
+                    MarkLine(mark: .ok, text: "Your phone is paired")
                 }
             }
             if pairing {
-                MarkLine(mark: .now, text: "Open that address on your iPhone and enter this code")
+                MarkLine(mark: .now, text: "Open that address on your phone and enter this code")
                 if let code = devices.pairingCode {
                     PairingCodeView(code: code).padding(.leading, 22)
                 }
@@ -294,13 +294,13 @@ private struct NotificationsStepPage: View {
                 address: SystemAnswers.notificationSettings
             ) { await permissions.askNotifications() }
             SwitchRow(
-                title: "iPhone", line: "Turn on in Settings > Notifications on the phone",
+                title: "Phone", line: "Turn on in Settings > Notifications on the phone",
                 divided: true
             ) {
                 // Turned on on the phone itself, so it only shows here.
                 Switch(isOn: (devices.pushDevices ?? 0) > 0) {}
                     .disabled(true)
-                    .accessibilityLabel("iPhone notifications")
+                    .accessibilityLabel("Phone notifications")
             }
         }
         .task { try? await devices.loadPushStatus() }

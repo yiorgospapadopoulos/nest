@@ -33,7 +33,7 @@ struct NotificationsPage: View {
                 }
                 .accessibilityLabel("Sound")
             }
-            SettingsRow(label: "iPhone push") {
+            SettingsRow(label: "Phone push") {
                 let on = (devices.pushDevices ?? 0) > 0
                 StatusLabel(tone: on ? .review : .done, label: devices.pushText, hollow: !on)
             }

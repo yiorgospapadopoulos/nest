@@ -285,7 +285,7 @@
                             place: "Settings › Configuration", added: "2026-10-20",
                             block: "B97"),
                         Feature(
-                            id: "iphone", name: "Your iPhone",
+                            id: "iphone", name: "Your phone",
                             text:
                                 "Nest on your phone over your private network, with push notifications.",
                             place: "Settings › Devices", added: "2026-10-07",

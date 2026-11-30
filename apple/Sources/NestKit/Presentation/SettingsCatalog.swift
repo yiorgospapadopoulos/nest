@@ -85,7 +85,7 @@ public enum SettingsPage: Sendable, Hashable {
         case .notifications:
             ["Notify me about", "Delivery", "Sound", "Test notification"]
                 + NotificationPreferences.kindToggles.map(\.title)
-                + ["iPhone push", "ntfy", "Server", "Topic", "Link address"]
+                + ["Phone push", "ntfy", "Server", "Topic", "Link address"]
         case .agents:
             ["New chats", "Model", "Thinking", "Permissions", "Work in", "Worktrees"]
                 + Self.worktreeLabels + ["Stuck chats"] + StuckThreshold.allCases.map(\.title)
@@ -120,7 +120,7 @@ public enum SettingsPage: Sendable, Hashable {
                 "Marketplaces", "Connectors", "Hooks", "Subagents", "Slash commands",
                 "Permission rules", "Settings file", "Rules", "config.toml",
             ]
-        case .devices: ["Pair a device", "Revoke", "iPhone"]
+        case .devices: ["Pair a device", "Revoke", "Phone", "iPhone", "Android"]
         case .performance:
             [
                 "Run all", "Clear old runs", "Context cost", "Turn speed and cache", "Load speed",
