@@ -22,7 +22,7 @@ class Check(BaseModel):
     state: CheckState
     # What is wrong and what to do, in plain words; empty when there is nothing to say.
     message: str = ""
-    # The short answer beside a title, such as a version or "Starts at login".
+    # The short answer beside a title, such as a version or "Starts by itself at login".
     detail: str | None = None
     fix: Fix | None = None
     importance: Importance = "recommended"

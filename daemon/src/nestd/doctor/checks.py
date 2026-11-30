@@ -128,7 +128,7 @@ def check_service(machine: Machine) -> Check:
     title = "Background service"
     status = machine.service.status()
     if status.installed and status.loaded and machine.healthy(machine.port):
-        return Check(id="service", title=title, state="ok", detail="Starts at login")
+        return Check(id="service", title=title, state="ok", detail="Starts by itself at login")
     if machine.packaged:
         command = install_line(machine.env, machine.paths.data_dir)
     else:
