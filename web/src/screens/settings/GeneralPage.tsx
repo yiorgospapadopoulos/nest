@@ -176,7 +176,7 @@ function UndoUpdateRow() {
       </Row>
       {undo.asking !== null && (
         <Confirm
-          {...restartQuestion("undo", undo.asking)}
+          {...restartQuestion("undo", undo.asking, state.updates.status?.undo_version ?? null)}
           neutral
           onConfirm={undo.confirm}
           onClose={undo.cancel}

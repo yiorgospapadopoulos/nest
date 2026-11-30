@@ -87,6 +87,69 @@ def test_install_writes_plist_and_bootstraps(paths: AppPaths, tmp_path: Path) ->
     ]
 
 
+def test_the_service_starts_a_program_named_nest_that_becomes_the_daemon(
+    paths: AppPaths, tmp_path: Path
+) -> None:
+    """macOS names the background item after this file: "python" before it (B169)."""
+    service = make_service(paths, tmp_path, FakeRunner())
+
+    service.install()
+
+    program = plistlib.loads(service.plist_path.read_bytes())["ProgramArguments"]
+    assert Path(program[0]).name == "Nest"
+    assert program[1:] == ["/venv/bin/python", "-m", "nestd", "serve"]
+    # The launcher hands over to what follows it, in the same process.
+    said = run_command([program[0], "/bin/sh", "-c", 'echo "$PPID"'])
+    direct = run_command(["/bin/sh", "-c", 'echo "$PPID"'])
+    assert said.stdout == direct.stdout
+
+    service.uninstall()
+
+    assert not Path(program[0]).exists()
+
+
+def _service_file_from_before(service: LaunchdService, paths: AppPaths) -> None:
+    service.launch_agents_dir.mkdir(parents=True)
+    plist = render_plist(["/venv/bin/python", "-m", "nestd", "serve"], paths, "/a:/b")
+    service.plist_path.write_text(plist, encoding="utf-8")
+
+
+def test_a_service_file_from_before_is_made_to_start_the_launcher_without_a_reload(
+    paths: AppPaths, tmp_path: Path
+) -> None:
+    runner = FakeRunner()
+    service = make_service(paths, tmp_path, runner)
+    _service_file_from_before(service, paths)
+    service.plist_path.chmod(0o644)
+    before = plistlib.loads(service.plist_path.read_bytes())
+
+    assert service.adopt_launcher()
+
+    after = plistlib.loads(service.plist_path.read_bytes())
+    launcher = paths.service_launcher
+    assert after == {**before, "ProgramArguments": [str(launcher), *before["ProgramArguments"]]}
+    assert launcher.stat().st_mode & 0o111
+    assert service.plist_path.stat().st_mode & 0o777 == 0o644
+    # A reload would end the daemon that does this.
+    assert runner.calls == []
+    assert not service.adopt_launcher()
+    assert plistlib.loads(service.plist_path.read_bytes()) == after
+
+
+def test_the_service_of_another_data_folder_is_left_alone(tmp_path: Path) -> None:
+    """A test copy shares the user's LaunchAgents folder with the real service."""
+    real = AppPaths(config_dir=tmp_path / "config", data_dir=tmp_path / "data")
+    copy = AppPaths(config_dir=tmp_path / "copy-config", data_dir=tmp_path / "copy-data")
+    _service_file_from_before(make_service(real, tmp_path, FakeRunner()), real)
+    service = make_service(copy, tmp_path, FakeRunner())
+    before = service.plist_path.read_bytes()
+
+    assert not service.adopt_launcher()
+
+    assert service.plist_path.read_bytes() == before
+    assert not copy.service_launcher.exists()
+
+
 def test_install_reports_bootstrap_failure(paths: AppPaths, tmp_path: Path) -> None:
     runner = FakeRunner({"bootstrap": CommandResult(5, "", "Input/output error")})
     service = make_service(paths, tmp_path, runner)

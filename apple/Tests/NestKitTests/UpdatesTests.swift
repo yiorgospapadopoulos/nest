@@ -184,6 +184,16 @@ import Testing
         #expect(store.strip == nil)
     }
 
+    @Test func undoOfANestVersionNamesIt() async throws {
+        var undoable = Self.ready
+        undoable.undoVersion = "0.1.1"
+        api.set { $0.updates = undoable }
+        await store.load()
+
+        try await store.start(.undo)
+        #expect(store.asking?.about == "Nest goes back to version 0.1.1.")
+    }
+
     @Test func relaunchingLastsUntilTheSocketConnectsAgain() async throws {
         api.set { $0.updates = Self.ready }
         await store.load()

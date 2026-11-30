@@ -2154,6 +2154,8 @@ export interface EngineUpdates {
   // Chats a relaunch would interrupt, pixie and habit runs included.
   busy_chats: number;
   can_undo: boolean;
+  // The Nest version Undo goes back to; null when it goes back to the engines from before.
+  undo_version: string | null;
   notice: string | null;
 }
 

@@ -61,21 +61,33 @@ export function updateChanges({ app, engines }: ReadyUpdate): string {
 
 export type UpdateRestart = "relaunch" | "undo";
 
-const QUESTIONS: Record<UpdateRestart, { title: string; action: string; idle: string }> = {
-  relaunch: { title: "Relaunch to update?", action: "Relaunch", idle: "" },
-  undo: {
-    title: "Undo update?",
-    action: "Undo update",
-    idle: "Nest relaunches on the engines from before.",
-  },
+const QUESTIONS: Record<UpdateRestart, { title: string; action: string }> = {
+  relaunch: { title: "Relaunch to update?", action: "Relaunch" },
+  undo: { title: "Undo update?", action: "Undo update" },
 };
 
-/** The confirmation before a restart that would stop `busy` chats. */
-export function restartQuestion(kind: UpdateRestart, busy: number) {
-  const { title, action, idle } = QUESTIONS[kind];
+/** What an undo goes back to: a Nest version when the daemon names one, else the engines. */
+function undoes(version: string | null): string {
+  return version === null
+    ? "Nest relaunches on the engines from before."
+    : `Nest goes back to version ${version}.`;
+}
+
+/**
+ * The confirmation before a restart that would stop `busy` chats. `undoVersion` is the
+ * status's `undo_version`, for an undo.
+ */
+export function restartQuestion(
+  kind: UpdateRestart,
+  busy: number,
+  undoVersion: string | null = null,
+) {
+  const { title, action } = QUESTIONS[kind];
   const about =
     busy === 0
-      ? idle
+      ? kind === "undo"
+        ? undoes(undoVersion)
+        : ""
       : busy === 1
         ? "1 chat is mid-turn. It will stop and can be resumed."
         : `${String(busy)} chats are mid-turn. They will stop and can be resumed.`;

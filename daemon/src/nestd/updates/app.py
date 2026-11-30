@@ -9,6 +9,11 @@ the daemon, so the service starts the new one. `watcher.py` undoes all of it if 
 does not answer. An app compares its own version with `app_file` once the daemon is back and
 swaps itself: a daemon that answers with the new version is by then a healthy one.
 
+A new version keeps Claude Code and Codex at the versions this install runs when they are
+newer than the release's own (D203), as a first install takes the newest (D193): otherwise
+it would start on older engines and offer a second relaunch at once. They are kept only if
+the build passes its check with them; if not, it is built again on the release's own.
+
 A checkout never gets here: `packaged` is False, so the user's own Nest is untouched.
 """
 
@@ -22,6 +27,7 @@ import sqlite3
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -34,6 +40,9 @@ from nestd.paths import AppPaths
 from nestd.platform import PlatformName
 from nestd.release import release_url
 from nestd.updates.build import PrepareError, SelfcheckRunner, UvRunner
+from nestd.updates.engines import Versions, followed_engines, running_versions
+from nestd.updates.first_install import pinned, without
+from nestd.updates.selfcheck_report import SelfcheckReport
 from nestd.updates.signature import RELEASE_KEYS, SIGNATURE_SUFFIX, check_signature
 from nestd.updates.state import write_atomically
 from nestd.updates.versions import is_newer
@@ -250,6 +259,16 @@ def start_watcher(daemon_dir: Path, port: int, old: str, new: str, backup: Path)
     )
 
 
+@dataclass(frozen=True)
+class _Build:
+    """A new version's folder being filled: its Python, its wheel and where uv runs."""
+
+    python: str
+    wheel: Path
+    cwd: Path
+    env: Mapping[str, str]
+
+
 type EnvSource = Callable[[], Awaitable[Mapping[str, str]]]
 type StartWatcher = Callable[[Path, int, str, str, Path], None]
 
@@ -268,6 +287,7 @@ class AppUpdater:
         running: str = __version__,
         watcher: StartWatcher = start_watcher,
         release_keys: Sequence[str] = RELEASE_KEYS,
+        versions: Callable[[], Versions] = running_versions,
     ) -> None:
         self._paths = paths
         self._daemon_dir = paths.daemon_dir
@@ -280,6 +300,7 @@ class AppUpdater:
         self._running = running
         self._watcher = watcher
         self._release_keys = release_keys
+        self._versions = versions
 
     @property
     def packaged(self) -> bool:
@@ -294,14 +315,21 @@ class AppUpdater:
             return None
         return AppFile(version=self._running, path=str(path))
 
-    def can_undo(self) -> bool:
+    def undo_version(self) -> str | None:
+        """The version Undo goes back to; None when there is none, or when the update changed
+        the database, which that version's code could not read.
+        """
         state = self.state()
         if state.previous is None or state.previous_schema is None:
-            return False
+            return None
         try:
-            return database_version(self._paths.db_path) == state.previous_schema
+            unchanged = database_version(self._paths.db_path) == state.previous_schema
         except sqlite3.Error:
-            return False
+            return None
+        return state.previous if unchanged else None
+
+    def can_undo(self) -> bool:
+        return self.undo_version() is not None
 
     def dismiss(self) -> None:
         state = self.state()
@@ -477,24 +505,84 @@ class AppUpdater:
             cwd,
             env,
         )
+        own = partial / "requirements.txt"
         try:
             await self._download(wheel, partial / wheel.name)
-            await self._download(requirements, partial / "requirements.txt")
+            await self._download(requirements, own)
             await self._download(app, partial / APP_FILE)
+            pins = await asyncio.to_thread(own.read_text, encoding="utf-8")
         except OSError as error:
             raise PrepareError(str(error) or type(error).__name__) from error
-        requirement_file = str(partial / "requirements.txt")
-        await self._uv(
-            ("pip", "install", "--python", python, "--require-hashes", "-r", requirement_file),
-            cwd,
-            env,
-        )
-        await self._uv(
-            ("pip", "install", "--python", python, "--no-deps", str(partial / wheel.name)),
-            cwd,
-            env,
-        )
-        report = await self._selfcheck(Path(python), self._paths.engines_dir, cwd, env)
+        build = _Build(python, partial / wheel.name, cwd, env)
+        kept = await asyncio.to_thread(self._newer_here, pins)
+        if kept and await self._passes_with(kept, pins, partial, build):
+            logger.info("prepared Nest %s, keeping %s", release.version, ", ".join(kept))
+            return
+        # Exactly the release's packages after a try with other engines, which may have
+        # moved more than themselves.
+        report = await self._install(build, own, exact=bool(kept))
         if not report.ok:
             raise PrepareError(report.failure())
         logger.info("prepared Nest %s", release.version)
+
+    def _newer_here(self, pins: str) -> list[str]:
+        """`package==version` for each PyPI engine this install runs newer than `pins` has."""
+        release = pinned(pins)
+        running = self._versions().packages
+        return [
+            f"{engine.package}=={running[engine.id]}"
+            for engine in followed_engines()
+            if not engine.on_npm
+            and is_newer(running.get(engine.id, ""), release.get(engine.package, ""))
+        ]
+
+    async def _passes_with(
+        self, kept: Sequence[str], pins: str, partial: Path, build: _Build
+    ) -> bool:
+        """Whether the build, with the engines in `kept` in place of the release's, installs
+        and passes its check.
+        """
+        rest = partial / "requirements-rest.txt"
+        names = [pin.partition("==")[0] for pin in kept]
+        try:
+            await asyncio.to_thread(rest.write_text, without(pins, names), encoding="utf-8")
+            report = await self._install(build, rest, kept)
+        except (PrepareError, OSError) as error:
+            logger.warning("could not keep %s: %s", ", ".join(kept), error)
+            return False
+        finally:
+            await asyncio.to_thread(rest.unlink, missing_ok=True)
+        if not report.ok:
+            logger.warning("did not pass with %s: %s", ", ".join(kept), report.failure())
+        return report.ok
+
+    async def _install(
+        self,
+        build: _Build,
+        requirements: Path,
+        kept: Sequence[str] = (),
+        *,
+        exact: bool = False,
+    ) -> SelfcheckReport:
+        """The release's `requirements`, checked against their hashes, the wheel, then the
+        engines in `kept`, as built wheels only, like any engine update; and the check.
+        `exact` first removes every package the requirements do not name.
+        """
+        uv, python = self._uv, build.python
+        hashed = ("--python", python, "--require-hashes")
+        if exact:
+            await uv(("pip", "sync", *hashed, str(requirements)), build.cwd, build.env)
+        else:
+            await uv(("pip", "install", *hashed, "-r", str(requirements)), build.cwd, build.env)
+        await uv(
+            ("pip", "install", "--python", python, "--no-deps", str(build.wheel)),
+            build.cwd,
+            build.env,
+        )
+        if kept:
+            await uv(
+                ("pip", "install", "--python", python, "--only-binary", ":all:", *kept),
+                build.cwd,
+                build.env,
+            )
+        return await self._selfcheck(Path(python), self._paths.engines_dir, build.cwd, build.env)
