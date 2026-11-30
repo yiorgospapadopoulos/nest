@@ -7,7 +7,7 @@ from nestd.gates.rules import ALL_PARTS
 from nestd.perf.gate_times import GateTimes
 from nestd.perf.models import Collected, Measured
 
-_PART_NAMES = {"daemon": "Daemon", "web": "iPhone web app", "apple": "Mac app"}
+_PART_NAMES = {"daemon": "Daemon", "web": "Web app", "apple": "Mac app"}
 
 
 class Gates:
