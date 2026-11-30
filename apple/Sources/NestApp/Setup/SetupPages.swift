@@ -103,18 +103,12 @@ private struct EnginePage: View {
             EngineRow(provider: ProviderInfo.claude, title: "Claude Code")
             EngineRow(provider: EngineMark.codex, title: "Codex")
             EngineCard(title: "Local models") {
-                if local.localOnly {
+                // An install that chose local models only before B174 keeps its tick.
+                if local.signInOptional {
                     StepMark(mark: .ok)
-                } else {
-                    Button("Use local models only") {
-                        shell.settingsChange("Could not continue") {
-                            try await local.useLocalOnly()
-                            await local.load()
-                            shell.recheckSetup()
-                        }
-                    }
-                    .buttonStyle(.nest(.soft))
                 }
+                Button(LocalModelText.addTitle) { shell.openAddLocal() }
+                    .buttonStyle(.nest(.soft))
             }
             if !others.isEmpty {
                 EngineCard(title: "More engines") {
@@ -151,6 +145,8 @@ private struct EnginePage: View {
         // A sign-in ends in the browser or Terminal; the change makes the check worth asking.
         .onChange(of: signedIn) { if signedIn > 0 { shell.recheckSetup() } }
         .onChange(of: othersReady) { if othersReady > 0 { shell.recheckSetup() } }
+        // The sheet read the list after adding; the check is worth asking again.
+        .onChange(of: shell.addLocal == nil) { _, closed in if closed { shell.recheckSetup() } }
     }
 }
 
