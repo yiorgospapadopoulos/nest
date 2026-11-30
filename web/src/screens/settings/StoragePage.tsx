@@ -94,6 +94,7 @@ function Ledger({ usage }: { usage: StorageUsage }) {
     { label: "Engines", bytes: usage.engines_bytes, tone: "s-eng" },
     { label: "Backups", bytes: usage.backups_bytes, tone: "s-bak" },
     { label: "Logs", bytes: usage.logs_bytes, tone: "s-log" },
+    { label: "Nest itself", bytes: usage.app_bytes, tone: "s-app" },
     { label: "Other", bytes: usage.other_bytes, tone: "s-oth" },
   ];
   return (

@@ -110,6 +110,9 @@
 .p-logs {
   background: var(--lane-violet);
 }
+.p-app {
+  background: var(--lane-root);
+}
 .p-other {
   background: var(--dk-sel);
 }

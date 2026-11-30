@@ -824,6 +824,7 @@ export function storageUsage(overrides: Partial<StorageUsage> = {}): StorageUsag
     engines_bytes: 0,
     backups_bytes: 0,
     logs_bytes: 0,
+    app_bytes: 0,
     other_bytes: 0,
     ...overrides,
   };

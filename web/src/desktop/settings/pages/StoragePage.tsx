@@ -12,11 +12,12 @@ import {
   attachmentSource,
   bytes,
   ledger,
+  PART_HELP,
   PART_NAMES,
   segments,
   shares,
 } from "../parts1/words.ts";
-import { SettingsListRow, SettingsRow, SettingsSection, Value } from "../rows.tsx";
+import { Helped, SettingsListRow, SettingsRow, SettingsSection, Value } from "../rows.tsx";
 import "../parts1/parts1.css";
 
 /** The Mac's Storage (B86): the space used, archiving, clean up and the search index. */
@@ -162,7 +163,9 @@ function Ledger({ usage }: { usage: StorageUsage }) {
         {ledger(usage).map(({ part, size, share }) => (
           <div key={part} className="dks-ledgerr">
             <i className={`p-${part}`} />
-            <span>{PART_NAMES[part]}</span>
+            <span>
+              <Helped help={PART_HELP[part]}>{PART_NAMES[part]}</Helped>
+            </span>
             <span>{size}</span>
             <span className="dks-ledgers">{share}</span>
           </div>
