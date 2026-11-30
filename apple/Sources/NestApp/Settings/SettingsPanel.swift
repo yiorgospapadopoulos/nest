@@ -436,10 +436,15 @@ extension SettingsRow where Leading == EmptyView {
 /// A list row: an icon, a title with an optional line under it, and its controls.
 struct SettingsListRow<Leading: View, Trailing: View>: View {
     let title: String
+    /// The title in its own fonts, such as a server's app and address (B174); `title` stays
+    /// its plain words.
+    var styledTitle: Text?
     var detail: String?
     var mono = false
     /// A line under the detail in the wait colour, with the warning sign (B106).
     var warning: String?
+    /// Greys all but the controls, such as a model whose server is not running (B174).
+    var dimmed = false
     /// While set, the title is a field that edits it in place, starting from `initial`;
     /// `done` gets the text, or nil when cancelled.
     var rename: (initial: String, done: (String?) -> Void)?
@@ -448,7 +453,7 @@ struct SettingsListRow<Leading: View, Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            leading()
+            leading().opacity(dimmed ? 0.45 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 if let rename {
                     InlineField(
@@ -456,6 +461,8 @@ struct SettingsListRow<Leading: View, Trailing: View>: View {
                         center: false, done: rename.done
                     )
                     .frame(maxWidth: 220)
+                } else if let styledTitle {
+                    styledTitle.lineLimit(1).accessibilityLabel(title)
                 } else {
                     Text(title).font(.ui(TypeSize.ui, .medium)).lineLimit(1)
                 }
@@ -470,6 +477,7 @@ struct SettingsListRow<Leading: View, Trailing: View>: View {
                     WarningLine(text: warning)
                 }
             }
+            .opacity(dimmed ? 0.45 : 1)
             Spacer(minLength: 8)
             HStack(spacing: 6) { trailing() }
         }

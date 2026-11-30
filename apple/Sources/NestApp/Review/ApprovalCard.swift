@@ -556,6 +556,9 @@ struct ActionRow<Content: View>: View {
 struct CardField: View {
     let placeholder: String
     @Binding var text: String
+    /// What VoiceOver calls the field when it is not the placeholder, as for a field
+    /// without one.
+    var label: String?
     var submit: (() -> Void)?
     /// When the keyboard leaves the field.
     var blur: (() -> Void)?
@@ -574,7 +577,7 @@ struct CardField: View {
                 TextField("", text: $text)
             }
         }
-        .accessibilityLabel(placeholder)
+        .accessibilityLabel(label ?? placeholder)
         .overlay(alignment: .leading) { Placeholder(text: placeholder, shown: text.isEmpty) }
         .textFieldStyle(.plain)
         .font(.ui(TypeSize.ui))
