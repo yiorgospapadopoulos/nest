@@ -48,7 +48,7 @@ export function AccountsPage() {
 
 const ENGINE_STATE: Record<EngineState, { tone: StatusTone; label: string }> = {
   ready: { tone: "ok", label: "Ready" },
-  not_installed: { tone: "wait", label: "Not installed" },
+  not_installed: { tone: "wait", label: "Nest's copy not installed" },
   installing: { tone: "run", label: "Installing" },
   install_failed: { tone: "bad", label: "Install failed" },
 };

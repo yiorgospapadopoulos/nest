@@ -22,7 +22,7 @@ import { Button } from "../../ui/controls.tsx";
 import { Menu } from "../../ui/Menu.tsx";
 import type { MenuEntry } from "../../ui/menuItems.ts";
 import { Popover } from "../../ui/Popover.tsx";
-import { CheckBox, Failure, SettingsListRow, SettingsSection } from "../rows.tsx";
+import { Failure, RadioMark, SettingsListRow, SettingsSection } from "../rows.tsx";
 import { FoldChevron, StatusLabel } from "../config/parts.tsx";
 import { Confirm } from "../../sheets/Alert.tsx";
 import { useSettingsChange } from "../config/util.ts";
@@ -31,7 +31,7 @@ import { useSignIn } from "./signIn.ts";
 
 /**
  * An engine's accounts as a radio group (B98), as AccountsPage.swift's EngineAccounts: the
- * check marks the one turns run on, and a click on another signed-in row moves it. Then Add
+ * round mark is on the one turns run on, and a click on another signed-in row moves it. Then Add
  * and, for Codex, the banked resets.
  */
 export function EngineAccounts({
@@ -139,7 +139,7 @@ function AccountRow({
         }
         leading={
           <>
-            <CheckBox on={account.active} />
+            <RadioMark on={account.active} />
             <AccountMark account={account} />
           </>
         }

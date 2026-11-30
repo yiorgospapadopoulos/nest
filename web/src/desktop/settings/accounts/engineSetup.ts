@@ -14,6 +14,11 @@ export type EngineAction =
   | { kind: "removeKey" };
 
 export const NOT_ON_PATH = "Not on PATH: install it yourself";
+// Nest runs a copy of its own and never looks for one the user installed: "Not installed"
+// read as wrong to someone who had the engine (B173).
+export const NO_NEST_COPY = "Nest's copy not installed";
+export const NO_NEST_COPY_HELP =
+  "Nest runs its own copy of this engine, kept in its data folder. One you installed yourself is not used.";
 export const GIT_WARNING =
   "Nest cannot block this engine's git commands, so it may commit or push on its own.";
 
@@ -22,6 +27,8 @@ export interface EngineSetup {
   title: string;
   version: string | null;
   state: string;
+  // What the state means, said while the pointer rests on it.
+  stateHelp: string | null;
   ready: boolean;
   installing: boolean;
   // Why installing failed, in plain words.
@@ -57,7 +64,7 @@ export function engineSetup(provider: ProviderInfo): EngineSetup {
         ? ["Installing", NONE]
         : provider.state === "not_installed"
           ? provider.installable
-            ? ["Not installed", { kind: "install", again: false }]
+            ? [NO_NEST_COPY, { kind: "install", again: false }]
             : [NOT_ON_PATH, NONE]
           : ["Install failed", provider.installable ? { kind: "install", again: true } : NONE];
   return {
@@ -65,6 +72,7 @@ export function engineSetup(provider: ProviderInfo): EngineSetup {
     title: provider.display_name,
     version: provider.version,
     state,
+    stateHelp: state === NO_NEST_COPY ? NO_NEST_COPY_HELP : null,
     ready: state === "Ready",
     installing: provider.state === "installing",
     failure: provider.state === "install_failed" ? provider.state_detail : null,
