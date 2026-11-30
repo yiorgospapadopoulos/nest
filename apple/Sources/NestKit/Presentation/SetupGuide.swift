@@ -16,7 +16,7 @@ public enum SetupStep: String, CaseIterable, Sendable, Identifiable {
         case .git: "git"
         case .github: "GitHub"
         case .service: "Background service"
-        case .tailscale: "Tailscale and iPhone"
+        case .tailscale: "Tailscale and phone"
         case .notifications: "Notifications"
         case .dictation: "Dictation"
         case .firstChat: "First chat"
@@ -26,7 +26,7 @@ public enum SetupStep: String, CaseIterable, Sendable, Identifiable {
     public var title: String {
         switch self {
         case .engine: "Sign in to an engine"
-        case .tailscale: "Pair your iPhone"
+        case .tailscale: "Pair your phone"
         case .firstChat: "Send your first message"
         default: rail
         }

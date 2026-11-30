@@ -2,7 +2,7 @@
 
 Nest is the best open-source app for running many coding agents at once. Start a chat on one task, then another and another: each agent works on its own, and any chat can take its own git worktree, so several can change the same project side by side without getting in each other's way. You watch them all in one window, and whatever needs you (a question, a permission, work to review) waits in one list, so you can move between them instead of waiting on any one. Pixies, agents you keep, take on jobs of their own, and Autopilot keeps a chat going while you're away.
 
-The agents are the real ones (Claude Code, Codex, a few others, or a model on your own computer), running on your own plan and your own setup: your CLAUDE.md, skills, plugins, MCP servers and hooks all load as they do in the terminal. It runs on your machine, with a Mac app, a Linux app and an iPhone app.
+The agents are the real ones (Claude Code, Codex, a few others, or a model on your own computer), running on your own plan and your own setup: your CLAUDE.md, skills, plugins, MCP servers and hooks all load as they do in the terminal. It runs on your machine, with a Mac app, a Linux app and a phone app.
 
 <p align="center">
   <img src="docs/images/workspace.png" alt="Four chats running side by side in Nest" width="860">
@@ -34,7 +34,7 @@ The app opens on a short guide. Each step says whether it is done, and you can s
 2. **git.** On a Mac, Install opens Apple's installer for the command line tools.
 3. **GitHub.** Sign in with the `gh` tool, for pull requests and issues.
 4. **Background service.** Nest's own server on this computer, which the installer already started.
-5. **Tailscale and iPhone.** See [iPhone](#iphone) below.
+5. **Tailscale and phone.** See [Phone](#phone) below.
 6. **Notifications** and **Dictation.** macOS asks for each. On Linux the **Secret Service** step takes Dictation's place.
 7. **First chat.** Add a project folder and send one message to check it all works.
 
@@ -159,14 +159,14 @@ While Nest runs, a strip around the MacBook's notch shows your pixies at work: t
 
 Everything else, feature by feature, is in [Using Nest](docs/using-nest.md).
 
-## iPhone
+## Phone
 
-The iPhone app is a web app served by Nest on your computer. It reaches it through [Tailscale](https://tailscale.com), a free private network between your own devices, never the public internet.
+The phone app is a web app served by Nest on your computer. It reaches it through [Tailscale](https://tailscale.com), a free private network between your own devices, never the public internet.
 
-1. Install Tailscale on the computer and the iPhone and sign in to the same account on both.
+1. Install Tailscale on the computer and the phone and sign in to the same account on both.
 2. In the guide's Tailscale step, press **Share with my devices**.
-3. The guide shows an address and a one-time code (later: Settings > Devices > Pair a device). Open the address in Safari on the iPhone and enter the code.
-4. In Safari, Share > Add to Home Screen. Open Nest from the Home Screen and turn on Settings > Notifications there to get push notifications.
+3. The guide shows an address and a one-time code (later: Settings > Devices > Pair a device). Open the address in the phone's browser (Safari on an iPhone) and enter the code.
+4. Add it to the home screen (on an iPhone: in Safari, Share > Add to Home Screen). Open Nest from the home screen and turn on Settings > Notifications there to get push notifications.
 
 Every device can be revoked in Settings > Devices.
 
@@ -177,10 +177,10 @@ Every device can be revoked in Settings > Devices.
 | Keychain (Secret Service on Linux) | Device tokens and the keys you give Nest are kept there and nowhere else. The app gets its own token from the background service, so it never asks for your Keychain password. |
 | Notifications | To tell you when a chat needs you, has work to review or finishes. |
 | Microphone and speech recognition | Only for Dictation, while you dictate a message. Speech is turned into text on the Mac. |
-| Microphone on the iPhone and Linux | Only while you dictate a message. The recording goes to Nest on your own computer, is turned into text there and deleted. |
+| Microphone on the phone and Linux | Only while you dictate a message. The recording goes to Nest on your own computer, is turned into text there and deleted. |
 | Accessibility (optional) | Lets the pixie strip around the notch see where the menu bar is free, so it can grow into that space. |
 | Accessibility for Nest Computer, Screen Recording for Nest (optional) | Only if you turn on computer use: the small helper inside Nest.app reads and uses the windows of apps a chat is allowed to use, and takes their screenshots, which macOS allows through Nest's Screen Recording. |
-| Tailscale sharing | Share with my devices makes Nest reachable at your private tailnet address, so the iPhone can open it. `tailscale serve --https=443 off` stops it. |
+| Tailscale sharing | Share with my devices makes Nest reachable at your private tailnet address, so the phone can open it. `tailscale serve --https=443 off` stops it. |
 
 ## Privacy
 

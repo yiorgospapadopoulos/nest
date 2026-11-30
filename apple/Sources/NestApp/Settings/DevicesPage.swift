@@ -278,7 +278,7 @@ struct PairingCodeView: View {
                             ? Palette.t3 : StatusTone.failed.color)
             }
             if done != nil {
-                Text("Open your tailnet address in Safari on the iPhone, then enter this code.")
+                Text("Open your tailnet address in the phone's browser, then enter this code.")
                     .font(.ui(TypeSize.meta))
                     .foregroundStyle(Palette.t3)
                     .multilineTextAlignment(.center)

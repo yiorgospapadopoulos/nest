@@ -2249,8 +2249,8 @@
                     id: "service", title: "Background service", state: .ok,
                     detail: "Starts by itself at login"),
                 SetupCheck(
-                    id: "tailscale", title: "Tailscale and iPhone", state: .missing,
-                    message: "Nest is shared. Pair your iPhone.",
+                    id: "tailscale", title: "Tailscale and phone", state: .missing,
+                    message: "Nest is shared. Pair your phone.",
                     detail: "mac-mini.tail3f2a.ts.net", stage: "pair"),
                 SetupCheck(
                     id: "notifications", title: "Notifications", state: .notApplicable,
@@ -2271,8 +2271,8 @@
 
         func shareTailscale() async throws -> SetupCheck {
             SetupCheck(
-                id: "tailscale", title: "Tailscale and iPhone", state: .missing,
-                message: "Nest is shared. Pair your iPhone.", detail: "mac-mini.tail3f2a.ts.net",
+                id: "tailscale", title: "Tailscale and phone", state: .missing,
+                message: "Nest is shared. Pair your phone.", detail: "mac-mini.tail3f2a.ts.net",
                 stage: "pair")
         }
 

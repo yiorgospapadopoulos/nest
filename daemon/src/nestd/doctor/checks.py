@@ -156,14 +156,14 @@ def _is_shared(serve_status: str, port: int) -> bool:
 
 def check_tailscale(machine: Machine) -> Check:
     """Tailscale running, Nest shared on the tailnet, and a device that isn't this computer."""
-    title = "Tailscale and iPhone"
+    title = "Tailscale and phone"
     program = _tailscale_program(machine)
     if program is None:
         return Check(
             id="tailscale",
             title=title,
             state="missing",
-            message="Your iPhone reaches Nest through Tailscale.",
+            message="Your phone reaches Nest through Tailscale.",
             fix=Fix(kind="link", value="https://tailscale.com/download"),
             stage="install",
         )
@@ -197,7 +197,7 @@ def check_tailscale(machine: Machine) -> Check:
         id="tailscale",
         title=title,
         state="missing",
-        message="Nest is shared. Pair your iPhone.",
+        message="Nest is shared. Pair your phone.",
         detail=host,
         stage="pair",
     )

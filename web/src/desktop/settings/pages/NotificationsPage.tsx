@@ -27,7 +27,7 @@ const LEVELS: { value: ReportSeverity; label: string }[] = [
 
 /**
  * What reaches this computer as a notification, as the Mac's page (AgentPages.swift); the
- * iPhone keeps its own choices, except which pixie reports it gets, kept on the daemon.
+ * phone keeps its own choices, except which pixie reports it gets, kept on the daemon.
  */
 export function NotificationsPage() {
   const storage = deviceStorage();
@@ -103,7 +103,7 @@ function pushText(devices: number | null): string {
   return devices === 1 ? "On for 1 device" : `On for ${String(devices)} devices`;
 }
 
-/** How many iPhones get push notifications from this daemon, read when the page opens. */
+/** How many phones get push notifications from this daemon, read when the page opens. */
 function PushRow() {
   const api = useApi();
   const [devices, setDevices] = useState<number | null>(null);
@@ -121,13 +121,13 @@ function PushRow() {
   }, [api]);
   const on = (devices ?? 0) > 0;
   return (
-    <SettingsRow label="iPhone push">
+    <SettingsRow label="Phone push">
       <StatusLabel tone={on ? "review" : "done"} label={pushText(devices)} hollow={!on} />
     </SettingsRow>
   );
 }
 
-/** Which pixie reports reach the iPhone, one level for every pixie (B85). */
+/** Which pixie reports reach the phone, one level for every pixie (B85). */
 function PixieReportLevelRow() {
   const { state, actions } = useStore();
   const rules = state.notifications;

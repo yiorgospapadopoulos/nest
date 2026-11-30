@@ -564,6 +564,6 @@ describe("an artifact card in the transcript", () => {
     const { user } = await renderApp({ api });
     await user.click(screen.getByRole("tab", { name: "Chats" }));
     await user.click(screen.getByRole("button", { name: /^Validate contact form,/ }));
-    expect(await screen.findByRole("heading", { name: "Pair this iPhone" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Pair this phone" })).toBeInTheDocument();
   });
 });

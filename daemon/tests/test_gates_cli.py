@@ -172,4 +172,4 @@ async def test_recorded_gate_times_reach_the_performance_page(tmp_path: Path) ->
     collected = await Gates(GateTimes.in_folder(tmp_path))()
     values = {m.id: m.value for m in collected.metrics}
     assert values == {"daemon": 6200, "web": 1000, "apple": None, "whole": 7300}
-    assert collected.metrics[-1].sub == "Daemon, iPhone web app"
+    assert collected.metrics[-1].sub == "Daemon, Web app"

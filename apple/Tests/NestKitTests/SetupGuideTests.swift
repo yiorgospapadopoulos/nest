@@ -205,7 +205,7 @@ import Testing
         let check = Fixture.decode(
             SetupCheck.self,
             json: """
-                {"id": "tailscale", "title": "Tailscale and iPhone", "state": "missing",
+                {"id": "tailscale", "title": "Tailscale and phone", "state": "missing",
                  "message": "", "detail": null, "fix": null, "importance": "required",
                  "stage": "share", "rank": 0}
                 """)

@@ -62,7 +62,7 @@ describe("Pair a device", () => {
     const alert = await screen.findByRole("alertdialog", { name: "Set up Tailscale first" });
     expect(alert).toHaveTextContent("A phone reaches Nest through Tailscale");
     fireEvent.click(within(alert).getByRole("button", { name: "Set up Tailscale" }));
-    expect(await screen.findByRole("heading", { name: "Pair your iPhone" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Pair your phone" })).toBeInTheDocument();
     expect(api.pairingCode).not.toHaveBeenCalled();
 
     // Opened this way, the guide can be left, back to Settings.

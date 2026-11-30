@@ -106,7 +106,7 @@ export function DevicesPage() {
       {code !== null ? (
         <PairingCodeView
           code={code}
-          hint="Open your tailnet address in Safari on the iPhone, then enter this code."
+          hint="Open your tailnet address in the phone's browser, then enter this code."
           onNewCode={() => void createCode()}
           onDone={() => {
             setCode(null);

@@ -128,7 +128,7 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Sound",
     "Test notification",
     ...NOTIFY_TOGGLES.map((t) => t.title),
-    "iPhone push",
+    "Phone push",
     "ntfy",
     "Server",
     "Topic",
@@ -228,7 +228,7 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Rules",
     "config.toml",
   ],
-  devices: ["Pair a device", "Revoke", "iPhone"],
+  devices: ["Pair a device", "Revoke", "Phone", "iPhone", "Android"],
   performance: [
     "Run all",
     "Clear old runs",

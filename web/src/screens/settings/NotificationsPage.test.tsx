@@ -13,14 +13,14 @@ afterEach(() => {
 
 const openAccount = (api: FakeApi = fakeApi()) => openSettings("Notifications", { api });
 
-const device = () => defined(screen.getByText("iPhone push").parentElement);
+const device = () => defined(screen.getByText("Phone push").parentElement);
 
 describe("this device", () => {
-  it("asks to add the app to the Home Screen in a browser tab", async () => {
+  it("asks to add the app to the home screen in a browser tab", async () => {
     installBrowserPush({ standalone: false, push: false });
     await openAccount();
 
-    expect(await screen.findByText("Add Nest to the Home Screen first")).toBeInTheDocument();
+    expect(await screen.findByText("Add Nest to the home screen first")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enable notifications" })).not.toBeInTheDocument();
   });
 
@@ -32,7 +32,7 @@ describe("this device", () => {
 
     installBrowserPush({ permission: "denied" });
     await openAccount();
-    expect(await screen.findByText("Blocked in iPhone Settings")).toBeInTheDocument();
+    expect(await screen.findByText("Blocked in the phone's settings")).toBeInTheDocument();
   });
 
   it("enables, tests and turns off notifications", async () => {
@@ -102,7 +102,7 @@ describe("this device", () => {
 
     await user.click(await screen.findByRole("button", { name: "Enable notifications" }));
 
-    expect(await screen.findByText("Blocked in iPhone Settings")).toBeInTheDocument();
+    expect(await screen.findByText("Blocked in the phone's settings")).toBeInTheDocument();
   });
 
   it("ignores a status that arrives after leaving the tab", async () => {
@@ -121,7 +121,7 @@ describe("this device", () => {
       await Promise.resolve();
     });
 
-    expect(screen.queryByText("iPhone push")).not.toBeInTheDocument();
+    expect(screen.queryByText("Phone push")).not.toBeInTheDocument();
   });
 });
 

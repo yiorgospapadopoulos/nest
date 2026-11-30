@@ -28,7 +28,7 @@ export const STEPS: readonly Step[] = [
   { id: "git", rail: "git", title: "git" },
   { id: "github", rail: "GitHub", title: "GitHub" },
   { id: "service", rail: "Background service", title: "Background service" },
-  { id: "tailscale", rail: "Tailscale and iPhone", title: "Pair your iPhone" },
+  { id: "tailscale", rail: "Tailscale and phone", title: "Pair your phone" },
   { id: "notifications", rail: "Notifications", title: "Notifications" },
   { id: "secret_service", rail: "Secret Service", title: "Secret Service" },
   { id: "first_chat", rail: "First chat", title: "Send your first message" },

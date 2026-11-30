@@ -8,9 +8,9 @@ import { Loading, Section, SelectRow, Status, SwitchRow } from "./rows.tsx";
 const DEFAULT_QUIET: QuietHours = { start: "22:00", end: "07:00" };
 
 const HINTS: Partial<Record<PushStatus, string>> = {
-  install: "Add Nest to the Home Screen first",
+  install: "Add Nest to the home screen first",
   unsupported: "Not available in this browser",
-  denied: "Blocked in iPhone Settings",
+  denied: "Blocked in the phone's settings",
 };
 
 /** The daemon's rules shared by every device, then this device's push subscription. */
@@ -47,7 +47,7 @@ export function NotificationsPage() {
       {settings === null ? <Loading title="Notify me about" /> : <Kinds settings={settings} />}
       <Section title="Delivery">
         <div className="srow">
-          <span>iPhone push</span>
+          <span>Phone push</span>
           {status === null && <span className="sval">Checking...</span>}
           {status !== null && status in HINTS && <span className="sval">{HINTS[status]}</span>}
           {status === "off" && (

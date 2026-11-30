@@ -696,7 +696,7 @@ block = "B117"
 [[features]]
 id = "iphone"
 group = "engines"
-name = "Your iPhone"
+name = "Your phone"
 text = "Nest on your phone over your private network, with push notifications, accounts, issues and local models."
 where = "Settings › Devices"
 added = 2026-10-07
