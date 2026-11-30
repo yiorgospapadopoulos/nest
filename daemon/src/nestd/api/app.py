@@ -44,6 +44,7 @@ from nestd.api.routes import (
     pixies,
     prs,
     push,
+    release_notes,
     repos,
     review,
     runs,
@@ -215,6 +216,7 @@ def create_app(ctx: AppContext, *, restart: Restarter, loops: bool = True) -> Fa
         extensions,
         configuration,
         features,
+        release_notes,
         perf,
         triggers,
     ):
