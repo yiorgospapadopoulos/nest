@@ -11,6 +11,7 @@ htmlcov/
 # The release build
 release/out/
 daemon/src/nestd/web_dist/
+daemon/src/nestd/release_notes/versions/
 
 # Node
 node_modules/

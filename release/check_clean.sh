@@ -20,8 +20,9 @@ built=(
   desktop/src-tauri/capabilities desktop/src-tauri/icons desktop/src-tauri/build.rs
   desktop/src-tauri/Cargo.lock ':(glob)desktop/src-tauri/*.toml' ':(glob)desktop/src-tauri/*.json'
 )
-# Python caches, Finder's files and the web build that build.sh copies in for the wheel.
-caches='(^|/)__pycache__/|(^|/)\.DS_Store$|^daemon/src/nestd/web_dist/'
+# Python caches, Finder's files, and the web build and the notes that build.sh copies in
+# for the wheel.
+caches='(^|/)__pycache__/|(^|/)\.DS_Store$|^daemon/src/nestd/(web_dist|release_notes/versions)/'
 changes="$(
   git status --porcelain --untracked-files=no
   git status --porcelain --untracked-files=all -- "${inputs[@]}" | grep '^??' || true
