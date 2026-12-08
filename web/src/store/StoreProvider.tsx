@@ -77,6 +77,8 @@ export function StoreProvider({
       onOpen: (resumed) => {
         dispatch({ type: "reconnecting", on: false });
         void actions.loadUpdates();
+        // Side chats send only events that are not kept, so a gap is never resumed.
+        void actions.reloadSideChats();
         // The app around a pane shows the notes of an update (B175), never a pane.
         if (pane === undefined) void actions.loadReleaseNotes();
         // Without a cursor, events between the snapshot and the socket may be missing,

@@ -5,7 +5,13 @@ import { useStore } from "../../store/context.ts";
 import { localModelOf } from "../../store/local.ts";
 import { LocalTag } from "./LocalCards.tsx";
 import { projectName, repoNamed } from "../../store/general.ts";
-import { chatStatus, exchangeBackground, pendingFor, shownTitle } from "../../store/selectors.ts";
+import {
+  chatStatus,
+  exchangeBackground,
+  offersSideChat,
+  pendingFor,
+  shownTitle,
+} from "../../store/selectors.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ChatActions } from "../projects/ChatActions.tsx";
 import { NO_BACKGROUND } from "../../store/state.ts";
@@ -148,7 +154,6 @@ function SessionChat({
   const [menu, setMenu] = useState(false);
   // The dev server's output sheet (B108).
   const [output, setOutput] = useState(false);
-  const [sideChat, setSideChat] = useState(false);
   const history = state.history[id];
   const stopper = useStopTask(id);
   // Whether the first fetch is over: the history itself goes when the chat is deleted.
@@ -169,6 +174,12 @@ function SessionChat({
     if (session === undefined && loaded) onBack();
   }, [session, loaded, onBack]);
 
+  // The side chat's dot shows after a reload too (B177.8.5).
+  const sideCapable = session !== undefined && offersSideChat(state, session);
+  useEffect(() => {
+    if (sideCapable) void actions.loadSideChat(id);
+  }, [actions, id, sideCapable]);
+
   if (session === undefined) return null;
   const tracking = state.tracking[id] ?? { tasks: [], agents: [], background: NO_BACKGROUND };
   const status = chatStatus(session, pendingFor(state, id));
@@ -178,9 +189,8 @@ function SessionChat({
   const showOutput = () => {
     setOutput(true);
   };
-  const sideView = state.sideChats[id];
-  const sideActive =
-    sideView !== undefined && (sideView.state === "running" || sideView.messages.length > 0);
+  const sideChat = sideCapable && state.sideChatsOpen[id] === true;
+  const sideUnread = !sideChat && state.sideChats[id]?.unread === true;
 
   return (
     <Frame
@@ -216,13 +226,13 @@ function SessionChat({
             }}
           />
           {run !== null && <RunButton sessionId={id} status={run} onOpen={showOutput} />}
-          {session.habit_run_id == null && (
+          {sideCapable && (
             <button
-              className={sideActive ? "ib sc-ib active" : "ib sc-ib"}
+              className={sideUnread ? "ib sc-ib unread" : "ib sc-ib"}
               aria-haspopup="dialog"
-              aria-label="Side chat"
+              aria-label={sideUnread ? "Side chat, new answer" : "Side chat"}
               onClick={() => {
-                setSideChat(true);
+                actions.setSideChatOpen(id, true);
               }}
             >
               <Icon name="chat" />
@@ -296,11 +306,11 @@ function SessionChat({
           }}
         />
       )}
-      {sideChat && session.habit_run_id == null && (
+      {sideChat && (
         <SideChatSheet
           sessionId={id}
           onClose={() => {
-            setSideChat(false);
+            actions.setSideChatOpen(id, false);
           }}
         />
       )}

@@ -1487,7 +1487,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
+  min-height: 36px;
   padding: 0 14px 0 10px;
   border: 1px solid var(--div);
   border-radius: var(--r-ctl);
@@ -3323,41 +3323,25 @@ p.fv-meta {
   border-radius: var(--r-sm);
   padding: 4px 8px;
 }
-/* Ephemeral side-chat sheet on the phone (B177.8). */
+/* A chat's side chat on the phone (B177.8, B177.8.5); its field is the composer's. */
 .sc-ib {
   position: relative;
 }
-.sc-ib.active::after {
+.sc-ib.unread::after {
   content: "";
   position: absolute;
-  top: 7px;
-  right: 7px;
+  top: 8px;
+  right: 5px;
   width: 6px;
   height: 6px;
   border-radius: 99px;
   background: var(--accent);
-}
-.sh-act {
-  border: 0;
-  background: transparent;
-  color: var(--t2);
-  font-size: var(--fs-meta);
-  min-height: 44px;
-  padding: 0 12px;
-  cursor: pointer;
-  border-radius: var(--r-tab);
 }
 .sc-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 4px 0 12px;
-}
-.sc-empty {
-  margin: 12px 4px;
-  font-size: var(--fs-meta);
-  line-height: 1.5;
-  color: var(--t3);
 }
 .sc-u {
   display: flex;
@@ -3388,6 +3372,9 @@ p.fv-meta {
   gap: 8px;
 }
 .sc-bring {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 1px solid var(--hair2);
   min-height: 44px;
   padding: 0 14px;
@@ -3421,22 +3408,6 @@ p.fv-meta {
   font-size: var(--fs-meta);
   color: var(--bad);
 }
-.sc-comp {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-.sc-in {
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
-  max-height: 120px;
-  resize: none;
-  border: 1px solid var(--div);
-  border-radius: var(--r-inner);
-  background: var(--soft);
-  color: var(--t1);
-  padding: 9px 12px;
-  font-size: var(--fs-body);
-  line-height: 1.35;
+.sc-field {
+  width: 100%;
 }

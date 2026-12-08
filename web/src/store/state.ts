@@ -228,6 +228,8 @@ export interface State {
   queued: Record<string, QueuedMessage[]>;
   // Ephemeral side chats by main session id (B177.8).
   sideChats: Record<string, SideChatView>;
+  // The chats whose side chat is open on this screen, kept across tab switches (B177.8.5).
+  sideChatsOpen: Record<string, true>;
   drafts: Record<string, Draft>;
   // Each chat's `!` commands since its last message, oldest first (B59).
   bash: Record<string, BashRun[]>;
@@ -294,6 +296,7 @@ export const initialState: State = {
   history: {},
   queued: {},
   sideChats: {},
+  sideChatsOpen: {},
   drafts: {},
   bash: {},
   connectors: null,
@@ -363,6 +366,7 @@ export type Action =
   | { type: "queuedRemoved"; id: string; queuedId: string }
   | { type: "sideChat"; view: SideChatView }
   | { type: "sideChatClosed"; id: string }
+  | { type: "sideChatOpen"; id: string; open: boolean }
   | { type: "event"; event: NestEvent }
   // Stored events applied again after a snapshot that may predate them.
   | { type: "replayed"; events: NestEvent[] }

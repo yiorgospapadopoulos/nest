@@ -4,10 +4,11 @@ import type { WorkOf } from "./WorkViews.tsx";
 export type WorkTarget = { session: string } & ({ call: string } | WorkOf);
 
 /**
- * What a transcript page shows: a Nest chat, a Claude Code or Codex chat's history, or the
- * work of a subagent, pixie or team in a chat.
+ * What a transcript page shows: a Nest chat, a Claude Code or Codex chat's history, the
+ * work of a subagent, pixie or team in a chat, or a chat's side chat.
  */
-export type TranscriptTarget = { chat: string } | { claude: string } | { work: WorkTarget };
+export type TranscriptTarget =
+  { chat: string } | { claude: string } | { work: WorkTarget } | { side: string };
 
 /** The target in a transcript page's address, or null when it names none. */
 export function transcriptTarget(query: URLSearchParams): TranscriptTarget | null {
@@ -24,6 +25,8 @@ export function transcriptTarget(query: URLSearchParams): TranscriptTarget | nul
     const team = value("team");
     return team === null ? null : { work: { session, team } };
   }
+  const side = value("side");
+  if (side !== null) return { side };
   const chat = value("chat");
   if (chat !== null) return { chat };
   const claude = value("claude");

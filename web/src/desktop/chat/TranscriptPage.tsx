@@ -13,6 +13,7 @@ import { useBridge } from "../context.ts";
 import { FileLinks } from "./FileLinks.tsx";
 import { PANE_EVENT } from "./paneEvent.ts";
 import { RowsContext, useRows, type ChatRows, type RowsHost } from "./rowsContext.ts";
+import { SideChatPanel } from "./SideChatPanel.tsx";
 import { ReadOnlyRows, Transcript, type TranscriptNav } from "./Transcript.tsx";
 import type { TranscriptTarget, WorkTarget } from "./transcriptTarget.ts";
 import { useClaudeChat } from "./useClaudeChat.ts";
@@ -23,7 +24,8 @@ export type PaneCommand =
   | { kind: "dimmed"; value: boolean }
   | { kind: "focus"; event: number }
   | ({ kind: "appearance" } & Pick<Appearance, "theme" | "accent">)
-  | { kind: "bash"; runs: BashRun[] };
+  | { kind: "bash"; runs: BashRun[] }
+  | { kind: "shown"; value: boolean };
 
 // As long as a hit glows; after it the same event can be asked for again.
 const HIT_MS = 2000;
@@ -75,6 +77,7 @@ export function TranscriptPage({ target }: { target: TranscriptTarget }) {
   const [dimmed, setDimmed] = useState(false);
   const [focus, setFocus] = useState<number | null>(null);
   const [bash, setBash] = useState<BashRun[]>([]);
+  const [shown, setShown] = useState(true);
 
   useEffect(() => {
     changeAppearance.current = change;
@@ -101,6 +104,9 @@ export function TranscriptPage({ target }: { target: TranscriptTarget }) {
           break;
         case "bash":
           setBash(command.runs);
+          break;
+        case "shown":
+          setShown(command.value);
           break;
       }
     };
@@ -142,6 +148,18 @@ export function TranscriptPage({ target }: { target: TranscriptTarget }) {
     );
   }
   if ("claude" in target) return <ClaudeTranscript id={target.claude} post={post} />;
+  if ("side" in target) {
+    return (
+      <div className="dc-page">
+        <SideChatPanel
+          sessionId={target.side}
+          whole
+          shown={shown}
+          onClose={() => void post({ kind: "closeSideChat" })}
+        />
+      </div>
+    );
+  }
   return <WorkTranscript target={target.work} post={post} />;
 }
 
