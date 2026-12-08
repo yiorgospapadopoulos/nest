@@ -392,3 +392,22 @@ describe("worktrees for every project", () => {
     });
   });
 });
+
+describe("Chats a chat can start (B177.8.1)", () => {
+  it("saves the count, keeping whether agents can push", async () => {
+    const api = fakeApi();
+    api.limitSettings.mockResolvedValue({ can_push: true, max_spawned_chats: 7 });
+    const { user } = await openAccount(api);
+
+    const count = await screen.findByLabelText("Chats a chat can start");
+    await waitFor(() => {
+      expect(count).toHaveDisplayValue("7");
+    });
+    await user.selectOptions(count, "3");
+
+    expect(api.saveLimitSettings).toHaveBeenLastCalledWith({
+      can_push: true,
+      max_spawned_chats: 3,
+    });
+  });
+});

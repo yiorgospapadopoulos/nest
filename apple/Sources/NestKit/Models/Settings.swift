@@ -103,15 +103,31 @@ public struct LargeAttachment: Codable, Sendable, Hashable, Identifiable {
 }
 
 /// `GET/PUT /api/limits/settings`: what Nest lets agents do on their own (D160).
+/// The PUT replaces the whole section, so every field goes back with each change.
 public struct LimitSettings: Codable, Sendable, Hashable {
-    public var canPush: Bool
+    public static let maxSpawnedChatsRange = 0...20
 
-    public init(canPush: Bool = false) {
+    public var canPush: Bool
+    /// How many chats one chat may have working at once; 0 stops chats starting chats
+    /// (B177.8.1).
+    public var maxSpawnedChats: Int
+
+    public init(canPush: Bool = false, maxSpawnedChats: Int = 7) {
         self.canPush = canPush
+        self.maxSpawnedChats = maxSpawnedChats
     }
 
     enum CodingKeys: String, CodingKey {
         case canPush = "can_push"
+        case maxSpawnedChats = "max_spawned_chats"
+    }
+
+    /// Daemons before B177.8.1 send no `max_spawned_chats`.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        canPush = try container.decode(Bool.self, forKey: .canPush)
+        maxSpawnedChats =
+            try container.decodeIfPresent(Int.self, forKey: .maxSpawnedChats) ?? 7
     }
 }
 

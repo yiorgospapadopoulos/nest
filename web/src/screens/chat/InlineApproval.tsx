@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { computerAskOf } from "../../api/payloads.ts";
+import { computerAskOf, startChatsOf } from "../../api/payloads.ts";
 import type { Approval, Session } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 import { engineName } from "../../store/selectors.ts";
@@ -9,6 +9,7 @@ import { useMerge, usePermission } from "../approvals/hooks.ts";
 import { PlanForm } from "../approvals/PlanForm.tsx";
 import { QuestionForm } from "../approvals/QuestionForm.tsx";
 import { ComputerAskCard } from "./Computer.tsx";
+import { StartChatsCard } from "./StartChats.tsx";
 
 interface Props {
   approval: InlineAsk;
@@ -24,10 +25,13 @@ export function InlineApproval({ approval, session }: Props) {
   switch (approval.kind) {
     case "permission": {
       const computer = computerAskOf(approval);
-      return computer === null ? (
-        <InlinePermission approval={approval} session={session} />
-      ) : (
+      const starts = startChatsOf(approval);
+      return computer !== null ? (
         <ComputerAskCard approval={approval} ask={computer} />
+      ) : starts !== null ? (
+        <StartChatsCard approval={approval} ask={starts} />
+      ) : (
+        <InlinePermission approval={approval} session={session} />
       );
     }
     case "question":

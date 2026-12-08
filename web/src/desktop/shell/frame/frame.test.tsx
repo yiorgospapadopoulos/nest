@@ -10,6 +10,7 @@ import type {
   NestEvent,
   RepoConfig,
   SelectPlaceBody,
+  Session,
 } from "../../../api/types.ts";
 import type { Actions } from "../../../store/actions.ts";
 import { StoreContext } from "../../../store/context.ts";
@@ -657,6 +658,55 @@ describe("a chat row", () => {
     expect(screen.getByRole("alertdialog", { name: "Delete this chat?" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("the chats a chat started (B177.8.1)", () => {
+  const started = (id: string, title: string, state: Session["state"]) =>
+    session({
+      id,
+      title,
+      state,
+      started_by_session: "s1",
+      created_at: `2026-12-0${id.slice(-1)}T00:00:00Z`,
+    });
+
+  it("folds them under their chat to a count, and opens one from its row", () => {
+    const { shell } = setup({
+      state: {
+        sessions: {
+          s1: session({ id: "s1", title: "Fix the header" }),
+          c1: started("c1", "Header colours", "running"),
+          c2: started("c2", "Header spacing", "idle"),
+          c3: started("c3", "Header icons", "idle"),
+          c4: started("c4", "Header tests", "failed"),
+        },
+      },
+    });
+    // Not in the list itself.
+    expect(screen.queryByRole("button", { name: /^Header colours, Running/ })).toBeNull();
+    const group = screen.getByRole("button", { name: "Chats, 1 working, 2 done, 1 failed" });
+    expect(group).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Chat Header tests, failed" })).toBeNull();
+
+    fireEvent.click(group);
+    expect(screen.getByRole("button", { name: "Chats" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Stop Header colours" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Chat Header tests, failed" }));
+    expect(shell.openChat).toHaveBeenCalledWith("c4");
+  });
+
+  it("lists one in the list itself while its chat is archived", () => {
+    setup({
+      state: {
+        sessions: {
+          s1: session({ id: "s1", title: "Fix the header", archived_at: "2026-12-01T00:00:00Z" }),
+          c1: started("c1", "Header colours", "idle"),
+        },
+      },
+    });
+    expect(screen.getByRole("button", { name: /^Header colours/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Chats/ })).toBeNull();
   });
 });
 

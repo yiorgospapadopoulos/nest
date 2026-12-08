@@ -2,22 +2,28 @@ import NestKit
 import SwiftUI
 
 /// The tree under a chat in the sidebar (B46): "Pixies" with the pixies and teams the chat
-/// called (they stay after they finish), then "Subagents" with those still working, joined
-/// by tree lines. A row opens its work read-only; on hover a pixie's or team's "..." has
-/// Send away, and a subagent has Stop.
+/// called (they stay after they finish), "Chats" with the chats it started (B177.8.1), then
+/// "Subagents" with those still working, joined by tree lines. A pixie's or subagent's row
+/// opens its work read-only, a started chat's row opens that chat; on hover a pixie's or
+/// team's "..." has Send away, a chat's has its actions, and a subagent has Stop.
 struct ChatTreeView: View {
-    let chat: String
+    let chat: Session
     @Environment(Shell.self) private var shell
 
     var body: some View {
+        let spawned =
+            SpawnedChats.hosts(chat)
+            ? SpawnedChats.children(of: chat.id, in: Array(shell.sessions.sessions.values))
+                .map { SpawnedChat(session: $0, tone: shell.tone(of: $0)) } : []
         let rows = ChatTree.rows(
-            group: shell.chatPixies.group(session: chat),
-            agents: shell.activity.agents(session: chat), pixies: shell.pixies.pixies,
-            teams: shell.pixies.teams)
+            group: shell.chatPixies.group(session: chat.id),
+            agents: shell.activity.agents(session: chat.id), pixies: shell.pixies.pixies,
+            teams: shell.pixies.teams, chats: spawned,
+            chatsOpen: shell.foldedRows[Self.chatsFoldKey(chat.id)] ?? true)
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
-                    ChatTreeLine(chat: chat, row: row)
+                    ChatTreeLine(chat: chat.id, row: row)
                 }
             }
             // The tree's line starts under the centre of the chat's status mark slot.
@@ -25,6 +31,10 @@ struct ChatTreeView: View {
             .padding(.bottom, 2)
         }
     }
+
+    /// The key of a chat's "Chats" fold, kept with the shell's other folds; open until the
+    /// user folds it.
+    static func chatsFoldKey(_ chat: String) -> String { "chats-\(chat)" }
 }
 
 private struct ChatTreeLine: View {
@@ -32,15 +42,17 @@ private struct ChatTreeLine: View {
     let row: ChatTreeRow
     @Environment(Shell.self) private var shell
     @Environment(\.revealsHoverControls) private var reveal
+    @Environment(\.reducedMotion) private var reduceMotion
     @State private var hovering = false
     @FocusState private var focus: RowFocus?
     /// The width of a row's sprite, spinner or team icon, so names line up.
     private static let icon = 16.0
 
     var body: some View {
-        let group = if case .group = row.kind { true } else { false }
+        let group = isGroup
         let controls =
-            (hovering || reveal || focus != nil) && (sendAway != nil || stoppable != nil)
+            (hovering || reveal || focus != nil)
+            && (sendAway != nil || stoppable != nil || spawned != nil)
         HStack(spacing: 0) {
             TreeGuides(guides: row.guides, isLast: row.isLast)
                 .frame(width: TreeGuides.step * Double(row.depth + 1))
@@ -55,7 +67,7 @@ private struct ChatTreeLine: View {
                 )
                 .overlay(alignment: .trailing) {
                     if controls {
-                        if let sendAway {
+                        if sendAway != nil || spawned != nil {
                             RowActionsMenu(title: title) { actions }
                                 .focused($focus, equals: .control)
                                 .padding(.trailing, 2)
@@ -67,32 +79,63 @@ private struct ChatTreeLine: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .pointerStyle(target == nil ? nil : .link)
+                .pointerStyle(activatable ? .link : nil)
                 .onHover { hovering = $0 }
                 .onTapGesture(perform: open)
-                .keyboardActivatable(target != nil, perform: open)
+                .keyboardActivatable(activatable, perform: open)
                 .focused($focus, equals: .row)
         }
         .frame(height: group ? 20 : 24)
         .contextMenu { actions }
+        .modifier(SpawnedChatDrag(session: spawned))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibility)
-        .accessibilityAddTraits(target == nil ? [] : .isButton)
+        .accessibilityAddTraits(activatable ? .isButton : [])
         .accessibilityAction { open() }
         .accessibilityActions { actions }
         .help(help)
     }
 
-    private func open() {
-        if let target {
-            shell.openWork(target)
+    private var isGroup: Bool {
+        switch row.kind {
+        case .group, .chats: true
+        default: false
         }
     }
 
-    /// Send away for a pixie or team, Stop for a subagent: the hover controls' actions, for
-    /// the right-click menu and VoiceOver too.
+    private var activatable: Bool {
+        switch row.kind {
+        case .chats, .chat: true
+        default: target != nil
+        }
+    }
+
+    private func open() {
+        switch row.kind {
+        case .chats(_, let open):
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
+                shell.foldedRows[ChatTreeView.chatsFoldKey(chat)] = !open
+            }
+        case .chat(let spawned):
+            let session = spawned.session
+            if session.repo == shell.project {
+                shell.openChat(session.id)
+            } else {
+                shell.reveal(chat: session.id, in: session.repo)
+            }
+        default:
+            if let target {
+                shell.openWork(target)
+            }
+        }
+    }
+
+    /// Send away for a pixie or team, a chat row's actions for a started chat, Stop for a
+    /// subagent: the hover controls' actions, for the right-click menu and VoiceOver too.
     @ViewBuilder private var actions: some View {
-        if let sendAway {
+        if let spawned {
+            ChatActions(session: spawned)
+        } else if let sendAway {
             Button {
                 shell.sendAway(sendAway, from: chat, name: title)
             } label: {
@@ -165,6 +208,24 @@ private struct ChatTreeLine: View {
                 Spacer(minLength: 4)
                 StateMark(state: state)
             }
+        case .chats(let title, let open):
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.ui(TypeSize.meta))
+                    .foregroundStyle(Palette.t3)
+                Image(systemName: Icon.chevron)
+                    .font(.system(size: 7, weight: .semibold))
+                    .rotationEffect(.degrees(open ? 0 : -90))
+                    .foregroundStyle(Palette.t3)
+            }
+        case .chat(let spawned):
+            HStack(spacing: 6) {
+                StatusMark(tone: spawned.tone, slot: false)
+                    .frame(width: Self.icon)
+                Text(spawned.session.shownTitle)
+                    .foregroundStyle(
+                        shell.projectState.layout.rowState(of: spawned.session.id).titleColor)
+            }
         case .subagent(let agent):
             HStack(spacing: 6) {
                 Fireflies(height: 9)
@@ -189,7 +250,13 @@ private struct ChatTreeLine: View {
         case .team(let team, _, let entry):
             .team(session: chat, teamID: team.id, members: entry.members.map(\.pixieID))
         case .subagent(let agent): .subagent(session: chat, toolUseID: agent.id)
+        case .chats, .chat: nil
         }
+    }
+
+    /// A started chat's session: a normal chat, with a chat row's actions.
+    private var spawned: Session? {
+        if case .chat(let spawned) = row.kind { spawned.session } else { nil }
     }
 
     /// A subagent can be stopped by its Agent call; the turn goes on.
@@ -211,6 +278,8 @@ private struct ChatTreeLine: View {
         case .pixie(let pixie, _), .member(let pixie, _, _, _): pixie.name
         case .team(let team, _, _): team.name
         case .subagent(let agent): agent.name
+        case .chats: "Chats"
+        case .chat(let spawned): spawned.session.title
         }
     }
 
@@ -223,15 +292,43 @@ private struct ChatTreeLine: View {
         case .member(let pixie, let leader, let state, _):
             "\(pixie.name)\(leader ? ", leader" : ""), \(ChatTree.label(of: state))"
         case .subagent(let agent): "Subagent \(agent.name), working"
+        case .chats(let title, let open): "\(title), \(open ? "open" : "folded")"
+        case .chat(let spawned):
+            "\(spawned.session.title), \(shell.statusLabel(of: spawned.session))"
         }
     }
 
     private var help: String {
         switch row.kind {
         case .group: ""
+        case .chats(_, let open):
+            open ? "Hide the chats this chat started" : "Show the chats this chat started"
+        case .chat(let spawned): "Open \(spawned.session.title)"
         case .subagent(let agent):
             "\(agent.name): \(agent.description ?? "working"). Click to read its transcript."
         default: "Open \(title)'s work in this chat"
+        }
+    }
+}
+
+/// A started chat's row drags into the workspace as a chat row does, to open it beside the
+/// others; a chat of another project does not.
+private struct SpawnedChatDrag: ViewModifier {
+    let session: Session?
+    @Environment(Shell.self) private var shell
+
+    func body(content: Content) -> some View {
+        if let session, session.repo == shell.project {
+            content
+                .onDrag {
+                    shell.dragging = .chat(session.id)
+                    return .chat(session.id)
+                } preview: {
+                    DragGhost(title: session.title, tone: shell.tone(of: session))
+                }
+                .opacity(shell.dragging == .chat(session.id) ? 0.45 : 1)
+        } else {
+            content
         }
     }
 }

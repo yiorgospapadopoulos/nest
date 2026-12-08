@@ -240,6 +240,16 @@ A run can use git as it needs, commits and merges included, and can make a workt
 
 Autopilot cannot be turned on while the agent's background tasks run, a dev server for example: the run they keep open has none of Autopilot's limits, so stop them first. For the same reason, once **Pixies and subagents can push** is switched off, a chat's next message closes a run its background tasks kept open, which stops them.
 
+## Chats that start chats
+
+Any chat you start can run other chats. Ask it to split a plan into parts and it proposes one chat for each part, with its task, project, engine, model, permission mode and place: its own worktree by default, or the project's folder if it says so. They all show on one card in the chat, and nothing starts until you press **Start** there; **Don't start** starts none, and no rule, mode, Autopilot or pixie answers that card for you. A chat it starts cannot use a looser permission mode than its own.
+
+Each chat it starts shows as a live card in its chat (working, needs you, ready to review, done, failed or stopped) with Open and Stop, and in the sidebar under it, in a **Chats** group beside Pixies and Subagents that folds to one line such as "Chats · 2 working, 5 done". Those chats are ordinary chats: open one to read it, write to it, stop it or review its work. They sit under the chat that started them instead of in the list on their own, unless that chat is archived or closed.
+
+Each time one of them finishes, fails or is stopped, the chat that started it gets a "Chats you started have finished" message and goes on from there. Chats that finish while it is busy wait and come in one message once it is free, also after Nest restarts. It can also list and read your other chats, and send messages to, nudge, stop and close the chats it started (closing removes an empty worktree and keeps one with work).
+
+A chat started this way cannot start chats itself, and it pushes and opens or merges pull requests only while **Pixies and subagents can push** (Settings > Pixies) is on. **Chats a chat can start** in Settings > Agents sets how many of its chats one chat may have working at once: 7 by default, up to 20, and Off (`max_spawned_chats = 0` under `[limits]`) means no chat can start chats.
+
 ## Computer use
 
 A chat can see and use your Mac apps, the iOS Simulator, an Android emulator and a browser it shares with you. It works in the background: it reads each window's buttons and fields and acts on them directly, so your cursor, keyboard and front app stay yours. It is off until you turn it on in **Settings > Computer use**. Then any chat can use it, and asks you first when it needs an app.

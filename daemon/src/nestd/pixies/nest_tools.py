@@ -62,9 +62,6 @@ PLAN_STRICT: PermissionMode = "default"
 
 TRANSCRIPT_LIMIT = 40
 TRANSCRIPT_MAX = 200
-# Events read for one transcript call.
-TRANSCRIPT_PAGE = 1000
-_NEWEST = 2**62
 LIST_MAX = 100
 TEXT_MAX = 20_000
 REASON_MAX = 500
@@ -326,14 +323,7 @@ class _Tools:
         session = await self._chat(pixie, args)
         since = _number(args, "since", 0, None)
         limit = _number(args, "limit", 1, TRANSCRIPT_MAX) or TRANSCRIPT_LIMIT
-        if since is None:
-            events = await self._h.bus.session_events(session.id, 0, _NEWEST, TRANSCRIPT_PAGE)
-            return digest.transcript(session, digest.entries(events)[-limit:], None)
-        events = await self._h.bus.session_events(session.id, since, None, TRANSCRIPT_PAGE)
-        shown, more = digest.page(digest.entries(events), limit)
-        if more is None and len(events) == TRANSCRIPT_PAGE:
-            more = events[-1].id
-        return digest.transcript(session, shown, more)
+        return await digest.read(self._h.bus, session, since, limit, "read_transcript")
 
     async def list_inbox(self, args: Args) -> str:
         pixie = await self._pixie("list_inbox", "observe")

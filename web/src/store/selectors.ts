@@ -120,6 +120,8 @@ export interface ChatTree {
   pixies: GroupEntry[];
   // Its running subagents that are not pixies, each under the subagent that started it.
   subagents: AgentNode[];
+  // The chats it started (B177.8.1), oldest first; none while it is archived.
+  chats: Session[];
 }
 
 /** What a chat has working, for the tree under its row (B46). */
@@ -135,7 +137,87 @@ export function chatTree(state: State, sessionId: string): ChatTree {
     running
       .filter((a) => (a.parent != null && shown.has(a.parent) ? a.parent : null) === parent)
       .map((agent) => ({ agent, children: nodes(agent.id) }));
-  return { pixies, subagents: nodes(null) };
+  return { pixies, subagents: nodes(null), chats: startedChats(state, sessionId) };
+}
+
+/** The chats a live chat started, which nest under it instead of the list (B177.8.1). */
+function startedChats(state: State, sessionId: string): Session[] {
+  if (state.sessions[sessionId]?.archived_at !== null) return [];
+  return projectChats(state)
+    .filter((s) => s.started_by_session === sessionId && s.archived_at === null)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+}
+
+/** Who sent a message from another chat (B177.8.1): that chat's title, once it is known. */
+export function senderChat(state: State, id: string): string {
+  return state.sessions[id]?.title ?? "another chat";
+}
+
+/** Where a chat another chat started stands, as its card and its parent's tree say it. */
+export type StartedState =
+  "working" | "needs" | "review" | "done" | "failed" | "stopped" | "closed";
+
+export const STARTED_WORDS: Record<StartedState, string> = {
+  working: "Working",
+  needs: "Needs you",
+  review: "Ready to review",
+  done: "Done",
+  failed: "Failed",
+  stopped: "Stopped",
+  closed: "Closed",
+};
+
+// The same in a tree row's few letters.
+export const STARTED_SHORT: Record<StartedState, string> = {
+  working: "working",
+  needs: "needs you",
+  review: "to review",
+  done: "done",
+  failed: "failed",
+  stopped: "stopped",
+  closed: "closed",
+};
+
+export const STARTED_TONES: Record<StartedState, Tone> = {
+  working: "run",
+  needs: "wait",
+  review: "rev",
+  done: "done",
+  failed: "fail",
+  stopped: "int",
+  closed: "done",
+};
+
+const ASKS = new Set<Approval["kind"]>(["permission", "question", "plan"]);
+
+export function startedState(session: Session, pending: Approval[]): StartedState {
+  if (session.state === "waiting" || pending.some((a) => ASKS.has(a.kind))) return "needs";
+  switch (session.state) {
+    case "starting":
+    case "running":
+      return "working";
+    case "failed":
+      return "failed";
+    case "interrupted":
+      return "stopped";
+    case "closed":
+      return "closed";
+    default:
+      return pending.some((a) => a.kind === "review" || a.kind === "merge") ? "review" : "done";
+  }
+}
+
+// The summary's order and words; a closed chat counts as done.
+const SUMMARY: StartedState[] = ["working", "needs", "review", "done", "failed", "stopped"];
+
+/** "2 working, 5 done": the started chats counted by state, zero counts left out. */
+export function startedSummary(states: StartedState[]): string {
+  const counted = states.map((s) => (s === "closed" ? "done" : s));
+  return SUMMARY.flatMap((state) => {
+    const count = counted.filter((s) => s === state).length;
+    const word = state === "needs" && count > 1 ? "need you" : STARTED_SHORT[state];
+    return count === 0 ? [] : [`${String(count)} ${word}`];
+  }).join(", ");
 }
 
 /**
@@ -278,7 +360,13 @@ export function chatList(state: State, repo: string): ChatList {
     (a, b) =>
       lastActivity(b).localeCompare(lastActivity(a)) || entryId(b).localeCompare(entryId(a)),
   );
-  const live = entries.filter((e) => !archived(e));
+  // A chat another chat started shows under that chat instead, while it is listed here.
+  const listed = new Set(entries.filter((e) => !archived(e)).map(entryId));
+  const live = entries.filter(
+    (e) =>
+      !archived(e) &&
+      !(e.session?.started_by_session != null && listed.has(e.session.started_by_session)),
+  );
   return {
     pinned: live.filter((e) => e.session?.pinned === true),
     chats: live.filter((e) => e.session?.pinned !== true),

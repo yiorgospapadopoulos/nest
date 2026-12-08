@@ -585,6 +585,29 @@ import Testing
         #expect(store.settings?.canPush == false)
     }
 
+    /// The PUT replaces the whole section: changing one limit must send the other back.
+    @Test func changingOneLimitKeepsTheOther() async throws {
+        api.set { $0.limitSettings = LimitSettings(canPush: false, maxSpawnedChats: 3) }
+        let store = LimitSettingsStore(api: api)
+        try await store.update { $0.canPush = true }
+        #expect(
+            api.state.withLock { $0.limitSettings }
+                == LimitSettings(canPush: true, maxSpawnedChats: 3))
+        try await store.update { $0.maxSpawnedChats = 0 }
+        #expect(
+            api.state.withLock { $0.limitSettings }
+                == LimitSettings(canPush: true, maxSpawnedChats: 0))
+    }
+
+    @Test func limitsFromAnOlderDaemonStartSevenChats() throws {
+        let old = Fixture.decode(LimitSettings.self, json: #"{"can_push": true}"#)
+        #expect(old == LimitSettings(canPush: true, maxSpawnedChats: 7))
+        let new = Fixture.decode(
+            LimitSettings.self, json: #"{"can_push": false, "max_spawned_chats": 2}"#)
+        #expect(new.maxSpawnedChats == 2)
+        #expect(Fixture.json(new).contains(#""max_spawned_chats":2"#))
+    }
+
     @Test func thePixieReportLevelSavesTheWholeRulesAndRestoresARefusal() async throws {
         api.set {
             $0.notificationRules = NotificationRules(fields: ["vapid_subject": .string("x")])

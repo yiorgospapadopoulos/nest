@@ -60,6 +60,8 @@ The left bar lists the project's chats, newest activity first, with a coloured d
 
 Open up to four chats side by side, each in its own pane, and drag a pane to split the space another way. Every pane shows what its agent is doing live: what it thought about, which files it read, what it ran, and how long it has been working. The usage meter at the top right shows how much of your plan's 5-hour and weekly limits is used.
 
+A chat can also run chats of its own: ask it to split a plan into parts and it proposes a chat for each, in its own worktree. Nothing starts until you press Start on its card. It wakes up each time one of them finishes, and they sit under it in the sidebar, where you open any of them like any other chat.
+
 <p align="center">
   <img src="docs/images/workspace.png" alt="Four chats running side by side" width="860">
 </p>

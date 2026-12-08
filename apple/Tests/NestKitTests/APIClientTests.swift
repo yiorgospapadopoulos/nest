@@ -621,7 +621,7 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
             #expect(settings.canPush)
         },
         RouteCase(
-            "PUT", "/api/limits/settings", body: #"{"can_push":true}"#,
+            "PUT", "/api/limits/settings", body: #"{"can_push":true,"max_spawned_chats":7}"#,
             response: #"{"can_push": true}"#
         ) { _ = try await $0.updateLimitSettings(LimitSettings(canPush: true)) },
         RouteCase(

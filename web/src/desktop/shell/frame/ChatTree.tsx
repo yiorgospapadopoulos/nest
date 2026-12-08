@@ -2,12 +2,21 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import type { CallState, GroupEntry, Pixie, Session } from "../../../api/types.ts";
 import { useStopTask } from "../../../screens/chat/useStopTask.ts";
 import { useStore } from "../../../store/context.ts";
-import { chatTree, type AgentNode } from "../../../store/selectors.ts";
+import {
+  chatTree,
+  pendingFor,
+  STARTED_SHORT,
+  STARTED_TONES,
+  startedState,
+  startedSummary,
+  type AgentNode,
+} from "../../../store/selectors.ts";
 import { leaderColor } from "../../../transcript/mentions.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Sprite, TeamFace } from "../../pixies/Sprite.tsx";
 import { Menu } from "../../ui/Menu.tsx";
+import { useRowOpen } from "./foldRows.ts";
 
 /** Whose work a tree row opens: a pixie (or a team's member), or a whole team. */
 export type WorkOf = { pixie: string } | { team: string };
@@ -22,6 +31,9 @@ const WORDS: Record<CallState, string> = {
 // One level of the tree's lines, in px (TreeGuides.step).
 const STEP = 12;
 
+// The Chats group starts folded with more chats than this.
+const OPEN_UP_TO = 3;
+
 interface Node {
   key: string;
   group: boolean;
@@ -29,6 +41,8 @@ interface Node {
   label: string;
   help?: string;
   open?: () => void;
+  // A group that folds: whether it is open, and its toggle.
+  fold?: { open: boolean; toggle: () => void };
   actions?: ReactNode;
   children: Node[];
 }
@@ -55,19 +69,22 @@ interface Props {
   session: Session;
   onOpenAgent: (toolUseId: string) => void;
   onOpenWork: (who: WorkOf) => void;
+  onOpenChat: (sessionId: string) => void;
 }
 
 /**
  * The tree under a chat in the sidebar, as the Mac's ChatTreeView (B46): "Pixies" with the
- * pixies and teams the chat called, then "Subagents" with those still working, joined by
- * tree lines. A row opens its work; on hover a pixie's or team's "…" has Send away, and a
- * subagent has Stop.
+ * pixies and teams the chat called, then "Subagents" with those still working, then
+ * "Chats" with the chats it started (B177.8.1), folding to a count of their states; all
+ * joined by tree lines. A row opens its work or chat; on hover a pixie's or team's "…" has
+ * Send away, and a working subagent or chat has Stop.
  */
-export function ChatTree({ session, onOpenAgent, onOpenWork }: Props) {
+export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props) {
   const { state, actions } = useStore();
   const stopper = useStopTask(session.id);
-  const { pixies, subagents } = chatTree(state, session.id);
-  if (pixies.length === 0 && subagents.length === 0) return null;
+  const { pixies, subagents, chats } = chatTree(state, session.id);
+  const [chatsOpen, toggleChats] = useRowOpen(`started-${session.id}`, chats.length <= OPEN_UP_TO);
+  if (pixies.length === 0 && subagents.length === 0 && chats.length === 0) return null;
   const live = ["starting", "running", "waiting"].includes(session.state);
 
   const sendAway = (entry: GroupEntry, name: string) => (
@@ -230,6 +247,45 @@ export function ChatTree({ session, onOpenAgent, onOpenWork }: Props) {
     };
   };
 
+  const started = chats.map((chat) => ({
+    chat,
+    state: startedState(chat, pendingFor(state, chat.id)),
+  }));
+  const chatNodes = started.map(({ chat, state: at }): Node => {
+    const word = STARTED_SHORT[at];
+    return {
+      key: `chat-${chat.id}`,
+      group: false,
+      label: `Chat ${chat.title}, ${word}`,
+      help: `${chat.title}, ${word}`,
+      open: () => {
+        onOpenChat(chat.id);
+      },
+      actions:
+        at === "working" ? (
+          <button
+            className="fr-stop"
+            title="Stop"
+            aria-label={`Stop ${chat.title}`}
+            onClick={() => void actions.interrupt(chat.id)}
+          >
+            <Icon name="stop" />
+          </button>
+        ) : undefined,
+      content: (
+        <>
+          <span className="fr-tic" aria-hidden="true">
+            <span className={`dot s-${STARTED_TONES[at]}`} />
+          </span>
+          <span className="fr-tname">{chat.title}</span>
+          <span className="grow" />
+          {at === "working" && <Fireflies size={9} />}
+        </>
+      ),
+      children: [],
+    };
+  });
+
   const roots: Node[] = [];
   if (pixies.length > 0) {
     roots.push({
@@ -247,6 +303,17 @@ export function ChatTree({ session, onOpenAgent, onOpenWork }: Props) {
       label: "Subagents",
       content: "Subagents",
       children: agentNodes(subagents),
+    });
+  }
+  if (chats.length > 0) {
+    const summary = startedSummary(started.map((s) => s.state));
+    roots.push({
+      key: "chats",
+      group: true,
+      label: chatsOpen ? "Chats" : `Chats, ${summary}`,
+      content: chatsOpen ? "Chats" : `Chats · ${summary}`,
+      fold: { open: chatsOpen, toggle: toggleChats },
+      children: chatsOpen ? chatNodes : [],
     });
   }
   return (
@@ -286,7 +353,17 @@ function TreeLine({ line }: { line: Line }) {
           d={`M${String(elbow)} 0V${String(line.last ? mid : height)}M${String(elbow)} ${String(mid)}H${String(elbow + STEP - 3)}`}
         />
       </svg>
-      {node.group ? (
+      {node.fold !== undefined ? (
+        <button
+          className="fr-tgroup fr-tfold"
+          aria-expanded={node.fold.open}
+          aria-label={node.label}
+          onClick={node.fold.toggle}
+        >
+          <Icon name="chevr" />
+          <span>{node.content}</span>
+        </button>
+      ) : node.group ? (
         <span className="fr-tgroup">{node.content}</span>
       ) : (
         <span className={hovering ? "fr-trow on" : "fr-trow"}>
