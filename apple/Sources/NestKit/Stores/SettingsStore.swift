@@ -16,6 +16,7 @@ public final class SettingsStore {
     enum Key {
         static let theme = "appearance.theme"
         static let accent = "appearance.accent"
+        static let paneGrid = "workspace.paneGrid"
         static let notifications = "notifications."
         static let automatedChats = "claudeChats.showAutomated"
         static let backgroundImage = "appearance.background.image"
@@ -36,6 +37,10 @@ public final class SettingsStore {
     /// Colors primary buttons, selection and focus.
     public var accent: AccentName {
         didSet { save(accent.rawValue, Key.accent) }
+    }
+    /// How many panes opening by click builds up to: 2×2 (default, up to 4) or 3×3 (up to 9).
+    public var paneGrid: PaneGrid {
+        didSet { save(paneGrid.rawValue, Key.paneGrid) }
     }
     /// List Claude Code chats that scripts and tools started, not only the user's own.
     public var showAutomatedChats: Bool {
@@ -95,6 +100,7 @@ public final class SettingsStore {
         self.store = store
         theme = store.string(forKey: Key.theme).flatMap(ThemeMode.init) ?? .auto
         accent = store.string(forKey: Key.accent).flatMap(AccentName.init) ?? .graphite
+        paneGrid = store.string(forKey: Key.paneGrid).flatMap(PaneGrid.init) ?? .twoByTwo
         showAutomatedChats = store.string(forKey: Key.automatedChats) == "on"
         chatBackground = Self.loadChatBackground(from: store)
         sidebarWidth = SidebarWidth.stored(store.string(forKey: Key.sidebarWidth))

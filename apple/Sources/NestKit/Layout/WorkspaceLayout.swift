@@ -12,6 +12,35 @@ public enum DropSide: Sendable, Hashable {
     case left, right, top, bottom
 }
 
+/// The workspace's pane grid size: how many columns and rows opening panes builds up to.
+public enum PaneGrid: String, Sendable, Hashable, CaseIterable {
+    case twoByTwo = "2x2"
+    case threeByThree = "3x3"
+
+    public var columns: Int {
+        switch self {
+        case .twoByTwo: 2
+        case .threeByThree: 3
+        }
+    }
+
+    public var rows: Int {
+        switch self {
+        case .twoByTwo: 2
+        case .threeByThree: 3
+        }
+    }
+
+    public var maximumPanes: Int { columns * rows }
+
+    public var label: String {
+        switch self {
+        case .twoByTwo: "2×2"
+        case .threeByThree: "3×3"
+        }
+    }
+}
+
 /// The workspace's split tree: leaves are chat ids, splits divide their space by `ratio`
 /// (the first child's share).
 public indirect enum LayoutNode: Sendable, Hashable {
@@ -25,6 +54,75 @@ public indirect enum LayoutNode: Sendable, Hashable {
         case .leaf(let id): [id]
         case .split(_, _, _, let first, let second): first.leaves + second.leaves
         }
+    }
+
+    /// How many side-by-side columns this subtree spans at its widest.
+    var columnCount: Int {
+        switch self {
+        case .leaf: 1
+        case .split(_, .row, _, let first, let second): first.columnCount + second.columnCount
+        case .split(_, .column, _, let first, let second):
+            max(first.columnCount, second.columnCount)
+        }
+    }
+
+    /// How many stacked rows this subtree spans at its tallest.
+    var rowCount: Int {
+        switch self {
+        case .leaf: 1
+        case .split(_, .column, _, let first, let second): first.rowCount + second.rowCount
+        case .split(_, .row, _, let first, let second): max(first.rowCount, second.rowCount)
+        }
+    }
+
+    /// Whether this subtree contains `target`.
+    func containsLeaf(_ target: String) -> Bool {
+        switch self {
+        case .leaf(let id): id == target
+        case .split(_, _, _, let first, let second):
+            first.containsLeaf(target) || second.containsLeaf(target)
+        }
+    }
+
+    /// Whether this subtree has no horizontal (`.row`) splits inside it.
+    var isColumnStack: Bool {
+        switch self {
+        case .leaf: true
+        case .split(_, .row, _, _, _): false
+        case .split(_, .column, _, let first, let second):
+            first.isColumnStack && second.isColumnStack
+        }
+    }
+
+    /// The number of stacked rows in the column stack containing `target`.
+    func columnStackRows(containing target: String) -> Int? {
+        guard containsLeaf(target) else { return nil }
+        if isColumnStack {
+            return rowCount
+        }
+        guard case .split(_, _, _, let first, let second) = self else { return nil }
+        return first.columnStackRows(containing: target)
+            ?? second.columnStackRows(containing: target)
+    }
+
+    /// Appends `pane` at the bottom of the column stack containing `target`, giving each
+    /// row in that stack an equal share of its height.
+    func appendingToColumnStack(containing target: String, pane: String, splitID: Int) -> LayoutNode
+    {
+        guard containsLeaf(target) else { return self }
+        if isColumnStack {
+            let rows = rowCount
+            return .split(
+                id: splitID, direction: .column, ratio: Double(rows) / Double(rows + 1),
+                first: self, second: .leaf(pane))
+        }
+        guard case .split(let id, let direction, let ratio, let first, let second) = self else {
+            return self
+        }
+        return .split(
+            id: id, direction: direction, ratio: ratio,
+            first: first.appendingToColumnStack(containing: target, pane: pane, splitID: splitID),
+            second: second.appendingToColumnStack(containing: target, pane: pane, splitID: splitID))
     }
 
     func removing(_ chat: String) -> LayoutNode? {
@@ -194,9 +292,9 @@ public enum OpenOutcome: Sendable, Equatable {
     case replaced(String)
 }
 
-/// One project's split workspace of up to four chats.
+/// One project's split workspace of up to `grid.maximumPanes` chats (4 in 2×2, 9 in 3×3).
 public struct WorkspaceLayout: Sendable, Hashable {
-    public static let maximumPanes = 4
+    public static let maximumPanes = PaneGrid.twoByTwo.maximumPanes
     public static let minimumPaneWidth = 280.0
     public static let minimumPaneHeight = 180.0
     /// The divider between two panes (B93: panes sit edge to edge).
@@ -248,11 +346,13 @@ public struct WorkspaceLayout: Sendable, Hashable {
         return paneFrames(in: size).first { $0.frame.contains(point) }?.chat
     }
 
-    /// Opens a chat by click: focus it if open; otherwise add it next to the largest pane
-    /// (to its right when both halves stay wide enough to read, else below it); when four are open,
-    /// the last pane in reading order shows it instead.
+    /// Opens a chat by click: focus it if open; otherwise build a balanced grid up to
+    /// `grid` (2×2 by default: 1 → 2 side-by-side → 2×2; 3×3: 1 → 2×1 → 2×2 → 3×2 → 3×3).
+    /// When the grid is full, the last pane in reading order shows it instead.
     @discardableResult
-    public mutating func open(_ chat: String, in size: CGSize) -> OpenOutcome {
+    public mutating func open(
+        _ chat: String, in size: CGSize, grid: PaneGrid = .twoByTwo
+    ) -> OpenOutcome {
         if contains(chat) {
             focused = chat
             if maximized != nil {
@@ -265,36 +365,64 @@ public struct WorkspaceLayout: Sendable, Hashable {
             focused = chat
         }
         let open = leaves
-        if open.count >= Self.maximumPanes {
+        if open.count >= grid.maximumPanes {
             let last = open[open.count - 1]
             root = root?.replacingLeaf(last, with: .leaf(chat))
             return .replaced(last)
         }
-        guard root != nil else {
-            root = .leaf(chat)
+        guard let root else {
+            self.root = .leaf(chat)
+            return .added
+        }
+        if let maximized {
+            insert(chat, at: maximized, side: .right)
+            return .added
+        }
+        if open.count == 1 {
+            let halfWidth = (size.width - Self.gutter) / 2
+            let side: DropSide = halfWidth >= Self.minimumSideBySideWidth ? .right : .bottom
+            insert(chat, at: open[0], side: side)
             return .added
         }
         let frames = paneFrames(in: size)
-        let target =
-            maximized.flatMap { id in frames.first { $0.chat == id } }
-            ?? frames.max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }!
-        let halfWidth = (target.frame.width - Self.gutter) / 2
-        let wide = maximized != nil || halfWidth >= Self.minimumSideBySideWidth
-        insert(chat, at: target.chat, side: wide ? .right : .bottom)
+        let target = frames.reduce(frames[0]) { best, candidate in
+            let bestArea = best.frame.width * best.frame.height
+            let area = candidate.frame.width * candidate.frame.height
+            return area > bestArea * 1.01 ? candidate : best
+        }
+        let cols = root.columnCount
+        let rows = root.rowCount
+        let targetColRows = root.columnStackRows(containing: target.chat) ?? 1
+
+        if cols > 1 && target.frame.width > (size.width / Double(cols)) * 1.25 {
+            insert(chat, at: target.chat, side: .right)
+        } else if targetColRows < rows {
+            appendRow(inColumnOf: target.chat, pane: chat)
+        } else if cols >= 2 && rows == 1 && targetColRows < grid.rows {
+            appendRow(inColumnOf: target.chat, pane: chat)
+        } else if cols < grid.columns {
+            appendColumn(pane: chat, existingColumns: cols)
+        } else if targetColRows < grid.rows {
+            appendRow(inColumnOf: target.chat, pane: chat)
+        } else {
+            insert(chat, at: target.chat, side: .bottom)
+        }
         return .added
     }
 
     /// Adds a pane next to `target` without taking the focus (B108): to its right when both
-    /// halves stay wide enough to read, else below it. When four are open, the last pane in
-    /// reading order other than `target` shows it instead. Without `target` open it opens
-    /// as a click would.
-    public mutating func place(_ pane: String, beside target: String, in size: CGSize) {
+    /// halves stay wide enough to read and the grid has room for another column, else below it.
+    /// When the grid is full, the last pane in reading order other than `target` shows it instead.
+    /// Without `target` open it opens as a click would.
+    public mutating func place(
+        _ pane: String, beside target: String, in size: CGSize, grid: PaneGrid = .twoByTwo
+    ) {
         guard !contains(pane) else { return }
         guard contains(target) else {
-            open(pane, in: size)
+            open(pane, in: size, grid: grid)
             return
         }
-        if leaves.count >= Self.maximumPanes {
+        if leaves.count >= grid.maximumPanes {
             replace(leaves.last { $0 != target }!, with: pane)
             // The replaced pane had the focus: it goes to the chat, not the new pane.
             if focused == pane {
@@ -303,16 +431,20 @@ public struct WorkspaceLayout: Sendable, Hashable {
             return
         }
         let frame = paneFrames(in: size).first { $0.chat == target }!.frame
+        let cols = root?.columnCount ?? 1
         let wide =
-            maximized != nil || (frame.width - Self.gutter) / 2 >= Self.minimumSideBySideWidth
+            maximized != nil
+            || (cols < grid.columns
+                && (frame.width - Self.gutter) / 2 >= Self.minimumSideBySideWidth)
         insert(pane, at: target, side: wide ? .right : .bottom)
     }
 
     /// Drops a chat onto a pane: splits the target on `side`. A chat that is not open yet
-    /// replaces the target when four are open. Dropping into an empty workspace opens it.
+    /// replaces the target when the grid is full. Dropping into an empty workspace opens it.
     @discardableResult
-    public mutating func drop(_ chat: String, onto target: String?, side: DropSide) -> OpenOutcome?
-    {
+    public mutating func drop(
+        _ chat: String, onto target: String?, side: DropSide, grid: PaneGrid = .twoByTwo
+    ) -> OpenOutcome? {
         guard root != nil else {
             root = .leaf(chat)
             focused = chat
@@ -320,7 +452,7 @@ public struct WorkspaceLayout: Sendable, Hashable {
         }
         guard let target, chat != target, contains(target) else { return nil }
         defer { focus(chat) }
-        if !contains(chat) && leaves.count >= Self.maximumPanes {
+        if !contains(chat) && leaves.count >= grid.maximumPanes {
             replace(target, with: chat)
             return .replaced(target)
         }
@@ -420,9 +552,28 @@ public struct WorkspaceLayout: Sendable, Hashable {
         root = root?.settingRatio(clamped, of: id)
     }
 
-    private mutating func insert(_ chat: String, at target: String, side: DropSide) {
+    private mutating func takeSplitID() -> Int {
         let id = nextSplitID
         nextSplitID += 1
+        return id
+    }
+
+    private mutating func appendColumn(pane: String, existingColumns: Int) {
+        guard let current = root else { return }
+        let id = takeSplitID()
+        root = .split(
+            id: id, direction: .row,
+            ratio: Double(existingColumns) / Double(existingColumns + 1),
+            first: current, second: .leaf(pane))
+    }
+
+    private mutating func appendRow(inColumnOf target: String, pane: String) {
+        let id = takeSplitID()
+        root = root?.appendingToColumnStack(containing: target, pane: pane, splitID: id)
+    }
+
+    private mutating func insert(_ chat: String, at target: String, side: DropSide) {
+        let id = takeSplitID()
         let direction: SplitDirection = side == .left || side == .right ? .row : .column
         let first = side == .left || side == .top
         root = root?.replacingLeaf(

@@ -5,7 +5,7 @@ public enum DropZone: Sendable, Hashable {
     /// The workspace is empty: the chat opens there.
     case open
     case split(DropSide)
-    /// Four chats are open: the dragged chat takes this pane.
+    /// The grid is full: the dragged chat takes this pane.
     case replace
     /// A pane dragged by its header trades places with this one.
     case swap
@@ -24,11 +24,16 @@ public enum DropZone: Sendable, Hashable {
         public var isDraggedChat: Bool
         public var draggedIsOpen: Bool
         public var openCount: Int
+        public var maximumPanes: Int
 
-        public init(isDraggedChat: Bool, draggedIsOpen: Bool, openCount: Int) {
+        public init(
+            isDraggedChat: Bool, draggedIsOpen: Bool, openCount: Int,
+            maximumPanes: Int = WorkspaceLayout.maximumPanes
+        ) {
             self.isDraggedChat = isDraggedChat
             self.draggedIsOpen = draggedIsOpen
             self.openCount = openCount
+            self.maximumPanes = maximumPanes
         }
     }
 
@@ -44,7 +49,7 @@ public enum DropZone: Sendable, Hashable {
         if kind == .pane {
             return .swap
         }
-        if !target.draggedIsOpen && target.openCount >= WorkspaceLayout.maximumPanes {
+        if !target.draggedIsOpen && target.openCount >= target.maximumPanes {
             return .replace
         }
         let x = point.x / size.width
@@ -115,7 +120,8 @@ extension DropZone {
     /// a drop of `dragged` takes there; nil outside every pane, as over a gutter. Dropped
     /// on its own pane, the zone is `.none`: nothing happens.
     public static func hit(
-        at point: CGPoint, placements: [PanePlacement], dragged: String, kind: Kind
+        at point: CGPoint, placements: [PanePlacement], dragged: String, kind: Kind,
+        grid: PaneGrid = .twoByTwo
     ) -> DropHit? {
         guard let placement = placements.first(where: { $0.frame.contains(point) }) else {
             return nil
@@ -123,7 +129,8 @@ extension DropZone {
         let target = Target(
             isDraggedChat: placement.chat == dragged,
             draggedIsOpen: placements.contains { $0.chat == dragged },
-            openCount: placements.count)
+            openCount: placements.count,
+            maximumPanes: grid.maximumPanes)
         let local = CGPoint(
             x: point.x - placement.frame.minX, y: point.y - placement.frame.minY)
         let zone = zone(at: local, in: placement.frame.size, kind: kind, target: target)
