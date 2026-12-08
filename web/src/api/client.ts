@@ -62,6 +62,7 @@ import type {
   SendAwayBody,
   Approval,
   ApproveBody,
+  ClaimSharedFileBody,
   Attachment,
   ClaudeChat,
   CommandList,
@@ -259,6 +260,8 @@ export interface Api {
   resolveApproval(id: string, body: ResolveBody): Promise<Approval>;
   diff(sessionId: string): Promise<SessionDiff>;
   approve(sessionId: string, body: ApproveBody): Promise<Session>;
+  // Assign a held-back shared file in an in-place review to a chat, or hold it back (B177.3).
+  claimSharedFile(sessionId: string, body: ClaimSharedFileBody): Promise<SessionDiff>;
   feedback(sessionId: string, text: string): Promise<Session>;
   // The daemon reads the failing checks' logs with its own GitHub login and sends them in.
   ciFeedback(sessionId: string): Promise<unknown>;
@@ -274,7 +277,12 @@ export interface Api {
   issues(repo: string, show?: IssueShow, refresh?: boolean): Promise<IssueList>;
   rewindPreview(sessionId: string, eventId: number, restore?: Restore): Promise<RewindPreview>;
   // Restores the files, the conversation or both to before the user message `eventId`.
-  rewind(sessionId: string, eventId: number, restore?: Restore): Promise<RewindReply>;
+  rewind(
+    sessionId: string,
+    eventId: number,
+    restore?: Restore,
+    confirmShared?: boolean,
+  ): Promise<RewindReply>;
   // A new chat with the conversation before the user message `eventId`.
   fork(sessionId: string, eventId: number): Promise<ForkReply>;
   // Runs a `!` command in the chat's folder; 200 even when the command fails.
@@ -805,6 +813,10 @@ export class HttpApi implements Api {
     return this.json<Session>("POST", `${session(sessionId)}/approve`, body);
   }
 
+  claimSharedFile(sessionId: string, body: ClaimSharedFileBody) {
+    return this.json<SessionDiff>("POST", `${session(sessionId)}/shared-files`, body);
+  }
+
   feedback(sessionId: string, text: string) {
     return this.json<Session>("POST", `${session(sessionId)}/feedback`, { text });
   }
@@ -843,10 +855,11 @@ export class HttpApi implements Api {
     );
   }
 
-  rewind(sessionId: string, eventId: number, restore: Restore = "code") {
+  rewind(sessionId: string, eventId: number, restore: Restore = "code", confirmShared = false) {
     return this.json<RewindReply>("POST", `${session(sessionId)}/rewind`, {
       message: eventId,
       restore,
+      ...(confirmShared ? { confirm_shared: true } : {}),
     });
   }
 

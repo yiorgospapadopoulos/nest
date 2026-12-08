@@ -135,6 +135,22 @@ describe("reviewOf", () => {
       deletions: 19,
       paths: ["a.css", "b.tsx", "c.tsx"],
       summary: "Raised contrast",
+      sharedPaths: [],
+      heldBackPaths: [],
+    });
+    expect(
+      reviewOf(
+        review({
+          payload: {
+            paths: ["a.css"],
+            shared_paths: ["a.css"],
+            held_back_paths: ["a.css"],
+          },
+        }),
+      ),
+    ).toMatchObject({
+      sharedPaths: ["a.css"],
+      heldBackPaths: ["a.css"],
     });
     expect(reviewOf(review({ payload: { paths: ["a", 1] } })).paths).toEqual(["a"]);
   });

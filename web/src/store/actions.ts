@@ -14,6 +14,7 @@ import type {
   AgentWork,
   Approval,
   ApproveBody,
+  ClaimSharedFileBody,
   ArtifactAnswer,
   ArtifactContent,
   AskStatus,
@@ -973,8 +974,13 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       sessionId: string,
       eventId: number,
       restore: Restore,
+      confirmShared = false,
     ): Promise<RewindReply | null> {
-      const done = await attempt(() => api.rewind(sessionId, eventId, restore));
+      const done = await attempt(() =>
+        confirmShared
+          ? api.rewind(sessionId, eventId, restore, true)
+          : api.rewind(sessionId, eventId, restore),
+      );
       if (done !== null) toast(RESTORED[restore]);
       return done;
     },
@@ -1455,6 +1461,10 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
 
     diff(sessionId: string): Promise<SessionDiff | null> {
       return attempt(() => api.diff(sessionId));
+    },
+
+    claimSharedFile(sessionId: string, body: ClaimSharedFileBody): Promise<SessionDiff | null> {
+      return attempt(() => api.claimSharedFile(sessionId, body));
     },
 
     /** Shows another usage period; `date` is a day in it, null for the current one. */

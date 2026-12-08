@@ -483,6 +483,21 @@ export interface Hunk {
   lines: DiffLine[];
 }
 
+/** Another open in-place chat, or the user ("You"), that also edited a file (B177.3). */
+export interface SharedFilePeer {
+  session_id: string | null;
+  title: string;
+}
+
+/** Shared-file state on an in-place review file (B177.3). */
+export interface SharedFileInfo {
+  others: SharedFilePeer[];
+  taken_by: string | null;
+  taken_by_title: string | null;
+  held_back: boolean;
+  content_oid: string;
+}
+
 export interface FileDiff {
   path: string;
   old_path: string | null;
@@ -494,6 +509,15 @@ export interface FileDiff {
   // A nested git repository inside the work: shown, but never committed (approval is refused).
   nested_repository: boolean;
   hunks: Hunk[];
+  // Present when another in-place chat or the user also edited this file before commit (B177.3).
+  shared?: SharedFileInfo | null;
+}
+
+/** Body of `POST /api/sessions/{id}/shared-files` (B177.3). */
+export interface ClaimSharedFileBody {
+  path: string;
+  owner_session_id: string | null;
+  expected_oid?: string | null;
 }
 
 export interface DiffStats {
@@ -749,6 +773,12 @@ export interface ApproveBody {
 export type Restore = "code" | "conversation" | "both";
 
 /** What rewinding to before a message would do (`GET .../rewind?message=&restore=`). */
+/** A file whose rewind would undo another open chat's or the user's edit (B177.3). */
+export interface SharedRewindFile {
+  path: string;
+  others: SharedFilePeer[];
+}
+
 export interface RewindPreview {
   can_rewind: boolean;
   // The paths, or only how many (the SDK reports paths; a count is accepted too).
@@ -757,6 +787,8 @@ export interface RewindPreview {
   deletions: number;
   // Why it cannot be done, when it cannot.
   error: string | null;
+  // Files where restoring would undo another chat's or the user's edit (B177.3).
+  shared_files?: SharedRewindFile[];
 }
 
 /** What a rewind did; `text` and `attachments` are the rewound message, for the composer. */
