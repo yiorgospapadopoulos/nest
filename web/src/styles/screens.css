@@ -2901,6 +2901,35 @@ div.pxr:active {
   font-size: var(--fs-label);
   color: var(--t2);
 }
+/* The Chats group's header (B177.8.1): a tap folds it to a count of its chats' states. */
+.ctree > li.ctchats {
+  --ct-mid: 22px;
+}
+.ctfold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.ctfold .cv {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  transition: transform 0.2s;
+  transform: rotate(-90deg);
+}
+.ctfold[aria-expanded="true"] .cv {
+  transform: none;
+}
 .ctr {
   display: flex;
   align-items: center;

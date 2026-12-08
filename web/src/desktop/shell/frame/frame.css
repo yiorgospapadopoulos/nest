@@ -1222,6 +1222,31 @@ html.desk .ewl {
   font-size: var(--fs-meta);
   color: var(--t3);
 }
+/* The Chats group's header folds it, to a count of its chats' states while closed. */
+.fr-tfold {
+  gap: 3px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-meta);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fr-tfold > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fr-tfold .ic {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  transition: transform 0.2s;
+}
+.fr-tfold[aria-expanded="true"] .ic {
+  transform: rotate(90deg);
+}
 .fr-trow {
   position: relative;
   flex: 1;

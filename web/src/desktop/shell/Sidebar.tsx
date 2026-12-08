@@ -21,8 +21,8 @@ const archivedOpen = new Set<string>();
 
 /**
  * The project's chats, as the Mac's sidebar: the project and its branch (with the branch
- * map under it while open), New chat, then Pinned, the chats with their pixie and subagent
- * trees, and the folded Archived. Collapsed, it is a rail of status dots that opens it.
+ * map under it while open), New chat, then Pinned, the chats with their trees of pixies,
+ * subagents and the chats they started, and the folded Archived. Collapsed, it is a rail of status dots that opens it.
  */
 export function Sidebar() {
   const shell = useShell();
@@ -120,6 +120,7 @@ function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; men
             onOpenWork={(who) => {
               shell.openPane(workPane(entry.session.id, who));
             }}
+            onOpenChat={shell.openChat}
           />
         )}
       </Fragment>
