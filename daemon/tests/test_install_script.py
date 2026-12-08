@@ -365,6 +365,8 @@ def test_set_up_from_the_mac_app_leaves_the_running_app_alone(tmp_path: Path) ->
     (app / "Info.plist").write_text("the running app", encoding="utf-8")
     applications.chmod(0o555)
     env = {**machine.env, "NEST_MAC_APP": str(app), "NEST_SETUP_BY_APP": "1"}
+    # The app's progress is read once a second while a download runs; these are local.
+    _write_program(Path(machine.env["PATH"].split(os.pathsep)[0]) / "sleep", "exit 0")
 
     try:
         result = replace(machine, env=env).run()
