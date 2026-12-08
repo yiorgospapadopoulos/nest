@@ -19,6 +19,7 @@ import {
   useMerge,
   useRestack,
 } from "../../screens/approvals/hooks.ts";
+import { waitingNote } from "../../screens/approvals/shared.ts";
 import { useStore } from "../../store/context.ts";
 import { engineName } from "../../store/selectors.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
@@ -480,11 +481,7 @@ function ReviewBody({ approval, style }: { approval: Approval; style: CardStyle 
         )}
       </div>
       {review.view.heldBackPaths.length > 0 && (
-        <p className="dc-ask-why">
-          {review.view.heldBackPaths.length === 1
-            ? "1 shared file held back until you pick a chat"
-            : `${String(review.view.heldBackPaths.length)} shared files held back until you pick a chat`}
-        </p>
+        <p className="dc-ask-why">{waitingNote(review.view.heldBackPaths.length)}</p>
       )}
       {style === "panel" && review.view.summary !== null && (
         <p className="dc-ask-t">{review.view.summary}</p>

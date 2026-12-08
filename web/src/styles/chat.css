@@ -3296,7 +3296,7 @@ p.fv-meta {
   font-weight: 500;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--fill);
+  background: var(--bg);
   color: var(--t2);
   white-space: nowrap;
 }
@@ -3310,18 +3310,15 @@ p.fv-meta {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 4px 12px;
   background: var(--wait-soft);
   font-size: 0.7647rem;
   color: var(--t2);
 }
-.dsharedbar select {
-  font-size: 0.7647rem;
-  color: var(--t1);
+.dsharedbar .ssel {
+  min-height: 44px;
+  max-width: 100%;
   background: var(--bg);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-sm);
-  padding: 4px 8px;
 }
 /* Ephemeral side-chat sheet on the phone (B177.8). */
 .sc-ib {

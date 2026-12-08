@@ -485,8 +485,12 @@ export interface Hunk {
   lines: DiffLine[];
 }
 
-/** Another open in-place chat, or the user ("You"), that also edited a file (B177.3). */
+/**
+ * Who else edited a file (B177.3): another open chat, the user (seen while no chat worked
+ * there) or someone Nest cannot place (B177.3.1).
+ */
 export interface SharedFilePeer {
+  kind: "chat" | "you" | "unknown";
   session_id: string | null;
   title: string;
 }
@@ -774,13 +778,13 @@ export interface ApproveBody {
 /** What a rewind restores (B59): the files, the conversation, or both. */
 export type Restore = "code" | "conversation" | "both";
 
-/** What rewinding to before a message would do (`GET .../rewind?message=&restore=`). */
-/** A file whose rewind would undo another open chat's or the user's edit (B177.3). */
+/** A file whose rewind would undo someone else's later edit (B177.3). */
 export interface SharedRewindFile {
   path: string;
   others: SharedFilePeer[];
 }
 
+/** What rewinding to before a message would do (`GET .../rewind?message=&restore=`). */
 export interface RewindPreview {
   can_rewind: boolean;
   // The paths, or only how many (the SDK reports paths; a count is accepted too).
@@ -789,7 +793,7 @@ export interface RewindPreview {
   deletions: number;
   // Why it cannot be done, when it cannot.
   error: string | null;
-  // Files where restoring would undo another chat's or the user's edit (B177.3).
+  // Files where restoring would undo someone else's later edit (B177.3).
   shared_files?: SharedRewindFile[];
 }
 

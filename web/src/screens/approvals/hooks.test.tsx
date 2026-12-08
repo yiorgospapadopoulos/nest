@@ -47,4 +47,48 @@ describe("useReview", () => {
       expect.objectContaining({ commit_message: "Ship it" }),
     );
   });
+
+  it("is ready again when a pick is answered after its review was updated (B177.3.1)", async () => {
+    const api = fakeApi();
+    api.diff.mockResolvedValue(diff());
+    let answer: (value: SessionDiff) => void = () => undefined;
+    api.claimSharedFile.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <StoreProvider
+        api={api}
+        connect={socketFactory().connect}
+        location={{ protocol: "http:", host: "x" }}
+      >
+        {children}
+      </StoreProvider>
+    );
+    const chat = session({ mode: "in_place" });
+    const { result, rerender } = renderHook(({ item }) => useReview(item, chat), {
+      wrapper,
+      initialProps: { item: review() },
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.ready).toBe(true);
+
+    let picking: Promise<void> = Promise.resolve();
+    act(() => {
+      picking = result.current.claimSharedFile("notes.md", "s2", "oid");
+    });
+    // The daemon updates the review in place while it saves the pick.
+    rerender({ item: review() });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      answer(diff());
+      await picking;
+    });
+    expect(result.current.ready).toBe(true);
+  });
 });

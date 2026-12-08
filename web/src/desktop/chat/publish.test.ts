@@ -232,7 +232,7 @@ describe("shared files in in-place reviews (B177.3)", () => {
           nested_repository: false,
           hunks: [],
           shared: {
-            others: [{ session_id: "s2", title: "Other chat" }],
+            others: [{ session_id: "s2", title: "Other chat", kind: "chat" }],
             taken_by: null,
             taken_by_title: null,
             held_back: true,
@@ -250,7 +250,7 @@ describe("shared files in in-place reviews (B177.3)", () => {
           nested_repository: false,
           hunks: [],
           shared: {
-            others: [{ session_id: null, title: "You" }],
+            others: [{ session_id: null, title: "You", kind: "you" }],
             taken_by: "s1",
             taken_by_title: "Chat",
             held_back: false,

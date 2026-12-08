@@ -11,6 +11,7 @@ import tseslint from "typescript-eslint";
 // JSX, no CSS) and stay shared.
 const DESKTOP_SHARED = [
   "screens/approvals/hooks.ts",
+  "screens/approvals/shared.ts",
   "screens/artifacts/bridge.ts",
   "screens/artifacts/files.ts",
   "screens/artifacts/html.ts",
@@ -23,6 +24,7 @@ const DESKTOP_SHARED = [
   "screens/chat/place.ts",
   "screens/chat/prView.ts",
   "screens/chat/prWork.ts",
+  "screens/chat/rewind.ts",
   "screens/chat/scrollFollow.ts",
   "screens/chat/start.ts",
   "screens/chat/startFacts.ts",

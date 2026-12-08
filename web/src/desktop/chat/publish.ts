@@ -13,12 +13,8 @@ import type {
   SessionDiff,
   SessionMode,
 } from "../../api/types.ts";
-import {
-  COMMIT_TITLE,
-  committableFiles,
-  openPullRequest,
-  replyNote,
-} from "../../screens/approvals/hooks.ts";
+import { COMMIT_TITLE, openPullRequest, replyNote } from "../../screens/approvals/hooks.ts";
+import { committableFiles } from "../../screens/approvals/shared.ts";
 
 export interface PublishForm {
   commitMessage: string;
