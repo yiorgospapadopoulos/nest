@@ -34,6 +34,7 @@ from tests.fake_provider import (
     commit,
     crash,
     hang,
+    ignores_stops,
     question,
     reply,
     switched,
@@ -676,6 +677,68 @@ async def test_send_now_starts_after_a_turn_only_a_background_agent_was_working_
 
     await until(lambda: len(env.provider.runs[-1].inputs) == 2)
     await env.reach(created.id, SessionState.IDLE)
+
+
+async def stuck_turn(env: Env, monkeypatch: pytest.MonkeyPatch) -> str:
+    """A chat whose engine streamed part of an answer and then ignores every Stop."""
+    monkeypatch.setattr("nestd.sessions.turns.STOP_ANSWER_SECONDS", 0.01)
+    working = asyncio.Event()
+    env.provider.script(ignores_stops("half an answer", working), reply("back"))
+    created = await env.create()
+    await working.wait()
+    return created.id
+
+
+async def streamed_text_kept(env: Env, session_id: str) -> bool:
+    events = await env.bus.session_events(session_id)
+    blocks = [e.payload["blocks"] for e in events if e.type == types.SESSION_MESSAGE]
+    return [{"type": "text", "text": "half an answer"}] in blocks
+
+
+async def test_stop_closes_a_run_whose_engine_never_confirms_it(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seen live: an engine kept a task of its own running and never ended the turn, so
+    neither Stop nor Send now could free the chat.
+    """
+    session_id = await stuck_turn(env, monkeypatch)
+
+    await env.manager.interrupt(session_id)
+    await env.reach(session_id, SessionState.INTERRUPTED)
+    assert env.provider.runs[0].closed
+    assert await streamed_text_kept(env, session_id)
+
+    await env.manager.send(session_id, "go on", [])
+    await until(lambda: len(env.provider.runs) == 2 and bool(env.provider.runs[1].inputs))
+    await env.reach(session_id, SessionState.IDLE)
+    assert env.provider.runs[1].spec.resume_id == "sdk-1"
+
+
+async def test_send_now_starts_on_a_fresh_run_when_the_engine_never_confirms_the_stop(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session_id = await stuck_turn(env, monkeypatch)
+
+    await env.manager.send(session_id, "go on", [], interrupt=True)
+    await until(lambda: len(env.provider.runs) == 2 and bool(env.provider.runs[1].inputs))
+    await env.reach(session_id, SessionState.IDLE)
+
+    assert env.provider.runs[0].closed
+    assert env.provider.runs[1].spec.resume_id == "sdk-1"
+    assert env.provider.runs[1].inputs[0].text.endswith("go on")
+    assert await streamed_text_kept(env, session_id)
+
+
+async def test_stop_ends_the_turn_when_the_engine_never_answers_the_stop_request(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session_id = await stuck_turn(env, monkeypatch)
+    env.provider.interrupt_gate = asyncio.Event()
+
+    async with asyncio.timeout(5):
+        await env.manager.interrupt(session_id)
+        await env.reach(session_id, SessionState.INTERRUPTED)
+    assert env.provider.runs[0].closed
 
 
 async def test_stop_leaves_a_turn_the_engine_ends_itself_to_the_engine(

@@ -127,6 +127,8 @@ class SessionSink:
         await self._isolated("starting a turn", self._turns.agent_active(self._live))
         if any(isinstance(block, ToolUseBlock) for block in blocks):
             self._live.worked = True
+        if parent_tool_use_id is None:
+            self._live.streamed = ""
         if self._attachments is not None:
             await self._isolated(
                 "the tool result images",
@@ -163,6 +165,7 @@ class SessionSink:
             "the text event",
             self._bus.publish_ephemeral(types.SESSION_DELTA, {"text": text}, self._session_id),
         )
+        self._live.streamed += text
         await self._relay(types.SESSION_DELTA, {"text": text})
 
     async def thinking(self, active: bool) -> None:
@@ -198,6 +201,7 @@ class SessionSink:
 
     async def result(self, info: ResultInfo) -> None:
         self._retry_noted = False
+        self._live.streamed = ""
         end: TurnEnd | None = await isolated_or(
             "how the turn ended", self._session_id, self._turns.how_ended(self._live, info), None
         )

@@ -29,6 +29,7 @@ from nestd.providers.base import (
     ResultInfo,
     RewindResult,
     SessionSpec,
+    TextBlock,
     TokenUsage,
 )
 from nestd.repos.service import RepoService
@@ -78,7 +79,8 @@ ROTATE_PERCENT = 60
 # of the agent's messages. The SDK takes control answers in its own reader, which stops
 # only once 100 messages wait unread (I-L).
 CONTROL_TIMEOUT_SECONDS = 10.0
-# How long a Stop waits for the engine to end a turn the agent started on its own.
+# How long a Stop or Send now waits for the engine to take the stop, then to end the
+# turn, before Nest closes the run itself.
 STOP_ANSWER_SECONDS = 5.0
 
 _CONNECTORS_NOTE = (
@@ -407,7 +409,6 @@ class TurnRunner:
             return
         # The agent started a turn on its own, e.g. after a background task finished.
         live.turn_active = True
-        live.agent_started = True
         live.cancel_idle_close()
         session = await self._start_turn(live)
         if session.pixie_id is None:
@@ -417,25 +418,61 @@ class TurnRunner:
                 self._checkpoints.turn_started(live.session_id, require_cwd(session)),
             )
 
-    def stop_sent(self, live: LiveSession) -> None:
-        """A Stop went to the engine. A turn the agent started on its own may be only a
-        background agent working: the Stop ends that agent, but the chat has no turn of
-        its own for the engine to report an end of, so the turn would stay open for good.
+    async def stop(self, live: LiveSession) -> bool:
+        """Stop the current turn or task; False if nothing is in progress. An engine that
+        never answers the stop, or never ends the turn after it, would keep the chat
+        running for good: a turn the agent started on its own may be only a background
+        agent working, with no turn of the chat's own to report an end of, and an engine
+        can keep a task of its own going. So Nest waits a little, then ends it itself.
         """
-        if live.agent_started and live.stop_wait is None:
+        run = live.run
+        if not live.turn_active or run is None:
+            return await live.cancel_task()
+        live.interrupted = True
+        if live.stop_wait is None:
             live.stop_wait = asyncio.create_task(self._end_unanswered(live, live.turn_started))
+        try:
+            async with asyncio.timeout(STOP_ANSWER_SECONDS):
+                await run.interrupt()
+        except Exception:
+            logger.warning("the engine of session %s did not take the stop", live.session_id)
+        return True
 
     async def _end_unanswered(self, live: LiveSession, started: datetime | None) -> None:
+        """End a stopped turn the engine left open, keeping the text the agent had
+        streamed, and close its run: the next message opens a fresh one that resumes the
+        conversation, at once after Send now. A run with background tasks stays, as a Stop
+        leaves them going and they end with its process.
+        """
         try:
             await asyncio.sleep(STOP_ANSWER_SECONDS)
         finally:
             live.stop_wait = None
-        unanswered = live.turn_active and live.interrupted and live.turn_started == started
-        if unanswered and not live.stopped:
-            end: TurnEnd = "handoff" if live.resume_queue else "stopped"
+        if not _unanswered(live, started):
+            return
+        logger.warning("session %s: the engine never ended the stopped turn", live.session_id)
+        if not live.background_tasks:
+            await live.close_run()
+            if not _unanswered(live, started):
+                return  # the engine ended it as the run closed
+        streamed, live.streamed = live.streamed, ""
+        if streamed:
             await isolated(
-                "ending the stopped turn", live.session_id, self.turn_finished(live, None, end)
+                "the streamed text",
+                live.session_id,
+                self._bus.publish(
+                    types.SESSION_MESSAGE,
+                    {
+                        "blocks": [TextBlock(text=streamed).model_dump(mode="json")],
+                        "parent_tool_use_id": None,
+                    },
+                    live.session_id,
+                ),
             )
+        end: TurnEnd = "handoff" if live.resume_queue else "stopped"
+        await isolated(
+            "ending the stopped turn", live.session_id, self.turn_finished(live, None, end)
+        )
 
     async def _start_turn(self, live: LiveSession) -> Session:
         """The agent gets a message or starts on its own; clients time the turn from here."""
@@ -1185,3 +1222,10 @@ async def _apply_controls(live: LiveSession, run: AgentRun, session: Session) ->
     if mode != live.run_mode and (mode != BYPASS or live.run_bypass):
         await run.set_permission_mode(mode)
         live.run_mode = mode
+
+
+def _unanswered(live: LiveSession, started: datetime | None) -> bool:
+    """The stopped turn that started at `started` is still open."""
+    return (
+        live.turn_active and live.interrupted and live.turn_started == started and not live.stopped
+    )

@@ -116,6 +116,8 @@ class FakeRun:
 
     async def interrupt(self) -> None:
         self.calls.append(("interrupt", None))
+        if self.provider.interrupt_gate is not None:
+            await self.provider.interrupt_gate.wait()
         self.interrupted.set()
 
     async def set_model(self, model: str | None) -> None:
@@ -189,6 +191,8 @@ class FakeProvider:
         self.open_gate: asyncio.Event | None = None
         # When set, send() waits for it after the turn is queued.
         self.send_gate: asyncio.Event | None = None
+        # When set, interrupt() waits for it, like an engine that never answers a stop.
+        self.interrupt_gate: asyncio.Event | None = None
         # What the run reports as its context usage after each turn.
         self.context: ContextUsage | None = None
         self.context_error: Exception | None = None
@@ -398,6 +402,20 @@ def until_interrupted(working: asyncio.Event | None = None) -> Turn:
 def hang() -> Turn:
     async def turn(run: FakeRun) -> None:
         await run.sink.text_delta("working")
+        await asyncio.Event().wait()
+
+    return turn
+
+
+def ignores_stops(text: str, working: asyncio.Event) -> Turn:
+    """Streams part of an answer, then never ends the turn, Stop or not, like an engine
+    stuck on a task of its own; `working` is set once the text is out.
+    """
+
+    async def turn(run: FakeRun) -> None:
+        await run.sink.provider_session_id("sdk-1")
+        await run.sink.text_delta(text)
+        working.set()
         await asyncio.Event().wait()
 
     return turn

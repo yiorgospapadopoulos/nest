@@ -81,9 +81,9 @@ class LiveSession:
     turn_active: bool = False
     # When the agent was given the current turn's message or started one on its own (D045).
     turn_started: datetime | None = None
-    # The agent started the current turn on its own. When only a background agent was
-    # working, the engine reports no result after a Stop, so Nest ends the turn.
-    agent_started: bool = False
+    # The agent's text streamed since its last message, kept when Nest has to end a
+    # stopped turn the engine never ended.
+    streamed: str = ""
     interrupted: bool = False
     # The turn was interrupted to deliver a queued message (a nudge) right after it.
     resume_queue: bool = False
@@ -117,7 +117,7 @@ class LiveSession:
     # The usage limit the engine reported in the current turn, until the turn ends (B78).
     limit_hit: LimitHit | None = None
     idle_task: asyncio.Task[None] | None = None
-    # Waits for the engine to answer a Stop of a turn the agent started on its own.
+    # Waits for the engine to end a stopped turn, else closes the run and ends it.
     stop_wait: asyncio.Task[None] | None = None
     # Reports that wait on the run's answer to a control request, off the reader of the
     # agent's messages (I-L); they end with the run.
@@ -187,12 +187,8 @@ class LiveSession:
             if self.task is task:
                 self.task = None
 
-    async def interrupt(self) -> bool:
-        """Stop the current turn or task; False if nothing is in progress."""
-        if self.turn_active and self.run is not None:
-            self.interrupted = True
-            await self.run.interrupt()
-            return True
+    async def cancel_task(self) -> bool:
+        """Cancel the setup, opening of the run or sending in progress; False if none."""
         if self.task is not None and not self.holding:
             self.interrupted = True
             self.task.cancel()
@@ -211,7 +207,7 @@ class LiveSession:
         """
         self.turn_active = False
         self.turn_started = None
-        self.agent_started = False
+        self.streamed = ""
         self.interrupted = False
         self.resume_queue = False
         self.engine_next = False
