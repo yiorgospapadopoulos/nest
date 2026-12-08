@@ -220,6 +220,24 @@ async def test_ephemeral_events_reach_live_subscribers_without_being_stored(
         assert await anext(replay) == later
 
 
+async def test_ephemeral_events_do_not_wait_for_a_stored_event_being_written(
+    db: Database, clock: FakeClock
+) -> None:
+    bus = EventBus(db, clock)
+    async with aclosing(bus.subscribe()) as events:
+        receiving = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0)
+        # Hold the write connection so the stored event's insert waits on the disk.
+        async with db.transaction():
+            storing = asyncio.ensure_future(bus.publish("stored", {}, "s1"))
+            await asyncio.sleep(0.01)
+            delta = await asyncio.wait_for(bus.publish_ephemeral("session.delta", {}, "s1"), 1)
+            assert await asyncio.wait_for(receiving, 1) == delta
+            assert not storing.done()
+        stored = await storing
+        assert await anext(events) == stored
+
+
 async def test_session_events_returns_one_sessions_persisted_events(
     db: Database, clock: FakeClock
 ) -> None:

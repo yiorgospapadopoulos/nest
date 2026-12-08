@@ -56,6 +56,17 @@ export function usePixieAsk(approval: Approval) {
   return { busy, decide };
 }
 
+/** A chat's chats to start (B177.8.1): Start or Don't start, never for good. */
+export function useStartChats(approval: Approval) {
+  const { actions } = useStore();
+  const { busy, run } = useBusy();
+  const decide = (behavior: "allow" | "deny") => {
+    const done = behavior === "deny" ? "Not started" : "Starting";
+    return run(() => actions.resolve(approval, { behavior }, done));
+  };
+  return { busy, decide };
+}
+
 /** A computer use card's answers (B150): Allow (for this chat) or Deny. */
 export function useComputerAsk(approval: Approval) {
   const { actions } = useStore();

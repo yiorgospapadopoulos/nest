@@ -63,6 +63,13 @@ public protocol NestAPI: Sendable {
     /// Throws `notFound` when the attachment was deleted; reads only its first byte.
     func checkAttachment(_ id: String) async throws
     func interrupt(_ id: String) async throws
+    /// Ephemeral side chat attached to a chat (B177.8).
+    func sideChat(_ id: String) async throws -> SideChatView
+    func sendSideChat(_ id: String, text: String) async throws -> SideChatView
+    func stopSideChat(_ id: String) async throws -> SideChatView
+    func bringSideChatBack(_ id: String, _ request: SideChatBringBackRequest) async throws
+        -> SentMessage
+    func closeSideChat(_ id: String) async throws
     /// Ends a usage limit pause now; the chat goes on at once (B78).
     func resumeLimit(_ id: String) async throws -> Session
     /// Turns Autopilot on or off; on a run in progress, a new budget replaces its budget

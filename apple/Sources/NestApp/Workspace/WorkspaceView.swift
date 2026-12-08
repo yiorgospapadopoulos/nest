@@ -235,7 +235,8 @@ struct PaneDropDelegate: DropDelegate {
         let target = pane.map {
             DropZone.Target(
                 isDraggedChat: $0 == item.chat, draggedIsOpen: layout.contains(item.chat),
-                openCount: layout.leaves.count)
+                openCount: layout.leaves.count,
+                maximumPanes: shell.settings.paneGrid.maximumPanes)
         }
         return DropZone.zone(at: point, in: paneSize, kind: item.kind, target: target)
     }

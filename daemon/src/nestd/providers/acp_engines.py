@@ -22,9 +22,10 @@ settings: everything asks (`*`, and `*_*` after any narrower rule of the user's,
 catches every MCP tool) except OpenCode's own tools that only read or keep its to-do list.
 The user's own agent settings (`agent.<name>.permission`) come after that, so a guarded
 run (`guarded_env`) also gets the same rules for OpenCode's built-in agents through
-`OPENCODE_CONFIG_CONTENT`, read after every config file, runs as the `build` agent, and may
-call only the built-in subagents. What is left: a user's rule for a single tool name that
-comes after their own `*` in their own agent settings, and plugins, which run their own code.
+`OPENCODE_CONFIG_CONTENT`, read after every config file, and runs as the `build` agent.
+What is left: a user's rule for a single tool name that comes after their own `*` in their
+own agent settings, the user's own subagents, which keep their own settings, and plugins,
+which run their own code.
 
 How long an engine waits for one MCP tool call (`mcp_tool_timeout`, B112) bounds Nest's
 tools that wait on the user (`ask_user`) or on a called pixie. ACP's `mcpServers` carry no
@@ -154,13 +155,11 @@ _OPENCODE_RULES: dict[str, object] = {
     # After any narrower rule of the user's: every MCP tool is `<server>_<tool>`.
     "*_*": "ask",
 }
-# A guarded run's agents may call only the built-in subagents, which get the rules too.
+# A guarded run's built-in agents and subagents get the rules too. The user's own
+# subagents may be called (the user's choice, B177.0.2, D225), with their own settings.
 _OPENCODE_PRIMARY = ("build", "plan")
 _OPENCODE_SUBAGENTS = ("general", "explore")
-_OPENCODE_GUARDED_RULES: dict[str, object] = {
-    **_OPENCODE_RULES,
-    "task": {"*": "deny", "general": "allow", "explore": "allow"},
-}
+_OPENCODE_GUARDED_RULES: dict[str, object] = dict(_OPENCODE_RULES)
 # A subagent's shell commands that push or write pull requests, while agents may not push
 # (B127). Its questions never reach Nest (OpenCode 1.19.5 drops a child session's in
 # `acp/permission.ts`), so only a deny stops one. Each simple command's text is matched,
@@ -347,9 +346,10 @@ COPILOT = AcpEngine(
 # Antigravity's ACP server, as the registry publishes it (Google's own, not the `agy` CLI,
 # whose users' permission rules still apply over ACP). It asks before every command,
 # edit, fetch and MCP tool whatever the user's settings say, and refuses reads and edits
-# outside its folder (checked in 1.4.5, B153). A subagent it defines runs commands
-# unasked, so its subagent and workflow tools are switched off; a reopened session keeps
-# the mode it was saved in, so it is put back in `default`, never `auto_edit` or `yolo`.
+# outside its folder (checked in 1.4.5, B153). Its subagents and workflows stay on, though
+# a subagent it defines runs commands unasked, beyond Nest's git guard (the user's choice,
+# B177.0.2, D225); a reopened session keeps the mode it was saved in, so it is put back in
+# `default`, never `auto_edit` or `yolo`.
 _AGY = "https://dl.google.com/agy-extensions/releases/{os}/agy-acp-server-1.4.5-{platform}.zip"
 _AGY_PROGRAM = "agy_acp_server.par"
 ANTIGRAVITY = AcpEngine(
@@ -364,7 +364,6 @@ ANTIGRAVITY = AcpEngine(
     git_guard=True,
     # Its login in a file, never the Keychain, which could ask again when a version moves.
     env={"AGY_ACP_FORCE_FILE_STORAGE": "1"},
-    session_meta={"antigravity": {"disabledTools": ["invoke_subagent", "run_workflow"]}},
     normal_mode="default",
     # Google's own login: the server opens the browser and waits for it.
     login_method="oauth-personal",

@@ -98,6 +98,7 @@ from nestd.notifications.delivery import NotificationDelivery
 from nestd.notifications.notifier import Notifier
 from nestd.notifications.subscriptions import PushSubscriptionStore
 from nestd.notifications.vapid import VapidKeys
+from nestd.orchestrator.tools import Orchestrator
 from nestd.outside.config import McpConfig
 from nestd.outside.service import OutsideService
 from nestd.outside.socket import ClientSocket
@@ -180,10 +181,12 @@ from nestd.sessions.manager import SessionManager
 from nestd.sessions.merged_worktrees import MergedWorktrees
 from nestd.sessions.models import Session
 from nestd.sessions.queue import MessageQueue
+from nestd.sessions.side_chat import SideChatManager
 from nestd.sessions.store import SessionStore
 from nestd.sessions.turns import PLAIN_FOLDER_PROMPT
 from nestd.storage.archiver import ChatArchiver
 from nestd.storage.db import Database
+from nestd.storage.upkeep import DatabaseUpkeep
 from nestd.stuck.watcher import StuckWatcher
 from nestd.tracking.service import Tracking
 from nestd.triggers.access import WriteAccess
@@ -225,6 +228,7 @@ class AppContext:
     fetcher: RepoFetcher
     attachments: AttachmentStore
     sessions: SessionManager
+    side_chats: SideChatManager
     approvals: ApprovalQueue
     tracking: Tracking
     reactions: SessionReactions
@@ -275,6 +279,7 @@ class AppContext:
     reports: Reports
     composer: ComposerActions
     archiver: ChatArchiver
+    db_upkeep: DatabaseUpkeep
     usage_warnings: UsageWarnings
     github: GithubAccount
     claude_code: ClaudeCli
@@ -580,11 +585,15 @@ class AppContext:
         async def report(pixie_id: str, text: str) -> None:
             await pixies.send(pixie_id, text, [], sender=REPORT_BACK)
 
+        async def report_to_chat(chat_id: str, text: str) -> None:
+            await sessions.send(chat_id, text, [], sender=REPORT_BACK)
+
         report_back = ReportBack(
             store=store,
             pixies=pixie_store,
             approvals=approvals,
             deliver=report,
+            deliver_chat=report_to_chat,
             busy=lambda session_id: sessions.busy(session_id),
         )
         bridged_calls = BridgedCallStore(db, clock)
@@ -695,6 +704,7 @@ class AppContext:
                     taken=taken_handles,
                     defaults=lambda request: request.with_defaults(context.settings.pixies),
                 ),
+                *orchestrator.tools(session),
             ),
             call_tools=lambda session, agents: call_runs.tools(session, agents),
             engines=[
@@ -735,6 +745,17 @@ class AppContext:
             keep_awake=KeepAwake(system.name),
             weekly_used=partial(weekly_used, usage),
             can_push=can_push,
+        )
+        side_chats = SideChatManager(sessions=sessions, bus=bus, clock=clock, local=local)
+        orchestrator = Orchestrator(
+            sessions=sessions,
+            store=store,
+            approvals=approvals,
+            bus=bus,
+            repo=repos.current,
+            ask=sessions.choose,
+            # Read at each start, so edits through the API apply at once.
+            limit=lambda: context.settings.limits.max_spawned_chats,
         )
         call_runs: PixieCallRuns = PixieCallRuns(
             pixies=pixie_store,
@@ -930,6 +951,7 @@ class AppContext:
             account=lambda: active.prepare(CLAUDE_ACCOUNTS),
             other_codex=lambda: accounts.read_other_codex(),
             claude_signed_in=logins.claude,
+            engines={"antigravity": acp["antigravity"].usage},
         )
         accounts = Accounts(
             store=account_store,
@@ -1068,6 +1090,7 @@ class AppContext:
             repos=repos,
             attachments=attachments,
             sessions=sessions,
+            side_chats=side_chats,
             approvals=approvals,
             tracking=tracking,
             reactions=reactions,
@@ -1136,6 +1159,7 @@ class AppContext:
                 shell=shell,
                 base_env=os.environ,
             ),
+            db_upkeep=DatabaseUpkeep(db, clock),
             archiver=ChatArchiver(
                 sessions=sessions,
                 approvals=approvals,

@@ -512,6 +512,39 @@
 
         func interrupt(_ id: String) async throws {}
 
+        func sideChat(_ id: String) async throws -> SideChatView {
+            SideChatView(sessionID: id)
+        }
+
+        func sendSideChat(_ id: String, text: String) async throws -> SideChatView {
+            SideChatView(
+                sessionID: id, state: .idle,
+                messages: [
+                    SideChatMessage(id: UUID().uuidString, role: .user, text: text, createdAt: now),
+                    SideChatMessage(
+                        id: UUID().uuidString, role: .assistant,
+                        text: "Sample side-chat answer using the main chat context.", createdAt: now
+                    ),
+                ])
+        }
+
+        func stopSideChat(_ id: String) async throws -> SideChatView {
+            SideChatView(sessionID: id)
+        }
+
+        func bringSideChatBack(_ id: String, _ request: SideChatBringBackRequest) async throws
+            -> SentMessage
+        {
+            try lock.withLock {
+                guard let session = sessionList.first(where: { $0.id == id }) else {
+                    throw APIError.notFound(id)
+                }
+                return SentMessage(session: session)
+            }
+        }
+
+        func closeSideChat(_ id: String) async throws {}
+
         func resumeLimit(_ id: String) async throws -> Session {
             try lock.withLock {
                 guard let index = sessionList.firstIndex(where: { $0.id == id }) else {

@@ -2,7 +2,7 @@ import { createContext, use } from "react";
 import type { OpenTarget } from "../../api/client.ts";
 import type { CreatePixieBody, EditorId, Editors, RepoConfig } from "../../api/types.ts";
 import type { DraftModel, ProjectState, ProjectView } from "../layout/project.ts";
-import type { DropSide } from "../layout/workspace.ts";
+import type { DropSide, PaneGrid } from "../layout/workspace.ts";
 import type { SettingsPlace, SettingsTarget } from "../settings/catalog.ts";
 import type { StepId } from "../setup/steps.ts";
 import type { Desk } from "./desk.ts";
@@ -19,6 +19,8 @@ export interface Shell {
   update: (change: (state: ProjectState) => void) => void;
   workspaceSize: () => { width: number; height: number };
   setWorkspaceSize: (size: { width: number; height: number }) => void;
+  // How many panes opening chats builds up to: 2x2 (default) or 3x3 (B177.8).
+  paneGrid?: PaneGrid;
 
   selectTab: (name: string) => void;
   openProject: (name: string) => void;

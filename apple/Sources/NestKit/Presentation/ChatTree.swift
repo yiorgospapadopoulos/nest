@@ -12,8 +12,19 @@ public enum ChatTreeGroup: String, Sendable, Hashable {
     }
 }
 
+/// A chat another chat started, with the tone of its status (B177.8.1).
+public struct SpawnedChat: Sendable, Hashable {
+    public let session: Session
+    public let tone: StatusTone
+
+    public init(session: Session, tone: StatusTone) {
+        self.session = session
+        self.tone = tone
+    }
+}
+
 /// A row of the tree under a chat, joined to the chat by tree lines: a group's title, a
-/// pixie, a team with its members, or a running subagent.
+/// pixie, a team with its members, a running subagent, or a chat it started.
 public struct ChatTreeRow: Sendable, Hashable, Identifiable {
     public enum Kind: Sendable, Hashable {
         case group(ChatTreeGroup)
@@ -22,6 +33,9 @@ public struct ChatTreeRow: Sendable, Hashable, Identifiable {
         case team(PixieTeam, color: String?, ChatPixieEntry)
         case member(Pixie, leader: Bool, state: PixieCallState?, team: ChatPixieEntry)
         case subagent(TrackedAgent)
+        /// The "Chats" group's title, which folds; folded it counts its chats by state.
+        case chats(title: String, open: Bool)
+        case chat(SpawnedChat)
     }
 
     public let id: String
@@ -38,17 +52,27 @@ public struct ChatTreeRow: Sendable, Hashable, Identifiable {
 
 public enum ChatTree {
     /// The tree under a chat: "Pixies" with each entry of its group (a team with its
-    /// members), then "Subagents" with its running subagents, those started by a
-    /// subagent one level under it. The main agent and pixie calls (by their Agent call or
-    /// their name) are not subagents here; pixies and teams no longer known are left out,
-    /// and a group with nothing in it does not show.
+    /// members), then "Chats" with the chats it started (only its title while folded), then
+    /// "Subagents" with its running subagents, those started by a subagent one level under
+    /// it. The main agent and pixie calls (by their Agent call or their name) are not
+    /// subagents here; pixies and teams no longer known are left out, and a group with
+    /// nothing in it does not show.
     public static func rows(
-        group: [ChatPixieEntry], agents: [TrackedAgent], pixies: [Pixie], teams: [PixieTeam]
+        group: [ChatPixieEntry], agents: [TrackedAgent], pixies: [Pixie], teams: [PixieTeam],
+        chats: [SpawnedChat] = [], chatsOpen: Bool = true
     ) -> [ChatTreeRow] {
         var roots: [Node] = []
         let entries = group.compactMap { node(for: $0, pixies: pixies, teams: teams) }
         if !entries.isEmpty {
             roots.append(Node(id: "pixies", kind: .group(.pixies), children: entries))
+        }
+        if !chats.isEmpty {
+            let title = chatsOpen ? "Chats" : "Chats · \(summary(chats.map(\.tone)))"
+            roots.append(
+                Node(
+                    id: "chats", kind: .chats(title: title, open: chatsOpen),
+                    children: chatsOpen
+                        ? chats.map { Node(id: "chat:\($0.session.id)", kind: .chat($0)) } : []))
         }
         let subagents = subagentNodes(agents, group: group, pixies: pixies)
         if !subagents.isEmpty {
@@ -57,6 +81,29 @@ public enum ChatTree {
         var rows: [ChatTreeRow] = []
         flatten(roots, guides: [], into: &rows)
         return rows
+    }
+
+    /// Started chats counted by state, such as "2 working, 5 done"; states with none are
+    /// left out.
+    public static func summary(_ tones: [StatusTone]) -> String {
+        let order: [StatusTone] = [.running, .waiting, .review, .done, .failed, .interrupted]
+        return order.compactMap { tone in
+            let count = tones.count { $0 == tone }
+            return count == 0 ? nil : "\(count) \(word(of: tone))"
+        }
+        .joined(separator: ", ")
+    }
+
+    /// A started chat's state in a word or two.
+    public static func word(of tone: StatusTone) -> String {
+        switch tone {
+        case .running: "working"
+        case .waiting: "needs you"
+        case .review: "to review"
+        case .done: "done"
+        case .failed: "failed"
+        case .interrupted: "stopped"
+        }
     }
 
     /// A member's state in words; one the leader has not called yet says so.

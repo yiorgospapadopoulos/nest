@@ -24,6 +24,7 @@ from nestd.artifacts.models import (
 from nestd.artifacts.tools import ARTIFACT_NOTE, ASK_SHAPE, USAGE_SHAPE, artifact_tools
 from nestd.context import AppContext
 from nestd.events import types
+from nestd.orchestrator.tools import ORCHESTRATOR_TOOL_NAMES
 from nestd.pixies.prompt import PREAMBLE
 from nestd.providers.base import AgentTool, PermissionDecision, ToolRefusedError
 from nestd.providers.claude import build_options
@@ -106,6 +107,7 @@ async def test_every_chat_run_gets_the_artifact_tools(
         "read_artifact",
         "artifact_guide",
         "create_pixie",
+        *ORCHESTRATOR_TOOL_NAMES,
         "worktree",
     ]
     assert run.spec.tools == ()
@@ -578,7 +580,8 @@ async def test_a_chats_options_serve_and_allow_the_artifact_tools(
     assert config == {"mcpServers": {"nest": {"type": "sdk", "name": "nest"}}}
     # The user's own MCP servers still load: no strict MCP config.
     assert "--strict-mcp-config" not in command
-    assert options.allowed_tools == [*ALLOWED, "mcp__nest__worktree"]
+    orchestrating = [f"mcp__nest__{name}" for name in ORCHESTRATOR_TOOL_NAMES]
+    assert options.allowed_tools == sorted([*ALLOWED, *orchestrating, "mcp__nest__worktree"])
     assert isinstance(from_subagent, PermissionResultAllow)
 
 

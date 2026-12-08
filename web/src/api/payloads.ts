@@ -154,6 +154,48 @@ export function pixieAskOf(approval: Approval): PixieAsk | null {
   };
 }
 
+/** A chat another chat asks to start (B177.8.1), as its card lists it. */
+export interface ChatToStart {
+  title: string;
+  prompt: string;
+  project: string;
+  engine: string;
+  model: string | null;
+  effort: Effort | null;
+  permission_mode: PermissionMode;
+  // Its own worktree, else the project folder; `branch` when the chat named one.
+  worktree: boolean;
+  branch: string | null;
+}
+
+/** A chat asks to start chats: they exist only once the user starts them. */
+export interface StartChatsAsk {
+  question: string;
+  chats: ChatToStart[];
+}
+
+/** The chats of a `start_chat` card; null for any other approval. */
+export function startChatsOf(approval: Approval): StartChatsAsk | null {
+  if (approval.kind !== "permission" || approval.payload.tool !== "start_chat") return null;
+  const chats = list(approval.payload.chats).map((value): ChatToStart => {
+    const chat = obj(value);
+    return {
+      title: str(chat.title) ?? "",
+      prompt: str(chat.prompt) ?? "",
+      project: str(chat.project) ?? "",
+      engine: str(chat.engine) ?? "claude",
+      model: str(chat.model),
+      effort: str(chat.effort) as Effort | null,
+      permission_mode: (str(chat.permission_mode) ?? "default") as PermissionMode,
+      worktree: chat.worktree !== false,
+      branch: str(chat.branch),
+    };
+  });
+  if (chats.length === 0) return null;
+  const many = chats.length === 1 ? "a chat" : `${String(chats.length)} chats`;
+  return { question: str(approval.payload.title) ?? `Start ${many}?`, chats };
+}
+
 export interface QuestionOption {
   label: string;
   description: string | null;

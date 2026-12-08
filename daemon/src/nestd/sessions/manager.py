@@ -388,6 +388,7 @@ class SessionManager:
         pixie_batch: str | None = None,
         started_by_trigger: TriggerRef | None = None,
         started_by_client: str | None = None,
+        started_by_session: str | None = None,
     ) -> Session:
         """`started_by_pixie` marks a chat a pixie starts with its tools, in the batch of
         its turn; its prompt is shown as the pixie's. Such a chat needs a git repository,
@@ -395,8 +396,12 @@ class SessionManager:
         trigger starts (`started_by_trigger`, B148); both need the engine's git block.
         A chat an outside client starts (`started_by_client`, B151) may work in place or
         in a folder that is no repository, but in a repository it needs the git block too.
+        So does a chat another chat starts with its start_chat tool (`started_by_session`,
+        B177.8.1), with `pixie_batch` set until its report goes back to that chat.
         """
         unattended = started_by_pixie is not None or started_by_trigger is not None
+        # Started by an agent the user watches: like an outside client's chat (B151).
+        by_agent = started_by_client is not None or started_by_session is not None
         try:
             repo = await self._repos.current(request.repo)
         except RepoNotFoundError as error:
@@ -411,7 +416,7 @@ class SessionManager:
             if request.provider is not None
             else await self._engines.listing(request.model, self._defaults_engine(defaults))
         )
-        if unattended or (started_by_client is not None and repo.git):
+        if unattended or (by_agent and repo.git):
             # Its git block is a promise the engine must keep (B107).
             engine.require("pixies")
         if not is_local(request.model):
@@ -480,8 +485,9 @@ class SessionManager:
             issue=None if issue is None else issue.ref(),
             started_by_trigger=started_by_trigger,
             started_by_client=started_by_client,
+            started_by_session=started_by_session,
             # A chat no one started by hand stays in its worktree (B148).
-            movable=not unattended and started_by_client is None,
+            movable=not unattended and not by_agent,
         )
         await self._refuse_member_calls(new, request.prompt)
         attachments = await self._attachments.for_session(request.attachment_ids, None)
@@ -507,6 +513,8 @@ class SessionManager:
             extra["issue"] = issue_meta(issue, request.prompt)
         if started_by_client is not None:
             extra["from_client"] = started_by_client
+        if started_by_session is not None:
+            extra["from_chat"] = started_by_session
         sender = Sender(from_pixie=started_by_pixie, extra=extra or None)
         await self._bus.publish(
             types.SESSION_CREATED, {"session": session.model_dump(mode="json")}, session.id

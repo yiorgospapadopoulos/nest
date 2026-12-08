@@ -21,6 +21,10 @@ export const UPDATES_CHANGED = "updates.changed";
 export const COMPUTER_FRAME = "computer.frame";
 // What a chat holds now, `{targets: [{key, name}]}`, stored; empty once it let go.
 export const COMPUTER_STATE = "computer.state";
+// Side chats attached to a chat (B177.8); live only, never stored.
+export const SIDE_CHAT_UPDATED = "side_chat.updated";
+export const SIDE_CHAT_DELTA = "side_chat.delta";
+export const SIDE_CHAT_CLOSED = "side_chat.closed";
 
 export interface SocketLike {
   onopen: (() => void) | null;
@@ -72,10 +76,18 @@ const browserTimers: Timers = {
 export const BASE_DELAY_MS = 1000;
 export const MAX_DELAY_MS = 30000;
 
-export function eventsUrl(location: { protocol: string; host: string }, after: number | null) {
+/** `session`: only that chat's ephemeral events, as a Mac pane wants (B177.0.2). */
+export function eventsUrl(
+  location: { protocol: string; host: string },
+  after: number | null,
+  session?: string,
+) {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  const query = after === null ? "" : `?after=${String(after)}`;
-  return `${scheme}://${location.host}/api/events${query}`;
+  const query = new URLSearchParams();
+  if (after !== null) query.set("after", String(after));
+  if (session !== undefined) query.set("session_id", session);
+  const search = query.toString();
+  return `${scheme}://${location.host}/api/events${search === "" ? "" : `?${search}`}`;
 }
 
 /**

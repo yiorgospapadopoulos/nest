@@ -97,7 +97,12 @@ class ChatNamer:
         if run is None:
             return None
         if run.names_chats:
-            return await self._engine_name(run, session)
+            title = await self._engine_name(run, session)
+            # An engine that showed only its placeholder all along may never name the chat.
+            if title is not None or not run.placeholder_title:
+                return title
+            if not (await self._store.get(session.id)).title_pending:
+                return None
         return await self._called_name(live, session)
 
     async def _engine_name(self, run: AgentRun, session: Session) -> str | None:

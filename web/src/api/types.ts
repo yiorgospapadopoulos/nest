@@ -240,6 +240,8 @@ export interface Session {
   pixie_id: string | null;
   // The pixie that started this chat, if one did (B41).
   started_by_pixie: string | null;
+  // The chat that started this chat with its start_chat tool (B177.8.1).
+  started_by_session: string | null;
   // Set for a habit run's chat (B42): it has the pixie's pixie_id but is not its chat.
   habit_run_id: string | null;
   // Set while the chat waits for a usage limit to reset (B78); the chat is idle meanwhile.
@@ -1556,6 +1558,8 @@ export interface StuckSettings {
 /** What Nest lets agents do on their own (`/api/limits/settings`, D160). */
 export interface LimitSettings {
   can_push: boolean;
+  // How many chats one chat may have working at once; 0: chats cannot start chats.
+  max_spawned_chats: number;
 }
 
 /** Whether chats may see and use apps (`/api/computer/settings`, B150). */
@@ -2476,4 +2480,32 @@ export interface SetupReport {
   issue_url: string;
   // The issue asks for the file, so the apps show it (always true now).
   attach_file: boolean;
+}
+
+/** One turn in an ephemeral side chat attached to a chat (B177.8). */
+export type SideChatState = "idle" | "running" | "error";
+export type SideChatRole = "user" | "assistant";
+
+export interface SideChatMessage {
+  id: string;
+  role: SideChatRole;
+  text: string;
+  created_at: string;
+  brought_back: boolean;
+}
+
+/** `GET /api/sessions/{id}/side-chat` and `side_chat.updated` payload (B177.8). */
+export interface SideChatView {
+  session_id: string;
+  state: SideChatState;
+  messages: SideChatMessage[];
+  streaming_text: string;
+  error: string | null;
+}
+
+/** `POST /api/sessions/{id}/side-chat/bring-back` request body (B177.8). */
+export interface SideChatBringBackBody {
+  message_id?: string | null;
+  note?: string | null;
+  close?: boolean;
 }

@@ -8,6 +8,7 @@ import {
   mergeOf,
   pixieAskOf,
   questionsOf,
+  startChatsOf,
   type QuestionView,
 } from "../../api/payloads.ts";
 import type { Approval, PlanMode, SessionDiff } from "../../api/types.ts";
@@ -28,6 +29,7 @@ import { ComputerAskBody } from "./Computer.tsx";
 import { Glyph } from "./glyphs.tsx";
 import { PixieAskBody } from "./PixieAsk.tsx";
 import { PublishSheet } from "./PublishSheet.tsx";
+import { StartChatsBody } from "./StartChats.tsx";
 import { useQuestionPicks } from "./questionPicks.ts";
 import { DiffSheet } from "./ReviewSheets.tsx";
 
@@ -43,7 +45,7 @@ const TITLES: Record<Approval["kind"], string> = {
   restack: "Branch to move",
 };
 
-// A card only the user answers: a chat asks to use an app or to make a pixie.
+// A card only the user answers: a chat asks to use an app, make a pixie or start chats.
 const ASK_TITLE = "Needs approval";
 
 export function ApprovalCard({ approval, style }: { approval: Approval; style: CardStyle }) {
@@ -52,10 +54,11 @@ export function ApprovalCard({ approval, style }: { approval: Approval; style: C
   const green = approval.kind === "review" || approval.kind === "merge";
   const computer = computerAskOf(approval);
   const pixie = pixieAskOf(approval);
+  const starts = startChatsOf(approval);
   const title =
     approval.kind === "question"
       ? `Question from ${engineName(state, session?.provider)}`
-      : computer !== null || pixie !== null
+      : computer !== null || pixie !== null || starts !== null
         ? ASK_TITLE
         : TITLES[approval.kind];
   let body: ReactNode;
@@ -66,6 +69,8 @@ export function ApprovalCard({ approval, style }: { approval: Approval; style: C
           <ComputerAskBody approval={approval} ask={computer} />
         ) : pixie !== null ? (
           <PixieAskBody approval={approval} ask={pixie} />
+        ) : starts !== null ? (
+          <StartChatsBody approval={approval} ask={starts} />
         ) : (
           <PermissionBody approval={approval} />
         );

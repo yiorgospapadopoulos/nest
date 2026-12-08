@@ -169,5 +169,8 @@ async def test_the_app_cannot_be_framed_by_another_page(
     """B159 R07: no clickjacking of the paired app from another tailnet host."""
     response = await client.get(path)
 
-    assert response.headers["content-security-policy"] == "frame-ancestors 'none'"
+    assert response.headers["content-security-policy"] == (
+        "frame-ancestors 'none'; object-src 'none'; form-action 'self'"
+    )
     assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["x-content-type-options"] == "nosniff"

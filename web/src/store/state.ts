@@ -22,6 +22,7 @@ import type {
   RepoConfig,
   RunStatus,
   Session,
+  SideChatView,
   ShellResult,
   TrackedAgent,
   TrackedTask,
@@ -223,16 +224,10 @@ export interface State {
   // Stored events of the chats that were opened, oldest first.
   transcripts: Record<string, NestEvent[]>;
   history: Record<string, HistoryStatus>;
-  // Assistant text streaming in before its message is complete.
-  live: Record<string, string>;
-  // When the agent started the thinking it is doing now (D045); live only.
-  thinking: Record<string, string>;
-  // That thinking's text as it streams in, until its block arrives (B59).
-  thoughts: Record<string, string>;
-  // Subagents' text as it streams in, per chat by the id of the Agent call (B59).
-  agentLive: Record<string, Record<string, string>>;
   // Messages sent while a turn runs that Claude has not read yet, oldest first (B59).
   queued: Record<string, QueuedMessage[]>;
+  // Ephemeral side chats by main session id (B177.8).
+  sideChats: Record<string, SideChatView>;
   drafts: Record<string, Draft>;
   // Each chat's `!` commands since its last message, oldest first (B59).
   bash: Record<string, BashRun[]>;
@@ -297,11 +292,8 @@ export const initialState: State = {
   pixieGroups: {},
   transcripts: {},
   history: {},
-  live: {},
-  thinking: {},
-  thoughts: {},
-  agentLive: {},
   queued: {},
+  sideChats: {},
   drafts: {},
   bash: {},
   connectors: null,
@@ -369,11 +361,11 @@ export type Action =
   | { type: "historyFailed"; id: string }
   | { type: "queued"; id: string; queued: QueuedMessage[] }
   | { type: "queuedRemoved"; id: string; queuedId: string }
+  | { type: "sideChat"; view: SideChatView }
+  | { type: "sideChatClosed"; id: string }
   | { type: "event"; event: NestEvent }
   // Stored events applied again after a snapshot that may predate them.
   | { type: "replayed"; events: NestEvent[] }
-  // Ephemeral output (streamed text, thinking) that a refetch made stale.
-  | { type: "liveCleared"; id: string }
   | { type: "draftText"; key: string; text: string }
   | { type: "draftFileAdded"; key: string; file: Attachment }
   | { type: "draftFileRemoved"; key: string; fileId: string }

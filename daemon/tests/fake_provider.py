@@ -70,6 +70,7 @@ class FakeRun:
         self.steers = provider.steering
         self.sends_now = provider.sending_now
         self.names_chats = provider.names_chats
+        self.placeholder_title = False
         self.steered: list[tuple[str, UserInput]] = []
         self._turns: asyncio.Queue[Turn] = asyncio.Queue()
         self._reader = asyncio.create_task(self._read())
@@ -85,7 +86,8 @@ class FakeRun:
         self.provider.title_asks += 1
         if self.provider.title_gate is not None:
             await self.provider.title_gate.wait()
-        return self.provider.chat_title
+        self.placeholder_title = self.provider.placeholder_titles
+        return None if self.placeholder_title else self.provider.chat_title
 
     async def steer(self, user_input: UserInput, message_id: str, *, now: bool = False) -> None:
         if self.provider.steer_error is not None:
@@ -209,6 +211,8 @@ class FakeProvider:
         self.chat_title: str | None = None
         self.title_asks = 0
         self.title_gate: asyncio.Event | None = None
+        # Whether the engine lists only its placeholder as the chat's title (B177.0.2).
+        self.placeholder_titles = False
 
     async def open(
         self, spec: SessionSpec, handler: ApprovalHandler, sink: ProviderEventSink

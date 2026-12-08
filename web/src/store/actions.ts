@@ -64,6 +64,7 @@ import type {
   Session,
   SetAutopilot,
   SessionDiff,
+  SideChatBringBackBody,
   UpdateHabitBody,
   UpdatePixieBody,
   UpdateSessionBody,
@@ -92,6 +93,8 @@ import { nudgeText } from "./selectors.ts";
 import { accountActions } from "./accountActions.ts";
 import { voiceActions } from "./voiceActions.ts";
 import { localActions } from "./localActions.ts";
+import { needsClaudeChats, type PaneOf } from "./pane.ts";
+import { STREAM_EVENTS, Streams } from "./streams.ts";
 import { settingsActions } from "./settingsActions.ts";
 import { updateActions } from "./updateActions.ts";
 import { draftKey, type Action, type Toast } from "./state.ts";
@@ -198,8 +201,11 @@ function remotePrompt(data: Record<string, unknown>): RemotePrompt {
  * Everything the screens can do. Each call reports its own failure as a toast (or sends
  * the app back to pairing on 401) and resolves to null, so screens only handle success.
  */
-export function createActions(api: Api, dispatch: Dispatch, storage: () => Storage) {
+/** `pane`: the store of a Mac pane, which loads only what its one chat needs (B177.0.2). */
+export function createActions(api: Api, dispatch: Dispatch, storage: () => Storage, pane?: PaneOf) {
   let toastId = 0;
+  // What each chat streams now, outside the state so a token renders only its chat.
+  const streams = new Streams();
   // Numbers the `!` commands run on this page.
   let bashRuns = 0;
   let showAutomated = loadShowAutomated(storage);
@@ -429,7 +435,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     });
     if (result === "gone") {
       failed.delete(id);
-      dispatch({ type: "sessionRemoved", id });
+      sessionRemoved(id);
     } else if (result === null && onScreen.has(id)) {
       failed.add(id);
       dispatch({ type: "historyFailed", id });
@@ -449,9 +455,14 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         dispatch({ type: "queued", id, queued: found.queued });
         // A chat closed meanwhile keeps no transcript.
         if (onScreen.has(id)) dispatch({ type: "transcriptLoaded", id, events });
-        if (stale && !WORKING.has(found.state)) dispatch({ type: "liveCleared", id });
+        if (stale && !WORKING.has(found.state)) streams.clear(id);
       },
     );
+  }
+
+  function sessionRemoved(id: string): void {
+    streams.clear(id);
+    dispatch({ type: "sessionRemoved", id });
   }
 
   /** The chat's dev server (B108); quiet, as a daemon before B108 has none to tell. */
@@ -470,19 +481,20 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
             api.sessions(false),
             api.sessions(true),
             api.approvals(),
-            api.claudeChats(showAutomated),
+            needsClaudeChats(pane) ? api.claudeChats(showAutomated) : null,
           ]),
         ([repos, open, archived, approvals, chats]) => {
           dispatch({ type: "loaded", repos, sessions: [...open, ...archived], approvals });
-          dispatch({ type: "claudeChats", chats });
+          if (chats !== null) dispatch({ type: "claudeChats", chats });
           sessions = open;
         },
       );
       loaded = true;
-      await loadUnseenArtifacts();
+      // A pane shows no project list, and its own chat's agents come with the chat.
+      if (pane === undefined) await loadUnseenArtifacts();
       // Apart, so the app still opens when only the pixies cannot load.
       await loadPixies();
-      await loadChatAgents(sessions);
+      await loadChatAgents(pane === undefined ? sessions : []);
     } catch (error) {
       if (error instanceof ApiError && error.unauthorized) {
         dispatch({ type: "auth", auth: "unpaired" });
@@ -539,6 +551,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     ...accounts,
     ...updates,
     ...voiceActions(api, { attempt, quietly }),
+    /** What each chat streams now; read with `useChatStream`. */
+    streams,
     /** This device's id, when it was paired since B81. */
     toast,
     dismissToast: () => {
@@ -769,7 +783,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       if (event.id !== null) {
         for (const arrived of arriving) arrived.push(event);
       }
-      dispatch({ type: "event", event });
+      streams.apply(event);
+      if (!STREAM_EVENTS.has(event.type)) dispatch({ type: "event", event });
       local.receiveLocal(event);
       accounts.accountEvent(event);
       updates.updatesEvent(event);
@@ -946,7 +961,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         return true;
       });
       if (done === null) return false;
-      for (const id of sessions) dispatch({ type: "sessionRemoved", id });
+      for (const id of sessions) sessionRemoved(id);
       dispatch({ type: "repoRemoved", name });
       toast(`Removed ${name}`, "info");
       return true;
@@ -1431,7 +1446,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         return true;
       });
       if (!done) return false;
-      dispatch({ type: "sessionRemoved", id: session.id });
+      sessionRemoved(session.id);
       toast(`Deleted ${session.title}`, "info");
       return true;
     },
@@ -1738,6 +1753,44 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       usageBarHidden = shown ? others : [...others, provider];
       saveUsageBarHidden(storage, usageBarHidden);
       dispatch({ type: "usageBarEngine", provider, shown });
+    },
+
+    /** Fetches a chat's current ephemeral side chat, quietly so older daemons ignore it. */
+    async loadSideChat(id: string): Promise<void> {
+      const view = await quietly(() => api.sideChat(id));
+      if (view !== null) dispatch({ type: "sideChat", view });
+    },
+
+    /** Asks a question in a chat's ephemeral side chat (B177.8). */
+    async sendSideChat(id: string, text: string): Promise<boolean> {
+      const view = await attempt(() => api.sendSideChat(id, text));
+      if (view === null) return false;
+      dispatch({ type: "sideChat", view });
+      return true;
+    },
+
+    /** Stops the running side-chat turn, keeping what already answered. */
+    async stopSideChat(id: string): Promise<void> {
+      const view = await attempt(() => api.stopSideChat(id));
+      if (view !== null) dispatch({ type: "sideChat", view });
+    },
+
+    /** Brings a side-chat answer into the main chat as a user message. */
+    async bringSideChatBack(id: string, body: SideChatBringBackBody = {}): Promise<boolean> {
+      const sent = await attempt(() => api.bringSideChatBack(id, body));
+      if (sent === null) return false;
+      toast("Brought into chat", "ok");
+      if (body.close === true) dispatch({ type: "sideChatClosed", id });
+      return true;
+    },
+
+    /** Discards and closes a chat's side chat cleanly. */
+    async closeSideChat(id: string): Promise<void> {
+      const closed = await attempt(async () => {
+        await api.closeSideChat(id);
+        return true;
+      });
+      if (closed) dispatch({ type: "sideChatClosed", id });
     },
 
     /** Shows the change at once and puts `previous` back if the Mac refuses it. */

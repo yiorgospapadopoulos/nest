@@ -1,4 +1,6 @@
-"""Async SQLite access: one connection, serialized writes, explicit transactions."""
+"""Async SQLite access: serialized writes and explicit transactions on one connection,
+plain SELECTs on a second, read-only one, so reads never wait behind a write (B177.0.2).
+"""
 
 import asyncio
 import sqlite3
@@ -14,6 +16,15 @@ from nestd.storage.errors import DatabaseError
 from nestd.storage.migrations import PACKAGED, Migration, load_migrations
 
 type Params = Sequence[object]
+
+# Applied to both connections. WAL with synchronous NORMAL stays consistent after a crash;
+# only the last commits before a power loss can be lost.
+_PRAGMAS = (
+    "PRAGMA busy_timeout = 5000",
+    "PRAGMA temp_store = MEMORY",
+    "PRAGMA cache_size = -16000",
+)
+_WRITER_PRAGMAS = ("PRAGMA synchronous = NORMAL",)
 
 
 class Transaction:
@@ -35,10 +46,12 @@ class Transaction:
 
 
 class Database:
-    def __init__(self, conn: aiosqlite.Connection) -> None:
+    def __init__(self, conn: aiosqlite.Connection, reader: aiosqlite.Connection) -> None:
         self._conn = conn
-        # Every statement goes through this lock so one coroutine's transaction is never
-        # committed or rolled back by another coroutine sharing the connection.
+        self._reader = reader
+        # Every statement on the write connection goes through this lock so one
+        # coroutine's transaction is never committed or rolled back by another coroutine
+        # sharing it.
         self._lock = asyncio.Lock()
 
     @classmethod
@@ -49,13 +62,17 @@ class Database:
         try:
             await conn.execute("PRAGMA journal_mode = WAL")
             await conn.execute("PRAGMA foreign_keys = ON")
+            for pragma in (*_PRAGMAS, *_WRITER_PRAGMAS):
+                await conn.execute(pragma)
             await _migrate(conn, migrations)
+            reader = await _open_reader(path)
         except BaseException:
             await conn.close()
             raise
-        return cls(conn)
+        return cls(conn, reader)
 
     async def close(self) -> None:
+        await self._reader.close()
         await self._conn.close()
 
     @asynccontextmanager
@@ -73,12 +90,41 @@ class Database:
             return await tx.execute(sql, params)
 
     async def fetch_all(self, sql: str, params: Params = ()) -> list[sqlite3.Row]:
+        if _is_query(sql):
+            async with self._reader.execute(sql, params) as cursor:
+                return list(await cursor.fetchall())
         async with self.transaction() as tx:
             return await tx.fetch_all(sql, params)
 
     async def fetch_one(self, sql: str, params: Params = ()) -> sqlite3.Row | None:
+        if _is_query(sql):
+            async with self._reader.execute(sql, params) as cursor:
+                return await cursor.fetchone()
         async with self.transaction() as tx:
             return await tx.fetch_one(sql, params)
+
+    async def optimize(self) -> None:
+        """Let SQLite refresh the statistics its query planner uses, where they are stale."""
+        await self.execute("PRAGMA optimize")
+
+
+def _is_query(sql: str) -> bool:
+    """A plain SELECT, which the read-only connection can serve. Anything else, such as an
+    `UPDATE ... RETURNING` or a `WITH` that may write, stays on the write connection."""
+    return sql.lstrip(" \t\n(").upper().startswith("SELECT")
+
+
+async def _open_reader(path: Path) -> aiosqlite.Connection:
+    address = (await asyncio.to_thread(path.resolve)).as_uri()
+    reader = await aiosqlite.connect(f"{address}?mode=ro", uri=True)
+    reader.row_factory = sqlite3.Row
+    try:
+        for pragma in _PRAGMAS:
+            await reader.execute(pragma)
+    except BaseException:
+        await reader.close()
+        raise
+    return reader
 
 
 async def _migrate(conn: aiosqlite.Connection, migrations: list[Migration]) -> None:

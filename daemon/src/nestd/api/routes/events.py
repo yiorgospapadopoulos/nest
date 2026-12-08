@@ -1,4 +1,9 @@
-"""Websocket event stream: replay from `after`, then live events, as JSON text frames."""
+"""Websocket event stream: replay from `after`, then live events, as JSON text frames.
+
+With `session_id`, as a Mac pane asks (B177.0.2), the ephemeral events of every other chat
+are left out: their streaming text is most of a busy socket and the pane never shows it.
+Stored events all still come, as they keep the pane's view of the other chats current.
+"""
 
 import asyncio
 from collections.abc import Sequence
@@ -12,6 +17,7 @@ from nestd.api.cors import DESKTOP_ORIGINS, normalized_origin
 from nestd.api.deps import NEST_SUBPROTOCOL, Context, authenticated_device
 from nestd.events import types
 from nestd.events.bus import EventBus, SubscriptionOverflowError
+from nestd.events.models import Event
 
 UNAUTHENTICATED_CLOSE_CODE = 4401
 # A browser page from another origin; native clients send no Origin and are not affected.
@@ -24,7 +30,10 @@ router = APIRouter()
 
 @router.websocket("/api/events")
 async def events(
-    websocket: WebSocket, ctx: Context, after: Annotated[int | None, Query(ge=0)] = None
+    websocket: WebSocket,
+    ctx: Context,
+    after: Annotated[int | None, Query(ge=0)] = None,
+    session_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
 ) -> None:
     origin = websocket.headers.get("origin")
     allowed = origin_allowed(
@@ -44,7 +53,7 @@ async def events(
         return
     # Whichever finishes first (stream ended or client gone) cancels the other.
     async with asyncio.TaskGroup() as group:
-        stream = group.create_task(_forward(websocket, ctx.bus, after, device.id))
+        stream = group.create_task(_forward(websocket, ctx.bus, after, device.id, session_id))
         disconnect = group.create_task(_wait_for_disconnect(websocket))
         stream.add_done_callback(lambda _: disconnect.cancel())
         disconnect.add_done_callback(lambda _: stream.cancel())
@@ -64,11 +73,19 @@ def origin_allowed(origin: str | None, host: str | None, allowed: Sequence[str])
     return parts.scheme in ("http", "https") and host is not None and parts.netloc == host.lower()
 
 
-async def _forward(websocket: WebSocket, bus: EventBus, after: int | None, device_id: str) -> None:
+def _wanted(event: Event, session_id: str | None) -> bool:
+    return session_id is None or event.id is not None or event.session_id in (None, session_id)
+
+
+async def _forward(
+    websocket: WebSocket, bus: EventBus, after: int | None, device_id: str, session_id: str | None
+) -> None:
     async with aclosing(bus.subscribe(after)) as subscription:
         try:
             while True:
                 event = await anext(subscription)
+                if not _wanted(event, session_id):
+                    continue
                 # The socket was authenticated when it opened; a revoked device stops at
                 # once instead of when it next reconnects (D051).
                 if event.type == types.DEVICE_REVOKED and (

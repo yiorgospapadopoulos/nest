@@ -143,6 +143,9 @@ public struct Session: Codable, Sendable, Hashable, Identifiable {
     public var pixieID: String?
     /// The pixie that started this chat with its tools (B41).
     public var startedByPixie: String?
+    /// The chat that started this one with its `start_chat` tool (B177.8.1); missing on
+    /// daemons before it.
+    public var startedBySession: String?
     /// Only in `GET /api/sessions/{id}`.
     public var tasks: [TrackedTask]?
     public var agents: [TrackedAgent]?
@@ -205,6 +208,7 @@ public struct Session: Codable, Sendable, Hashable, Identifiable {
         case titlePending = "title_pending"
         case pixieID = "pixie_id"
         case startedByPixie = "started_by_pixie"
+        case startedBySession = "started_by_session"
         case permissionMode = "permission_mode"
         case baseRef = "base_ref"
         case worktreePath = "worktree_path"

@@ -46,10 +46,8 @@ def kind_of(name: str) -> tuple[str, str] | None:
     patterns = (
         (r"Nest-.+-macos-arm64\.zip", "app", "macos-arm64"),
         (r"Nest-.+-linux-(x86_64|arm64)\.AppImage", "app", None),
-        (r"Nest-.+-linux-(x86_64|arm64)\.deb", "deb", None),
         (r"Nest-macos-arm64\.zip", "latest-app", "macos-arm64"),
         (r"Nest-linux-(x86_64|arm64)\.AppImage", "latest-app", None),
-        (r"Nest-linux-(x86_64|arm64)\.deb", "latest-deb", None),
         (r"nestd-.+-py3-none-any\.whl", "wheel", "any"),
         (r"nestd-.+-requirements\.txt", "requirements", "any"),
         (r"install\.sh", "script", "any"),

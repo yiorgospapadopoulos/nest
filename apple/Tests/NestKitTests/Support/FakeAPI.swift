@@ -518,6 +518,34 @@ final class FakeAPI: NestAPI {
         try call("interrupt", id) { _ in }
     }
 
+    func sideChat(_ id: String) async throws -> SideChatView {
+        try call("sideChat", id) { _ in SideChatView(sessionID: id) }
+    }
+
+    func sendSideChat(_ id: String, text: String) async throws -> SideChatView {
+        try call("sendSideChat", "\(id) \(text)") { _ in
+            SideChatView(
+                sessionID: id, state: .running,
+                messages: [SideChatMessage(id: "u1", role: .user, text: text)])
+        }
+    }
+
+    func stopSideChat(_ id: String) async throws -> SideChatView {
+        try call("stopSideChat", id) { _ in SideChatView(sessionID: id) }
+    }
+
+    func bringSideChatBack(_ id: String, _ request: SideChatBringBackRequest) async throws
+        -> SentMessage
+    {
+        try call("bringSideChatBack", id) { state in
+            SentMessage(session: session(id, in: &state) { _ in })
+        }
+    }
+
+    func closeSideChat(_ id: String) async throws {
+        try call("closeSideChat", id) { _ in }
+    }
+
     /// Ends the pause, after the gate named "resumeLimit" opens when one is set.
     func resumeLimit(_ id: String) async throws -> Session {
         let answer = try call("resumeLimit", id) { state in

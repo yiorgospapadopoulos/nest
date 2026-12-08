@@ -16,7 +16,7 @@ import {
 } from "./devicePrefs.ts";
 import { StoreContext } from "./context.ts";
 import { deviceStorage } from "./legacyKeys.ts";
-import { streamOfAnother } from "./paneStream.ts";
+import { needsClaudeChats, paneChat, type PaneOf } from "./pane.ts";
 import { reduce } from "./reducer.ts";
 import { initialState } from "./state.ts";
 
@@ -25,8 +25,8 @@ interface Props {
   connect: SocketFactory;
   storage?: () => Storage;
   location?: { protocol: string; host: string };
-  // The one chat a pane of the Mac app shows (B124).
-  pane?: string;
+  // The one chat a pane of the Mac app shows (B124); the same object for the page's life.
+  pane?: PaneOf;
   children: ReactNode;
 }
 
@@ -49,7 +49,9 @@ export function StoreProvider({
     local: { ...initialState.local, weakDismissed: loadWeakDismissed(from) },
     settings: { ...initialState.settings, usageMeter: loadUsageMeter(from) },
   }));
-  const actions = useMemo(() => createActions(api, dispatch, storage), [api, storage]);
+  const actions = useMemo(() => createActions(api, dispatch, storage, pane), [api, storage, pane]);
+  const claudeChats = needsClaudeChats(pane);
+  const streamOf = pane === undefined ? undefined : paneChat(pane);
   const ready = state.auth === "ready";
   const drafts = state.drafts;
 
@@ -64,12 +66,13 @@ export function StoreProvider({
 
   useEffect(() => {
     if (!ready) return;
-    const stream = new EventStream(connect, (after) => eventsUrl(location, after), {
+    // Half of a busy pane's work would be the streaming of chats it never shows: the
+    // daemon leaves it out.
+    const url = (after: number | null) => eventsUrl(location, after, streamOf);
+    const stream = new EventStream(connect, url, {
       onEvent: (event) => {
-        // Half of a busy page's work would be the text of chats it never shows.
-        if (pane !== undefined && streamOfAnother(event, pane)) return;
         actions.receive(event);
-        if (event.type === "claude_chats.updated") void actions.loadClaudeChats();
+        if (claudeChats && event.type === "claude_chats.updated") void actions.loadClaudeChats();
       },
       onOpen: (resumed) => {
         dispatch({ type: "reconnecting", on: false });
@@ -81,7 +84,7 @@ export function StoreProvider({
         // ephemeral events only, so it reloads either way, as does a chat on screen whose
         // history failed to load.
         if (resumed) {
-          void actions.loadClaudeChats();
+          if (claudeChats) void actions.loadClaudeChats();
           void actions.reloadFailed();
           void actions.reloadArtifacts();
           void actions.reloadRuns();
@@ -108,7 +111,7 @@ export function StoreProvider({
       window.removeEventListener("online", wake);
       stream.stop();
     };
-  }, [ready, connect, location, actions, pane]);
+  }, [ready, connect, location, actions, pane, claudeChats, streamOf]);
 
   useEffect(() => {
     // The app around a pane reports for the device; a hidden pane says nothing of it.
@@ -116,14 +119,15 @@ export function StoreProvider({
     return reportVisibility({ document, report: (visible) => api.reportVisibility(visible) });
   }, [ready, api, pane]);
 
+  // The app around a pane checks for updates and holds the device's push subscription.
   useEffect(() => {
-    if (ready) void actions.checkUpdates();
-  }, [ready, actions]);
+    if (ready && pane === undefined) void actions.checkUpdates();
+  }, [ready, actions, pane]);
 
   // On launch and after pairing, so the daemon has this device's subscription.
   useEffect(() => {
-    if (ready) void actions.refreshPush(browserPushEnv(window));
-  }, [ready, actions]);
+    if (ready && pane === undefined) void actions.refreshPush(browserPushEnv(window));
+  }, [ready, actions, pane]);
 
   const address = location.host;
   const value = useMemo(() => ({ state, actions, address }), [state, actions, address]);

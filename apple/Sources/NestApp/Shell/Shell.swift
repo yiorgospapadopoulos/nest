@@ -393,7 +393,8 @@ final class Shell {
         pixiesOpen = true
         let focused = app.pixieState.layout.focused
         let size = workspaceSize
-        withAnimation(.smooth(duration: 0.22)) { app.openPixie(id, in: size) }
+        let grid = settings.paneGrid
+        withAnimation(.smooth(duration: 0.22)) { app.openPixie(id, in: size, grid: grid) }
         if app.pixieState.layout.focused != focused {
             pixiePanel = .details
         }
@@ -881,7 +882,8 @@ final class Shell {
     /// Opens the chat with the keyboard in its composer, as a new chat's.
     func openChat(_ id: String) {
         let size = workspaceSize
-        update { $0.openChat(id, in: size) }
+        let grid = settings.paneGrid
+        update { $0.openChat(id, in: size, grid: grid) }
         focusComposer(of: id)
     }
 
@@ -1102,11 +1104,14 @@ final class Shell {
                 updateWorkspace { $0.layout.swap(item.chat, pane) }
             }
         case .open:
-            updateWorkspace { $0.dropChat(item.chat, onto: nil, side: .right) }
+            let grid = settings.paneGrid
+            updateWorkspace { $0.dropChat(item.chat, onto: nil, side: .right, grid: grid) }
         case .replace:
-            updateWorkspace { $0.dropChat(item.chat, onto: pane, side: .right) }
+            let grid = settings.paneGrid
+            updateWorkspace { $0.dropChat(item.chat, onto: pane, side: .right, grid: grid) }
         case .split(let side):
-            updateWorkspace { $0.dropChat(item.chat, onto: pane, side: side) }
+            let grid = settings.paneGrid
+            updateWorkspace { $0.dropChat(item.chat, onto: pane, side: side, grid: grid) }
         case .none:
             break
         }
@@ -1145,7 +1150,7 @@ final class Shell {
         guard layout.maximized == nil else { return nil }
         return DropZone.hit(
             at: location, placements: layout.placements(in: workspaceSize), dragged: pane,
-            kind: .pane)
+            kind: .pane, grid: settings.paneGrid)
     }
 
     private func clearDrag() {
@@ -1389,7 +1394,10 @@ final class Shell {
         drafts.move(draftID, to: session.id)
         let size = workspaceSize
         withAnimation(.smooth(duration: 0.22)) {
-            app.update(repo) { $0.startChat(fromDraft: draftID, as: session.id, in: size) }
+            let grid = settings.paneGrid
+            app.update(repo) {
+                $0.startChat(fromDraft: draftID, as: session.id, in: size, grid: grid)
+            }
         }
         return session.id
     }
@@ -1566,7 +1574,8 @@ final class Shell {
         let size = workspaceSize
         var target: ToolPane?
         withAnimation(.smooth(duration: 0.22)) {
-            app.update(project) { target = $0.terminal(for: folder, in: size).pane }
+            let grid = settings.paneGrid
+            app.update(project) { target = $0.terminal(for: folder, in: size, grid: grid).pane }
         }
         syncTools()
         if let target, !tools.terminal(for: target).run(line: line) {
@@ -1610,7 +1619,8 @@ final class Shell {
             return
         }
         let size = workspaceSize
-        update { $0.terminal(for: folder, in: size) }
+        let grid = settings.paneGrid
+        update { $0.terminal(for: folder, in: size, grid: grid) }
     }
 
     /// A new terminal pane in the project folder.
@@ -1618,7 +1628,8 @@ final class Shell {
         guard localOnly(DaemonText.terminalOff(machineName)), let path = repo?.path else { return }
         pixiesOpen = false
         let size = workspaceSize
-        update { $0.openTool(.terminal(in: path), in: size) }
+        let grid = settings.paneGrid
+        update { $0.openTool(.terminal(in: path), in: size, grid: grid) }
     }
 
     /// The bottom bar's Terminal button (B60): the terminal pane in the focused chat's
@@ -1630,8 +1641,12 @@ final class Shell {
             focusedPane: projectState.layout.focused, project: project)
         let size = workspaceSize
         switch target {
-        case .chat(let folder): update { $0.terminal(for: folder, in: size) }
-        case .project(let folder): update { $0.projectTerminal(folder: folder, in: size) }
+        case .chat(let folder):
+            let grid = settings.paneGrid
+            update { $0.terminal(for: folder, in: size, grid: grid) }
+        case .project(let folder):
+            let grid = settings.paneGrid
+            update { $0.projectTerminal(folder: folder, in: size, grid: grid) }
         case .gone: show(TerminalFolder.goneMessage, kind: .failed)
         case nil: break
         }
@@ -1641,7 +1656,8 @@ final class Shell {
         guard project != nil else { return }
         pixiesOpen = false
         let size = workspaceSize
-        update { $0.openTool(.browser(url: url), in: size) }
+        let grid = settings.paneGrid
+        update { $0.openTool(.browser(url: url), in: size, grid: grid) }
     }
 
     /// The tool pane with this id in the current project.
@@ -2203,7 +2219,8 @@ final class Shell {
         close()
         let size = workspaceSize
         withAnimation(.smooth(duration: 0.22)) {
-            app.reveal(chat: chat, in: project, size: size)
+            let grid = settings.paneGrid
+            app.reveal(chat: chat, in: project, size: size, grid: grid)
         }
         syncTools()
         focusComposer(of: chat)

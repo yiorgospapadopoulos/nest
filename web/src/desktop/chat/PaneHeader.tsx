@@ -76,7 +76,15 @@ function HeaderPlace({ session }: { session: Session }) {
   );
 }
 
-export function ChatHeaderParts({ session, run }: { session: Session; run: ReactNode }) {
+export function ChatHeaderParts({
+  session,
+  run,
+  sideChat,
+}: {
+  session: Session;
+  run: ReactNode;
+  sideChat?: ReactNode;
+}) {
   const { state } = useStore();
   const fit = useFit();
   const status = chatStatus(session, pendingFor(state, session.id));
@@ -143,6 +151,7 @@ export function ChatHeaderParts({ session, run }: { session: Session; run: React
           Stuck
         </span>
       )}
+      {sideChat}
       {run}
     </>
   );

@@ -75,7 +75,7 @@ function ProjectMenu() {
           // Always one more terminal, as the Mac's newTerminal.
           newTerminal: () => {
             shell.update((s) => {
-              s.openTool(terminalPane(repo.path), shell.workspaceSize());
+              s.openTool(terminalPane(repo.path), shell.workspaceSize(), shell.paneGrid);
             });
           },
           newBrowser: () => {

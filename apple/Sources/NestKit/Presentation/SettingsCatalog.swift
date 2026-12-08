@@ -77,17 +77,20 @@ public enum SettingsPage: Sendable, Hashable {
             ]
         case .appearance:
             [
-                "Mode", "Auto", "Light", "Dark", "Accent colour", "Chat background", "Image",
-                "Visibility when empty", "Visibility with chats", "Grain", "Island settings",
-                "Show the island", "Order", "Newest first", "Oldest first",
-                "Use the free menu bar space",
+                "Mode", "Auto", "Light", "Dark", "Accent colour", "Workspace", "Pane grid", "2×2",
+                "3×3", "Chat background", "Image", "Visibility when empty",
+                "Visibility with chats", "Grain", "Island settings", "Show the island", "Order",
+                "Newest first", "Oldest first", "Use the free menu bar space",
             ]
         case .notifications:
             ["Notify me about", "Delivery", "Sound", "Test notification"]
                 + NotificationPreferences.kindToggles.map(\.title)
                 + ["Phone push", "ntfy", "Server", "Topic", "Link address"]
         case .agents:
-            ["New chats", "Model", "Thinking", "Permissions", "Work in", "Worktrees"]
+            [
+                "New chats", "Model", "Thinking", "Permissions", "Work in",
+                "Chats a chat can start", "Worktrees",
+            ]
                 + Self.worktreeLabels + ["Stuck chats"] + StuckThreshold.allCases.map(\.title)
         case .computer:
             [

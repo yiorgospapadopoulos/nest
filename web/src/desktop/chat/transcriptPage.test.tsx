@@ -1,15 +1,13 @@
 // A pane of the Mac app (B124): the chat around it stays native, so what a row asks for
-// goes to the app, and a busy pane handles only its own chat's streaming text.
+// goes to the app, and a busy pane is sent only its own chat's streaming text.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { NestEvent } from "../../api/types.ts";
-import { streamOfAnother } from "../../store/paneStream.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
 import { socketFactory } from "../../test/fakeSocket.ts";
 import { detail, event, repo, session } from "../../test/fixtures.ts";
 import { memoryStorage } from "../../test/render.tsx";
 import { paneBridge, type PaneMessage } from "../bridge.ts";
-import { DesktopApp } from "../DesktopApp.tsx";
+import { PaneApp } from "../PaneApp.tsx";
 import { PANE_EVENT } from "./paneEvent.ts";
 import { transcriptTarget } from "./transcriptTarget.ts";
 
@@ -27,17 +25,18 @@ function renderPane() {
     sent.push(message);
     return Promise.resolve(undefined);
   };
+  const sockets = socketFactory();
   render(
-    <DesktopApp
+    <PaneApp
       bridge={paneBridge(post)}
       api={api}
-      connect={socketFactory().connect}
+      connect={sockets.connect}
       location={{ protocol: "http:", host: "127.0.0.1" }}
       storage={() => memoryStorage()}
-      transcript={{ chat: "s1" }}
+      target={{ chat: "s1" }}
     />,
   );
-  return { sent };
+  return { sent, api, sockets };
 }
 
 describe("a transcript page", () => {
@@ -128,19 +127,15 @@ describe("keyboard scrolling in a pane", () => {
   });
 });
 
-describe("a pane's event stream", () => {
-  const of = (type: string, sessionId: string | null): NestEvent => ({
-    id: null,
-    type,
-    ts: "2026-11-05T00:00:00Z",
-    session_id: sessionId,
-    payload: {},
-  });
-
-  it("drops only the streaming text of other chats", () => {
-    expect(streamOfAnother(of("session.delta", "other"), "mine")).toBe(true);
-    expect(streamOfAnother(of("session.thinking_delta", "other"), "mine")).toBe(true);
-    expect(streamOfAnother(of("session.delta", "mine"), "mine")).toBe(false);
-    expect(streamOfAnother(of("session.state", "other"), "mine")).toBe(false);
+describe("a pane's load", () => {
+  it("asks for its own chat's streaming only, and none of the window's lists", async () => {
+    const { api, sockets } = renderPane();
+    await screen.findByText("Hello");
+    await waitFor(() => {
+      expect(sockets.sockets.length).toBeGreaterThan(0);
+    });
+    expect(new URL(sockets.last().url).searchParams.get("session_id")).toBe("s1");
+    expect(api.claudeChats).not.toHaveBeenCalled();
+    expect(api.artifactsUnseen).not.toHaveBeenCalled();
   });
 });

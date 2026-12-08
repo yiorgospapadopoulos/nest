@@ -59,9 +59,10 @@ text = "Measure Nest on this computer with one button: what a new chat costs in 
 id = "split-workspace"
 group = "around"
 name = "Split workspace"
-text = "Up to four chats, terminals, browsers or pixies side by side."
-where = "Workspace"
+text = "Up to four chats, terminals, browsers or pixies in a balanced 2×2 grid, or switch to 3×3 in Settings > Appearance for up to nine panes."
+where = "Workspace · Settings > Appearance"
 added = 2026-10-14
+changed = 2026-12-08
 block = "B36"
 
 [[features]]
@@ -168,6 +169,15 @@ added = 2026-10-07
 block = "B09"
 
 # Chats
+
+[[features]]
+id = "side-chats"
+group = "chats"
+name = "Side chats"
+text = "Ask a quick side question from any chat with its full context, without adding the detour to the main thread. Bring an answer back into the chat when you want it, or discard it."
+where = "Chat header"
+added = 2026-12-08
+block = "B177"
 
 [[features]]
 id = "rich-messages"
@@ -646,6 +656,15 @@ added = 2026-11-08
 block = "B142"
 
 [[features]]
+id = "more-engine-limits"
+group = "engines"
+name = "Limits of more engines"
+text = "An engine that can tell its plan's limits without using them gets a line in the usage meter, kept up to date like the others, with each of its model groups' limits next to the account's own."
+where = "Usage meter"
+added = 2026-12-08
+block = "B177"
+
+[[features]]
 id = "per-model-limits"
 group = "engines"
 name = "Per-model limits"
@@ -937,3 +956,12 @@ text = "`nest new`, `nest list`, `nest show`, `nest send`, `nest call` and `nest
 where = "Settings > Terminal agents > nest command"
 added = 2026-11-09
 block = "B151"
+
+[[features]]
+id = "orchestrator-chats"
+group = "chats"
+name = "A chat that runs other chats"
+text = "Ask a chat to split a plan into parts and it proposes a chat for each, in its own worktree. Nothing starts until you press Start on its card. It follows them as live cards and wakes up each time one finishes, and you can open any of them from the tree under it in the sidebar. Chats it starts cannot start chats or push unless you let agents push."
+where = "Any chat; the limit is in Settings > Agents"
+added = 2026-12-08
+block = "B177.8.1"

@@ -1487,7 +1487,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px 0 10px;
   border: 1px solid var(--div);
   border-radius: var(--r-ctl);
@@ -2199,6 +2199,14 @@ html.desk .md td {
   align-items: center;
   gap: 6px;
   color: var(--t3);
+}
+/* A started chat's branch (B177.8.1). */
+.pxcbr {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .pxca {
   display: flex;
@@ -2995,6 +3003,48 @@ button.sf-file {
   color: var(--t1);
 }
 
+/* The chats a chat asks to start (B177.8.1): each one's title, what it runs with, and its
+   prompt cut to two lines until tapped. */
+.starts {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.starts li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  margin-top: 6px;
+  border-radius: var(--r-item);
+  background: var(--raised);
+}
+.starts b {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.start-prompt {
+  display: -webkit-box;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.start-prompt.whole {
+  display: block;
+  max-height: 16em;
+  overflow-y: auto;
+}
+
 /* Autopilot (B120): its red, on the composer's button and mode, the bar and the report. */
 .qb.ap {
   align-self: center;
@@ -3272,4 +3322,121 @@ p.fv-meta {
   border: 1px solid var(--hair);
   border-radius: var(--r-sm);
   padding: 4px 8px;
+}
+/* Ephemeral side-chat sheet on the phone (B177.8). */
+.sc-ib {
+  position: relative;
+}
+.sc-ib.active::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+.sh-act {
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font-size: var(--fs-meta);
+  min-height: 44px;
+  padding: 0 12px;
+  cursor: pointer;
+  border-radius: var(--r-tab);
+}
+.sc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0 12px;
+}
+.sc-empty {
+  margin: 12px 4px;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--t3);
+}
+.sc-u {
+  display: flex;
+  justify-content: flex-end;
+}
+.sc-ub {
+  max-width: 85%;
+  padding: 9px 12px;
+  border-radius: var(--r-inner);
+  background: var(--soft);
+  color: var(--t1);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sc-a {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--t1);
+}
+.sc-af {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sc-bring {
+  border: 1px solid var(--hair2);
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--t1);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  cursor: pointer;
+}
+.sc-brought {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-meta);
+  color: var(--ok);
+}
+.sc-brought .ic {
+  width: 14px;
+  height: 14px;
+}
+.sc-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-meta);
+  color: var(--t3);
+}
+.sc-err {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--bad);
+}
+.sc-comp {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.sc-in {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 120px;
+  resize: none;
+  border: 1px solid var(--div);
+  border-radius: var(--r-inner);
+  background: var(--soft);
+  color: var(--t1);
+  padding: 9px 12px;
+  font-size: var(--fs-body);
+  line-height: 1.35;
 }

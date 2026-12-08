@@ -23,6 +23,7 @@ from nestd.sessions.models import (
     UpdateSession,
 )
 from nestd.sessions.named_files import named_file
+from nestd.sessions.side_chat import SideChatBringBack, SideChatSend, SideChatView
 
 router = APIRouter(prefix="/api/sessions", dependencies=[RequireDevice])
 
@@ -76,6 +77,41 @@ async def send_message(session_id: str, body: SendMessage, ctx: Context) -> Send
     With `interrupt`, a running turn is stopped and this message starts right after it.
     """
     return await ctx.sessions.send(session_id, body.text, body.attachment_ids, body.interrupt)
+
+
+@router.get("/{session_id}/side-chat")
+async def get_side_chat(session_id: str, ctx: Context) -> SideChatView | None:
+    """The active side chat attached to `session_id`, or null when none is open (B177.8)."""
+    return await ctx.side_chats.get(session_id)
+
+
+@router.post("/{session_id}/side-chat/messages", status_code=status.HTTP_202_ACCEPTED)
+async def send_side_chat(session_id: str, body: SideChatSend, ctx: Context) -> SideChatView:
+    """Ask a side question seeded with the main chat's context without modifying the main
+    thread (B177.8).
+    """
+    return await ctx.side_chats.send(session_id, body.text)
+
+
+@router.post("/{session_id}/side-chat/stop", status_code=status.HTTP_202_ACCEPTED)
+async def stop_side_chat(session_id: str, ctx: Context) -> SideChatView:
+    """Stop a running side-chat turn (B177.8)."""
+    return await ctx.side_chats.stop(session_id)
+
+
+@router.post("/{session_id}/side-chat/bring-back", status_code=status.HTTP_202_ACCEPTED)
+async def bring_side_chat_back(
+    session_id: str, body: SideChatBringBack, ctx: Context
+) -> SendResult:
+    """Send a side-chat answer back into the main chat as a message (B177.8)."""
+    return await ctx.side_chats.bring_back(session_id, body)
+
+
+@router.delete("/{session_id}/side-chat", status_code=status.HTTP_204_NO_CONTENT)
+async def close_side_chat(session_id: str, ctx: Context) -> Response:
+    """Close and discard the side chat cleanly (B177.8)."""
+    await ctx.side_chats.close(session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/{session_id}/queue/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -225,6 +261,7 @@ async def close_session(
     """
     if (await ctx.sessions.get(session_id)).pixie_id is not None:
         raise PixieChatError
+    await ctx.side_chats.discard(session_id)
     if purge:
         await ctx.sessions.purge(session_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)

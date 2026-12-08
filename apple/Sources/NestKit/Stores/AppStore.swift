@@ -56,16 +56,20 @@ public struct ProjectState: Sendable, Hashable {
 
     /// Opens a chat by click; the workspace view comes back if the board was showing.
     @discardableResult
-    public mutating func openChat(_ id: String, in size: CGSize) -> OpenOutcome {
+    public mutating func openChat(
+        _ id: String, in size: CGSize, grid: PaneGrid = .twoByTwo
+    ) -> OpenOutcome {
         view = .workspace
         selectedChat = id
         defer { pruneTools() }
-        return layout.open(id, in: size)
+        return layout.open(id, in: size, grid: grid)
     }
 
-    public mutating func dropChat(_ id: String, onto target: String?, side: DropSide) {
+    public mutating func dropChat(
+        _ id: String, onto target: String?, side: DropSide, grid: PaneGrid = .twoByTwo
+    ) {
         view = .workspace
-        if layout.drop(id, onto: target, side: side) != nil {
+        if layout.drop(id, onto: target, side: side, grid: grid) != nil {
             selectedChat = id
         }
         pruneTools()
@@ -81,11 +85,13 @@ public struct ProjectState: Sendable, Hashable {
 
     /// A new chat's first message went: its draft's pane shows the chat, or, for the
     /// empty workspace's composer, which has no pane, the chat opens in one.
-    public mutating func startChat(fromDraft draft: String, as chat: String, in size: CGSize) {
+    public mutating func startChat(
+        fromDraft draft: String, as chat: String, in size: CGSize, grid: PaneGrid = .twoByTwo
+    ) {
         if layout.contains(draft) {
             replaceChat(draft, with: chat)
         } else {
-            openChat(chat, in: size)
+            openChat(chat, in: size, grid: grid)
         }
     }
 
@@ -100,28 +106,32 @@ public struct ProjectState: Sendable, Hashable {
     // MARK: Terminal and browser panes
 
     /// Opens a terminal or browser pane by the same rules as a chat.
-    public mutating func openTool(_ pane: ToolPane, in size: CGSize) {
+    public mutating func openTool(
+        _ pane: ToolPane, in size: CGSize, grid: PaneGrid = .twoByTwo
+    ) {
         view = .workspace
         tools[pane.id] = pane
-        layout.open(pane.id, in: size)
+        layout.open(pane.id, in: size, grid: grid)
         pruneTools()
     }
 
     /// The terminal pane for `folder`, focused: an open one, or a new one. `opened` tells
     /// whether its shell is new.
     @discardableResult
-    public mutating func terminal(for folder: String, in size: CGSize) -> (
+    public mutating func terminal(
+        for folder: String, in size: CGSize, grid: PaneGrid = .twoByTwo
+    ) -> (
         pane: ToolPane, opened: Bool
     ) {
         let folder = ToolPane.normalized(folder)
         let open = layout.leaves.compactMap { tools[$0] }
         if let pane = open.first(where: { $0.kind == .terminal && $0.folder == folder }) {
             view = .workspace
-            layout.open(pane.id, in: size)
+            layout.open(pane.id, in: size, grid: grid)
             return (pane, false)
         }
         let pane = ToolPane.terminal(in: folder)
-        openTool(pane, in: size)
+        openTool(pane, in: size, grid: grid)
         return (pane, true)
     }
 
@@ -129,16 +139,18 @@ public struct ProjectState: Sendable, Hashable {
     /// folder it runs in, focused; else a new one in `folder`. `opened` tells whether its
     /// shell is new.
     @discardableResult
-    public mutating func projectTerminal(folder: String, in size: CGSize) -> (
+    public mutating func projectTerminal(
+        folder: String, in size: CGSize, grid: PaneGrid = .twoByTwo
+    ) -> (
         pane: ToolPane, opened: Bool
     ) {
         if let pane = openTools.first(where: { $0.kind == .terminal }) {
             view = .workspace
-            layout.open(pane.id, in: size)
+            layout.open(pane.id, in: size, grid: grid)
             return (pane, false)
         }
         let pane = ToolPane.terminal(in: folder)
-        openTool(pane, in: size)
+        openTool(pane, in: size, grid: grid)
         return (pane, true)
     }
 
@@ -146,7 +158,8 @@ public struct ProjectState: Sendable, Hashable {
     /// `chat` that leaves the focus where it is. `opened` tells whether it is new.
     @discardableResult
     public mutating func runOutput(
-        folder: String, session: String, beside chat: String, in size: CGSize
+        folder: String, session: String, beside chat: String, in size: CGSize,
+        grid: PaneGrid = .twoByTwo
     ) -> (pane: ToolPane, opened: Bool) {
         view = .workspace
         // An open one stays where it is; the focus stays in the chat.
@@ -155,7 +168,7 @@ public struct ProjectState: Sendable, Hashable {
         }
         let pane = ToolPane.run(folder: folder, session: session)
         tools[pane.id] = pane
-        layout.place(pane.id, beside: chat, in: size)
+        layout.place(pane.id, beside: chat, in: size, grid: grid)
         pruneTools()
         return (pane, true)
     }
@@ -447,10 +460,12 @@ public final class AppStore {
     }
 
     /// Opens a project's tab and shows a chat in its workspace, as a notification asks.
-    public func reveal(chat: String, in project: String, size: CGSize) {
+    public func reveal(
+        chat: String, in project: String, size: CGSize, grid: PaneGrid = .twoByTwo
+    ) {
         guard repo(project) != nil else { return }
         openProject(project)
-        update(project) { $0.openChat(chat, in: size) }
+        update(project) { $0.openChat(chat, in: size, grid: grid) }
     }
 
     public func state(of project: String) -> ProjectState {
@@ -497,9 +512,9 @@ public final class AppStore {
     /// open: a click in the list, or a pixie call's name in a chat. A workspace not
     /// measured yet (no area, as while the tab is coming on screen) places it by the size
     /// a restored window uses.
-    public func openPixie(_ id: String, in size: CGSize) {
+    public func openPixie(_ id: String, in size: CGSize, grid: PaneGrid = .twoByTwo) {
         let measured = size.width > 0 && size.height > 0 ? size : Self.restoreSize
-        updatePixies { $0.openChat(id, in: measured) }
+        updatePixies { $0.openChat(id, in: measured, grid: grid) }
     }
 
     /// Folds a team's section in the Pixies list, or unfolds it.

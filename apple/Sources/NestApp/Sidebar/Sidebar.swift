@@ -162,7 +162,7 @@ private struct GroupSection: View {
                 ChatRow(session: session, finished: session.state == .closed)
                 // Its pixies and running subagents, joined to it by tree lines (B46).
                 if group.kind != .archived {
-                    ChatTreeView(chat: session.id)
+                    ChatTreeView(chat: session)
                 }
             case .claudeChat(let chat): ClaudeChatRow(chat: chat)
             }

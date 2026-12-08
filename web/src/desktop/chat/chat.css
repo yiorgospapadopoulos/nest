@@ -1249,6 +1249,28 @@ button.dc-line:disabled {
   font-size: var(--dc-meta);
   color: var(--t3);
 }
+/* A started chat's branch (B177.8.1), cut short before its state. */
+.dc-cardbr {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+.dc-cardbr > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dc-cardm:has(.dc-cardbr) {
+  max-width: 100%;
+  min-width: 0;
+}
+.dc-cardm > .dc-status {
+  flex: none;
+  white-space: nowrap;
+}
 .dc-cardbody {
   color: var(--t2);
   white-space: pre-wrap;
@@ -1454,6 +1476,37 @@ button.dc-line:disabled {
   gap: 6px;
   margin-top: 6px;
   color: var(--t2);
+}
+/* The chats a chat asks to start (B177.8.1), each as a new pixie shows. */
+.dc-starts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dc-starts b {
+  font-weight: 600;
+}
+.dc-start-prompt {
+  display: -webkit-box;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.dc-start-prompt.whole {
+  display: block;
+  max-height: 16em;
+  overflow-y: auto;
 }
 .dc-ask-acts {
   display: flex;
@@ -3088,4 +3141,188 @@ button.dc-line:disabled {
   gap: 6px;
   margin-top: 4px;
   cursor: pointer;
+}
+/* Ephemeral side-chat drawer inside a chat pane (B177.8). */
+.dc-sidebtn {
+  position: relative;
+}
+.dc-sidebtn.open {
+  background: var(--sel);
+  color: var(--t1);
+}
+.dc-sidebtn-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+.dc-side {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(380px, 88%);
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  background: var(--mac-sheet);
+  border-left: 1px solid var(--div);
+}
+.dc-side-h {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--div);
+  color: var(--t2);
+}
+.dc-side-t {
+  margin: 0;
+  font-size: var(--dc-ui);
+  font-weight: 500;
+  color: var(--t1);
+}
+.dc-side-act {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-mac-button);
+  font-size: var(--dc-meta);
+  color: var(--t3);
+}
+.dc-side-act:hover {
+  background: var(--mac-hover);
+  color: var(--t1);
+}
+.dc-side-x {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-mac-button);
+  color: var(--t3);
+}
+.dc-side-x:hover {
+  background: var(--mac-hover);
+  color: var(--t1);
+}
+.dc-side-b {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dc-side-empty {
+  margin: 12px 4px;
+  font-size: var(--dc-meta);
+  line-height: 1.5;
+  color: var(--t3);
+}
+.dc-side-u {
+  display: flex;
+  justify-content: flex-end;
+}
+.dc-side-ub {
+  max-width: 88%;
+  padding: 7px 10px;
+  border-radius: var(--radius-mac-card);
+  background: var(--soft);
+  color: var(--t1);
+  font-size: var(--dc-read);
+  line-height: 1.48;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.dc-side-a {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--dc-read);
+  line-height: 1.5;
+  color: var(--t1);
+}
+.dc-side-af {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dc-side-bring {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-mac-button);
+  background: var(--soft);
+  color: var(--t2);
+  font-size: var(--dc-meta);
+}
+.dc-side-bring:hover:not(:disabled) {
+  background: var(--sel);
+  color: var(--t1);
+}
+.dc-side-bring:disabled {
+  opacity: 0.6;
+}
+.dc-side-brought {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--dc-meta);
+  color: var(--ok);
+}
+.dc-side-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--dc-meta);
+  color: var(--t3);
+}
+.dc-side-err {
+  margin: 0;
+}
+.dc-side-f {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--div);
+}
+.dc-side-in {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  border: 1px solid var(--div);
+  border-radius: var(--radius-mac-card);
+  background: var(--soft);
+  color: var(--t1);
+  padding: 6px 8px;
+  font: var(--dc-read) / 1.4 var(--sf);
+}
+.dc-side-in:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.dc-side-send {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.dc-side-send:disabled {
+  opacity: 0.4;
+}
+.dc-side-send.stop {
+  background: var(--soft);
+  color: var(--t1);
 }

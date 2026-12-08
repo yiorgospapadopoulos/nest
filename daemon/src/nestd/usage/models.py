@@ -129,4 +129,4 @@ class AccountWindow(BaseModel):
 
 CLAUDE = "claude"
 # The engines whose usage windows Nest keeps (B91).
-type UsageProvider = Literal["claude", "codex"]
+type UsageProvider = Literal["claude", "codex", "antigravity"]

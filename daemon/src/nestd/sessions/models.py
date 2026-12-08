@@ -158,6 +158,9 @@ class NewSession(BaseModel):
     # in that turn until their report went back to it (B41).
     started_by_pixie: str | None = None
     pixie_batch: str | None = None
+    # The chat that started this one with its start_chat tool (B177.8.1). `pixie_batch` is
+    # then set while this chat's own report waits to go back to that chat.
+    started_by_session: str | None = None
     # Set for a habit run's session (B42): it has the pixie's `pixie_id` but is not its chat.
     habit_run_id: str | None = None
     # Set for a pixie called from the chat `called_by` (B91): it has the called pixie's
