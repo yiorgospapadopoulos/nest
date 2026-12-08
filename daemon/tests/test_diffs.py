@@ -99,12 +99,12 @@ def test_parse_raw() -> None:
     )
 
     assert parse_raw(output) == [
-        RawEntry("modified", None, "a.py", "100644", "100644"),
-        RawEntry("renamed", "old name.py", "new name.py", "100644", "100644"),
-        RawEntry("added", None, "b", "000000", "160000"),
-        RawEntry("deleted", None, "c.py", "100755", "000000"),
-        RawEntry("modified", None, "d", "100644", "120000"),
-        RawEntry("added", "e", "f", "100644", "100644"),
+        RawEntry("modified", None, "a.py", "100644", "100644", sha, zero),
+        RawEntry("renamed", "old name.py", "new name.py", "100644", "100644", sha, zero),
+        RawEntry("added", None, "b", "000000", "160000", sha, zero),
+        RawEntry("deleted", None, "c.py", "100755", "000000", sha, zero),
+        RawEntry("modified", None, "d", "100644", "120000", sha, zero),
+        RawEntry("added", "e", "f", "100644", "100644", sha, zero),
     ]
 
 
