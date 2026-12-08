@@ -5,6 +5,7 @@
 import { use, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { GroupEntry, Pixie, PixieTeam, TeamMember } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
+import { senderChat } from "../../store/selectors.ts";
 import {
   summarizeTools,
   thoughtLabel,
@@ -85,6 +86,7 @@ export function TranscriptRow({ item }: { item: TranscriptItem }) {
               <span>from {item.client}</span>
             </div>
           )}
+          {item.chat !== undefined && <FromChat id={item.chat} />}
           <UserBubble
             text={item.text}
             attachments={item.attachments}
@@ -210,6 +212,15 @@ function FromPixie({ id }: { id: string }) {
     <div className="dc-from">
       {pixie !== undefined && <Sprite mascot={pixie.mascot} color={pixie.color} size={11} />}
       <span>{pixie === undefined ? "from a pixie" : `from ${pixie.name}`}</span>
+    </div>
+  );
+}
+
+function FromChat({ id }: { id: string }) {
+  const { state } = useStore();
+  return (
+    <div className="dc-from">
+      <span>from {senderChat(state, id)}</span>
     </div>
   );
 }

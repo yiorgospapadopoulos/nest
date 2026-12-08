@@ -240,6 +240,8 @@ export interface Session {
   pixie_id: string | null;
   // The pixie that started this chat, if one did (B41).
   started_by_pixie: string | null;
+  // The chat that started this chat with its start_chat tool (B177.8.1).
+  started_by_session: string | null;
   // Set for a habit run's chat (B42): it has the pixie's pixie_id but is not its chat.
   habit_run_id: string | null;
   // Set while the chat waits for a usage limit to reset (B78); the chat is idle meanwhile.
@@ -1524,6 +1526,8 @@ export interface StuckSettings {
 /** What Nest lets agents do on their own (`/api/limits/settings`, D160). */
 export interface LimitSettings {
   can_push: boolean;
+  // How many chats one chat may have working at once; 0: chats cannot start chats.
+  max_spawned_chats: number;
 }
 
 /** Whether chats may see and use apps (`/api/computer/settings`, B150). */

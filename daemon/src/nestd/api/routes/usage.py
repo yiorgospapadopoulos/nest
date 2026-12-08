@@ -44,7 +44,7 @@ async def usage_limits(
     ctx: Context, provider: UsageProvider = CLAUDE
 ) -> UsageLimits | EngineLimits:
     """The latest windows the engine reported: Claude's five-hour and seven-day ones, or
-    with `provider=codex` Codex's by length, each with its label (B91).
+    with `provider=codex` or `antigravity` that engine's by length, each with its label (B91).
     """
     if provider == CLAUDE:
         return await ctx.usage.limits()
@@ -55,7 +55,7 @@ async def usage_limits(
 async def refresh_limits(
     ctx: Context, provider: UsageProvider = CLAUDE
 ) -> UsageLimits | EngineLimits:
-    """Ask the engine for its windows now (Claude with a probe, Codex without a model call):
+    """Ask the engine for its windows now (Claude with a probe, the others without a model call):
     429 within 20 s of the engine's last ask, 502 on failure.
     """
     if provider == CLAUDE:

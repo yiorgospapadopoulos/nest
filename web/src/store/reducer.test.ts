@@ -108,8 +108,6 @@ describe("reduce", () => {
     });
     state = reduce(state, { type: "transcriptOpened", id: "s1" });
     state = reduce(state, { type: "queued", id: "s1", queued: [queuedMessage()] });
-    state = apply(state, event({ id: null, type: "session.delta", payload: { text: "Hi" } }));
-    state = apply(state, event({ id: null, type: "session.thinking", payload: { active: true } }));
     expect(state.sessions.s1?.title).toBe("Renamed");
 
     state = reduce(state, { type: "sessionRemoved", id: "s1" });
@@ -118,8 +116,6 @@ describe("reduce", () => {
     expect(state.approvals).toEqual({});
     expect(state.tracking).toEqual({});
     expect(state.transcripts).toEqual({});
-    expect(state.live).toEqual({});
-    expect(state.thinking).toEqual({});
     expect(state.queued).toEqual({});
     expect(state.sessions.s2).toBeDefined();
   });
@@ -395,39 +391,6 @@ describe("live events", () => {
     expect(state.tracking.s3).toBe(old);
     expect(state.tracking.s4).toBe(old);
     expect(state.tracking.s5).toBe(old);
-  });
-
-  it("marks when the agent started thinking until the thinking or the turn ends", () => {
-    const thinking = (active: boolean, ts = "2026-01-01T12:00:05Z") =>
-      event({ id: null, type: "session.thinking", ts, payload: { active } });
-    let state = apply(loaded(), thinking(true));
-    expect(state.thinking).toEqual({ s1: "2026-01-01T12:00:05Z" });
-    expect(apply(state, thinking(false)).thinking).toEqual({});
-    expect(apply(state, event({ type: "session.message" })).thinking).toEqual({});
-    expect(apply(state, event({ type: "session.result" })).thinking).toEqual({});
-    expect(
-      apply(state, event({ type: "session.state", payload: { state: "idle" } })).thinking,
-    ).toEqual({});
-    expect(apply(state, { ...thinking(true), session_id: null })).toBe(state);
-
-    state = apply(state, thinking(false));
-    expect(apply(state, thinking(false))).toBe(state);
-  });
-
-  it("stream text deltas until the message or result arrives", () => {
-    let state = apply(
-      loaded(),
-      event({ id: null, type: "session.delta", payload: { text: "He" } }),
-    );
-    state = apply(state, event({ id: null, type: "session.delta", payload: { text: "llo" } }));
-    state = apply(state, event({ id: null, type: "session.delta", payload: {} }));
-    expect(state.live.s1).toBe("Hello");
-    expect(apply(state, event({ id: null, type: "session.delta", session_id: null }))).toBe(state);
-
-    state = apply(state, event({ type: "session.message" }));
-    expect(state.live.s1).toBeUndefined();
-    expect(apply(state, event({ type: "session.result" }))).toEqual(state);
-    expect(apply(state, event({ type: "session.result", session_id: null }))).toEqual(state);
   });
 
   it("track connectors and usage windows", () => {
@@ -829,90 +792,6 @@ describe("live events", () => {
     expect(state.habits.p1).toBeUndefined();
     expect(Object.keys(state.reports)).toEqual(["b"]);
   });
-  describe("streams (B59)", () => {
-    const delta = (type: string, text: string, parent: string | null = null) =>
-      event({ id: null, type, payload: { text, parent_tool_use_id: parent } });
-
-    it("streams the main agent's thinking text until its block arrives", () => {
-      let state = apply(
-        loaded(),
-        event({ id: null, type: "session.thinking", payload: { active: true } }),
-      );
-      state = apply(state, delta("session.thinking_delta", "Let me check "));
-      state = apply(state, delta("session.thinking_delta", "the test"));
-      expect(state.thoughts).toEqual({ s1: "Let me check the test" });
-      // A subagent's thinking is not the main agent's.
-      expect(apply(state, delta("session.thinking_delta", "sub", "a1")).thoughts).toEqual(
-        state.thoughts,
-      );
-      expect(apply(state, event({ type: "session.message" })).thoughts).toEqual({});
-      expect(
-        apply(state, event({ id: null, type: "session.thinking", payload: { active: true } }))
-          .thoughts,
-      ).toEqual({});
-      expect(
-        apply(state, event({ type: "session.state", payload: { state: "idle" } })).thoughts,
-      ).toEqual({});
-      expect(apply(state, { ...delta("session.thinking_delta", "x"), session_id: null })).toBe(
-        state,
-      );
-    });
-
-    it("streams a subagent's text under its call, apart from the main text", () => {
-      let state = apply(loaded(), delta("session.subagent_delta", "Found 3 ", "a1"));
-      state = apply(state, delta("session.subagent_delta", "call sites", "a1"));
-      state = apply(state, delta("session.subagent_delta", "Other", "a2"));
-      state = apply(state, delta("session.delta", "Main"));
-      expect(state.agentLive).toEqual({ s1: { a1: "Found 3 call sites", a2: "Other" } });
-      expect(state.live).toEqual({ s1: "Main" });
-      expect(apply(state, delta("session.subagent_delta", "x"))).toBe(state);
-      expect(
-        apply(state, { ...delta("session.subagent_delta", "x", "a1"), session_id: null }),
-      ).toBe(state);
-
-      // A subagent's message replaces its streamed text, and leaves the main text alone.
-      const sub = apply(
-        state,
-        event({ type: "session.message", payload: { parent_tool_use_id: "a1", blocks: [] } }),
-      );
-      expect(sub.agentLive).toEqual({ s1: { a2: "Other" } });
-      expect(sub.live).toEqual({ s1: "Main" });
-      const other = event({
-        type: "session.message",
-        payload: { parent_tool_use_id: "zz", blocks: [] },
-      });
-      expect(apply(state, other)).toBe(state);
-      expect(apply(state, { ...other, session_id: null })).toBe(state);
-      expect(
-        apply(
-          state,
-          event({
-            id: null,
-            type: "session.subagent_delta",
-            payload: { parent_tool_use_id: "a2" },
-          }),
-        ).agentLive,
-      ).toEqual(state.agentLive);
-      const main = apply(state, event({ type: "session.message", payload: { blocks: [] } }));
-      expect(main.agentLive).toEqual(state.agentLive);
-      expect(main.live).toEqual({});
-
-      // Leaving running drops them all; running itself keeps them.
-      expect(
-        apply(state, event({ type: "session.state", payload: { state: "running" } })).agentLive,
-      ).toEqual(state.agentLive);
-      expect(
-        apply(state, event({ type: "session.state", payload: { state: "idle" } })).agentLive,
-      ).toEqual({});
-      expect(reduce(state, { type: "liveCleared", id: "s1" }).agentLive).toEqual({});
-      expect(reduce(state, { type: "sessionRemoved", id: "s1" }).agentLive).toEqual({});
-      // Replayed stored events keep what streamed meanwhile.
-      expect(
-        reduce(state, { type: "replayed", events: [event({ type: "session.message" })] }).agentLive,
-      ).toEqual(state.agentLive);
-    });
-  });
-
   it("shows the usage period asked for and drops one that arrives late (B84)", () => {
     const october = usagePeriod();
     const september = usagePeriod({ start: "2026-09-01", end: "2026-09-30", current: false });

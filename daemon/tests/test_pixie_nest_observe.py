@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import pytest
 
 from nestd.context import AppContext
-from nestd.pixies import nest_tools
+from nestd.pixies import digest, nest_tools
 from nestd.pixies.habit_tools import REPORT_TOOL_NAMES
 from nestd.pixies.models import CreatePixie
 from nestd.pixies.nest_tools import NEST_TOOL_NAMES
@@ -263,7 +263,7 @@ async def test_long_lists_and_transcripts_are_paged(
     first = await user_chat(ctx, provider)
     await user_chat(ctx, provider)
     monkeypatch.setattr(nest_tools, "LIST_MAX", 1)
-    monkeypatch.setattr(nest_tools, "TRANSCRIPT_PAGE", 3)
+    monkeypatch.setattr(digest, "TRANSCRIPT_PAGE", 3)
 
     listed = await boss.call("list_sessions")
     paged = await boss.call("read_transcript", id=first.id, since=0)

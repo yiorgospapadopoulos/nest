@@ -125,6 +125,7 @@ class CodexRun:
     sends_now = False
     # Only Codex's terminal app names threads; `app-server` leaves them unnamed (0.163).
     names_chats = False
+    placeholder_title = False
 
     def __init__(
         self,

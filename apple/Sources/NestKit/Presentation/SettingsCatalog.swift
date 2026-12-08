@@ -87,7 +87,10 @@ public enum SettingsPage: Sendable, Hashable {
                 + NotificationPreferences.kindToggles.map(\.title)
                 + ["Phone push", "ntfy", "Server", "Topic", "Link address"]
         case .agents:
-            ["New chats", "Model", "Thinking", "Permissions", "Work in", "Worktrees"]
+            [
+                "New chats", "Model", "Thinking", "Permissions", "Work in",
+                "Chats a chat can start", "Worktrees",
+            ]
                 + Self.worktreeLabels + ["Stuck chats"] + StuckThreshold.allCases.map(\.title)
         case .computer:
             [

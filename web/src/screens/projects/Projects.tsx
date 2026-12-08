@@ -93,6 +93,7 @@ export function Projects({
           onOpenWork={(who) => {
             onOpenWork(session.id, who);
           }}
+          onOpenChat={onOpenChat}
         />
       </Fragment>
     );

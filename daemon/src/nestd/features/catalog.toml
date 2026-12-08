@@ -647,6 +647,15 @@ added = 2026-11-08
 block = "B142"
 
 [[features]]
+id = "more-engine-limits"
+group = "engines"
+name = "Limits of more engines"
+text = "An engine that can tell its plan's limits without using them gets a line in the usage meter, kept up to date like the others, with each of its model groups' limits next to the account's own."
+where = "Usage meter"
+added = 2026-12-08
+block = "B177"
+
+[[features]]
 id = "per-model-limits"
 group = "engines"
 name = "Per-model limits"
@@ -938,3 +947,12 @@ text = "`nest new`, `nest list`, `nest show`, `nest send`, `nest call` and `nest
 where = "Settings > Terminal agents > nest command"
 added = 2026-11-09
 block = "B151"
+
+[[features]]
+id = "orchestrator-chats"
+group = "chats"
+name = "A chat that runs other chats"
+text = "Ask a chat to split a plan into parts and it proposes a chat for each, in its own worktree. Nothing starts until you press Start on its card. It follows them as live cards and wakes up each time one finishes, and you can open any of them from the tree under it in the sidebar. Chats it starts cannot start chats or push unless you let agents push."
+where = "Any chat; the limit is in Settings > Agents"
+added = 2026-12-08
+block = "B177.8.1"

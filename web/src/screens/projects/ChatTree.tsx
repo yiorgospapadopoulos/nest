@@ -1,7 +1,15 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { CallState, GroupEntry, Pixie, Session, TeamMember } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
-import { chatTree, type AgentNode } from "../../store/selectors.ts";
+import {
+  chatTree,
+  pendingFor,
+  STARTED_SHORT,
+  STARTED_TONES,
+  startedState,
+  startedSummary,
+  type AgentNode,
+} from "../../store/selectors.ts";
 import { leaderColor } from "../../transcript/mentions.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
@@ -19,22 +27,30 @@ const STATE_WORDS: Record<CallState, string> = {
   interrupted: "stopped",
 };
 
+// The Chats group starts folded with more chats than this.
+const OPEN_UP_TO = 3;
+
+// Whether each chat's Chats group is open, kept while the app runs.
+const chatsOpen = new Map<string, boolean>();
+
 interface Props {
   session: Session;
   onOpenAgent: (toolUseId: string) => void;
   onOpenWork: (who: WorkOf) => void;
+  onOpenChat: (sessionId: string) => void;
 }
 
 /**
  * Under a chat's row, joined to it by tree lines (B46): the pixies and teams it called,
- * which stay once finished, and its subagents while they run, each under the subagent
- * that started it. Nothing shows while the chat has neither.
+ * which stay once finished, its subagents while they run, each under the subagent that
+ * started it, and the chats it started (B177.8.1), folding to a count of their states.
+ * Nothing shows while the chat has none of them.
  */
-export function ChatTree({ session, onOpenAgent, onOpenWork }: Props) {
+export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props) {
   const { state } = useStore();
   const [menu, setMenu] = useState<GroupEntry | null>(null);
-  const { pixies, subagents } = chatTree(state, session.id);
-  if (pixies.length === 0 && subagents.length === 0) return null;
+  const { pixies, subagents, chats } = chatTree(state, session.id);
+  if (pixies.length === 0 && subagents.length === 0 && chats.length === 0) return null;
 
   const agentRows = (nodes: AgentNode[]) =>
     nodes.map(({ agent, children }) => (
@@ -86,6 +102,9 @@ export function ChatTree({ session, onOpenAgent, onOpenWork }: Props) {
             </ul>
           </li>
         )}
+        {chats.length > 0 && (
+          <StartedChats parent={session.id} chats={chats} onOpenChat={onOpenChat} />
+        )}
       </ul>
       {menu !== null && (
         <SendAway
@@ -97,6 +116,75 @@ export function ChatTree({ session, onOpenAgent, onOpenWork }: Props) {
         />
       )}
     </>
+  );
+}
+
+interface StartedProps {
+  parent: string;
+  chats: Session[];
+  onOpenChat: (sessionId: string) => void;
+}
+
+/** The Chats group: its header folds it to "Chats · 2 working, 5 done"; a row opens its chat. */
+function StartedChats({ parent, chats, onOpenChat }: StartedProps) {
+  const { state, actions } = useStore();
+  const [open, setOpen] = useState(() => chatsOpen.get(parent) ?? chats.length <= OPEN_UP_TO);
+  const started = chats.map((chat) => ({
+    chat,
+    at: startedState(chat, pendingFor(state, chat.id)),
+  }));
+  const summary = startedSummary(started.map((s) => s.at));
+  return (
+    <li className="ctchats">
+      <button
+        className="ctg ctfold"
+        id={`ct-ch-${parent}`}
+        aria-expanded={open}
+        aria-label={open ? "Chats" : `Chats, ${summary}`}
+        onClick={() => {
+          chatsOpen.set(parent, !open);
+          setOpen(!open);
+        }}
+      >
+        <Icon name="chev" className="cv" />
+        {open ? "Chats" : `Chats · ${summary}`}
+      </button>
+      {open && (
+        <ul role="group" aria-labelledby={`ct-ch-${parent}`}>
+          {started.map(({ chat, at }) => (
+            <li key={chat.id}>
+              <Row
+                label={`${chat.title}, ${STARTED_SHORT[at]}`}
+                onOpen={() => {
+                  onOpenChat(chat.id);
+                }}
+                more={
+                  at === "working" ? (
+                    <button
+                      className="rmore ctm"
+                      aria-label={`Stop ${chat.title}`}
+                      onClick={() => void actions.interrupt(chat.id)}
+                    >
+                      <Icon name="stop" />
+                    </button>
+                  ) : undefined
+                }
+              >
+                <span className="ctic" aria-hidden="true">
+                  <span className={`dot s-${STARTED_TONES[at]}`} />
+                </span>
+                <span className="ctn">{chat.title}</span>
+                {at === "working" ? (
+                  <Fireflies size={9} />
+                ) : (
+                  <span className={at === "failed" ? "ctw bad" : "ctw"}>{STARTED_SHORT[at]}</span>
+                )}
+              </Row>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 

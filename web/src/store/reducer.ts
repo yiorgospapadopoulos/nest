@@ -224,14 +224,8 @@ export function reduce(state: State, action: Action): State {
       return { ...state, sideChats: omit(state.sideChats, action.id) };
     case "event":
       return applyEvent(state, action.event);
-    case "replayed": {
-      // Streamed text and thinking already followed these events when they arrived.
-      const next = action.events.reduce(applyEvent, state);
-      const { live, thinking, thoughts, agentLive } = state;
-      return { ...next, live, thinking, thoughts, agentLive };
-    }
-    case "liveCleared":
-      return clearAgents(clearThinking(clearLive(state, action.id), action.id), action.id);
+    case "replayed":
+      return action.events.reduce(applyEvent, state);
     case "draftText":
       return patchDraft(state, action.key, () => ({ text: action.text }));
     case "draftFileAdded":
@@ -367,13 +361,11 @@ export function applyEvent(state: State, event: NestEvent): State {
     case "session.created":
     case "session.updated":
       return upsertSession(next, p.session as unknown as Session);
-    case "session.state": {
-      const cleared = clearThinking(next, id);
-      return patchSession(p.state === "running" ? cleared : clearAgents(cleared, id), id, {
+    case "session.state":
+      return patchSession(next, id, {
         state: p.state as Session["state"],
         last_error: str(p.error),
       });
-    }
     case "session.workspace":
       return patchSession(next, id, {
         branch: str(p.branch),
@@ -420,35 +412,6 @@ export function applyEvent(state: State, event: NestEvent): State {
           ? {}
           : { background: p.background as unknown as BackgroundSummary }),
       });
-    case "session.delta":
-      return id === null
-        ? next
-        : { ...next, live: { ...next.live, [id]: (next.live[id] ?? "") + (str(p.text) ?? "") } };
-    case "session.thinking":
-      return id === null || p.active !== true
-        ? clearThinking(next, id)
-        : { ...clearThinking(next, id), thinking: { ...next.thinking, [id]: event.ts } };
-    case "session.thinking_delta":
-      // A subagent's thinking shows once its message arrives.
-      return id === null || p.parent_tool_use_id != null
-        ? next
-        : { ...next, thoughts: { ...next.thoughts, [id]: (next.thoughts[id] ?? "") + text(p) } };
-    case "session.subagent_delta": {
-      const parent = str(p.parent_tool_use_id);
-      if (id === null || parent === null) return next;
-      const streams = next.agentLive[id] ?? {};
-      const streamed = { ...streams, [parent]: (streams[parent] ?? "") + text(p) };
-      return { ...next, agentLive: { ...next.agentLive, [id]: streamed } };
-    }
-    case "session.message": {
-      // A subagent's message replaces only its own streamed text.
-      const parent = str(p.parent_tool_use_id);
-      return parent === null
-        ? clearThinking(clearLive(next, id), id)
-        : clearAgent(next, id, parent);
-    }
-    case "session.result":
-      return clearThinking(clearLive(next, id), id);
     case "pixie.updated": {
       const pixie = p.pixie as unknown as Pixie;
       return { ...next, pixies: { ...next.pixies, [pixie.id]: pixie } };
@@ -763,10 +726,6 @@ function removeSession(state: State, id: string): State {
     history: without(state.history),
     computerFrames: without(state.computerFrames),
     computerUsing: without(state.computerUsing),
-    live: without(state.live),
-    thinking: without(state.thinking),
-    thoughts: without(state.thoughts),
-    agentLive: without(state.agentLive),
     queued: without(state.queued),
     sideChats: without(state.sideChats),
     bash: without(state.bash),
@@ -785,32 +744,6 @@ function patchTracking(state: State, id: string | null, patch: Partial<Tracking>
   if (id === null) return state;
   const current = state.tracking[id] ?? { tasks: [], agents: [], background: NO_BACKGROUND };
   return { ...state, tracking: { ...state.tracking, [id]: { ...current, ...patch } } };
-}
-
-function clearLive(state: State, id: string | null): State {
-  if (id === null || !(id in state.live)) return state;
-  return { ...state, live: omit(state.live, id) };
-}
-
-function clearThinking(state: State, id: string | null): State {
-  if (id === null || !(id in state.thinking || id in state.thoughts)) return state;
-  return { ...state, thinking: omit(state.thinking, id), thoughts: omit(state.thoughts, id) };
-}
-
-function clearAgents(state: State, id: string | null): State {
-  if (id === null || !(id in state.agentLive)) return state;
-  return { ...state, agentLive: omit(state.agentLive, id) };
-}
-
-function clearAgent(state: State, id: string | null, parent: string): State {
-  const streams = id === null ? undefined : state.agentLive[id];
-  if (id === null || streams === undefined || !(parent in streams)) return state;
-  return { ...state, agentLive: { ...state.agentLive, [id]: omit(streams, parent) } };
-}
-
-/** A delta's text; the daemon never sends an empty one. */
-function text(p: JsonObject): string {
-  return str(p.text) ?? "";
 }
 
 function patchDraft(state: State, key: string, patch: (draft: Draft) => Partial<Draft>): State {

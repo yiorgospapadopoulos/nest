@@ -163,18 +163,32 @@ class ScopedWindow(UsageWindow):
     """
 
     label: str
+    # Its length when the engine says it; Claude's are all weekly (B177.0.2: Antigravity's
+    # model groups, each with a weekly and a five-hour one).
+    minutes: int | None = None
 
     @property
     def name(self) -> str:
-        return scoped_name(self.label)
+        return scoped_name(self.label, self.minutes)
 
 
 SCOPED_PREFIX = "scoped:"
+# Between a per-model window's label and its length in its key.
+_LENGTH_MARK = "|"
 
 
-def scoped_name(label: str) -> str:
-    """The key a per-model window is kept under: "scoped:Fable"."""
-    return f"{SCOPED_PREFIX}{label}"
+def scoped_name(label: str, minutes: int | None = None) -> str:
+    """The key a per-model window is kept under: "scoped:Fable", or with its length when
+    the engine gives it, "scoped:Gemini Models|300"."""
+    length = "" if minutes is None else f"{_LENGTH_MARK}{minutes}"
+    return f"{SCOPED_PREFIX}{label}{length}"
+
+
+def scope_of(name: str) -> str | None:
+    """The label in a per-model window's key; None for an account's own window."""
+    if not name.startswith(SCOPED_PREFIX):
+        return None
+    return name.removeprefix(SCOPED_PREFIX).split(_LENGTH_MARK, 1)[0]
 
 
 class BankedCredit(BaseModel):
@@ -784,6 +798,12 @@ class AgentRun(Protocol):
 
     async def engine_title(self, session_id: str) -> str | None:
         """The engine's own name for its session `session_id`; None until it has one."""
+        ...
+
+    @property
+    def placeholder_title(self) -> bool:
+        """Whether `engine_title` last found only the engine's placeholder: the engine may
+        never name the chat, so Nest names it as for an engine without names (B177.0.2)."""
         ...
 
     async def send(self, user_input: UserInput) -> None:

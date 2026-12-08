@@ -8,6 +8,7 @@ import {
   reviewCommentsDetail,
   restackOf,
   reviewOf,
+  startChatsOf,
   str,
   toolCall,
 } from "../../api/payloads.ts";
@@ -60,6 +61,8 @@ export function approvalLine(approval: Approval, root: string | null): NeedsLine
     case "permission": {
       const computer = computerAskOf(approval);
       if (computer !== null) return { kind: "Permission", detail: computer.question };
+      const starts = startChatsOf(approval);
+      if (starts !== null) return { kind: "Permission", detail: starts.question };
       const tool = str(approval.payload.tool) ?? "Tool";
       return { kind: "Permission", detail: toolCall(tool, obj(approval.payload.input), root) };
     }

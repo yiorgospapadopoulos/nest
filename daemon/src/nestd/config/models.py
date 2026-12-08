@@ -355,6 +355,9 @@ class LimitSettings(_Strict):
 
     # Whether pixies, subagents and Autopilot may push and open or merge pull requests.
     can_push: bool = False
+    # How many chats one chat may have working at once with its start_chat tool; 0: none
+    # (B177.8.1).
+    max_spawned_chats: int = Field(default=7, ge=0, le=20)
 
 
 class ComputerUseSettings(_Strict):

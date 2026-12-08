@@ -53,8 +53,10 @@ public struct SidebarGroup: Sendable, Hashable, Identifiable {
 
     /// The project's chats in one list, newest activity first whatever their state, with
     /// pinned ones above it and archived ones apart at the end; empty groups are left
-    /// out. Claude Code chats are never pinned.
+    /// out. Claude Code chats are never pinned. A chat started by a chat in the list shows
+    /// under that chat's row instead (`SpawnedChats`).
     public static func list(sessions: [Session], chats: [ClaudeChat]) -> [SidebarGroup] {
+        let sessions = SpawnedChats.topLevel(sessions)
         let live = sessions.filter { !$0.isArchived }
         let pinned = live.filter(\.pinned).map(SidebarEntry.session)
         let rest =

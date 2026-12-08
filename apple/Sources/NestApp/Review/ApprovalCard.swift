@@ -68,7 +68,8 @@ struct ApprovalCard: View {
 }
 
 /// The command in mono, Claude's prompt and why it asks, and Approve, Reject, Always allow
-/// unless the daemon offers none.
+/// unless the daemon offers none. A card to start chats shows its question and the chats,
+/// with Start and Don't start (B177.8.1).
 private struct PermissionBody: View {
     /// A reason over many lines, such as what a worktree to remove still holds, scrolls.
     static let reasonHeight: CGFloat = 200
@@ -79,7 +80,7 @@ private struct PermissionBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let permission = approval.permission, permission.computer == nil {
+            if let permission = approval.permission, !isQuestion {
                 CommandBox(
                     text:
                         "\(permission.tool) \(ToolSummary.argument(tool: permission.tool, input: permission.input))"
@@ -91,6 +92,12 @@ private struct PermissionBody: View {
                 if let computer = permission.computer {
                     // Computer use (B150): the question alone.
                     Text(permission.title ?? computer.name)
+                        .font(.ui(TypeSize.ui, .medium))
+                        .foregroundStyle(Palette.t1)
+                        .lineSpacing(1.5)
+                        .padding(.top, 7)
+                } else if permission.isStartChat, let title = permission.title {
+                    Text(title)
                         .font(.ui(TypeSize.ui, .medium))
                         .foregroundStyle(Palette.t1)
                         .lineSpacing(1.5)
@@ -141,11 +148,16 @@ private struct PermissionBody: View {
 
     private var isComputer: Bool { approval.permission?.computer != nil }
 
+    private var isStartChat: Bool { approval.permission?.isStartChat == true }
+
+    /// A card that asks a question in words rather than about a command.
+    private var isQuestion: Bool { isComputer || isStartChat }
+
     private var approve: some View {
         Button {
             shell.allow(approval)
         } label: {
-            Text(isComputer ? "Allow" : "Approve").grows(style)
+            Text(isStartChat ? "Start" : isComputer ? "Allow" : "Approve").grows(style)
         }
         .buttonStyle(.nest(.primary))
     }
@@ -154,7 +166,7 @@ private struct PermissionBody: View {
         Button {
             shell.deny(approval)
         } label: {
-            Text(isComputer ? "Deny" : "Reject").grows(style)
+            Text(isStartChat ? "Don't start" : isComputer ? "Deny" : "Reject").grows(style)
         }
         .buttonStyle(.nest(.soft))
     }
@@ -162,7 +174,7 @@ private struct PermissionBody: View {
     /// Names exactly what it allows; a long command is cut in the middle, whole in the help.
     @ViewBuilder private var always: some View {
         // A computer use card never offers it: Allow covers its chat only (D178).
-        if approval.permission?.always ?? true, approval.permission?.computer == nil {
+        if approval.permission?.always ?? true, !isQuestion {
             Button {
                 shell.allow(approval, always: true)
             } label: {

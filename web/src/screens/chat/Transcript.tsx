@@ -22,8 +22,9 @@ import type {
 } from "../../api/types.ts";
 import { asDraftFiles } from "../../store/actions.ts";
 import { useStore } from "../../store/context.ts";
-import { supportsFeature } from "../../store/selectors.ts";
+import { senderChat, supportsFeature } from "../../store/selectors.ts";
 import { draftKey, type BashRun, type HistoryStatus } from "../../store/state.ts";
+import { useChatStream } from "../../store/streams.ts";
 import { elapsed, summarizeTools, thoughtLabel, toolKind } from "../../transcript/activity.ts";
 import {
   buildTranscript,
@@ -52,7 +53,7 @@ import { ArtifactCard } from "../artifacts/ArtifactCard.tsx";
 import { chatScopes } from "../artifacts/view.ts";
 import { AutopilotReportCard, DecisionLine } from "./Autopilot.tsx";
 import { InlineApproval } from "./InlineApproval.tsx";
-import { PixieCard } from "./PixieCard.tsx";
+import { ChatCard, PixieCard } from "./PixieCard.tsx";
 import { NamedFiles } from "./NamedFiles.tsx";
 import { ResultImages, Sent } from "./ResultImages.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
@@ -71,7 +72,6 @@ import { nearestItem, VIRTUAL_FROM } from "./virtualRows.ts";
 const WORKING = new Set<Session["state"]>(["starting", "running"]);
 
 const NO_TASKS: ReadonlySet<string> = new Set();
-const NO_STREAMS: Readonly<Record<string, string>> = {};
 const NO_RUNS: BashRun[] = [];
 
 // A message can be edited, rewound to or forked from when no turn runs, as the daemon
@@ -110,9 +110,12 @@ export function Transcript({
   const loaded = history === "loaded";
   const { state, actions } = useStore();
   const events = state.transcripts[session.id];
-  const live = state.live[session.id] ?? "";
-  const thought = state.thoughts[session.id] ?? "";
-  const agentLive = state.agentLive[session.id] ?? NO_STREAMS;
+  const {
+    live,
+    thought,
+    agents: agentLive,
+    thinkingSince,
+  } = useChatStream(actions.streams, session.id);
   const stopper = useStopTask(session.id);
   // `!` commands run since the last message (B59).
   const runs = state.bash[session.id] ?? NO_RUNS;
@@ -146,7 +149,7 @@ export function Transcript({
   const [jumps, setJumps] = useState(0);
   const working = WORKING.has(session.state);
   const start = useMemo(() => turnStart(events ?? []), [events]);
-  const thinking = session.id in state.thinking;
+  const thinking = thinkingSince !== null;
   const focused = useRef<number | null>(null);
   // A long chat draws only the items near the screen (B117). It switches only while the
   // reader is at the end, so their place never moves, and stays switched once it has.
@@ -508,8 +511,12 @@ function Item({
     case "artifact":
       return <ArtifactCard item={item} ev={ev} scopes={chatScopes(session)} />;
     case "card":
-      // Only a pixie's chat holds cards.
-      return session.pixie_id == null ? null : (
+      // A pixie's chat holds every card; a project chat only the chats it started.
+      return session.pixie_id == null ? (
+        item.card === "session" || item.card === "pr" ? (
+          <ChatCard card={item.card} sessionId={item.sessionId} ev={ev} onOpenChat={onOpenChat} />
+        ) : null
+      ) : (
         <PixieCard item={item} ev={ev} pixieId={session.pixie_id} onOpenChat={onOpenChat} />
       );
     default:
@@ -587,6 +594,8 @@ export function MessageItem({ item, ev, running = NO_TASKS, onActions }: EntryPr
           <div className="m-from">
             <span>from {item.client}</span>
           </div>
+        ) : item.chat !== undefined ? (
+          <FromChat id={item.chat} />
         ) : null;
       if (onActions === undefined) {
         return (
@@ -856,6 +865,15 @@ function FromPixie({ id }: { id: string }) {
         </span>
       )}
       <span>{pixie === undefined ? "from a pixie" : `from ${pixie.name}`}</span>
+    </div>
+  );
+}
+
+function FromChat({ id }: { id: string }) {
+  const { state } = useStore();
+  return (
+    <div className="m-from">
+      <span>from {senderChat(state, id)}</span>
     </div>
   );
 }

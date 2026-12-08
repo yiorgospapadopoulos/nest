@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import type { BackgroundItem, ModelOption, Session } from "../api/types.ts";
+import type { Approval, BackgroundItem, ModelOption, Session } from "../api/types.ts";
 import {
   acpProvider,
   account,
@@ -64,6 +64,9 @@ import {
   availableTeams,
   chatTree,
   goalEntries,
+  senderChat,
+  startedState,
+  startedSummary,
   memberCall,
   soloPixies,
   pixieList,
@@ -609,7 +612,7 @@ describe("a chat's tree (B46)", () => {
   });
 
   it("is empty for a chat with no pixies or running subagents", () => {
-    expect(chatTree(state(), "s1")).toEqual({ pixies: [], subagents: [] });
+    expect(chatTree(state(), "s1")).toEqual({ pixies: [], subagents: [], chats: [] });
   });
 
   it("holds the chat's pixies and its running subagents, nested under their parents", () => {
@@ -748,6 +751,63 @@ describe("chatList (B102 item 9, as the Mac's SidebarGroup.list)", () => {
     const cc = claudeChat({ last_activity_at: "2026-10-05T09:00:00Z" });
     expect(lastActivity({ session: chat, status: CLAUDE_CHAT_STATUS })).toBe(chat.updated_at);
     expect(lastActivity({ chat: cc, status: CLAUDE_CHAT_STATUS })).toBe(cc.last_activity_at);
+  });
+});
+
+describe("chats another chat started (B177.8.1)", () => {
+  const child = (id: string, extra: Partial<Session> = {}) =>
+    session({
+      id,
+      started_by_session: "lead",
+      created_at: `2026-12-0${id.slice(-1)}T00:00:00Z`,
+      ...extra,
+    });
+
+  it("nest under their chat instead of the list while it is listed", () => {
+    const s = state(
+      [session({ id: "lead", title: "Plan the work" }), child("c1"), child("c2", { pinned: true })],
+      [],
+    );
+    const lists = chatList(s, "todo-ui");
+    expect([...lists.pinned, ...lists.chats].map(idOf)).toEqual(["lead"]);
+    expect(chatTree(s, "lead").chats.map((c) => c.id)).toEqual(["c1", "c2"]);
+    expect(senderChat(s, "lead")).toBe("Plan the work");
+    expect(senderChat(s, "gone")).toBe("another chat");
+  });
+
+  it("show in the list on their own when their chat is archived or not here", () => {
+    const s = state(
+      [
+        session({ id: "lead", archived_at: "2026-12-01T00:00:00Z" }),
+        child("c1"),
+        child("c2", { started_by_session: "elsewhere" }),
+        child("c3", { archived_at: "2026-12-02T00:00:00Z" }),
+      ],
+      [],
+    );
+    const lists = chatList(s, "todo-ui");
+    expect(lists.chats.map(idOf).sort()).toEqual(["c1", "c2"]);
+    expect(lists.archived.map(idOf).sort()).toEqual(["c3", "lead"]);
+    expect(chatTree(s, "lead").chats).toEqual([]);
+  });
+
+  it("say where each stands, and count those states in plain words", () => {
+    const at = (extra: Partial<Session>, pending: Approval[] = []) =>
+      startedState(session(extra), pending);
+    expect(at({ state: "running" })).toBe("working");
+    expect(at({ state: "running" }, [approval({ kind: "question" })])).toBe("needs");
+    expect(at({ state: "waiting" })).toBe("needs");
+    expect(at({ state: "idle" }, [approval({ kind: "review" })])).toBe("review");
+    expect(at({ state: "idle" })).toBe("done");
+    expect(at({ state: "interrupted" })).toBe("stopped");
+    expect(at({ state: "failed" })).toBe("failed");
+
+    expect(startedSummary(["done", "working", "closed", "working", "done"])).toBe(
+      "2 working, 3 done",
+    );
+    expect(startedSummary(["needs", "needs", "review", "failed"])).toBe(
+      "2 need you, 1 to review, 1 failed",
+    );
   });
 });
 

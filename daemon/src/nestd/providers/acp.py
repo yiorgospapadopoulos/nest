@@ -146,8 +146,9 @@ _AUTH_WORDS = re.compile(r"api key|auth|sign(?:ed)? ?in|log(?:ged)? ?in|credenti
 type AcpLauncher = Callable[[RunAccount | None], Awaitable[AcpLaunch]]
 
 
-# The title an engine gives a session before it has named it.
-_PLACEHOLDER_TITLE = re.compile(r"new session\b", re.IGNORECASE)
+# The title an engine gives a session before it has named it: OpenCode's
+# `New session - <time>`, Antigravity's `Session <hex>` (B177.0.2).
+_PLACEHOLDER_TITLE = re.compile(r"new session\b|session [0-9a-f]{6,}\s*$", re.IGNORECASE)
 
 
 class AcpNotReadyError(ConflictError):
@@ -395,6 +396,7 @@ class AcpRun:
         self._rpc: AcpRpc | None = None
         self._session_id: str | None = None
         self._caps: AgentCaps | None = None
+        self._placeholder_title = False
         self._options = SessionOptions()
         # The engine's own default model, known for a new session only.
         self._default_model: str | None = None
@@ -466,16 +468,21 @@ class AcpRun:
     def names_chats(self) -> bool:
         return self._caps is not None and self._caps.list_sessions
 
+    @property
+    def placeholder_title(self) -> bool:
+        return self._placeholder_title
+
     async def engine_title(self, session_id: str) -> str | None:
         """The session's title in the engine's list, unless it is still the engine's
-        placeholder (OpenCode's `New session - <time>`).
+        placeholder.
         """
         listed = await self.rpc.request("session/list", {"cwd": str(self._spec.cwd)})
         for entry in items(listed.get("sessions")):
             session = obj(entry)
             if text(session.get("sessionId")) == session_id:
                 title = text(session.get("title"))
-                return None if _PLACEHOLDER_TITLE.match(title) else title or None
+                self._placeholder_title = _PLACEHOLDER_TITLE.match(title) is not None
+                return None if self._placeholder_title else title or None
         return None
 
     async def on_request(self, method: str, params: JsonObject) -> JsonValue:

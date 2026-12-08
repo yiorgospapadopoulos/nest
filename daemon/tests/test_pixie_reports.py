@@ -115,6 +115,7 @@ def watcher(ctx: AppContext, delivered: Delivered, busy: set[str] | None = None)
         pixies=ctx.pixies._store,  # pyright: ignore[reportPrivateUsage]
         approvals=ctx.approvals,
         deliver=delivered,
+        deliver_chat=delivered,
         busy=lambda session_id: session_id in (busy or set()),
     )
 
@@ -265,6 +266,7 @@ async def test_stop_cancels_checks_in_progress(ctx: AppContext) -> None:
         pixies=ctx.pixies._store,  # pyright: ignore[reportPrivateUsage]
         approvals=ctx.approvals,
         deliver=slow,
+        deliver_chat=slow,
         busy=lambda _session_id: False,
     )
     await reporter.state_changed(chat)
