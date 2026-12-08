@@ -786,6 +786,12 @@ class AgentRun(Protocol):
         """The engine's own name for its session `session_id`; None until it has one."""
         ...
 
+    @property
+    def placeholder_title(self) -> bool:
+        """Whether `engine_title` last found only the engine's placeholder: the engine may
+        never name the chat, so Nest names it as for an engine without names (B177.0.2)."""
+        ...
+
     async def send(self, user_input: UserInput) -> None:
         """Submit a user message; what the agent does comes through the sink."""
         ...

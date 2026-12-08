@@ -371,6 +371,7 @@ class ClaudeRun:
     # background and gives the agent the message at once; nothing is stopped (B160).
     sends_now = True
     names_chats = True
+    placeholder_title = False
 
     def __init__(
         self,

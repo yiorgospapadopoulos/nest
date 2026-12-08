@@ -705,6 +705,8 @@ async def test_the_engine_ending_stops_the_run(tmp_path: Path) -> None:
     [
         ("Counting directory entries", "Counting directory entries"),
         ("New session - 2026-11-05T18:06:05.951Z", None),
+        ("Session 3f9a1c2e", None),
+        ("Session notes for the launch", "Session notes for the launch"),
     ],
 )
 async def test_a_chats_name_is_the_engines_title_not_its_placeholder(
@@ -731,6 +733,7 @@ async def test_a_chats_name_is_the_engines_title_not_its_placeholder(
 
     assert run.names_chats
     assert await run.engine_title(RECORDED_TEXT_SESSION) == name
+    assert run.placeholder_title == (name is None)
     assert agent.requests("session/list")[0]["cwd"] == str(tmp_path)
     await run.close()
 
