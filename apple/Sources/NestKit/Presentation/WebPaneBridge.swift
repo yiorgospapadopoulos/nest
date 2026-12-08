@@ -182,11 +182,11 @@ public enum WebPaneBridge {
         }
     }
 
-    /// The page for a target.
+    /// The page for a target: the pane's own lean page, none of the window's (B177.0.2).
     public static func address(base: URL, target: Target) -> URL? {
         var parts = URLComponents(
-            url: base.appending(path: "desktop.html"), resolvingAgainstBaseURL: false)
-        parts?.queryItems = [URLQueryItem(name: "view", value: "transcript")] + target.query
+            url: base.appending(path: "transcript.html"), resolvingAgainstBaseURL: false)
+        parts?.queryItems = target.query
         return parts?.url
     }
 
