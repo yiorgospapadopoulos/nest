@@ -47,14 +47,11 @@ def test_a_guarded_run_asks_whatever_the_users_agent_settings_allow(agent: str, 
     assert action(merged(user_agent, ours), tool) == "ask"
 
 
-def test_a_guarded_run_calls_only_the_built_in_subagents() -> None:
+def test_a_guarded_run_may_call_any_subagent() -> None:
+    """B177.0.2: the user's own subagents too, not only the built-in ones."""
     config = json.loads(OPENCODE.guarded_env["OPENCODE_CONFIG_CONTENT"])
 
-    assert config["agent"]["build"]["permission"]["task"] == {
-        "*": "deny",
-        "general": "allow",
-        "explore": "allow",
-    }
+    assert config["agent"]["build"]["permission"]["task"] == "allow"
 
 
 def test_opencodes_reading_tools_stay_allowed() -> None:

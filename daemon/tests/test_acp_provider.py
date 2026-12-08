@@ -769,23 +769,37 @@ def update(fields: dict[str, JsonValue]) -> dict[str, JsonValue]:
 
 
 async def test_antigravity_sessions_carry_its_settings_and_instructions(tmp_path: Path) -> None:
-    """B153: its server reads no instruction file and its subagents run unasked, so each
-    session opens with them switched off and the project's instructions given."""
+    """B153: its server reads no instruction file, so every session opens with the
+    project's instructions given."""
     (tmp_path / "AGENTS.md").write_text("Use tabs.\n")
     agent = FakeAgent(load("opencode-text", tmp_path))
     run, _, _ = await open_run(agent, tmp_path, engine=ANTIGRAVITY)
 
     [opened] = agent.requests("session/new")
     meta = opened["_meta"]["antigravity"]  # type: ignore[index]
-    assert meta["disabledTools"] == ["invoke_subagent", "run_workflow"]  # type: ignore[index]
     assert meta["systemPrompt"]["append"] == (  # type: ignore[index]
         f"Contents of {tmp_path / 'AGENTS.md'}:\n\nUse tabs."
     )
     await run.close()
 
 
+@pytest.mark.parametrize("autopilot", [False, True])
+async def test_antigravity_subagents_are_never_switched_off(
+    tmp_path: Path, autopilot: bool
+) -> None:
+    """B177.0.2: the user's choice, in a chat whose agents may not push and on Autopilot,
+    where Nest decides every command, alike."""
+    agent = FakeAgent(load("opencode-text", tmp_path))
+    run, _, _ = await open_run(agent, tmp_path, engine=ANTIGRAVITY, guard_worktrees=autopilot)
+
+    [opened] = agent.requests("session/new")
+    assert "disabledTools" not in str(opened.get("_meta"))
+    await run.close()
+
+
 async def test_a_reopened_session_saved_in_yolo_goes_back_to_default(tmp_path: Path) -> None:
     """B153: Antigravity restores a loaded session's mode, which may run everything unasked."""
+    (tmp_path / "AGENTS.md").write_text("Use tabs.\n")
     agent = FakeAgent(load("opencode-load-after-restart", tmp_path))
     initialize = agent.exchanges["initialize"][0][-1].msg["result"]
     capabilities = {**initialize["agentCapabilities"], "sessionCapabilities": {}}  # type: ignore[index]
@@ -798,7 +812,8 @@ async def test_a_reopened_session_saved_in_yolo_goes_back_to_default(tmp_path: P
 
     await turn(run, sink)
 
-    assert agent.requests("session/load")[0]["_meta"]  # sent again on a reopened session
+    # Sent again on a reopened session, which forgets them.
+    assert "Use tabs." in str(agent.requests("session/load")[0]["_meta"])
     assert [r["modeId"] for r in agent.requests("session/set_mode")] == ["default"]
     methods = agent.methods()
     assert methods.index("session/set_mode") < methods.index("session/prompt")
