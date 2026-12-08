@@ -59,9 +59,10 @@ text = "Measure Nest on this computer with one button: what a new chat costs in 
 id = "split-workspace"
 group = "around"
 name = "Split workspace"
-text = "Up to four chats, terminals, browsers or pixies side by side."
-where = "Workspace"
+text = "Up to four chats, terminals, browsers or pixies in a balanced 2×2 grid, or switch to 3×3 in Settings > Appearance for up to nine panes."
+where = "Workspace · Settings > Appearance"
 added = 2026-10-14
+changed = 2026-12-08
 block = "B36"
 
 [[features]]
@@ -168,6 +169,15 @@ added = 2026-10-07
 block = "B09"
 
 # Chats
+
+[[features]]
+id = "side-chats"
+group = "chats"
+name = "Side chats"
+text = "Ask a quick side question from any chat with its full context, without adding the detour to the main thread. Bring an answer back into the chat when you want it, or discard it."
+where = "Chat header"
+added = 2026-12-08
+block = "B177"
 
 [[features]]
 id = "rich-messages"
