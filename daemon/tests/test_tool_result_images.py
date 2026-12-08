@@ -8,11 +8,7 @@ from typing import Any, cast
 import pytest
 from claude_agent_sdk import ToolResultBlock, UserMessage
 
-from nestd.attachments.store import (
-    MAX_ATTACHMENT_BYTES,
-    AttachmentNotFoundError,
-    AttachmentStore,
-)
+from nestd.attachments.store import AttachmentNotFoundError, AttachmentStore
 from nestd.events.bus import EventBus
 from nestd.providers import base
 from nestd.sessions.live import LiveSession
@@ -27,6 +23,8 @@ from tests.test_session_sink import RecordingTurns
 from tests.test_session_store import new_session
 
 PNG = base64.b64encode(b"\x89PNG-bytes").decode()
+# The store's limit in these tests: going over the real 500 MB one took 10 s (B177.0.1).
+LIMIT_BYTES = 1024
 
 
 def image(data: object = PNG, media_type: object = "image/png") -> dict[str, Any]:
@@ -92,7 +90,7 @@ def test_the_image_data_never_reaches_the_payload_and_no_images_add_no_key() -> 
 
 @pytest.fixture
 def attachments(db: Database, clock: FakeClock, tmp_path: Path) -> AttachmentStore:
-    return AttachmentStore(db, clock, tmp_path / "attachments")
+    return AttachmentStore(db, clock, tmp_path / "attachments", max_bytes=LIMIT_BYTES)
 
 
 async def test_the_session_stores_tool_result_images_as_its_attachments(
@@ -113,7 +111,7 @@ async def test_the_session_stores_tool_result_images_as_its_attachments(
         None,
         attachments=attachments,
     )
-    too_large = base64.b64encode(b"\0" * (MAX_ATTACHMENT_BYTES + 1)).decode()
+    too_large = base64.b64encode(b"\0" * (LIMIT_BYTES + 1)).decode()
     result = base.ToolResultBlock(
         tool_use_id="t1",
         content="Screenshot taken",
