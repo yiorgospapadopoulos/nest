@@ -76,6 +76,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::artifact::Artifacts;
 use crate::pty::Ptys;
 use crate::settings::{self, Settings};
+use crate::sync::LockExt;
 use crate::window::{self, MAIN, PILL};
 use crate::{after_update, app_swap, daemon, env, external, install, notification};
 
@@ -536,7 +537,7 @@ pub async fn pill_update(
         .ok_or("The pill window is closed")?;
     let resized = width.is_some() || height.is_some() || room.is_some();
     let size = {
-        let mut size = state.pill_size.lock().unwrap();
+        let mut size = state.pill_size.lock_or_recover();
         *size = size.with(width, height, room);
         *size
     };
@@ -588,7 +589,7 @@ pub async fn get_settings(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SettingsView, String> {
-    let settings = state.settings.lock().unwrap().clone();
+    let settings = state.settings.lock_or_recover().clone();
     Ok(settings_view(&app, &settings))
 }
 
@@ -610,7 +611,7 @@ pub async fn set_settings(
         .map_err(|error| format!("Could not change start at login: {error}"))?;
     }
     let settings = {
-        let mut settings = state.settings.lock().unwrap();
+        let mut settings = state.settings.lock_or_recover();
         let mut changed = settings.clone();
         if let Some(on_top) = keep_pill_on_top {
             changed.keep_pill_on_top = on_top;

@@ -9,6 +9,8 @@ use std::thread;
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 
+use crate::sync::LockExt;
+
 type Shared<T> = Arc<Mutex<T>>;
 
 struct Session {
@@ -74,7 +76,7 @@ impl Ptys {
                 "Not a terminal id: {id:?} (letters, digits, - and _)"
             ));
         }
-        let mut sessions = self.sessions.lock().unwrap();
+        let mut sessions = self.sessions.lock_or_recover();
         if sessions.contains_key(id) {
             return Err(format!("Terminal {id} is already open"));
         }
@@ -121,7 +123,7 @@ impl Ptys {
             if !rest.is_empty() {
                 output(rest);
             }
-            sessions.lock().unwrap().remove(&id);
+            sessions.lock_or_recover().remove(&id);
             let code = child.wait().map(|status| status.exit_code()).unwrap_or(1);
             exit(code);
         });
@@ -131,7 +133,7 @@ impl Ptys {
     pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
         // Writing can block while the shell is busy, so other terminals are not held up.
         let writer = Arc::clone(&self.session(id, |session| Arc::clone(&session.writer))?);
-        let mut writer = writer.lock().unwrap();
+        let mut writer = writer.lock_or_recover();
         writer
             .write_all(data)
             .and_then(|()| writer.flush())
@@ -150,7 +152,7 @@ impl Ptys {
     }
 
     fn session<T>(&self, id: &str, use_it: impl FnOnce(&mut Session) -> T) -> Result<T, String> {
-        let mut sessions = self.sessions.lock().unwrap();
+        let mut sessions = self.sessions.lock_or_recover();
         let session = sessions
             .get_mut(id)
             .ok_or_else(|| format!("No terminal {id}"))?;

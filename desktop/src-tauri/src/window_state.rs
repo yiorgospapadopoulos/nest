@@ -10,6 +10,7 @@ use tauri::plugin::TauriPlugin;
 use tauri::Wry;
 use tauri_plugin_window_state::{StateFlags, DEFAULT_FILENAME};
 
+use crate::sync::LockExt;
 use crate::window::{BROWSER_PREFIX, MAIN, PILL};
 
 /// The scale the sizes in the plugin's file are in; a file without it was saved at 1x.
@@ -51,7 +52,10 @@ pub fn save_soon(app: &tauri::AppHandle) {
     use tauri_plugin_window_state::AppHandleExt;
     // When the last move came; Some while a saver waits.
     static LAST_MOVE: Mutex<Option<Instant>> = Mutex::new(None);
-    let waiting = LAST_MOVE.lock().unwrap().replace(Instant::now()).is_some();
+    let waiting = LAST_MOVE
+        .lock_or_recover()
+        .replace(Instant::now())
+        .is_some();
     if waiting {
         return;
     }
@@ -59,7 +63,7 @@ pub fn save_soon(app: &tauri::AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(SAVE_AFTER);
         let settled = {
-            let mut last = LAST_MOVE.lock().unwrap();
+            let mut last = LAST_MOVE.lock_or_recover();
             let settled = last.is_none_or(|at| at.elapsed() >= SAVE_AFTER);
             if settled {
                 *last = None;

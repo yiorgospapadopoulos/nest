@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::env::{outside, program_changes, var, Env};
 use crate::settings::Settings;
+use crate::sync::LockExt;
 use crate::IDENTIFIER;
 
 /// The daemon serves this user's device token here, in its data folder (D075).
@@ -382,7 +383,7 @@ impl Notifier {
         }
         // Held while the notification is sent, so a click that comes before its id is
         // recorded waits for it.
-        let mut pending = self.clicks.pending.lock().unwrap();
+        let mut pending = self.clicks.pending.lock_or_recover();
         let id: u32 = self
             .connection
             .call_method(
@@ -413,14 +414,14 @@ impl Clicks {
         if action != "default" {
             return;
         }
-        let on_click = self.pending.lock().unwrap().remove(&id);
+        let on_click = self.pending.lock_or_recover().remove(&id);
         if let Some(on_click) = on_click {
             on_click();
         }
     }
 
     fn closed(&self, id: u32) {
-        self.pending.lock().unwrap().remove(&id);
+        self.pending.lock_or_recover().remove(&id);
     }
 }
 
@@ -1314,8 +1315,8 @@ node       4242 me     25u  IPv4  91235      0t0  TCP 127.0.0.1:5173->127.0.0.1:
             }) as OnClick
         };
         let clicks = Clicks::default();
-        clicks.pending.lock().unwrap().insert(1, counting());
-        clicks.pending.lock().unwrap().insert(2, counting());
+        clicks.pending.lock_or_recover().insert(1, counting());
+        clicks.pending.lock_or_recover().insert(2, counting());
 
         clicks.invoked(1, "other-button");
         assert_eq!(runs.load(Ordering::SeqCst), 0);
