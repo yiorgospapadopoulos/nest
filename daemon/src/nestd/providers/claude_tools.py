@@ -4,7 +4,7 @@ guard of who calls which pixie (B70).
 
 import asyncio
 import base64
-import itertools
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -184,46 +184,17 @@ def _literal_part(value: str) -> str:
     return str(Path(*parts)) if parts else "."
 
 
-_MAX_BRACE_ALTERNATIVES = 64
+# A brace group a side chat may use: two or more plain names, as in `*.{ts,tsx}`. With no
+# `/`, `~`, `..`, escape, bracket, empty or nested choice, it only picks names in the folder
+# its literal part names, however the engine expands it.
+_PLAIN_BRACES = re.compile(r"(?:[^{}]|\{[^{}/\\~\[\],]+(?:,[^{}/\\~\[\],]+)+\})*")
 
 
-def _brace_alternatives(value: str) -> list[str] | None:
-    """Every path a glob's `{a,b}` groups name, as Claude Code expands them before it reads,
-    so `{..,x}` or `{/etc,x}` cannot hide where a pattern reads; None when too many to judge.
-    """
-    done: list[str] = []
-    pending = [value]
-    while pending:
-        item = pending.pop()
-        group = _first_group(item)
-        if group is None:
-            done.append(item)
-        else:
-            start, cuts, end = group
-            head, tail = item[:start], item[end + 1 :]
-            bounds = itertools.pairwise([start, *cuts, end])
-            pending.extend(head + item[a + 1 : b] + tail for a, b in bounds)
-        if len(done) + len(pending) > _MAX_BRACE_ALTERNATIVES:
-            return None
-    return done
-
-
-def _first_group(item: str) -> tuple[int, list[int], int] | None:
-    """The first `{...}` group: where it opens, its top-level commas and where it closes.
-    None when there is none, or the `{` never closes, which the engine reads as a character.
-    """
-    start = item.find("{")
-    if start < 0:
-        return None
-    depth, cuts = 0, list[int]()
-    for index in range(start, len(item)):
-        char = item[index]
-        depth += {"{": 1, "}": -1}.get(char, 0)
-        if char == "," and depth == 1:
-            cuts.append(index)
-        if depth == 0:
-            return start, cuts, index
-    return None
+def _plain_glob(value: str) -> bool:
+    """Whether a glob reads only where its literal part says (B177.8.5)."""
+    if not any(char in value for char in _GLOB_CHARS):
+        return True
+    return ".." not in value and _PLAIN_BRACES.fullmatch(value) is not None
 
 
 def read_guard(roots: tuple[Path, ...], cwd: Path) -> HookCallback:
@@ -235,13 +206,9 @@ def read_guard(roots: tuple[Path, ...], cwd: Path) -> HookCallback:
     resolved = tuple(root.resolve() for root in roots)
 
     def inside(value: str) -> bool:
-        alternatives = _brace_alternatives(value)
-        return alternatives is not None and all(map(inside_one, alternatives))
-
-    def inside_one(value: str) -> bool:
         # A `..` after a wildcard is never judged, and `~` is the home folder to Claude
         # Code, as it is here.
-        if ".." in Path(value).parts:
+        if ".." in Path(value).parts or not _plain_glob(value):
             return False
         path = Path(_literal_part(value)).expanduser()
         target = (path if path.is_absolute() else cwd / path).resolve()
