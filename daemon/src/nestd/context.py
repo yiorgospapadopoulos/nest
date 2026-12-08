@@ -183,6 +183,7 @@ from nestd.sessions.store import SessionStore
 from nestd.sessions.turns import PLAIN_FOLDER_PROMPT
 from nestd.storage.archiver import ChatArchiver
 from nestd.storage.db import Database
+from nestd.storage.upkeep import DatabaseUpkeep
 from nestd.stuck.watcher import StuckWatcher
 from nestd.tracking.service import Tracking
 from nestd.triggers.access import WriteAccess
@@ -274,6 +275,7 @@ class AppContext:
     reports: Reports
     composer: ComposerActions
     archiver: ChatArchiver
+    db_upkeep: DatabaseUpkeep
     usage_warnings: UsageWarnings
     github: GithubAccount
     claude_code: ClaudeCli
@@ -1131,6 +1133,7 @@ class AppContext:
                 shell=shell,
                 base_env=os.environ,
             ),
+            db_upkeep=DatabaseUpkeep(db, clock),
             archiver=ChatArchiver(
                 sessions=sessions,
                 approvals=approvals,
