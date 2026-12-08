@@ -70,6 +70,9 @@ asyncio_mode = "auto"
 # What pytest-asyncio does when this is unset, said out loud: unset is deprecated.
 asyncio_default_fixture_loop_scope = "function"
 addopts = ["--strict-markers"]
+# A passing test's folder goes at its teardown, in its worker: keeping every test's folder of
+# the last three runs left one process deleting about 84,000 folders after each full run.
+tmp_path_retention_policy = "failed"
 # Starlette's TestClient falls back to httpx with a deprecation warning when httpx2 is missing
 # (I-004); httpx2 is a dev dependency, and the fallback fails the run instead of warning.
 filterwarnings = ["error::starlette.exceptions.StarletteDeprecationWarning"]
