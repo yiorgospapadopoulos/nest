@@ -48,40 +48,26 @@ struct RewindSheet: View {
                 {
                     FileList(preview: files)
                 }
-                if !flow.sharedConflicts.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Shared files have edits from outside this chat")
-                            .font(.ui(TypeSize.ui, .medium))
+                if let warning = flow.sharedWarning {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(warning.text)
+                            .font(.ui(TypeSize.ui))
                             .foregroundStyle(StatusTone.waiting.color)
-                        Text("Restoring files here would undo uncommitted edits in:")
-                            .font(.ui(TypeSize.meta))
-                            .foregroundStyle(Palette.t2)
                             .fixedSize(horizontal: false, vertical: true)
-                        ForEach(flow.sharedConflicts) { conflict in
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(conflict.path)
-                                    .font(.mono(TypeSize.meta))
-                                    .foregroundStyle(Palette.link)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Text("(\(SharedFilePeer.formatNames(conflict.others)))")
-                                    .font(.ui(TypeSize.meta))
-                                    .foregroundStyle(Palette.t2)
-                            }
+                        ForEach(warning.files, id: \.self) { line in
+                            Text(line)
+                                .font(.mono(TypeSize.meta))
+                                .foregroundStyle(Palette.t2)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
-                        Toggle(
-                            "Undo those edits too",
-                            isOn: Binding(
-                                get: { flow.confirmedShared },
-                                set: { flow.confirmedShared = $0 })
-                        )
-                        .toggleStyle(.checkbox)
-                        .font(.ui(TypeSize.ui))
-                        .foregroundStyle(Palette.t1)
-                        .padding(.top, 2)
+                        SheetRow(label: SharedFiles.undoToggle, first: true) {
+                            Switch(isOn: flow.confirmedShared) { flow.confirmedShared.toggle() }
+                                .accessibilityLabel(SharedFiles.undoToggle)
+                        }
                     }
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .softFill()
                 }
@@ -109,7 +95,8 @@ struct RewindSheet: View {
                 }
                 .buttonStyle(.nest(.destructive))
                 .disabled(!flow.canConfirm)
-                .keyboardShortcut(.defaultAction)
+                // Return never restores what still waits for "Undo them too".
+                .keyboardShortcut(flow.canConfirm ? .defaultAction : nil)
             }
             .padding(.top, 8)
         }

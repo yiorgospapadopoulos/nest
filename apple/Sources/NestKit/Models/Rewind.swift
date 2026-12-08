@@ -51,9 +51,6 @@ public struct RestoredMessage: Sendable, Hashable {
     }
 }
 
-/// `GET` and `POST /api/sessions/{id}/rewind`: what restoring to before a user message
-/// changes (the files part, from Claude Code's file checkpoints) and, for a conversation
-/// rewind, the message for the composer.
 /// A file whose rewind would undo another open chat's or the user's edit (B177.3).
 public struct SharedRewindFile: Decodable, Sendable, Hashable, Identifiable {
     public var path: String
@@ -67,6 +64,9 @@ public struct SharedRewindFile: Decodable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// `GET` and `POST /api/sessions/{id}/rewind`: what restoring to before a user message
+/// changes (the files part, from Claude Code's file checkpoints) and, for a conversation
+/// rewind, the message for the composer.
 public struct RewindPreview: Decodable, Sendable, Hashable {
     public var canRewind: Bool
     /// The files that would change, when the daemon lists them.
@@ -186,8 +186,10 @@ public final class RewindFlow {
     private var loadFailure: String?
     private var loaded = false
     public private(set) var selected: RewindRestore?
-    /// Explicit confirmation when restoring files would undo another chat's or the user's edit.
+    /// "Undo them too": restoring may undo someone else's later edits.
     public var confirmedShared = false
+    /// The files a restore was refused for, as the daemon found them at send time.
+    private var refusedShared: [SharedRewindFile] = []
     /// Why the rewind failed.
     public private(set) var failure: String?
     public private(set) var isRestoring = false
@@ -248,13 +250,19 @@ public final class RewindFlow {
         selected = restore
     }
 
-    /// Shared files that the current restore choice would undo another edit in (B177.3).
+    /// The files whose later edits by someone else the chosen restore would undo (B177.3):
+    /// the daemon's list from a refused restore, which checks again, else the preview's.
     public var sharedConflicts: [SharedRewindFile] {
         guard let selected, selected != .conversation else { return [] }
-        return files?.sharedFiles ?? []
+        return refusedShared.isEmpty ? files?.sharedFiles ?? [] : refusedShared
     }
 
-    /// True when the user must explicitly confirm undoing another chat's or their own edits.
+    /// The warning over the toggle, while there is something to warn about.
+    public var sharedWarning: SharedRewindWarning? {
+        sharedConflicts.isEmpty ? nil : SharedRewindWarning(sharedConflicts)
+    }
+
+    /// Restore waits for "Undo them too".
     public var needsSharedConfirmation: Bool {
         !sharedConflicts.isEmpty && !confirmedShared
     }
@@ -307,9 +315,15 @@ public final class RewindFlow {
         do {
             let reply = try await api.rewind(
                 session, message: message, restore: selected,
-                confirmShared: !sharedConflicts.isEmpty)
+                confirmShared: confirmedShared && !sharedConflicts.isEmpty)
             failure = nil
             return reply
+        } catch APIError.sharedRewind(let detail, let shared) {
+            // The sheet stays and asks; "Undo them too" sends it again.
+            refusedShared = shared
+            confirmedShared = false
+            failure = sharedConflicts.isEmpty ? detail : nil
+            return nil
         } catch {
             failure = Self.describe(error)
             return nil
