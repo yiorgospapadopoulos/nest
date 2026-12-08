@@ -200,7 +200,7 @@ function ShareButton({ onShared }: { onShared: (check: SetupCheck) => void }) {
   );
 }
 
-const PAIRED_POLL_MS = 2000;
+export const PAIRED_POLL_MS = 2000;
 
 /**
  * Tailscale step by step, as far as the check says it has come: installed, signed in,

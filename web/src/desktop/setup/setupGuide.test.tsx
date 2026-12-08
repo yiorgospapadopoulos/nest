@@ -1,6 +1,6 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SetupCheck } from "../../api/types.ts";
 import {
   engineAccount,
@@ -16,6 +16,7 @@ import { defined } from "../../test/defined.ts";
 import { memoryStorage } from "../../test/render.tsx";
 import { browserBridge, type Bridge } from "../bridge.ts";
 import { DesktopApp } from "../DesktopApp.tsx";
+import { PAIRED_POLL_MS } from "./pages.tsx";
 import { NOTIFIED_KEY } from "./useNotified.ts";
 
 beforeAll(() => {
@@ -260,7 +261,13 @@ describe("the guide's steps", () => {
     const shared = { stage: "pair", detail: "computer.tailnet.ts.net" };
     const api = firstRun([check("engine", { state: "ok" }), check("tailscale", shared)]);
     api.devices.mockResolvedValue([device({ id: "this", is_local: true })]);
-    const { user } = renderGuide(api);
+    // The devices are asked every 2 s: the test moves the clock on instead of waiting.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    renderGuide(api);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const rail = await screen.findByRole("navigation", { name: "Set up Nest" });
     await user.click(within(rail).getByRole("button", { name: /Tailscale/ }));
     expect(await screen.findByLabelText("Pairing code")).toBeInTheDocument();
@@ -273,9 +280,10 @@ describe("the guide's steps", () => {
       ],
     });
 
-    expect(
-      await screen.findByText("Your phone is paired", undefined, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PAIRED_POLL_MS);
+    });
+    expect(await screen.findByText("Your phone is paired")).toBeInTheDocument();
     expect(screen.queryByLabelText("Pairing code")).not.toBeInTheDocument();
   });
 });
