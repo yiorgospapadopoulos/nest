@@ -99,6 +99,12 @@ async def stop_side_chat(session_id: str, ctx: Context) -> SideChatView:
     return await ctx.side_chats.stop(session_id)
 
 
+@router.post("/{session_id}/side-chat/read")
+async def read_side_chat(session_id: str, ctx: Context) -> SideChatView | None:
+    """The side chat is open on a screen: its answers are read, so its dot goes (B177.8.5)."""
+    return await ctx.side_chats.mark_read(session_id)
+
+
 @router.post("/{session_id}/side-chat/bring-back", status_code=status.HTTP_202_ACCEPTED)
 async def bring_side_chat_back(
     session_id: str, body: SideChatBringBack, ctx: Context
@@ -261,7 +267,6 @@ async def close_session(
     """
     if (await ctx.sessions.get(session_id)).pixie_id is not None:
         raise PixieChatError
-    await ctx.side_chats.discard(session_id)
     if purge:
         await ctx.sessions.purge(session_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)

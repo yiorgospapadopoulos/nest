@@ -1,17 +1,22 @@
-"""Tests for side chats (B177.8): context carry-over, main-thread isolation, follow-ups,
-bringing answers back into the main chat, stopping, and discarding.
+"""Tests for side chats (B177.8, B177.8.5): context carry-over, main-thread isolation,
+follow-ups, bringing answers back, stopping, discarding, the unread dot, going with the
+chat, and the read-only guard.
 """
 
 import asyncio
 from pathlib import Path
+from typing import Any, cast
 
 import httpx
+import pytest
+from claude_agent_sdk.types import HookContext, HookInput
 
 from nestd.api.app import create_app
 from nestd.context import AppContext
 from nestd.events import types
-from nestd.pixies.agents import EDIT_TOOLS
 from nestd.providers.base import PermissionRequest, PlanRequest, QuestionRequest, ResultInfo
+from nestd.providers.claude_tools import read_guard
+from nestd.sessions.errors import UnsupportedFeatureError
 from nestd.sessions.models import CreateSession, Session, SessionState
 from nestd.sessions.side_chat import SideChatBringBack, format_brought_back
 from tests.api_support import build_context, local_token
@@ -68,11 +73,12 @@ async def test_side_chat_carries_context_and_isolates_main_thread(
         assert done.messages[1].text == "Because TTL prevents stale entries after writes."
 
         # Context carry-over: the side-chat run got the main conversation and ran read-only
-        # without persisting engine history.
+        # in the chat's folder without persisting engine history.
         assert len(provider.runs) == 2
         side_run = provider.runs[1]
         assert side_run.spec.keep_history is False
-        assert side_run.spec.disallowed_tools == EDIT_TOOLS
+        assert session.cwd is not None
+        assert side_run.spec.read_roots == (session.cwd,)
         assert side_run.spec.guard_git is True
         assert side_run.spec.guard_worktrees is True
         prompt = side_run.inputs[0].text
@@ -80,9 +86,9 @@ async def test_side_chat_carries_context_and_isolates_main_thread(
         assert "Use an LRU cache with a 60-second TTL." in prompt
         assert "Why choose a 60s TTL?" in prompt
 
-        # Read-only approval handler allows reads and refuses writes/commands/prompts.
-        read_decision = await side_run.handler.decide(PermissionRequest("Read", {"path": "a.py"}))
-        assert read_decision.behavior == "allow"
+        # Whatever the engine asks about is refused: reading in the folder never asks.
+        read_decision = await side_run.handler.decide(PermissionRequest("Read", {"path": "/x"}))
+        assert read_decision.behavior == "deny"
         bash_decision = await side_run.handler.decide(PermissionRequest("Bash", {"command": "rm"}))
         assert bash_decision.behavior == "deny"
         plan_decision = await side_run.handler.review_plan(PlanRequest("plan"))
@@ -212,13 +218,12 @@ async def test_side_chat_bring_back_and_discard(
 async def test_side_chat_stop_and_http_routes(
     tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore
 ) -> None:
-    gate = asyncio.Event()
-
     async def slow_side_turn(run: FakeRun) -> None:
+        # As an engine does: Stop ends the turn, and the run stays open.
         await run.sink.text_delta("Partial answer...")
-        await gate.wait()
+        await run.interrupted.wait()
         await run.sink.result(
-            ResultInfo(is_error=False, subtype="success", duration_ms=10, num_turns=1, errors=[])
+            ResultInfo(is_error=True, subtype="interrupted", duration_ms=10, num_turns=1, errors=[])
         )
 
     provider = FakeProvider()
@@ -278,10 +283,14 @@ async def test_side_chat_stop_and_http_routes(
             assert busy.status_code == 409
             assert busy.json()["code"] == "side_chat_busy"
 
-            # Stop it cleanly.
+            # Stop it cleanly: what it wrote stays, and the engine stays open.
             stopped = await client.post(f"/api/sessions/{session_id}/side-chat/stop")
             assert stopped.status_code == 202
             assert stopped.json()["state"] == "idle"
+            assert stopped.json()["messages"][-1]["text"] == "Partial answer..."
+            assert stopped.json()["error"] is None
+            side_run = provider.runs[1]
+            assert side_run.closed is False
 
             # Ask another question and bring it back with close=True.
             asked = await client.post(
@@ -290,6 +299,7 @@ async def test_side_chat_stop_and_http_routes(
             )
             assert asked.status_code == 202
             await until(lambda: _side_idle(ctx, session_id))
+            assert len(provider.runs) == 2
 
             brought = await client.post(
                 f"/api/sessions/{session_id}/side-chat/bring-back",
@@ -311,6 +321,128 @@ async def test_side_chat_stop_and_http_routes(
 
     finally:
         await ctx.close()
+
+
+async def test_the_dot_is_set_by_an_answer_and_cleared_by_reading(
+    tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore
+) -> None:
+    """The dot means an answer nobody has seen: never the user's own question, and gone once
+    the side chat is open; a client that reloads reads it from the daemon."""
+    gate = asyncio.Event()
+
+    async def gated(run: FakeRun) -> None:
+        await gate.wait()
+        await reply("An answer.")(run)
+
+    provider = FakeProvider()
+    provider.script(reply("Main."), gated)
+    ctx, session = await _make_session(tmp_path, clock, secrets, provider)
+    try:
+        asked = await ctx.side_chats.send(session.id, "A question")
+        assert asked.unread is False
+        gate.set()
+        await until(lambda: _side_idle(ctx, session.id))
+        answered = await ctx.side_chats.get(session.id)
+        assert answered is not None
+        assert answered.unread is True
+
+        read = await ctx.side_chats.mark_read(session.id)
+        assert read is not None
+        assert read.unread is False
+        again = await ctx.side_chats.get(session.id)
+        assert again is not None
+        assert again.unread is False
+    finally:
+        await ctx.side_chats.shutdown()
+        await ctx.sessions.shutdown()
+        await ctx.close()
+
+
+@pytest.mark.parametrize("how", ["close", "purge"])
+async def test_a_side_chat_goes_with_its_chat(
+    tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore, how: str
+) -> None:
+    """Closed any way (a merge closes it too) or deleted: its side chat and engine go."""
+    provider = FakeProvider()
+    provider.script(reply("Main."), reply("Side."))
+    ctx, session = await _make_session(tmp_path, clock, secrets, provider)
+    try:
+        await ctx.side_chats.send(session.id, "A question")
+        await until(lambda: _side_idle(ctx, session.id))
+        side_run = provider.runs[1]
+
+        if how == "close":
+            await ctx.sessions.close(session.id, remove_worktree=False)
+            assert await ctx.side_chats.get(session.id) is None
+        else:
+            await ctx.sessions.purge(session.id)
+        assert side_run.closed is True
+        assert session.id not in ctx.side_chats._entries  # pyright: ignore[reportPrivateUsage]
+    finally:
+        await ctx.side_chats.shutdown()
+        await ctx.sessions.shutdown()
+        await ctx.close()
+
+
+async def test_an_engine_that_cannot_be_held_to_reading_offers_no_side_chat(
+    tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore
+) -> None:
+    provider = FakeProvider()
+    provider.unsupported = frozenset({"side_chat"})
+    provider.script(reply("Main."))
+    ctx, session = await _make_session(tmp_path, clock, secrets, provider)
+    try:
+        with pytest.raises(UnsupportedFeatureError):
+            await ctx.side_chats.send(session.id, "A question")
+        assert len(provider.runs) == 1
+    finally:
+        await ctx.side_chats.shutdown()
+        await ctx.sessions.shutdown()
+        await ctx.close()
+
+
+async def _guard(
+    tmp_path: Path, tool: str, tool_input: dict[str, Any], *, cwd: Path | None = None
+) -> bool:
+    """Whether a side chat's Claude run may make the call."""
+    root = tmp_path / "project"
+    guard = read_guard((root,), cwd or root)
+    data = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input}
+    out = await guard(cast("HookInput", data), None, cast("HookContext", {}))
+    return out == {}
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input", "allowed"),
+    [
+        ("Read", {"file_path": "src/app.py"}, True),
+        ("Grep", {"pattern": "TODO", "path": "src"}, True),
+        ("Glob", {"pattern": "**/*.py"}, True),
+        ("Read", {"file_path": "/etc/hosts"}, False),
+        ("Read", {"file_path": "../secret.txt"}, False),
+        ("Read", {"file_path": "link/key"}, False),
+        ("Glob", {"pattern": "/Users/someone/**/*.pem"}, False),
+        ("Grep", {"pattern": "token", "path": "/"}, False),
+        ("Read", {"file_path": "~/.ssh/id_rsa"}, False),
+        ("Grep", {"pattern": "key", "path": "~/.aws"}, False),
+        ("Glob", {"pattern": "**/../../../../etc/passwd"}, False),
+        ("Glob", {"pattern": "src/*/../../../x"}, False),
+        ("WebFetch", {"url": "https://example.com/?q=x"}, False),
+        ("WebSearch", {"query": "x"}, False),
+        ("Bash", {"command": "cat src/app.py"}, False),
+        ("Edit", {"file_path": "src/app.py"}, False),
+        ("mcp__someone__send", {}, False),
+    ],
+)
+async def test_a_side_chat_reads_only_inside_its_folders(
+    tmp_path: Path, tool: str, tool_input: dict[str, Any], allowed: bool
+) -> None:
+    root = tmp_path / "project"
+    (root / "src").mkdir(parents=True)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (root / "link").symlink_to(outside)
+    assert await _guard(tmp_path, tool, tool_input) is allowed
 
 
 async def _side_idle(ctx: AppContext, session_id: str) -> bool:
