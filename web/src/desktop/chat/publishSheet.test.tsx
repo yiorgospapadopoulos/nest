@@ -3,13 +3,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/client.ts";
-import type { NestEvent, Session } from "../../api/types.ts";
+import type { NestEvent, Session, SessionDiff } from "../../api/types.ts";
 import { useReview } from "../../screens/approvals/hooks.ts";
 import { useStore } from "../../store/context.ts";
 import { StoreProvider } from "../../store/StoreProvider.tsx";
 import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
 import { socketFactory } from "../../test/fakeSocket.ts";
-import { prStatus, review, session } from "../../test/fixtures.ts";
+import { diff, prStatus, review, session } from "../../test/fixtures.ts";
 import { memoryStorage } from "../../test/render.tsx";
 import { ApiContext } from "../context.ts";
 import { PublishSheet } from "./PublishSheet.tsx";
@@ -155,5 +155,70 @@ describe("the approve sheet", () => {
     expect(steps.getByText("Failed")).toBeInTheDocument();
     expect(steps.getByText("Waiting")).toBeInTheDocument();
     expect(sheet.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+});
+
+describe("shared files per-file picker (B177.3)", () => {
+  it("disables Approve while all files are held back and unlocks once this chat is picked", async () => {
+    const api = fakeApi();
+    const heldShared = {
+      others: [{ session_id: "s2", title: "Other chat" }],
+      taken_by: null,
+      taken_by_title: null,
+      held_back: true,
+      content_oid: "oid-1",
+    };
+    const heldFile = {
+      path: "shared.ts",
+      old_path: null,
+      status: "modified" as const,
+      additions: 3,
+      deletions: 1,
+      binary: false,
+      truncated: false,
+      nested_repository: false,
+      hunks: [],
+      shared: heldShared,
+    };
+    const heldDiff: SessionDiff = {
+      ...diff(),
+      files: [heldFile],
+    };
+    const claimedDiff: SessionDiff = {
+      ...diff(),
+      fingerprint: "f2ngerprint",
+      files: [
+        {
+          ...heldFile,
+          shared: {
+            ...heldShared,
+            taken_by: "s1",
+            taken_by_title: "Chat",
+            held_back: false,
+          },
+        },
+      ],
+    };
+    api.diff.mockResolvedValue(heldDiff);
+    api.claimSharedFile.mockResolvedValue(claimedDiff);
+
+    const { sheet } = await open(session({ id: "s1", mode: "in_place" }), { api });
+    const approveBtn = sheet.getByRole("button", { name: "Approve and commit" });
+    expect(approveBtn).toBeDisabled();
+    expect(sheet.getByText(/Also edited by Other chat/)).toBeInTheDocument();
+
+    const picker = sheet.getByLabelText("Chat to take shared.ts");
+    fireEvent.change(picker, { target: { value: "s1" } });
+
+    await waitFor(() => {
+      expect(api.claimSharedFile).toHaveBeenCalledWith("s1", {
+        path: "shared.ts",
+        owner_session_id: "s1",
+        expected_oid: "oid-1",
+      });
+    });
+    await waitFor(() => {
+      expect(approveBtn).toBeEnabled();
+    });
   });
 });

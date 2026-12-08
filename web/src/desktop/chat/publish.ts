@@ -13,7 +13,12 @@ import type {
   SessionDiff,
   SessionMode,
 } from "../../api/types.ts";
-import { COMMIT_TITLE, openPullRequest, replyNote } from "../../screens/approvals/hooks.ts";
+import {
+  COMMIT_TITLE,
+  committableFiles,
+  openPullRequest,
+  replyNote,
+} from "../../screens/approvals/hooks.ts";
 
 export interface PublishForm {
   commitMessage: string;
@@ -127,7 +132,7 @@ export function approveBody(form: PublishForm, seen: SessionDiff): ApproveBody {
   const body = form.prBody.trim();
   return {
     commit_message: form.commitMessage.trim(),
-    ...(form.mode === "in_place" ? { files: form.files } : {}),
+    ...(form.mode === "in_place" ? { files: committableFiles(seen, form.files) } : {}),
     push,
     open_pr: opens,
     ...(opens && title !== "" ? { pr_title: title } : {}),
@@ -175,6 +180,8 @@ export interface PublishFailure {
 const HINTS: Readonly<Record<string, string>> = {
   head_changed: "The branch moved since you looked. Check the changes again.",
   review_changed: "The changes were read again. Check them before approving.",
+  shared_files_held_back:
+    "Pick which chat takes each shared file, or commit only this chat's own files.",
 };
 
 const REMOTE_CODES: readonly string[] = ["remote_not_confirmed", "remote_changed"];

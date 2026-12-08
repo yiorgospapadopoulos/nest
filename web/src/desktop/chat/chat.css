@@ -2990,3 +2990,102 @@ button.dc-line:disabled {
   padding: 16px 18px;
   background: var(--soft);
 }
+
+/* Shared files in in-place reviews and shared rewind warnings (B177.3). */
+.dc-dshared {
+  font-size: var(--dc-meta);
+  padding: 1px 6px;
+  border-radius: var(--radius-mac-chip);
+  background: var(--soft);
+  color: var(--t2);
+  white-space: nowrap;
+}
+.dc-dshared.held {
+  background: var(--wait-soft);
+  color: var(--t1);
+}
+.dc-sharedbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--wait-soft);
+  border-bottom: 1px solid var(--div);
+  font-size: var(--dc-meta);
+  color: var(--t2);
+}
+.dc-sharedpick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--t2);
+}
+.dc-sharedpick select,
+.dc-sharedsel {
+  font-size: var(--dc-meta);
+  color: var(--t1);
+  background: var(--mac-window-opaque);
+  border: 1px solid var(--div);
+  border-radius: var(--radius-mac-button);
+  padding: 3px 6px;
+}
+.dc-pubshared {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-mac-row);
+  background: var(--soft);
+}
+.dc-pubshared-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dc-pubshared-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dc-pubshared-path {
+  font: var(--dc-meta) var(--mono);
+  color: var(--link);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dc-pubshared-who {
+  font-size: var(--dc-meta);
+  color: var(--t3);
+}
+.dc-rwwarn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-mac-row);
+  background: var(--wait-soft);
+  font-size: var(--dc-meta);
+  color: var(--t1);
+}
+.dc-rwwarn-t {
+  margin: 0;
+  font-weight: 500;
+}
+.dc-rwwarn-f {
+  color: var(--t2);
+}
+.dc-rwwarn-f code {
+  font-family: var(--mono);
+}
+.dc-rwwarn-ck {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  cursor: pointer;
+}

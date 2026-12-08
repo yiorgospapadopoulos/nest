@@ -474,6 +474,13 @@ function ReviewBody({ approval, style }: { approval: Approval; style: CardStyle 
           </button>
         )}
       </div>
+      {review.view.heldBackPaths.length > 0 && (
+        <p className="dc-ask-why">
+          {review.view.heldBackPaths.length === 1
+            ? "1 shared file held back until you pick a chat"
+            : `${String(review.view.heldBackPaths.length)} shared files held back until you pick a chat`}
+        </p>
+      )}
       {style === "panel" && review.view.summary !== null && (
         <p className="dc-ask-t">{review.view.summary}</p>
       )}

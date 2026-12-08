@@ -2,7 +2,12 @@
 // Approve in the footer, which opens the PublishSheet.
 import { useEffect, useState } from "react";
 import type { FileDiff, Hunk, SessionDiff } from "../../api/types.ts";
-import { COMMIT_TITLE, type Review } from "../../screens/approvals/hooks.ts";
+import {
+  COMMIT_TITLE,
+  formatPeerNames,
+  sharedOwnerOptions,
+  type Review,
+} from "../../screens/approvals/hooks.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Button, Segmented } from "../ui/controls.tsx";
 import { DiffCounts } from "./bits.tsx";
@@ -88,6 +93,7 @@ export function DiffSheet({ review, onClose, onApprove }: DiffProps) {
               <FileSection
                 key={file.path}
                 file={file}
+                review={review}
                 layout={layout}
                 collapsed={collapsed.has(file.path)}
                 onToggle={() => {
@@ -113,7 +119,12 @@ export function DiffSheet({ review, onClose, onApprove }: DiffProps) {
         )}
         <Button
           kind="primary"
-          disabled={!review.ready}
+          disabled={!review.ready || !review.hasCommittable}
+          title={
+            review.hasCommittable
+              ? undefined
+              : "Pick this chat for a shared file first, or approve the other chat"
+          }
           onClick={() => {
             onApprove(false);
           }}
@@ -128,15 +139,27 @@ export function DiffSheet({ review, onClose, onApprove }: DiffProps) {
 
 function FileSection({
   file,
+  review,
   layout,
   collapsed,
   onToggle,
 }: {
   file: FileDiff;
+  review: Review;
   layout: Layout;
   collapsed: boolean;
   onToggle: () => void;
 }) {
+  const shared = file.shared ?? null;
+  const options = sharedOwnerOptions(file, review.sessionId, review.title);
+  const badge =
+    shared === null
+      ? null
+      : shared.held_back
+        ? shared.taken_by_title === null
+          ? "Shared · Held back"
+          : `Shared · ${shared.taken_by_title}`
+        : "Shared · This chat";
   return (
     <section className="dc-dfile" aria-label={file.path}>
       <button className="dc-dfileh" aria-expanded={!collapsed} onClick={onToggle}>
@@ -147,11 +170,41 @@ function FileSection({
             {file.status.charAt(0).toUpperCase() + file.status.slice(1)}
           </span>
         )}
+        {badge !== null && (
+          <span className={shared?.held_back ? "dc-dshared held" : "dc-dshared"}>{badge}</span>
+        )}
         <span className="grow" />
         {!file.binary && <DiffCounts added={file.additions} removed={file.deletions} />}
       </button>
       {!collapsed && (
         <div className="dc-dfileb">
+          {shared !== null && (
+            <div className="dc-sharedbar">
+              <span>Also edited by {formatPeerNames(shared.others)}.</span>
+              <label className="dc-sharedpick">
+                <span>Commit in</span>
+                <select
+                  aria-label={`Chat to take ${file.path}`}
+                  value={shared.taken_by ?? ""}
+                  disabled={review.claiming === file.path}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    void review.claimSharedFile(
+                      file.path,
+                      value === "" ? null : value,
+                      shared.content_oid,
+                    );
+                  }}
+                >
+                  {options.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
           {file.nested_repository ? (
             <p className="dc-dnote">A nested repository: shown, but never committed.</p>
           ) : file.binary ? (
