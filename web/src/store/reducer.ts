@@ -1,4 +1,10 @@
-import { COMPUTER_FRAME, COMPUTER_STATE } from "../api/events.ts";
+import {
+  COMPUTER_FRAME,
+  COMPUTER_STATE,
+  SIDE_CHAT_CLOSED,
+  SIDE_CHAT_DELTA,
+  SIDE_CHAT_UPDATED,
+} from "../api/events.ts";
 import { contextOf, list, obj, prOf, queuedOf, str, stuckOf } from "../api/payloads.ts";
 import type {
   Approval,
@@ -19,6 +25,7 @@ import type {
   PixieTeam,
   RepoConfig,
   Session,
+  SideChatView,
   SessionMode,
   TrackedAgent,
   TrackedTask,
@@ -208,6 +215,13 @@ export function reduce(state: State, action: Action): State {
           [action.id]: (state.queued[action.id] ?? []).filter((q) => q.id !== action.queuedId),
         },
       };
+    case "sideChat":
+      return {
+        ...state,
+        sideChats: { ...state.sideChats, [action.view.session_id]: action.view },
+      };
+    case "sideChatClosed":
+      return { ...state, sideChats: omit(state.sideChats, action.id) };
     case "event":
       return applyEvent(state, action.event);
     case "replayed": {
@@ -496,6 +510,31 @@ export function applyEvent(state: State, event: NestEvent): State {
       const frame = { target, label: str(label) ?? "", seq };
       return { ...next, computerFrames: { ...next.computerFrames, [id]: frame } };
     }
+    case SIDE_CHAT_UPDATED: {
+      const view = p.side_chat as unknown as SideChatView | undefined;
+      if (view === undefined || typeof view.session_id !== "string") return next;
+      return { ...next, sideChats: { ...next.sideChats, [view.session_id]: view } };
+    }
+    case SIDE_CHAT_DELTA: {
+      const chunk = text(p);
+      if (id === null || chunk === "") return next;
+      const current: SideChatView = next.sideChats[id] ?? {
+        session_id: id,
+        state: "running",
+        messages: [],
+        streaming_text: "",
+        error: null,
+      };
+      return {
+        ...next,
+        sideChats: {
+          ...next.sideChats,
+          [id]: { ...current, state: "running", streaming_text: current.streaming_text + chunk },
+        },
+      };
+    }
+    case SIDE_CHAT_CLOSED:
+      return id === null ? next : { ...next, sideChats: omit(next.sideChats, id) };
     default:
       return next;
   }
@@ -729,6 +768,7 @@ function removeSession(state: State, id: string): State {
     thoughts: without(state.thoughts),
     agentLive: without(state.agentLive),
     queued: without(state.queued),
+    sideChats: without(state.sideChats),
     bash: without(state.bash),
     drafts: omit(state.drafts, draftKey({ session: id })),
   };
