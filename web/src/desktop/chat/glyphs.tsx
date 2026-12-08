@@ -166,6 +166,12 @@ const PATHS = {
     <path d="M9 2.5h4.5V7M13.3 2.7 7.5 8.5M11.5 9.5v3.2c0 .5-.4.8-.8.8H3.3c-.4 0-.8-.3-.8-.8V5.3c0-.4.4-.8.8-.8h3.2" />
   ),
   spark: <path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2" />,
+  sideChat: (
+    <>
+      <path d="M3 3.5h7.5a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1-1.5 1.5H6.5L4 13v-2H3a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 3 3.5z" />
+      <path d="M12 6.5h1.2a1.3 1.3 0 0 1 1.3 1.3v3.5a1.3 1.3 0 0 1-1.3 1.3h-.7v1.4l-1.8-1.4H8.5" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type GlyphName = keyof typeof PATHS;

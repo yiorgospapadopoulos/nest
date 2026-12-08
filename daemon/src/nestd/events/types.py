@@ -231,3 +231,10 @@ COMPUTER_STATE: Final = "computer.state"
 # An outside client was switched on or off, or its level changed (B151); global,
 # `{client}` with the whole client as Settings shows it.
 OUTSIDE_CLIENT_CHANGED: Final = "outside_client.changed"
+# Side chats (B177.8); ephemeral and per-session, never stored in the main chat transcript.
+# Snapshot of the side chat after a message, completion, bring-back or error: `{side_chat}`.
+SIDE_CHAT_UPDATED: Final = "side_chat.updated"
+# Token-level streaming delta for the side chat reply: `{text}`.
+SIDE_CHAT_DELTA: Final = "side_chat.delta"
+# The side chat was closed or discarded: `{session_id}`.
+SIDE_CHAT_CLOSED: Final = "side_chat.closed"

@@ -1,9 +1,29 @@
-// The split workspace of a project, ported from NestKit's WorkspaceLayout (B25, B93, B108):
+// The split workspace of a project, ported from NestKit's WorkspaceLayout (B25, B93, B108, B177.8):
 // leaves are pane ids (chats, or tool panes whose id starts with their kind), splits
 // divide their space by `ratio`, the first child's share.
 
 export type SplitDirection = "row" | "column";
 export type DropSide = "left" | "right" | "top" | "bottom";
+export type PaneGrid = "2x2" | "3x3";
+
+export const PANE_GRID_KEY = "nest.paneGrid";
+
+export function paneGridSpec(grid: PaneGrid): { columns: number; rows: number; maxPanes: number } {
+  return grid === "3x3"
+    ? { columns: 3, rows: 3, maxPanes: 9 }
+    : { columns: 2, rows: 2, maxPanes: 4 };
+}
+
+export function loadPaneGrid(storage: Pick<Storage, "getItem"> | null | undefined): PaneGrid {
+  return storage?.getItem(PANE_GRID_KEY) === "3x3" ? "3x3" : "2x2";
+}
+
+export function savePaneGrid(
+  storage: Pick<Storage, "setItem"> | null | undefined,
+  grid: PaneGrid,
+): void {
+  storage?.setItem(PANE_GRID_KEY, grid);
+}
 
 export type LayoutNode =
   | { leaf: string }
@@ -64,6 +84,63 @@ export const MINIMUM_SIDE_BY_SIDE_WIDTH = 360;
 export function leavesOf(node: LayoutNode | null): string[] {
   if (node === null) return [];
   return "leaf" in node ? [node.leaf] : [...leavesOf(node.first), ...leavesOf(node.second)];
+}
+
+function columnCount(node: LayoutNode): number {
+  if ("leaf" in node) return 1;
+  return node.direction === "row"
+    ? columnCount(node.first) + columnCount(node.second)
+    : Math.max(columnCount(node.first), columnCount(node.second));
+}
+
+function rowCount(node: LayoutNode): number {
+  if ("leaf" in node) return 1;
+  return node.direction === "column"
+    ? rowCount(node.first) + rowCount(node.second)
+    : Math.max(rowCount(node.first), rowCount(node.second));
+}
+
+function containsLeaf(node: LayoutNode, target: string): boolean {
+  if ("leaf" in node) return node.leaf === target;
+  return containsLeaf(node.first, target) || containsLeaf(node.second, target);
+}
+
+function isColumnStack(node: LayoutNode): boolean {
+  if ("leaf" in node) return true;
+  if (node.direction === "row") return false;
+  return isColumnStack(node.first) && isColumnStack(node.second);
+}
+
+function columnStackRows(node: LayoutNode, target: string): number | null {
+  if (!containsLeaf(node, target)) return null;
+  if (isColumnStack(node)) return rowCount(node);
+  if ("leaf" in node) return null;
+  return columnStackRows(node.first, target) ?? columnStackRows(node.second, target);
+}
+
+function appendingToColumnStack(
+  node: LayoutNode,
+  target: string,
+  pane: string,
+  split: number,
+): LayoutNode {
+  if (!containsLeaf(node, target)) return node;
+  if (isColumnStack(node)) {
+    const rows = rowCount(node);
+    return {
+      split,
+      direction: "column",
+      ratio: rows / (rows + 1),
+      first: node,
+      second: { leaf: pane },
+    };
+  }
+  if ("leaf" in node) return node;
+  return {
+    ...node,
+    first: appendingToColumnStack(node.first, target, pane, split),
+    second: appendingToColumnStack(node.second, target, pane, split),
+  };
 }
 
 function removing(node: LayoutNode, id: string): LayoutNode | null {
@@ -192,9 +269,9 @@ export interface WorkspaceData {
 }
 
 /**
- * One project's split workspace of up to four panes. Mutating, like the Swift struct it
- * ports; `copy` before changing one held in React state. Nodes are never changed in
- * place, so a copy shares them.
+ * One project's split workspace of up to `paneGridSpec(grid).maxPanes` panes (4 in 2×2, 9 in 3×3).
+ * Mutating, like the Swift struct it ports; `copy` before changing one held in React state.
+ * Nodes are never changed in place, so a copy shares them.
  */
 export class WorkspaceLayout {
   root: LayoutNode | null = null;
@@ -254,25 +331,27 @@ export class WorkspaceLayout {
   }
 
   /**
-   * Opens a pane by click: focus it if open; otherwise add it next to the largest pane (to
-   * its right when both halves stay wide enough to read, else below it); with four open,
-   * the last pane in reading order shows it instead.
+   * Opens a pane by click: focus it if open; otherwise build a balanced grid up to `grid`
+   * (2×2 default: 1 → 2 side-by-side → 2×2; 3×3: 1 → 2×1 → 2×2 → 3×2 → 3×3). When the
+   * grid is full, the last pane in reading order shows it instead.
    */
-  open(pane: string, size: Size): OpenOutcome {
+  open(pane: string, size: Size, grid: PaneGrid = "2x2"): OpenOutcome {
     if (this.contains(pane)) {
       this.focused = pane;
       if (this.maximized !== null) this.maximized = pane;
       return "focused";
     }
-    const outcome = this.add(pane, size);
+    const outcome = this.add(pane, size, grid);
     this.maximized = null;
     this.focused = pane;
     return outcome;
   }
 
-  private add(pane: string, size: Size): OpenOutcome {
-    const last = this.leaves.at(-1);
-    if (this.leaves.length >= MAXIMUM_PANES && last !== undefined && this.root !== null) {
+  private add(pane: string, size: Size, grid: PaneGrid): OpenOutcome {
+    const spec = paneGridSpec(grid);
+    const open = this.leaves;
+    const last = open.at(-1);
+    if (open.length >= spec.maxPanes && last !== undefined && this.root !== null) {
       this.root = replacingLeaf(this.root, last, { leaf: pane });
       return { replaced: last };
     }
@@ -280,53 +359,85 @@ export class WorkspaceLayout {
       this.root = { leaf: pane };
       return "added";
     }
+    if (this.maximized !== null) {
+      this.insert(pane, this.maximized, "right");
+      return "added";
+    }
+    if (open.length === 1 && open[0] !== undefined) {
+      const side: DropSide =
+        (size.width - GUTTER) / 2 >= MINIMUM_SIDE_BY_SIDE_WIDTH ? "right" : "bottom";
+      this.insert(pane, open[0], side);
+      return "added";
+    }
     const all = this.paneFrames(size);
     const area = (r: Rect) => r.width * r.height;
-    const target =
-      all.find((p) => p.pane === this.maximized) ??
-      all.reduce((best, p) => (area(p.frame) > area(best.frame) ? p : best));
-    const wide =
-      this.maximized !== null || (target.frame.width - GUTTER) / 2 >= MINIMUM_SIDE_BY_SIDE_WIDTH;
-    this.insert(pane, target.pane, wide ? "right" : "bottom");
+    const target = all.reduce((best, p) => (area(p.frame) > area(best.frame) * 1.01 ? p : best));
+    const cols = columnCount(this.root);
+    const rows = rowCount(this.root);
+    const targetColRows = columnStackRows(this.root, target.pane) ?? 1;
+
+    if (cols > 1 && target.frame.width > (size.width / cols) * 1.25) {
+      this.insert(pane, target.pane, "right");
+    } else if (targetColRows < rows) {
+      this.appendRow(target.pane, pane);
+    } else if (cols >= 2 && rows === 1 && targetColRows < spec.rows) {
+      this.appendRow(target.pane, pane);
+    } else if (cols < spec.columns) {
+      this.appendColumn(pane, cols);
+    } else if (targetColRows < spec.rows) {
+      this.appendRow(target.pane, pane);
+    } else {
+      this.insert(pane, target.pane, "bottom");
+    }
     return "added";
   }
 
   /**
-   * Adds a pane next to `target` without taking the focus (B108); with four open, the last
+   * Adds a pane next to `target` without taking the focus (B108); when full, the last
    * pane other than `target` shows it. Without `target` open it opens as a click would.
    */
-  place(pane: string, target: string, size: Size): void {
+  place(pane: string, target: string, size: Size, grid: PaneGrid = "2x2"): void {
     if (this.contains(pane)) return;
     if (!this.contains(target)) {
-      this.open(pane, size);
+      this.open(pane, size, grid);
       return;
     }
+    const spec = paneGridSpec(grid);
     const last = this.leaves.filter((id) => id !== target).at(-1);
-    if (this.leaves.length >= MAXIMUM_PANES && last !== undefined) {
+    if (this.leaves.length >= spec.maxPanes && last !== undefined) {
       this.replace(last, pane);
       if (this.focused === pane) this.focused = target;
       return;
     }
     const frame = this.paneFrames(size).find((p) => p.pane === target)?.frame;
+    const cols = this.root === null ? 1 : columnCount(this.root);
     const wide =
       this.maximized !== null ||
-      (frame !== undefined && (frame.width - GUTTER) / 2 >= MINIMUM_SIDE_BY_SIDE_WIDTH);
+      (cols < spec.columns &&
+        frame !== undefined &&
+        (frame.width - GUTTER) / 2 >= MINIMUM_SIDE_BY_SIDE_WIDTH);
     this.insert(pane, target, wide ? "right" : "bottom");
   }
 
   /**
    * Drops a pane onto another: splits the target on `side`. One not open yet replaces the
-   * target when four are open. Into an empty workspace it simply opens.
+   * target when full. Into an empty workspace it simply opens.
    */
-  drop(pane: string, target: string | null, side: DropSide): OpenOutcome | null {
+  drop(
+    pane: string,
+    target: string | null,
+    side: DropSide,
+    grid: PaneGrid = "2x2",
+  ): OpenOutcome | null {
     if (this.root === null) {
       this.root = { leaf: pane };
       this.focused = pane;
       return "added";
     }
     if (target === null || pane === target || !this.contains(target)) return null;
+    const maxPanes = paneGridSpec(grid).maxPanes;
     let outcome: OpenOutcome;
-    if (!this.contains(pane) && this.leaves.length >= MAXIMUM_PANES) {
+    if (!this.contains(pane) && this.leaves.length >= maxPanes) {
       this.replace(target, pane);
       outcome = { replaced: target };
     } else {
@@ -416,10 +527,33 @@ export class WorkspaceLayout {
     this.root = settingRatio(this.root, clamped, split);
   }
 
-  private insert(pane: string, target: string, side: DropSide): void {
-    if (this.root === null) return;
+  private takeSplit(): number {
     const split = this.nextSplit;
     this.nextSplit += 1;
+    return split;
+  }
+
+  private appendColumn(pane: string, existingColumns: number): void {
+    if (this.root === null) return;
+    const split = this.takeSplit();
+    this.root = {
+      split,
+      direction: "row",
+      ratio: existingColumns / (existingColumns + 1),
+      first: this.root,
+      second: { leaf: pane },
+    };
+  }
+
+  private appendRow(target: string, pane: string): void {
+    if (this.root === null) return;
+    const split = this.takeSplit();
+    this.root = appendingToColumnStack(this.root, target, pane, split);
+  }
+
+  private insert(pane: string, target: string, side: DropSide): void {
+    if (this.root === null) return;
+    const split = this.takeSplit();
     const direction: SplitDirection = side === "left" || side === "right" ? "row" : "column";
     const before = side === "left" || side === "top";
     this.root = replacingLeaf(this.root, target, {
@@ -448,12 +582,18 @@ export function dropZone(
   y: number,
   size: Size,
   kind: DragKind,
-  target: { isDragged: boolean; draggedIsOpen: boolean; openCount: number } | null,
+  target: {
+    isDragged: boolean;
+    draggedIsOpen: boolean;
+    openCount: number;
+    maxPanes?: number;
+  } | null,
 ): DropZone {
   if (target === null) return { open: true };
   if (target.isDragged) return { none: true };
   if (kind === "pane") return { swap: true };
-  if (!target.draggedIsOpen && target.openCount >= MAXIMUM_PANES) return { replace: true };
+  const cap = target.maxPanes ?? MAXIMUM_PANES;
+  if (!target.draggedIsOpen && target.openCount >= cap) return { replace: true };
   const top = y / size.height;
   if (top < 0.26) return { split: "top" };
   if (top > 0.74) return { split: "bottom" };
@@ -468,6 +608,7 @@ export function dropHit(
   size: Size,
   dragged: string,
   kind: DragKind,
+  grid: PaneGrid = "2x2",
 ): { pane: string; frame: Rect; zone: DropZone } | null {
   const placements = layout.paneFrames(size);
   const hit = placements.find((p) => contains(p.frame, x, y));
@@ -476,6 +617,7 @@ export function dropHit(
     isDragged: hit.pane === dragged,
     draggedIsOpen: placements.some((p) => p.pane === dragged),
     openCount: placements.length,
+    maxPanes: paneGridSpec(grid).maxPanes,
   };
   return {
     pane: hit.pane,

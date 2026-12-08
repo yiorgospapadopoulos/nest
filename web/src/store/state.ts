@@ -22,6 +22,7 @@ import type {
   RepoConfig,
   RunStatus,
   Session,
+  SideChatView,
   ShellResult,
   TrackedAgent,
   TrackedTask,
@@ -225,6 +226,8 @@ export interface State {
   history: Record<string, HistoryStatus>;
   // Messages sent while a turn runs that Claude has not read yet, oldest first (B59).
   queued: Record<string, QueuedMessage[]>;
+  // Ephemeral side chats by main session id (B177.8).
+  sideChats: Record<string, SideChatView>;
   drafts: Record<string, Draft>;
   // Each chat's `!` commands since its last message, oldest first (B59).
   bash: Record<string, BashRun[]>;
@@ -290,6 +293,7 @@ export const initialState: State = {
   transcripts: {},
   history: {},
   queued: {},
+  sideChats: {},
   drafts: {},
   bash: {},
   connectors: null,
@@ -357,6 +361,8 @@ export type Action =
   | { type: "historyFailed"; id: string }
   | { type: "queued"; id: string; queued: QueuedMessage[] }
   | { type: "queuedRemoved"; id: string; queuedId: string }
+  | { type: "sideChat"; view: SideChatView }
+  | { type: "sideChatClosed"; id: string }
   | { type: "event"; event: NestEvent }
   // Stored events applied again after a snapshot that may predate them.
   | { type: "replayed"; events: NestEvent[] }

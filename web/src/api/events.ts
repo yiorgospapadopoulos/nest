@@ -21,6 +21,10 @@ export const UPDATES_CHANGED = "updates.changed";
 export const COMPUTER_FRAME = "computer.frame";
 // What a chat holds now, `{targets: [{key, name}]}`, stored; empty once it let go.
 export const COMPUTER_STATE = "computer.state";
+// Side chats attached to a chat (B177.8); live only, never stored.
+export const SIDE_CHAT_UPDATED = "side_chat.updated";
+export const SIDE_CHAT_DELTA = "side_chat.delta";
+export const SIDE_CHAT_CLOSED = "side_chat.closed";
 
 export interface SocketLike {
   onopen: (() => void) | null;

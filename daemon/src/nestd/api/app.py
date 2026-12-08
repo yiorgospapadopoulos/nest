@@ -101,6 +101,7 @@ def _stops(ctx: AppContext) -> list[Stop]:
         ("merged worktrees", ctx.merged_worktrees.stop),
         ("branch watch", ctx.branch_watch.stop),
         ("Claude Code chats", ctx.claude_chats.stop),
+        ("side chats", ctx.side_chats.shutdown),
         ("sessions", ctx.sessions.shutdown),
         ("guides", ctx.guides.shutdown),
         ("reactions", ctx.reactions.shutdown),

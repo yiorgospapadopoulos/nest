@@ -63,6 +63,7 @@ import type {
   Session,
   SetAutopilot,
   SessionDiff,
+  SideChatBringBackBody,
   UpdateHabitBody,
   UpdatePixieBody,
   UpdateSessionBody,
@@ -1742,6 +1743,44 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       usageBarHidden = shown ? others : [...others, provider];
       saveUsageBarHidden(storage, usageBarHidden);
       dispatch({ type: "usageBarEngine", provider, shown });
+    },
+
+    /** Fetches a chat's current ephemeral side chat, quietly so older daemons ignore it. */
+    async loadSideChat(id: string): Promise<void> {
+      const view = await quietly(() => api.sideChat(id));
+      if (view !== null) dispatch({ type: "sideChat", view });
+    },
+
+    /** Asks a question in a chat's ephemeral side chat (B177.8). */
+    async sendSideChat(id: string, text: string): Promise<boolean> {
+      const view = await attempt(() => api.sendSideChat(id, text));
+      if (view === null) return false;
+      dispatch({ type: "sideChat", view });
+      return true;
+    },
+
+    /** Stops the running side-chat turn, keeping what already answered. */
+    async stopSideChat(id: string): Promise<void> {
+      const view = await attempt(() => api.stopSideChat(id));
+      if (view !== null) dispatch({ type: "sideChat", view });
+    },
+
+    /** Brings a side-chat answer into the main chat as a user message. */
+    async bringSideChatBack(id: string, body: SideChatBringBackBody = {}): Promise<boolean> {
+      const sent = await attempt(() => api.bringSideChatBack(id, body));
+      if (sent === null) return false;
+      toast("Brought into chat", "ok");
+      if (body.close === true) dispatch({ type: "sideChatClosed", id });
+      return true;
+    },
+
+    /** Discards and closes a chat's side chat cleanly. */
+    async closeSideChat(id: string): Promise<void> {
+      const closed = await attempt(async () => {
+        await api.closeSideChat(id);
+        return true;
+      });
+      if (closed) dispatch({ type: "sideChatClosed", id });
     },
 
     /** Shows the change at once and puts `previous` back if the Mac refuses it. */

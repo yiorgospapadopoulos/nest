@@ -23,6 +23,7 @@ import { ChatHeaderParts, HeaderFrame, HeaderTitle } from "./PaneHeader.tsx";
 import type { DraftModel } from "../layout/project.ts";
 import type { NewChatChoice } from "./placePicker.ts";
 import { RunControlView } from "./RunControl.tsx";
+import { SideChatPanel } from "./SideChatPanel.tsx";
 import { ReadOnlyRows, Transcript } from "./Transcript.tsx";
 import { useClaudeChat } from "./useClaudeChat.ts";
 import { PixieWork, SubagentWork, type WorkOf } from "./WorkViews.tsx";
@@ -130,6 +131,10 @@ function SessionBody({
   const background = tracking?.background ?? NO_BACKGROUND;
   const history = state.history[id] ?? "loading";
   const project = session.pixie_id == null;
+  const [sideOpen, setSideOpen] = useState(false);
+  const sideView = state.sideChats[id];
+  const sideActive =
+    sideView !== undefined && (sideView.state === "running" || sideView.messages.length > 0);
   const membersOf = (team: string) =>
     Object.values(state.pixies)
       .filter((p) => p.team_id === team)
@@ -138,7 +143,29 @@ function SessionBody({
     <PaneFrame
       chrome={chrome}
       label={session.title}
-      header={<ChatHeaderParts session={session} run={<RunControlView chat={id} />} />}
+      header={
+        <ChatHeaderParts
+          session={session}
+          sideChat={
+            session.habit_run_id == null ? (
+              <button
+                type="button"
+                className={sideOpen ? "dc-run dc-sidebtn open" : "dc-run dc-sidebtn"}
+                aria-expanded={sideOpen}
+                aria-label="Side chat"
+                title="Open side chat: ask with this chat's context without adding to the thread"
+                onClick={() => {
+                  setSideOpen((was) => !was);
+                }}
+              >
+                <Glyph name="sideChat" size={12} />
+                {sideActive && <span className="dc-sidebtn-dot" aria-hidden="true" />}
+              </button>
+            ) : null
+          }
+          run={<RunControlView chat={id} />}
+        />
+      }
     >
       <Transcript
         session={session}
@@ -180,6 +207,14 @@ function SessionBody({
         <Composer target={{ kind: "chat", session }} />
       ) : (
         <p className="dc-readonly">A habit run. Its chat is read only.</p>
+      )}
+      {sideOpen && session.habit_run_id == null && (
+        <SideChatPanel
+          sessionId={id}
+          onClose={() => {
+            setSideOpen(false);
+          }}
+        />
       )}
     </PaneFrame>
   );

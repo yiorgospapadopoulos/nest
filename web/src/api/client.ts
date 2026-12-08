@@ -106,6 +106,8 @@ import type {
   SearchResults,
   SelectPlaceBody,
   SendResponse,
+  SideChatBringBackBody,
+  SideChatView,
   Session,
   SetAutopilot,
   SessionDetail,
@@ -216,6 +218,12 @@ export interface Api {
     interrupt?: boolean,
   ): Promise<SendResponse>;
   interrupt(id: string): Promise<null>;
+  // Ephemeral side chat attached to a chat (B177.8).
+  sideChat(id: string): Promise<SideChatView>;
+  sendSideChat(id: string, text: string): Promise<SideChatView>;
+  stopSideChat(id: string): Promise<SideChatView>;
+  bringSideChatBack(id: string, body?: SideChatBringBackBody): Promise<SendResponse>;
+  closeSideChat(id: string): Promise<null>;
   // Opens the chat in Claude Code in a terminal on the daemon's machine; `warning` is set
   // when Nest runs the chat too.
   openInClaudeCode(id: string): Promise<{ launcher: string; warning: string | null }>;
@@ -710,6 +718,26 @@ export class HttpApi implements Api {
 
   interrupt(id: string) {
     return this.json<null>("POST", `${session(id)}/interrupt`);
+  }
+
+  sideChat(id: string) {
+    return this.json<SideChatView>("GET", `${session(id)}/side-chat`);
+  }
+
+  sendSideChat(id: string, text: string) {
+    return this.json<SideChatView>("POST", `${session(id)}/side-chat/messages`, { text });
+  }
+
+  stopSideChat(id: string) {
+    return this.json<SideChatView>("POST", `${session(id)}/side-chat/stop`);
+  }
+
+  bringSideChatBack(id: string, body: SideChatBringBackBody = {}) {
+    return this.json<SendResponse>("POST", `${session(id)}/side-chat/bring-back`, body);
+  }
+
+  closeSideChat(id: string) {
+    return this.json<null>("DELETE", `${session(id)}/side-chat`);
   }
 
   openInClaudeCode(id: string) {

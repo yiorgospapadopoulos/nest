@@ -506,3 +506,106 @@ private func fourPanes() -> WorkspaceLayout {
         #expect(layout.rowState(of: "b") == .open)
     }
 }
+
+/// Balanced pane grids (B177.8): 2×2 default never creates 3–4 vertical columns on wide
+/// screens, and 3×3 scales smoothly 1 → 2×1 → 2×2 → 3×2 → 3×3 up to 9 panes.
+@Suite struct WorkspacePaneGridTests {
+    private let ultrawide = CGSize(width: 2400, height: 1200)
+
+    @Test func wideScreenTwoByTwoBuildsTwoByTwoNotFourColumns() {
+        var layout = WorkspaceLayout()
+        for chat in ["a", "b", "c", "d"] {
+            #expect(layout.open(chat, in: ultrawide, grid: .twoByTwo) == .added)
+        }
+        #expect(
+            layout.root
+                == row(1, column(2, leaf("a"), leaf("c")), column(3, leaf("b"), leaf("d"))))
+        let frames = layout.paneFrames(in: ultrawide)
+        #expect(frames.count == 4)
+        for (_, frame) in frames {
+            #expect(abs(frame.width - 1199.5) < 1e-6)
+            #expect(abs(frame.height - 599.5) < 1e-6)
+        }
+        #expect(layout.open("e", in: ultrawide, grid: .twoByTwo) == .replaced("d"))
+    }
+
+    @Test func threeByThreeBuildsBalancedGridUpToNinePanes() {
+        var layout = WorkspaceLayout()
+        let size = CGSize(width: 1800, height: 1200)
+
+        for chat in ["a", "b", "c", "d", "e", "f"] {
+            #expect(layout.open(chat, in: size, grid: .threeByThree) == .added)
+        }
+        let six = layout.paneFrames(in: size)
+        #expect(six.count == 6)
+        // 3 columns × 2 rows: every pane is roughly 1/3 width × 1/2 height.
+        for (_, frame) in six {
+            #expect(abs(frame.width - 600) < 2)
+            #expect(abs(frame.height - 600) < 2)
+        }
+
+        for chat in ["g", "h", "i"] {
+            #expect(layout.open(chat, in: size, grid: .threeByThree) == .added)
+        }
+        let nine = layout.paneFrames(in: size)
+        #expect(nine.count == 9)
+        // 3 columns × 3 rows: every pane is roughly 1/3 width × 1/3 height.
+        for (_, frame) in nine {
+            #expect(abs(frame.width - 600) < 2)
+            #expect(abs(frame.height - 400) < 2)
+        }
+
+        #expect(layout.open("j", in: size, grid: .threeByThree) == .replaced("i"))
+        #expect(layout.leaves.count == 9)
+    }
+
+    @Test func dropZoneRespectsThreeByThreeCap() {
+        let size = CGSize(width: 400, height: 300)
+        let centerRight = CGPoint(x: 320, y: 150)
+
+        let fourInTwoByTwo = DropZone.Target(
+            isDraggedChat: false, draggedIsOpen: false, openCount: 4,
+            maximumPanes: PaneGrid.twoByTwo.maximumPanes)
+        #expect(
+            DropZone.zone(at: centerRight, in: size, kind: .chat, target: fourInTwoByTwo)
+                == .replace)
+
+        let fourInThreeByThree = DropZone.Target(
+            isDraggedChat: false, draggedIsOpen: false, openCount: 4,
+            maximumPanes: PaneGrid.threeByThree.maximumPanes)
+        #expect(
+            DropZone.zone(at: centerRight, in: size, kind: .chat, target: fourInThreeByThree)
+                == .split(.right))
+
+        let nineInThreeByThree = DropZone.Target(
+            isDraggedChat: false, draggedIsOpen: false, openCount: 9,
+            maximumPanes: PaneGrid.threeByThree.maximumPanes)
+        #expect(
+            DropZone.zone(at: centerRight, in: size, kind: .chat, target: nineInThreeByThree)
+                == .replace)
+    }
+
+    @Test func threeByThreeResizeRespectsMinimumSizes() {
+        var layout = WorkspaceLayout()
+        let size = CGSize(width: 1200, height: 900)
+        for chat in ["a", "b", "c", "d", "e", "f", "g", "h", "i"] {
+            layout.open(chat, in: size, grid: .threeByThree)
+        }
+        let outerVertical = layout.gutterFrames(in: size).first { $0.direction == .row }!
+        layout.resize(split: outerVertical.split, ratio: 0.99, in: size)
+        let frames = layout.paneFrames(in: size)
+        for (_, frame) in frames {
+            #expect(frame.width >= WorkspaceLayout.minimumPaneWidth - 1e-6)
+            #expect(frame.height >= WorkspaceLayout.minimumPaneHeight - 1e-6)
+        }
+    }
+
+    @Test @MainActor func settingsStorePersistsPaneGrid() {
+        let backing = MemoryStore()
+        let first = SettingsStore(store: backing)
+        #expect(first.paneGrid == .twoByTwo)
+        first.paneGrid = .threeByThree
+        let reloaded = SettingsStore(store: backing)
+        #expect(reloaded.paneGrid == .threeByThree)
+    }
+}

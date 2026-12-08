@@ -2449,3 +2449,31 @@ export interface SetupReport {
   // The issue asks for the file, so the apps show it (always true now).
   attach_file: boolean;
 }
+
+/** One turn in an ephemeral side chat attached to a chat (B177.8). */
+export type SideChatState = "idle" | "running" | "error";
+export type SideChatRole = "user" | "assistant";
+
+export interface SideChatMessage {
+  id: string;
+  role: SideChatRole;
+  text: string;
+  created_at: string;
+  brought_back: boolean;
+}
+
+/** `GET /api/sessions/{id}/side-chat` and `side_chat.updated` payload (B177.8). */
+export interface SideChatView {
+  session_id: string;
+  state: SideChatState;
+  messages: SideChatMessage[];
+  streaming_text: string;
+  error: string | null;
+}
+
+/** `POST /api/sessions/{id}/side-chat/bring-back` request body (B177.8). */
+export interface SideChatBringBackBody {
+  message_id?: string | null;
+  note?: string | null;
+  close?: boolean;
+}

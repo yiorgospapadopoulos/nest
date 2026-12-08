@@ -1,0 +1,167 @@
+// Ephemeral side-chat sheet for the phone PWA (B177.8).
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useStore } from "../../store/context.ts";
+import { Fireflies } from "../../ui/Fireflies.tsx";
+import { Icon } from "../../ui/Icon.tsx";
+import { Markdown } from "../../ui/Markdown.tsx";
+import { Sheet } from "../../ui/Sheet.tsx";
+
+interface Props {
+  sessionId: string;
+  onClose: () => void;
+}
+
+export function SideChatSheet({ sessionId, onClose }: Props) {
+  const { state, actions } = useStore();
+  const view = state.sideChats[sessionId];
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [bringing, setBringing] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const messages = view?.messages ?? [];
+  const running = view?.state === "running";
+  const streaming = view?.streaming_text ?? "";
+  const error = view?.state === "error" ? view.error : null;
+  const hasContent = messages.length > 0 || running || error !== null;
+
+  useEffect(() => {
+    void actions.loadSideChat(sessionId);
+  }, [actions, sessionId]);
+
+  useEffect(() => {
+    if (typeof endRef.current?.scrollIntoView === "function") {
+      endRef.current.scrollIntoView({ block: "end" });
+    }
+  }, [messages.length, streaming, running]);
+
+  const submit = async () => {
+    const trimmed = text.trim();
+    if (trimmed === "" || running || sending) return;
+    setSending(true);
+    const ok = await actions.sendSideChat(sessionId, trimmed);
+    setSending(false);
+    if (ok) setText("");
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void submit();
+    }
+  };
+
+  const onBringBack = async (messageId: string) => {
+    if (bringing !== null) return;
+    setBringing(messageId);
+    await actions.bringSideChatBack(sessionId, { message_id: messageId });
+    setBringing(null);
+  };
+
+  const onDiscard = async () => {
+    await actions.closeSideChat(sessionId);
+    onClose();
+  };
+
+  return (
+    <Sheet
+      title="Side chat"
+      full
+      onClose={onClose}
+      leading={
+        hasContent ? (
+          <button type="button" className="sh-act" onClick={() => void onDiscard()}>
+            Discard
+          </button>
+        ) : undefined
+      }
+      footer={
+        <div className="sc-comp">
+          <textarea
+            className="sc-in"
+            data-autofocus=""
+            rows={1}
+            value={text}
+            placeholder="Ask a side question…"
+            aria-label="Side chat message"
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
+            onKeyDown={onKeyDown}
+          />
+          {running ? (
+            <button
+              type="button"
+              className="send stop"
+              aria-label="Stop side chat"
+              onClick={() => void actions.stopSideChat(sessionId)}
+            >
+              <Icon name="x" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="send"
+              aria-label="Send side question"
+              disabled={sending || text.trim() === ""}
+              onClick={() => void submit()}
+            >
+              <Icon name="send" />
+            </button>
+          )}
+        </div>
+      }
+    >
+      <div className="sc-list">
+        {!hasContent && (
+          <p className="sc-empty">
+            Ask a side question using this chat&apos;s context. Replies stay out of the main thread
+            unless you bring an answer back.
+          </p>
+        )}
+        {messages.map((message) =>
+          message.role === "user" ? (
+            <div key={message.id} className="sc-u">
+              <div className="sc-ub">{message.text}</div>
+            </div>
+          ) : (
+            <div key={message.id} className="sc-a">
+              <Markdown text={message.text} />
+              <div className="sc-af">
+                {message.brought_back ? (
+                  <span className="sc-brought">
+                    <Icon name="check" />
+                    Brought to chat
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="sc-bring"
+                    disabled={bringing !== null}
+                    onClick={() => void onBringBack(message.id)}
+                  >
+                    {bringing === message.id ? "Bringing…" : "Bring to chat"}
+                  </button>
+                )}
+              </div>
+            </div>
+          ),
+        )}
+        {running && (
+          <div className="sc-a">
+            {streaming !== "" ? (
+              <Markdown text={streaming} />
+            ) : (
+              <div className="sc-wait">
+                <Fireflies size={12} />
+                <span>Thinking…</span>
+              </div>
+            )}
+          </div>
+        )}
+        {error !== null && <p className="sc-err">{error}</p>}
+        <div ref={endRef} />
+      </div>
+    </Sheet>
+  );
+}

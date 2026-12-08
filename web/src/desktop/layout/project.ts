@@ -2,7 +2,13 @@
 // workspace, its tool panes and how its side panels are arranged.
 import type { NewChatChoice } from "../chat/placePicker.ts";
 import { normalizedFolder, runPane, terminalPane, type ToolPane } from "./tools.ts";
-import { WorkspaceLayout, type DropSide, type OpenOutcome, type Size } from "./workspace.ts";
+import {
+  WorkspaceLayout,
+  type DropSide,
+  type OpenOutcome,
+  type PaneGrid,
+  type Size,
+} from "./workspace.ts";
 
 export type ProjectView = "workspace" | "board" | "artifacts";
 
@@ -50,17 +56,17 @@ export class ProjectState {
   }
 
   /** Opens a chat by click; the workspace view comes back if the board was showing. */
-  openChat(id: string, size: Size): OpenOutcome {
+  openChat(id: string, size: Size, grid: PaneGrid = "2x2"): OpenOutcome {
     this.view = "workspace";
     this.selectedChat = id;
-    const outcome = this.layout.open(id, size);
+    const outcome = this.layout.open(id, size, grid);
     this.pruneTools();
     return outcome;
   }
 
-  dropChat(id: string, target: string | null, side: DropSide): void {
+  dropChat(id: string, target: string | null, side: DropSide, grid: PaneGrid = "2x2"): void {
     this.view = "workspace";
-    if (this.layout.drop(id, target, side) !== null) this.selectedChat = id;
+    if (this.layout.drop(id, target, side, grid) !== null) this.selectedChat = id;
     this.pruneTools();
   }
 
@@ -78,48 +84,62 @@ export class ProjectState {
   }
 
   /** Opens a terminal, browser or run pane by the same rules as a chat. */
-  openTool(pane: ToolPane, size: Size): void {
+  openTool(pane: ToolPane, size: Size, grid: PaneGrid = "2x2"): void {
     this.view = "workspace";
     this.tools.set(pane.id, pane);
-    this.layout.open(pane.id, size);
+    this.layout.open(pane.id, size, grid);
     this.pruneTools();
   }
 
   /** The terminal for `folder`, focused: an open one, or a new one (`opened`). */
-  terminal(folder: string, size: Size): { pane: ToolPane; opened: boolean } {
+  terminal(
+    folder: string,
+    size: Size,
+    grid: PaneGrid = "2x2",
+  ): { pane: ToolPane; opened: boolean } {
     const normal = normalizedFolder(folder);
     const open = this.openTools.find((p) => p.kind === "terminal" && p.folder === normal);
     if (open !== undefined) {
       this.view = "workspace";
-      this.layout.open(open.id, size);
+      this.layout.open(open.id, size, grid);
       return { pane: open, opened: false };
     }
     const pane = terminalPane(normal);
-    this.openTool(pane, size);
+    this.openTool(pane, size, grid);
     return { pane, opened: true };
   }
 
   /** The status bar's Terminal: the project's open terminal, else a new one in `folder`. */
-  projectTerminal(folder: string, size: Size): { pane: ToolPane; opened: boolean } {
+  projectTerminal(
+    folder: string,
+    size: Size,
+    grid: PaneGrid = "2x2",
+  ): { pane: ToolPane; opened: boolean } {
     const open = this.openTools.find((p) => p.kind === "terminal");
     if (open !== undefined) {
       this.view = "workspace";
-      this.layout.open(open.id, size);
+      this.layout.open(open.id, size, grid);
       return { pane: open, opened: false };
     }
     const pane = terminalPane(folder);
-    this.openTool(pane, size);
+    this.openTool(pane, size, grid);
     return { pane, opened: true };
   }
 
   /** The run output pane of `folder` (B108): an open one, or a new one beside `chat`. */
-  runOutput(folder: string, session: string, chat: string, size: Size): ToolPane {
+  runOutput(
+    folder: string,
+    session: string,
+    chat: string,
+    size: Size,
+    grid: PaneGrid = "2x2",
+  ): ToolPane {
     this.view = "workspace";
     const open = this.openTools.find((p) => p.kind === "run" && p.folder === folder);
     if (open !== undefined) return open;
     const pane = runPane(folder, session);
     this.tools.set(pane.id, pane);
-    this.layout.place(pane.id, chat, size);
+    this.layout.place(pane.id, chat, size, grid);
     this.pruneTools();
     return pane;
   }
