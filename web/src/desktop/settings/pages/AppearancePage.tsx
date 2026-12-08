@@ -84,10 +84,7 @@ function WorkspaceSection() {
   };
   return (
     <SettingsSection title="Workspace">
-      <SettingsRow
-        label="Pane grid"
-        help="How many panes opening chats builds up to: 2×2 (up to 4) or 3×3 (up to 9)."
-      >
+      <SettingsRow label="Pane grid">
         <Segmented label="Pane grid" value={grid} options={PANE_GRIDS} onChange={change} />
       </SettingsRow>
     </SettingsSection>

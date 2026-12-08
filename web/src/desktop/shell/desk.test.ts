@@ -11,9 +11,9 @@ describe("the saved arrangement", () => {
   it("leaves new chat drafts out and keeps the chats", () => {
     const size = { width: 1200, height: 800 };
     const project = new ProjectState();
-    project.openChat("s1", size);
+    project.openChat("s1", size, "2x2");
     const draft = draftPane();
-    project.openChat(draft, size);
+    project.openChat(draft, size, "2x2");
     const storage = memoryStorage();
     saveDesk(storage, {
       ...EMPTY_DESK,

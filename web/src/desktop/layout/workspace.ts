@@ -335,7 +335,7 @@ export class WorkspaceLayout {
    * (2×2 default: 1 → 2 side-by-side → 2×2; 3×3: 1 → 2×1 → 2×2 → 3×2 → 3×3). When the
    * grid is full, the last pane in reading order shows it instead.
    */
-  open(pane: string, size: Size, grid: PaneGrid = "2x2"): OpenOutcome {
+  open(pane: string, size: Size, grid: PaneGrid): OpenOutcome {
     if (this.contains(pane)) {
       this.focused = pane;
       if (this.maximized !== null) this.maximized = pane;
@@ -375,19 +375,25 @@ export class WorkspaceLayout {
     const cols = columnCount(this.root);
     const rows = rowCount(this.root);
     const targetColRows = columnStackRows(this.root, target.pane) ?? 1;
+    // A window too narrow for another column of readable panes gets fewer columns (B177.8.5).
+    const columnsFit = (columns: number) =>
+      (size.width - GUTTER * (columns - 1)) / columns >= MINIMUM_PANE_WIDTH;
+    const halves = (target.frame.width - GUTTER) / 2 >= MINIMUM_PANE_WIDTH;
 
-    if (cols > 1 && target.frame.width > (size.width / cols) * 1.25) {
+    if (cols > 1 && target.frame.width > (size.width / cols) * 1.25 && halves) {
       this.insert(pane, target.pane, "right");
     } else if (targetColRows < rows) {
       this.appendRow(target.pane, pane);
     } else if (cols >= 2 && rows === 1 && targetColRows < spec.rows) {
       this.appendRow(target.pane, pane);
-    } else if (cols < spec.columns) {
+    } else if (cols < spec.columns && columnsFit(cols + 1)) {
       this.appendColumn(pane, cols);
     } else if (targetColRows < spec.rows) {
       this.appendRow(target.pane, pane);
-    } else {
-      this.insert(pane, target.pane, "bottom");
+    } else if (last !== undefined) {
+      // As full as the window allows: the last pane shows it, as when the grid is full.
+      this.root = replacingLeaf(this.root, last, { leaf: pane });
+      return { replaced: last };
     }
     return "added";
   }
@@ -396,7 +402,7 @@ export class WorkspaceLayout {
    * Adds a pane next to `target` without taking the focus (B108); when full, the last
    * pane other than `target` shows it. Without `target` open it opens as a click would.
    */
-  place(pane: string, target: string, size: Size, grid: PaneGrid = "2x2"): void {
+  place(pane: string, target: string, size: Size, grid: PaneGrid): void {
     if (this.contains(pane)) return;
     if (!this.contains(target)) {
       this.open(pane, size, grid);
@@ -423,12 +429,7 @@ export class WorkspaceLayout {
    * Drops a pane onto another: splits the target on `side`. One not open yet replaces the
    * target when full. Into an empty workspace it simply opens.
    */
-  drop(
-    pane: string,
-    target: string | null,
-    side: DropSide,
-    grid: PaneGrid = "2x2",
-  ): OpenOutcome | null {
+  drop(pane: string, target: string | null, side: DropSide, grid: PaneGrid): OpenOutcome | null {
     if (this.root === null) {
       this.root = { leaf: pane };
       this.focused = pane;
@@ -608,7 +609,7 @@ export function dropHit(
   size: Size,
   dragged: string,
   kind: DragKind,
-  grid: PaneGrid = "2x2",
+  grid: PaneGrid,
 ): { pane: string; frame: Rect; zone: DropZone } | null {
   const placements = layout.paneFrames(size);
   const hit = placements.find((p) => contains(p.frame, x, y));
