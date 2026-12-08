@@ -322,6 +322,15 @@ added = 2026-10-15
 block = "B56"
 
 [[features]]
+id = "shared-in-place"
+group = "git"
+name = "Several chats in one folder, safely"
+text = "When two in-place chats, or you and a chat, edit the same file, both reviews mark it shared and hold it back until you pick which chat takes it. A rewind that would undo another chat's or your own edit asks first and names who edited it."
+where = "Changes and Approve sheets"
+added = 2026-12-08
+block = "B177"
+
+[[features]]
 id = "issues-to-chats"
 group = "git"
 name = "Issues become chats"
