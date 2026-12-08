@@ -122,3 +122,21 @@ class UnsupportedFeatureError(ConflictError):
             "provider": self.provider,
             "feature": self.feature,
         }
+
+
+class SideChatBusyError(ConflictError):
+    """A side question is already running for this chat (B177.8)."""
+
+    code = "side_chat_busy"
+
+    def payload(self) -> dict[str, JsonValue]:
+        return {"detail": str(self), "code": self.code}
+
+
+class SideChatEmptyError(ConflictError):
+    """The side chat has no answer to bring back (B177.8)."""
+
+    code = "no_side_answer"
+
+    def payload(self) -> dict[str, JsonValue]:
+        return {"detail": str(self), "code": self.code}

@@ -21,19 +21,29 @@ _LEAD = (
 _END = "End of the earlier conversation. The user's new message follows."
 
 
-def kept_history(events: Sequence[Event]) -> str | None:
-    """The conversation in `events`, as a block for the engine; None when it is empty."""
+def transcript_text(events: Sequence[Event], max_chars: int = MAX_CHARS) -> str | None:
+    """The conversation in `events` as plain turns, oldest first, capped to `max_chars`
+    by dropping the oldest entries first; None when empty (D174, B177.8).
+    """
     entries = [entry for event in events if (entry := _entry(event))]
     kept: list[str] = []
     size = 0
     for entry in reversed(entries):
         size += len(entry) + 2
-        if size > MAX_CHARS and kept:
+        if size > max_chars and kept:
             break
-        kept.append(entry[-MAX_CHARS:])
+        kept.append(entry[-max_chars:])
     if not kept:
         return None
-    return "\n\n".join([_LEAD, *reversed(kept), _END])
+    return "\n\n".join(reversed(kept))
+
+
+def kept_history(events: Sequence[Event]) -> str | None:
+    """The conversation in `events`, as a block for the engine; None when it is empty."""
+    body = transcript_text(events)
+    if body is None:
+        return None
+    return "\n\n".join([_LEAD, body, _END])
 
 
 def _entry(event: Event) -> str | None:
