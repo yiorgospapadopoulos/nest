@@ -3075,15 +3075,6 @@ button.dc-line:disabled {
   gap: 6px;
   color: var(--t2);
 }
-.dc-sharedpick select,
-.dc-sharedsel {
-  font-size: var(--dc-meta);
-  color: var(--t1);
-  background: var(--mac-window-opaque);
-  border: 1px solid var(--div);
-  border-radius: var(--radius-mac-button);
-  padding: 3px 6px;
-}
 .dc-pubshared {
   display: flex;
   flex-direction: column;
@@ -3127,20 +3118,15 @@ button.dc-line:disabled {
 }
 .dc-rwwarn-t {
   margin: 0;
-  font-weight: 500;
 }
 .dc-rwwarn-f {
   color: var(--t2);
 }
-.dc-rwwarn-f code {
-  font-family: var(--mono);
-}
 .dc-rwwarn-ck {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 4px;
-  cursor: pointer;
 }
 /* A chat's side chat (B177.8, B177.8.5): beside the transcript and composer, as wide as fits;
    in a pane too narrow for both it goes under them, and both stay usable. */

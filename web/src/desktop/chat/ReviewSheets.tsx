@@ -2,15 +2,12 @@
 // Approve in the footer, which opens the PublishSheet.
 import { useEffect, useState } from "react";
 import type { FileDiff, Hunk, SessionDiff } from "../../api/types.ts";
-import {
-  COMMIT_TITLE,
-  formatPeerNames,
-  sharedOwnerOptions,
-  type Review,
-} from "../../screens/approvals/hooks.ts";
+import { COMMIT_TITLE, type Review } from "../../screens/approvals/hooks.ts";
+import { alsoEdited, sharedBadge, takenNote, waits } from "../../screens/approvals/shared.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Button, Segmented } from "../ui/controls.tsx";
 import { DiffCounts } from "./bits.tsx";
+import { SharedPick } from "./SharedPick.tsx";
 import { fileTitle, hunkHeader, sideBySide, type Side } from "./diffRows.ts";
 import { Disclosure, Glyph } from "./glyphs.tsx";
 import { Sheet } from "./Sheet.tsx";
@@ -120,11 +117,7 @@ export function DiffSheet({ review, onClose, onApprove }: DiffProps) {
         <Button
           kind="primary"
           disabled={!review.ready || !review.hasCommittable}
-          title={
-            review.hasCommittable
-              ? undefined
-              : "Pick this chat for a shared file first, or approve the other chat"
-          }
+          title={review.hasCommittable ? undefined : "Nothing this chat can commit yet"}
           onClick={() => {
             onApprove(false);
           }}
@@ -151,15 +144,7 @@ function FileSection({
   onToggle: () => void;
 }) {
   const shared = file.shared ?? null;
-  const options = sharedOwnerOptions(file, review.sessionId, review.title);
-  const badge =
-    shared === null
-      ? null
-      : shared.held_back
-        ? shared.taken_by_title === null
-          ? "Shared · Held back"
-          : `Shared · ${shared.taken_by_title}`
-        : "Shared · This chat";
+  const taken = shared === null ? null : takenNote(shared, review.sessionId);
   return (
     <section className="dc-dfile" aria-label={file.path}>
       <button className="dc-dfileh" aria-expanded={!collapsed} onClick={onToggle}>
@@ -170,8 +155,10 @@ function FileSection({
             {file.status.charAt(0).toUpperCase() + file.status.slice(1)}
           </span>
         )}
-        {badge !== null && (
-          <span className={shared?.held_back ? "dc-dshared held" : "dc-dshared"}>{badge}</span>
+        {shared !== null && (
+          <span className={waits(shared) ? "dc-dshared held" : "dc-dshared"}>
+            {sharedBadge(shared)}
+          </span>
         )}
         <span className="grow" />
         {!file.binary && <DiffCounts added={file.additions} removed={file.deletions} />}
@@ -180,29 +167,14 @@ function FileSection({
         <div className="dc-dfileb">
           {shared !== null && (
             <div className="dc-sharedbar">
-              <span>Also edited by {formatPeerNames(shared.others)}.</span>
-              <label className="dc-sharedpick">
-                <span>Commit in</span>
-                <select
-                  aria-label={`Chat to take ${file.path}`}
-                  value={shared.taken_by ?? ""}
-                  disabled={review.claiming === file.path}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    void review.claimSharedFile(
-                      file.path,
-                      value === "" ? null : value,
-                      shared.content_oid,
-                    );
-                  }}
-                >
-                  {options.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <span>
+                {alsoEdited(shared)}
+                {taken !== null && ` ${taken}`}
+              </span>
+              <span className="dc-sharedpick">
+                Commit in
+                <SharedPick file={file} review={review} />
+              </span>
             </div>
           )}
           {file.nested_repository ? (

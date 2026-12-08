@@ -726,7 +726,8 @@ final class FakeAPI: NestAPI {
     func claimSharedFile(
         _ sessionID: String, _ request: ClaimSharedFileRequest
     ) async throws -> SessionDiff {
-        try call(
+        await pass("claimSharedFile")
+        return try call(
             "claimSharedFile",
             "\(sessionID) \(request.path) owner=\(request.ownerSessionID ?? "none")"
         ) { $0.diff }

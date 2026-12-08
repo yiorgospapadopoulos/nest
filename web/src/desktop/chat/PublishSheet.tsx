@@ -4,13 +4,8 @@
 // Approve and push sits beside Approve and commit, which only commits (B101).
 import { useEffect, useRef, useState } from "react";
 import type { Approval, Session } from "../../api/types.ts";
-import {
-  COMMIT_TITLE,
-  committableFiles,
-  formatPeerNames,
-  sharedOwnerOptions,
-  type Review,
-} from "../../screens/approvals/hooks.ts";
+import { COMMIT_TITLE, type Review } from "../../screens/approvals/hooks.ts";
+import { alsoEdited, takenNote, waitingNote } from "../../screens/approvals/shared.ts";
 import { useStore } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { useApi } from "../context.ts";
@@ -43,6 +38,7 @@ import {
   type PushRemote,
 } from "./publish.ts";
 import { PublishTarget } from "./ReviewSheets.tsx";
+import { SharedPick } from "./SharedPick.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 interface Props {
@@ -101,8 +97,6 @@ export function PublishSheet({ approval, session, review, commitOnly, onClose }:
   };
 
   const title = formTitle(form);
-  const committableCount =
-    review.diff === null ? 0 : committableFiles(review.diff, form.files).length;
   const blocked = running || !review.ready || !canSubmit(form) || !review.hasCommittable;
   const failed = progress?.failure != null;
   const note = formNote(form);
@@ -135,7 +129,7 @@ export function PublishSheet({ approval, session, review, commitOnly, onClose }:
             {review.sharedFiles.map((file) => {
               const shared = file.shared;
               if (shared == null) return null;
-              const options = sharedOwnerOptions(file, review.sessionId, review.title);
+              const taken = takenNote(shared, review.sessionId);
               return (
                 <div key={file.path} className="dc-pubshared-row">
                   <div className="dc-pubshared-info">
@@ -143,42 +137,16 @@ export function PublishSheet({ approval, session, review, commitOnly, onClose }:
                       {file.path}
                     </span>
                     <span className="dc-pubshared-who">
-                      Also edited by {formatPeerNames(shared.others)}
+                      {alsoEdited(shared)}
+                      {taken !== null && ` ${taken}`}
                     </span>
                   </div>
-                  <select
-                    className="dc-sharedsel"
-                    aria-label={`Chat to take ${file.path}`}
-                    value={shared.taken_by ?? ""}
-                    disabled={running || review.claiming === file.path}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      void review.claimSharedFile(
-                        file.path,
-                        value === "" ? null : value,
-                        shared.content_oid,
-                      );
-                    }}
-                  >
-                    {options.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                  <SharedPick file={file} review={review} disabled={running} />
                 </div>
               );
             })}
-            {review.heldBackFiles.length > 0 && (
-              <p className="dc-pubnote">
-                {review.hasCommittable
-                  ? `${String(review.heldBackFiles.length)} shared ${
-                      review.heldBackFiles.length === 1 ? "file is" : "files are"
-                    } held back; Approve commits the other ${String(committableCount)} ${
-                      committableCount === 1 ? "file" : "files"
-                    }.`
-                  : "Every changed file is held back. Pick this chat for a shared file to commit it."}
-              </p>
+            {review.waitingFiles.length > 0 && (
+              <p className="dc-pubnote">{waitingNote(review.waitingFiles.length)}</p>
             )}
           </div>
         )}

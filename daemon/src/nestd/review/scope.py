@@ -3,10 +3,10 @@
 A worktree chat's folder is its own, so its review covers all of it. An in-place chat
 shares the project folder with the user and other chats, so its review covers only the
 paths its own turns changed there, as its file checkpoints record them: other work never
-shows in it, keeps it open or gets committed with it. Paths whose recorded turns have
-already landed in HEAD are dropped so a later edit by another chat does not reopen them
-here (B177.3). When those paths are not known (an older chat, a turn that could not be
-measured, a folder that is not a repository's top) it covers the whole folder, as before.
+shows in it, keeps it open or gets committed with it. Paths whose recorded changes have all
+been committed, or that only other chats changed, are dropped (B177.3, B177.3.1). When
+those paths are not known (an older chat, a turn that could not be measured, a folder that
+is not a repository's top) it covers the whole folder, as before.
 """
 
 from collections.abc import Awaitable, Callable
@@ -30,4 +30,4 @@ class ReviewScope:
         found = await self._changed_paths(session.id, cwd)
         if self._shared is None or found is None:
             return found
-        return await self._shared.unlanded_scope(session, cwd, found)
+        return await self._shared.own_scope(session, cwd, found)

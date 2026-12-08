@@ -67,8 +67,9 @@ struct DiffSheet: View {
         .foregroundStyle(Palette.t1)
         .frame(maxWidth: 1180, maxHeight: .infinity)
         .sheetSurface()
-        // Read again on every opening, so it never shows an older review's changes.
-        .task(id: approvalID) { await load(approval) }
+        // Read again on every opening, so it never shows an older review's changes, and
+        // when the review is updated in place, as a shared-file pick in any chat does.
+        .task(id: approval) { await load(approval) }
     }
 
     private func header(_ approval: Approval?, _ diff: SessionDiff?) -> some View {
@@ -95,27 +96,15 @@ struct DiffSheet: View {
 
     private func footer(_ approval: Approval) -> some View {
         let session = shell.sessions.session(approval.sessionID)
-        let loaded = shell.approvals.isReviewLoaded(approval)
-        let hasCommittable = shell.approvals.hasCommittableFiles(approval, session: session)
-        let heldCount = shell.approvals.diffs[approval.sessionID]?.heldBackFiles.count ?? 0
+        let canApprove = shell.approvals.canApprove(approval, session: session)
         return HStack(spacing: 6) {
-            if heldCount > 0 {
-                Text(
-                    hasCommittable
-                        ? (heldCount == 1
-                            ? "1 shared file stays held back."
-                            : "\(heldCount) shared files stay held back.")
-                        : "Pick which chat takes each shared file before approving."
-                )
-                .font(.ui(TypeSize.meta))
-                .foregroundStyle(hasCommittable ? Palette.t3 : StatusTone.waiting.color)
-            }
+            SharedFilesNote(approval: approval)
             Spacer()
             // With an open pull request, Approve pushes to it; this only commits (B101).
             if PublishForm.offersCommitOnly(for: session) {
                 Button(PublishForm.commitTitle) { shell.showPublish(approval, commitOnly: true) }
                     .buttonStyle(.nest(.plain))
-                    .disabled(!loaded || !hasCommittable)
+                    .disabled(!canApprove)
                     .help("Commit without pushing; the pull request stays as it is")
             }
             Button {
@@ -126,7 +115,10 @@ struct DiffSheet: View {
                     systemImage: PublishForm.pushes(for: session) ? Icon.pullRequest : Icon.check)
             }
             .buttonStyle(.nest(.primary))
-            .disabled(!loaded || !hasCommittable)
+            .disabled(!canApprove)
+            .help(
+                shell.approvals.hasCommittableFiles(approval, session: session)
+                    ? "" : "Nothing this chat can commit yet")
         }
         .padding(EdgeInsets(top: 9, leading: 16, bottom: 10, trailing: 16))
         .overlay(alignment: .top) { Separator() }
@@ -169,15 +161,7 @@ private struct FileSection: View {
                             .foregroundStyle(Palette.t3)
                     }
                     if let shared = file.shared {
-                        Text(shared.heldBack ? "Shared · held back" : "Shared · this chat")
-                            .font(.ui(TypeSize.caption, .medium))
-                            .foregroundStyle(
-                                shared.heldBack
-                                    ? StatusTone.waiting.color : StatusTone.review.color
-                            )
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Palette.soft, in: .rounded(Radius.button))
+                        SharedChip(text: shared.badge, waits: shared.waitsForPick)
                     }
                     Spacer()
                     if !file.binary {
@@ -196,17 +180,9 @@ private struct FileSection: View {
             if !collapsed {
                 Separator()
                 if let shared = file.shared, let approval {
-                    HStack(spacing: 8) {
-                        Text("Also edited by \(SharedFilePeer.formatNames(shared.others)).")
-                            .font(.ui(TypeSize.meta))
-                            .foregroundStyle(Palette.t2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 8)
-                        SharedFileOwnerMenu(
-                            approval: approval, path: file.path, shared: shared)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    SharedFileRow(approval: approval, path: file.path, shared: shared)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                     Separator()
                 }
                 if file.isNestedRepository {
@@ -289,7 +265,68 @@ struct DiffStat: View {
     }
 }
 
-/// Per-file owner menu for a shared file in an in-place review (B177.3).
+/// "Shared · Held back" on a shared file, and "1 shared" on the review bar (B177.3).
+struct SharedChip: View {
+    let text: String
+    /// The file waits for the user to pick a chat.
+    let waits: Bool
+
+    var body: some View {
+        Text(text)
+            .font(.ui(TypeSize.caption, .medium))
+            .foregroundStyle(waits ? StatusTone.waiting.color : Palette.t2)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Palette.soft, in: .rounded(Radius.chip))
+    }
+}
+
+/// Who else edited a shared file, which chat took it, and the picker (B177.3).
+struct SharedFileRow: View {
+    let approval: Approval
+    let path: String
+    let shared: SharedFileInfo
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shared.alsoEdited)
+                    .foregroundStyle(Palette.t2)
+                if let taken = shared.takenNote(in: approval.sessionID) {
+                    Text(taken)
+                        .foregroundStyle(Palette.t3)
+                }
+            }
+            .font(.ui(TypeSize.meta))
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            SharedFileOwnerMenu(approval: approval, path: path, shared: shared)
+        }
+    }
+}
+
+/// Why the last pick failed, else how many shared files wait for one (B177.3).
+struct SharedFilesNote: View {
+    let approval: Approval
+    @Environment(Shell.self) private var shell
+
+    var body: some View {
+        if let failure = shell.approvals.pickFailures[approval.sessionID] {
+            Text(failure)
+                .font(.ui(TypeSize.meta))
+                .foregroundStyle(StatusTone.failed.color)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let note = shell.approvals.diffs[approval.sessionID]?.waitingNote {
+            Text(note)
+                .font(.ui(TypeSize.meta))
+                .foregroundStyle(StatusTone.waiting.color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// "Commit in" and the chat that commits a shared file, or Hold back (B177.3).
 struct SharedFileOwnerMenu: View {
     let approval: Approval
     let path: String
@@ -297,58 +334,42 @@ struct SharedFileOwnerMenu: View {
     @Environment(Shell.self) private var shell
 
     var body: some View {
-        Menu {
-            OptionItem(title: "Hold back", detail: "", checked: shared.takenBy == nil) {
-                pick(nil)
-            }
-            OptionItem(
-                title: "This chat", detail: "", checked: shared.takenBy == approval.sessionID
-            ) {
-                pick(approval.sessionID)
-            }
-            ForEach(peerSessions, id: \.id) { peer in
-                OptionItem(
-                    title: peer.title, detail: "", checked: shared.takenBy == peer.id
-                ) {
-                    pick(peer.id)
+        let session = approval.sessionID
+        let title = shared.ownerTitle(in: session)
+        HStack(spacing: 6) {
+            Text(SharedFileInfo.pickerLabel)
+                .font(.ui(TypeSize.meta))
+                .foregroundStyle(Palette.t3)
+                .accessibilityHidden(true)
+            Menu {
+                ForEach(shared.owners(in: session)) { owner in
+                    OptionItem(title: owner.title, detail: "", checked: shared.takenBy == owner.id)
+                    {
+                        pick(owner.id)
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(title)
+                        .lineLimit(1)
+                    Image(systemName: Icon.chevron)
+                        .font(.system(size: 8, weight: .semibold))
                 }
             }
-        } label: {
-            HStack(spacing: 4) {
-                Text(currentLabel)
-                    .lineLimit(1)
-                Image(systemName: Icon.chevron)
-                    .font(.system(size: 8, weight: .semibold))
-            }
-        }
-        .menuStyle(.button)
-        .buttonStyle(.nest(.soft))
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Pick which chat commits \(path)")
-    }
-
-    private var peerSessions: [(id: String, title: String)] {
-        shared.others.compactMap { peer in
-            guard let id = peer.sessionID else { return nil }
-            return (id: id, title: peer.title)
+            .menuStyle(.button)
+            .buttonStyle(.nest(.soft))
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(shell.approvals.savingPicks.contains(session))
+            .help("Pick which chat commits \(path)")
+            .accessibilityLabel("Chat to take \(path)")
+            .accessibilityValue(title)
         }
     }
 
-    private var currentLabel: String {
-        guard let takenBy = shared.takenBy else { return "Hold back" }
-        if takenBy == approval.sessionID {
-            return "This chat"
-        }
-        if let title = shared.takenByTitle {
-            return title
-        }
-        return peerSessions.first { $0.id == takenBy }?.title ?? "Another chat"
-    }
-
-    private func pick(_ ownerSessionID: String?) {
+    private func pick(_ owner: String?) {
         shell.claimSharedFile(
-            approval, path: path, ownerSessionID: ownerSessionID,
+            approval, path: path, ownerSessionID: owner,
             expectedOID: shared.contentOID.isEmpty ? nil : shared.contentOID)
     }
 }

@@ -11,6 +11,8 @@ from uuid import uuid4
 from pydantic import BaseModel
 
 from nestd.clock import Clock
+from nestd.events.types import SESSION_MESSAGE
+from nestd.providers.base import FILE_EDIT_TOOLS
 from nestd.prs.models import PrReview, PrStatus
 from nestd.sessions.errors import SessionNotFoundError
 from nestd.sessions.models import (
@@ -395,10 +397,14 @@ class SessionStore:
         async with self._db.transaction() as tx:
             for table in (
                 *("approvals", "attachments", "checkpoints", "file_snapshots", "events"),
-                *("queued_messages", "earlier_provider_sessions"),
-                *("turn_file_changes", "shared_file_claims"),
+                *("queued_messages", "earlier_provider_sessions", "shared_file_claims"),
             ):
                 await tx.execute(f"DELETE FROM {table} WHERE session_id = ?", (session_id,))  # noqa: S608
+            # Its uncommitted edits in a shared folder are still someone's (B177.3.1).
+            await tx.execute(
+                "UPDATE turn_file_changes SET session_id = NULL WHERE session_id = ?",
+                (session_id,),
+            )
             await tx.execute(
                 "DELETE FROM command_catalogs WHERE scope = 'session' AND key = ?", (session_id,)
             )
@@ -579,8 +585,8 @@ class SessionStore:
                 await tx.execute(
                     "INSERT INTO turn_file_changes"
                     " (session_id, event_id, folder, path, started_at, ended_at,"
-                    " before_oid, after_oid, head_commit)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " before_oid, after_oid, head_commit, reported)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         change.session_id,
                         change.event_id,
@@ -591,6 +597,7 @@ class SessionStore:
                         change.before_oid,
                         change.after_oid,
                         change.head_commit,
+                        int(change.reported),
                     ),
                 )
 
@@ -604,17 +611,14 @@ class SessionStore:
                 return []
             placeholders = ", ".join("?" for _ in unique)
             rows = await self._db.fetch_all(
-                f"SELECT id, session_id, event_id, folder, path, started_at, ended_at,"  # noqa: S608
-                f" before_oid, after_oid, head_commit FROM turn_file_changes"
-                f" WHERE folder = ? AND path IN ({placeholders})"
-                f" ORDER BY started_at ASC, id ASC",
+                f"SELECT {_CHANGE_COLUMNS} FROM turn_file_changes"  # noqa: S608
+                f" WHERE folder = ? AND path IN ({placeholders}) ORDER BY id",
                 (str(folder), *unique),
             )
         else:
             rows = await self._db.fetch_all(
-                "SELECT id, session_id, event_id, folder, path, started_at, ended_at,"
-                " before_oid, after_oid, head_commit FROM turn_file_changes"
-                " WHERE folder = ? ORDER BY started_at ASC, id ASC",
+                f"SELECT {_CHANGE_COLUMNS} FROM turn_file_changes"  # noqa: S608
+                " WHERE folder = ? ORDER BY id",
                 (str(folder),),
             )
         return [
@@ -629,6 +633,8 @@ class SessionStore:
                 before_oid=row["before_oid"],
                 after_oid=row["after_oid"],
                 head_commit=row["head_commit"],
+                reported=bool(row["reported"]),
+                landed=bool(row["landed"]),
             )
             for row in rows
         ]
@@ -652,26 +658,19 @@ class SessionStore:
         return [(row["session_id"], TurnMark.model_validate_json(row["turn_mark"])) for row in rows]
 
     async def open_session_titles(self, session_ids: Collection[str]) -> dict[str, str]:
-        """Titles of the open (not closed) sessions among `session_ids` (B177.3)."""
+        """Titles of the sessions among `session_ids` that are neither closed nor archived
+        (B177.3, B177.3.1): only those can take a shared file.
+        """
         unique = sorted(set(session_ids))
         if not unique:
             return {}
         placeholders = ", ".join("?" for _ in unique)
         rows = await self._db.fetch_all(
             f"SELECT id, title FROM sessions"  # noqa: S608
-            f" WHERE state != ? AND id IN ({placeholders})",
+            f" WHERE state != ? AND archived_at IS NULL AND id IN ({placeholders})",
             (SessionState.CLOSED.value, *unique),
         )
         return {row["id"]: row["title"] for row in rows}
-
-    async def snapshot_started_at(self, session_id: str, event_id: int) -> float | None:
-        """Earliest recorded turn start for `(session_id, event_id)` (B177.3)."""
-        row = await self._db.fetch_one(
-            "SELECT MIN(started_at) AS ts FROM turn_file_changes"
-            " WHERE session_id = ? AND event_id = ?",
-            (session_id, event_id),
-        )
-        return None if row is None or row["ts"] is None else float(row["ts"])
 
     async def snapshot_after_change_id(self, session_id: str, event_id: int) -> int | None:
         """High-water `turn_file_changes.id` at the time snapshot `(session_id, event_id)`
@@ -702,6 +701,62 @@ class SessionStore:
             f" WHERE session_id = ? AND event_id >= ? AND path IN ({placeholders})",
             (session_id, event_id, *unique),
         )
+
+    async def settle_turn_file_changes(self, folder: Path, landed: Collection[int]) -> None:
+        """Mark the changes `landed` committed, then forget the committed ones no longer
+        needed: all but each chat's newest per path, which says its work there landed, and
+        every one of a chat that is gone (B177.3.1).
+        """
+        unique = sorted(set(landed))
+        async with self._db.transaction() as tx:
+            if unique:
+                placeholders = ", ".join("?" for _ in unique)
+                await tx.execute(
+                    f"UPDATE turn_file_changes SET landed = 1 WHERE id IN ({placeholders})",  # noqa: S608
+                    tuple(unique),
+                )
+            await tx.execute(
+                "DELETE FROM turn_file_changes WHERE folder = ? AND landed = 1 AND ("
+                " session_id IS NULL OR id < (SELECT MAX(newer.id) FROM turn_file_changes AS"
+                " newer WHERE newer.folder = turn_file_changes.folder AND newer.path ="
+                " turn_file_changes.path AND newer.session_id = turn_file_changes.session_id))",
+                (str(folder),),
+            )
+
+    async def leave_shared_files(self, session_id: str) -> None:
+        """The chat was closed for good: its recorded file changes stay with no chat, so
+        its uncommitted edits still count as someone's, and its picks go (B177.3.1).
+        """
+        async with self._db.transaction() as tx:
+            await tx.execute(
+                "UPDATE turn_file_changes SET session_id = NULL WHERE session_id = ?",
+                (session_id,),
+            )
+            await tx.execute("DELETE FROM shared_file_claims WHERE session_id = ?", (session_id,))
+
+    async def reported_edits(self, session_id: str, after_event: int) -> list[str]:
+        """The files the chat's engine reported editing after event `after_event`, as its
+        edit and write tools name them (B177.3.1). Every engine's file tools are named as
+        Claude Code's, so this is the same for all of them.
+        """
+        names = ", ".join("?" for _ in FILE_EDIT_TOOLS)
+        rows = await self._db.fetch_all(
+            "SELECT COALESCE(json_extract(block.value, '$.input.file_path'),"  # noqa: S608
+            " json_extract(block.value, '$.input.notebook_path')) AS path"
+            " FROM events, json_each(events.payload, '$.blocks') AS block"
+            " WHERE events.session_id = ? AND events.id > ? AND events.type = ?"
+            " AND json_extract(block.value, '$.type') = 'tool_use'"
+            f" AND json_extract(block.value, '$.name') IN ({names})",
+            (session_id, after_event, SESSION_MESSAGE, *sorted(FILE_EDIT_TOOLS)),
+        )
+        return [row["path"] for row in rows if isinstance(row["path"], str) and row["path"]]
+
+    async def latest_event_id(self, session_id: str) -> int:
+        """The id of the chat's newest stored event, 0 when it has none."""
+        row = await self._db.fetch_one(
+            "SELECT COALESCE(MAX(id), 0) AS id FROM events WHERE session_id = ?", (session_id,)
+        )
+        return 0 if row is None else int(row["id"])
 
     async def shared_file_claims_in(self, folder: Path) -> dict[str, SharedFileClaim]:
         """Saved per-file chat ownership choices in `folder` (B177.3)."""
@@ -790,6 +845,11 @@ def _column(value: object) -> object:
         return value.model_dump_json()
     return value
 
+
+_CHANGE_COLUMNS = (
+    "id, session_id, event_id, folder, path, started_at, ended_at, before_oid, after_oid,"
+    " head_commit, reported, landed"
+)
 
 _JSON_COLUMNS = (
     "context",

@@ -412,7 +412,10 @@ describe("shared-file rewind confirmation (B177.3)", () => {
               deletions: 1,
               error: null,
               shared_files: [
-                { path: "shared.ts", others: [{ session_id: "s2", title: "Other chat" }] },
+                {
+                  path: "shared.ts",
+                  others: [{ session_id: "s2", title: "Other chat", kind: "chat" }],
+                },
               ],
             }
           : NO_FILES,
@@ -427,9 +430,58 @@ describe("shared-file rewind confirmation (B177.3)", () => {
 
     // Does not rewind yet; asks first naming the other chat.
     expect(api.rewind).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Undo edits from Other chat/)).toBeInTheDocument();
+    expect(
+      await screen.findByText("Restoring also undoes later edits by Other chat:"),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Restore anyway" }));
 
     expect(api.rewind).toHaveBeenCalledWith("s1", 3, "code", true);
+  });
+});
+
+describe("a rewind refused for someone else's later edits (B177.3.1)", () => {
+  it("asks when the daemon refuses after a clean preview, then sends the confirmation", async () => {
+    const api = fakeApi();
+    api.rewindPreview.mockImplementation((_s, _m, restore) =>
+      Promise.resolve(
+        restore === "code"
+          ? {
+              can_rewind: true,
+              files_changed: ["notes.md"],
+              insertions: 1,
+              deletions: 0,
+              error: null,
+            }
+          : NO_FILES,
+      ),
+    );
+    api.rewind
+      .mockRejectedValueOnce(
+        new ApiError(
+          409,
+          "Restoring notes.md also undoes later edits by Chat B.",
+          "shared_rewind",
+          {
+            shared_files: [
+              { path: "notes.md", others: [{ session_id: "s2", title: "Chat B", kind: "chat" }] },
+            ],
+          },
+        ),
+      )
+      .mockResolvedValueOnce(reply("code", null));
+    const { user } = await openChat(session({ mode: "in_place" }), [asked(3, "Add zod")], api);
+
+    await choose(user, "Rewind...");
+    await user.click(await screen.findByRole("button", { name: "Restore code" }));
+
+    const ask = await screen.findByRole("alertdialog", {
+      name: "Restoring also undoes later edits by Chat B:",
+    });
+    expect(within(ask).getByText("notes.md · Chat B")).toBeInTheDocument();
+    expect(screen.queryByText(/Rewind failed/)).toBeNull();
+    await user.click(within(ask).getByRole("button", { name: "Restore anyway" }));
+
+    expect(api.rewind).toHaveBeenLastCalledWith("s1", 3, "code", true);
+    expect(await screen.findByText("Files restored")).toBeInTheDocument();
   });
 });

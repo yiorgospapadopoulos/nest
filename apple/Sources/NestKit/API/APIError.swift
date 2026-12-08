@@ -28,6 +28,9 @@ public enum APIError: Error, Sendable, Equatable {
     /// Approve was refused before publishing anything (409 with a known code); a push
     /// address that needs confirming comes with where origin pushes now.
     case approveRefused(String, reason: ApproveRefusal, remote: PushRemote? = nil)
+    /// Restoring files would undo someone else's later edits in them (B177.3); sending
+    /// it again with `confirmShared` restores anyway.
+    case sharedRewind(String, files: [SharedRewindFile])
     /// A git or gh step of the approve flow failed; the review stays pending.
     case gitFailed(String, step: String, stderr: String)
     case badGateway(String)
@@ -47,7 +50,8 @@ public enum APIError: Error, Sendable, Equatable {
             .unsupportedFeature(let detail, _), .localServerDown(let detail, _),
             .rateLimited(let detail, _), .appNotInstalled(let detail),
             .gitFailed(let detail, _, _), .badGateway(let detail), .server(_, let detail),
-            .transport(let detail), .decoding(let detail), .approveRefused(let detail, _, _):
+            .transport(let detail), .decoding(let detail), .approveRefused(let detail, _, _),
+            .sharedRewind(let detail, _):
             detail
         }
     }
@@ -55,7 +59,7 @@ public enum APIError: Error, Sendable, Equatable {
     /// A 409: the chat changed since the app last read it.
     public var isConflict: Bool {
         switch self {
-        case .conflict, .openInClaudeCode, .messageTaken, .approveRefused: true
+        case .conflict, .openInClaudeCode, .messageTaken, .approveRefused, .sharedRewind: true
         default: false
         }
     }
@@ -88,6 +92,9 @@ public enum APIError: Error, Sendable, Equatable {
             return .localServerDown(
                 detailText(body["detail"]) ?? "The model's server is not running.",
                 LocalServerDown(body))
+        case 409 where body["code"]?.stringValue == "shared_rewind":
+            let files = try? body["shared_files"]?.decode([SharedRewindFile].self)
+            return .sharedRewind(detail, files: files ?? [])
         case 409 where body["code"]?.stringValue == "unsupported_feature":
             let feature =
                 body["feature"]?.stringValue.flatMap(ProviderFeature.init(rawValue:)) ?? .unknown

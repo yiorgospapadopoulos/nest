@@ -336,9 +336,10 @@ block = "B56"
 id = "shared-in-place"
 group = "git"
 name = "Several chats in one folder, safely"
-text = "When two in-place chats, or you and a chat, edit the same file, both reviews mark it shared and hold it back until you pick which chat takes it. A rewind that would undo another chat's or your own edit asks first and names who edited it."
+text = "Two in-place chats can work in one folder at once, each reviewing only what it edited. A file both of them, or you and a chat, edited waits until you pick which chat commits it, and a rewind that would undo someone else's later edit asks first."
 where = "Changes and Approve sheets"
 added = 2026-12-08
+changed = 2026-12-08
 block = "B177"
 
 [[features]]

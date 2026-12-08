@@ -1,17 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mergeOf, permissionOf, planOf, restackOf, reviewOf } from "../../api/payloads.ts";
-import type {
-  Approval,
-  ApproveBody,
-  FileDiff,
-  PlanMode,
-  Session,
-  SessionDiff,
-  SharedFilePeer,
-} from "../../api/types.ts";
+import type { Approval, ApproveBody, PlanMode, Session, SessionDiff } from "../../api/types.ts";
 import type { RemotePrompt } from "../../store/actions.ts";
 import { useStore } from "../../store/context.ts";
 import { planModes } from "../chat/options.ts";
+import { committableFiles, sharedFilesOf, waitingFilesOf } from "./shared.ts";
 import { restackAction, restackTitle } from "../chat/prWork.ts";
 
 /** Where the session's agent works; tool paths inside it are shown relative to it. */
@@ -122,7 +115,11 @@ function useDiff(approval: Approval, session: Session | undefined) {
   const [reloads, setReloads] = useState(0);
   const request = useMemo(() => ({ approval, session, reloads }), [approval, session, reloads]);
   const [answer, setAnswer] = useState<DiffAnswer>({ request: null, diff: null, failed: false });
+  // The latest request, for an answer that comes back after the approval changed: a pick
+  // updates the approval while it is being saved (B177.3.1).
+  const latest = useRef(request);
   useEffect(() => {
+    latest.current = request;
     let current = true;
     void actions.diff(approval.session_id).then((diff) => {
       if (current) setAnswer({ request, diff, failed: diff === null });
@@ -134,12 +131,9 @@ function useDiff(approval: Approval, session: Session | undefined) {
   const loadDiff = useCallback(() => {
     setReloads((n) => n + 1);
   }, []);
-  const replaceDiff = useCallback(
-    (next: SessionDiff) => {
-      setAnswer({ request, diff: next, failed: false });
-    },
-    [request],
-  );
+  const replaceDiff = useCallback((next: SessionDiff) => {
+    setAnswer({ request: latest.current, diff: next, failed: false });
+  }, []);
   return {
     diff: answer.diff,
     loading: answer.request !== request,
@@ -147,57 +141,6 @@ function useDiff(approval: Approval, session: Session | undefined) {
     loadDiff,
     replaceDiff,
   };
-}
-
-/** Files in `seen` that are not held back as shared (B177.3). */
-export function committableFiles(seen: SessionDiff, fallbackPaths?: string[]): string[] {
-  const hasShared = seen.files.some((f) => f.shared != null);
-  if (!hasShared && fallbackPaths !== undefined) return fallbackPaths;
-  return seen.files.filter((f) => f.shared?.held_back !== true).map((f) => f.path);
-}
-
-/** Files in `diff` marked shared with another in-place chat or the user (B177.3). */
-export function sharedFilesOf(diff: SessionDiff | null): FileDiff[] {
-  return diff === null ? [] : diff.files.filter((f) => f.shared != null);
-}
-
-/** Files in `diff` currently held back from Approve for this chat (B177.3). */
-export function heldBackFilesOf(diff: SessionDiff | null): FileDiff[] {
-  return diff === null ? [] : diff.files.filter((f) => f.shared?.held_back === true);
-}
-
-/** Formats peer chat names (and "You") into readable prose. */
-export function formatPeerNames(others: readonly SharedFilePeer[]): string {
-  const names = others.map((p) => p.title);
-  if (names.length === 0) return "another chat";
-  if (names.length === 1) return names[0] ?? "another chat";
-  if (names.length === 2) return `${names[0] ?? ""} and ${names[1] ?? ""}`;
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`;
-}
-
-export interface SharedOwnerOption {
-  value: string;
-  label: string;
-}
-
-/** Per-file chat ownership options for a shared file in `sessionId`'s review (B177.3). */
-export function sharedOwnerOptions(
-  file: FileDiff,
-  sessionId: string,
-  sessionTitle: string,
-): SharedOwnerOption[] {
-  const shared = file.shared;
-  if (shared == null) return [];
-  const options: SharedOwnerOption[] = [
-    { value: "", label: "Hold back" },
-    { value: sessionId, label: `This chat (${sessionTitle})` },
-  ];
-  for (const peer of shared.others) {
-    if (peer.session_id !== null && peer.session_id !== sessionId) {
-      options.push({ value: peer.session_id, label: peer.title });
-    }
-  }
-  return options;
 }
 
 /**
@@ -233,7 +176,8 @@ export function useReview(approval: Approval, session: Session | undefined) {
   const { actions } = useStore();
   const { busy, run } = useBusy();
   const { diff, loading, failed, loadDiff, replaceDiff } = useDiff(approval, session);
-  const [claiming, setClaiming] = useState<string | null>(null);
+  // The shared files whose pick is being saved; each pick on its own (B177.3.1).
+  const [claiming, setClaiming] = useState<ReadonlySet<string>>(new Set());
   // Publishing waits for the push address to be confirmed, with the message it was for.
   const [remote, setRemote] = useState<
     (RemotePrompt & { message: string; commitOnly: boolean }) | null
@@ -245,27 +189,29 @@ export function useReview(approval: Approval, session: Session | undefined) {
   // commits and leaves pushing to the user (B56).
   const pushTo = openPullRequest(session);
   const commitOnly = pushTo === null && (inPlace || session?.pr_url != null);
-  // Approving sends what the user saw, so it waits for the diff, and for any reload of it.
-  const ready = diff !== null && !loading;
+  // Approving sends what the user saw, so it waits for the diff, any reload of it and any
+  // pick being saved.
+  const ready = diff !== null && !loading && claiming.size === 0;
   const sharedFiles = sharedFilesOf(diff);
-  const heldBackFiles = heldBackFilesOf(diff);
+  const waitingFiles = waitingFilesOf(diff);
   const hasCommittable = !inPlace || diff === null || committableFiles(diff, view.paths).length > 0;
-  const claimSharedFile = async (
-    path: string,
-    ownerSessionId: string | null,
-    expectedOid?: string,
-  ) => {
-    setClaiming(path);
+  const claimSharedFile = async (path: string, owner: string | null, expectedOid: string) => {
+    setClaiming((current) => new Set(current).add(path));
     try {
       const updated = await actions.claimSharedFile(approval.session_id, {
         path,
-        owner_session_id: ownerSessionId,
-        ...(expectedOid === undefined ? {} : { expected_oid: expectedOid }),
+        owner_session_id: owner,
+        expected_oid: expectedOid,
       });
+      // A refused pick said why; the changes are read again, as they are now.
       if (updated !== null) replaceDiff(updated);
       else loadDiff();
     } finally {
-      setClaiming(null);
+      setClaiming((current) => {
+        const next = new Set(current);
+        next.delete(path);
+        return next;
+      });
     }
   };
   const publish = async (message: string, onlyCommit: boolean, confirmUrl?: string) => {
@@ -298,7 +244,7 @@ export function useReview(approval: Approval, session: Session | undefined) {
   };
   const body = (seen: SessionDiff, message: string, noPush: boolean): ApproveBody => ({
     commit_message: message,
-    // In-place work commits only this chat's committable files, leaving held-back shared files untouched.
+    // In-place work commits only the files this chat can commit; held-back shared files stay.
     ...(inPlace ? { files: committableFiles(seen, view.paths) } : {}),
     // Pushing to the open pull request's branch opens none.
     ...(noPush ? { open_pr: false, push: false } : pushTo === null ? {} : { open_pr: false }),
@@ -314,7 +260,7 @@ export function useReview(approval: Approval, session: Session | undefined) {
     commitOnly,
     ready,
     sharedFiles,
-    heldBackFiles,
+    waitingFiles,
     hasCommittable,
     claimSharedFile,
     title: session?.title ?? approval.title,

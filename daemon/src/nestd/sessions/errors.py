@@ -63,12 +63,18 @@ class SharedRewindError(ConflictError):
 
     def __init__(self, shared_files: list[SharedRewindFile]) -> None:
         self.shared_files = shared_files
-        names = list(dict.fromkeys(peer.title for item in shared_files for peer in item.others))
+        names = list(
+            dict.fromkeys(
+                peer.title if peer.kind == "chat" else peer.title.lower()
+                for item in shared_files
+                for peer in item.others
+            )
+        )
         paths = [item.path for item in shared_files]
         who = _join_list(names)
         files = _join_list(paths)
         super().__init__(
-            f"Restoring {files} would also undo edits from {who}. Confirm to restore them anyway."
+            f"Restoring {files} also undoes later edits by {who}. Confirm to restore anyway."
         )
 
     def payload(self) -> dict[str, JsonValue]:

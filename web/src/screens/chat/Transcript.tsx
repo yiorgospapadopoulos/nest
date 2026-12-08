@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import {
   useContext,
   useLayoutEffect,
@@ -57,7 +58,7 @@ import { ChatCard, PixieCard } from "./PixieCard.tsx";
 import { NamedFiles } from "./NamedFiles.tsx";
 import { ResultImages, Sent } from "./ResultImages.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
-import { changesFiles } from "./rewind.ts";
+import { changesFiles, type RestoreOutcome } from "./rewind.ts";
 import { EditSheet, RewindSheet } from "./RewindSheet.tsx";
 import { usePrefill } from "./usePrefill.tsx";
 import { StopTask } from "./StopTask.tsx";
@@ -182,11 +183,20 @@ export function Transcript({
   };
 
   /** Rewinds; the conversation's message goes back in the composer. */
-  const rewind = async (event: number, restore: Restore, confirmShared = false) => {
+  const rewind = async (
+    event: number,
+    restore: Restore,
+    confirmShared = false,
+  ): Promise<RestoreOutcome> => {
     const done = await actions.rewind(session.id, event, restore, confirmShared);
-    if (done?.text != null && restore !== "code") {
+    if (done === null) return false;
+    if ("shared" in done) return done.shared;
+    // Closed first, so the sheet hands focus back before the composer takes it.
+    flushSync(close);
+    if (done.text != null && restore !== "code") {
       fill({ text: done.text, files: asDraftFiles(done.attachments) });
     }
+    return true;
   };
 
   /** Edit: rewinds the conversation, asking first whether files changed since go back too. */
@@ -322,14 +332,14 @@ export function Transcript({
             sessionId={session.id}
             eventId={sheet.event}
             onClose={close}
-            onRestore={(restore, confirmShared) => void rewind(sheet.event, restore, confirmShared)}
+            onRestore={(restore, confirmShared) => rewind(sheet.event, restore, confirmShared)}
           />
         )}
         {sheet?.kind === "edit" && (
           <EditSheet
             preview={sheet.preview}
             onClose={close}
-            onEdit={(restore, confirmShared) => void rewind(sheet.event, restore, confirmShared)}
+            onEdit={(restore, confirmShared) => rewind(sheet.event, restore, confirmShared)}
           />
         )}
         {ask}

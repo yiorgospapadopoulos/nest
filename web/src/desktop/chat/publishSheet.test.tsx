@@ -158,11 +158,11 @@ describe("the approve sheet", () => {
   });
 });
 
-describe("shared files per-file picker (B177.3)", () => {
+describe("shared files per-file picker (B177.3, B177.3.1)", () => {
   it("disables Approve while all files are held back and unlocks once this chat is picked", async () => {
     const api = fakeApi();
     const heldShared = {
-      others: [{ session_id: "s2", title: "Other chat" }],
+      others: [{ session_id: "s2", title: "Other chat", kind: "chat" as const }],
       taken_by: null,
       taken_by_title: null,
       held_back: true,
@@ -207,8 +207,9 @@ describe("shared files per-file picker (B177.3)", () => {
     expect(approveBtn).toBeDisabled();
     expect(sheet.getByText(/Also edited by Other chat/)).toBeInTheDocument();
 
-    const picker = sheet.getByLabelText("Chat to take shared.ts");
-    fireEvent.change(picker, { target: { value: "s1" } });
+    expect(sheet.getByText("1 shared file held back until you pick a chat")).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Chat to take shared.ts: Hold back" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "This chat" }));
 
     await waitFor(() => {
       expect(api.claimSharedFile).toHaveBeenCalledWith("s1", {

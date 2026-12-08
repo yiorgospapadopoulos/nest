@@ -3,7 +3,8 @@ import type { FileDiff, SessionDiff } from "../../api/types.ts";
 import { DiffStats } from "../../ui/bits.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
-import { COMMIT_TITLE, formatPeerNames, sharedOwnerOptions, type Review } from "./hooks.ts";
+import { COMMIT_TITLE, type Review } from "./hooks.ts";
+import { alsoEdited, ownerChoices, sharedBadge, takenNote, waitingNote, waits } from "./shared.ts";
 
 interface Props {
   review: Review;
@@ -50,12 +51,8 @@ export function ReviewSummary({ review }: { review: Review }) {
     return (
       <>
         <ReviewHead diff={review.diff} commitOnly={review.commitOnly} />
-        {review.heldBackFiles.length > 0 && (
-          <p className="note">
-            {review.heldBackFiles.length === 1
-              ? "1 shared file is held back. Open View changes to pick which chat takes it."
-              : `${String(review.heldBackFiles.length)} shared files are held back. Open View changes to pick which chat takes each.`}
-          </p>
+        {review.waitingFiles.length > 0 && (
+          <p className="note">{waitingNote(review.waitingFiles.length)}</p>
         )}
       </>
     );
@@ -121,25 +118,27 @@ export function ReviewHead({ diff, commitOnly }: { diff: SessionDiff; commitOnly
 function FileView({ file, review }: { file: FileDiff; review: Review }) {
   const name = file.old_path === null ? file.path : `${file.old_path} → ${file.path}`;
   const shared = file.shared ?? null;
-  const options = sharedOwnerOptions(file, review.sessionId, review.title);
+  const taken = shared === null ? null : takenNote(shared, review.sessionId);
   return (
     <section className="dfile" aria-label={file.path}>
       <div className="dfh">
         <Icon name="file" />
         <span>{name}</span>
         {shared !== null && (
-          <span className={shared.held_back ? "dshared held" : "dshared"}>
-            {shared.held_back ? "Shared · Held back" : "Shared · This chat"}
-          </span>
+          <span className={waits(shared) ? "dshared held" : "dshared"}>{sharedBadge(shared)}</span>
         )}
       </div>
       {shared !== null && (
         <div className="dsharedbar">
-          <span>Also edited by {formatPeerNames(shared.others)}.</span>
+          <span>
+            {alsoEdited(shared)}
+            {taken !== null && ` ${taken}`}
+          </span>
           <select
+            className="ssel"
             aria-label={`Chat to take ${file.path}`}
             value={shared.taken_by ?? ""}
-            disabled={review.claiming === file.path}
+            disabled={review.claiming.has(file.path)}
             onChange={(event) => {
               const value = event.target.value;
               void review.claimSharedFile(
@@ -149,9 +148,9 @@ function FileView({ file, review }: { file: FileDiff; review: Review }) {
               );
             }}
           >
-            {options.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
+            {ownerChoices(shared, review.sessionId).map((choice) => (
+              <option key={choice.owner ?? ""} value={choice.owner ?? ""}>
+                {choice.title}
               </option>
             ))}
           </select>

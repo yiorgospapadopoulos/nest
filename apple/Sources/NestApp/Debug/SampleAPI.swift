@@ -77,6 +77,8 @@
         private var reportList: [PixieReport] = []
         /// What approving answers instead of the failed push, when set.
         private var approveRefusal: APIError?
+        /// Files every diff marks shared, by path (B177.3.1).
+        private var sharedFiles: [String: SharedFileInfo] = [:]
         /// Diff reads waiting for `releaseDiffs()`, while diffs are held; nil otherwise.
         private var diffWaiters: [CheckedContinuation<Void, Never>]?
         /// Reading events fails, as while the daemon is unreachable.
@@ -658,7 +660,17 @@
                     continuation.resume()
                 }
             }
-            return try SampleData.diff()
+            var diff: SessionDiff = try SampleData.diff()
+            let shared = lock.withLock { sharedFiles }
+            for index in diff.files.indices {
+                diff.files[index].shared = shared[diff.files[index].path]
+            }
+            return diff
+        }
+
+        /// Every diff from now on marks these files shared (B177.3.1).
+        func share(_ files: [String: SharedFileInfo]) {
+            lock.withLock { sharedFiles = files }
         }
 
         /// The chat's queued messages from now on, as a paused chat holds them (B78).
@@ -692,13 +704,13 @@
             lock.withLock { nothingToRestore = nothing }
         }
 
-        /// Pushing fails, so snapshots show a failed step with git's output.
         func claimSharedFile(
             _ sessionID: String, _ request: ClaimSharedFileRequest
         ) async throws -> SessionDiff {
             try await diff(sessionID)
         }
 
+        /// Pushing fails, so snapshots show a failed step with git's output.
         func approve(_ sessionID: String, _ request: ApproveRequest) async throws -> Session {
             if let refusal = lock.withLock({ approveRefusal }) {
                 throw refusal

@@ -56,6 +56,7 @@ import type {
   Restore,
   RewindPreview,
   RewindReply,
+  SharedRewindFile,
   RunStatus,
   RunVerb,
   SearchResults,
@@ -195,6 +196,11 @@ function remotePrompt(data: Record<string, unknown>): RemotePrompt {
     urls: urls.filter((url): url is string => typeof url === "string"),
     confirmed: typeof data.confirmed_url === "string" ? data.confirmed_url : null,
   };
+}
+
+/** A rewind the daemon refused until the user confirms undoing someone else's edits. */
+export interface SharedRewind {
+  shared: SharedRewindFile[];
 }
 
 /**
@@ -999,14 +1005,22 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       eventId: number,
       restore: Restore,
       confirmShared = false,
-    ): Promise<RewindReply | null> {
-      const done = await attempt(() =>
-        confirmShared
+    ): Promise<RewindReply | SharedRewind | null> {
+      try {
+        const done = await (confirmShared
           ? api.rewind(sessionId, eventId, restore, true)
-          : api.rewind(sessionId, eventId, restore),
-      );
-      if (done !== null) toast(RESTORED[restore]);
-      return done;
+          : api.rewind(sessionId, eventId, restore));
+        toast(RESTORED[restore]);
+        return done;
+      } catch (error) {
+        // Someone else edited a file since the preview: the sheet asks (B177.3.1).
+        if (error instanceof ApiError && error.code === "shared_rewind") {
+          const files = error.data.shared_files;
+          return { shared: Array.isArray(files) ? (files as SharedRewindFile[]) : [] };
+        }
+        report(error);
+        return null;
+      }
     },
 
     /**

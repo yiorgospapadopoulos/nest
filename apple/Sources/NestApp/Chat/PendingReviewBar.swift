@@ -25,6 +25,9 @@ struct PendingReviewBar: View {
                 }
                 .font(.ui(TypeSize.meta))
                 .monospacedDigit()
+                if let waiting = bar.waitingText {
+                    SharedChip(text: waiting, waits: true)
+                }
                 Spacer(minLength: 4)
                 Button("Review") { shell.show(.diff(bar.approvalID)) }
                     .buttonStyle(.nest(.soft, height: 22))
@@ -38,7 +41,10 @@ struct PendingReviewBar: View {
             .padding(.bottom, 6)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(
-                "\(bar.filesText), \(bar.additions) added, \(bar.deletions) removed")
+                [
+                    "\(bar.filesText), \(bar.additions) added, \(bar.deletions) removed",
+                    bar.waitingText,
+                ].compactMap(\.self).joined(separator: ", "))
         }
     }
 }

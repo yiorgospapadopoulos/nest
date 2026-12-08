@@ -80,7 +80,18 @@ def with_shared_fingerprint(diff: SessionDiff) -> SessionDiff:
     """Mix shared-file overlap and ownership state into the review fingerprint when any file
     is shared, so Approve refuses if overlap or ownership changed since the review (B177.3).
     """
-    shared = [(f.path, f.shared.model_dump()) for f in diff.files if f.shared is not None]
+    # Who by id and kind, not by title: another chat being named does not change the work.
+    shared = [
+        (
+            f.path,
+            [(peer.kind, peer.session_id) for peer in f.shared.others],
+            f.shared.taken_by,
+            f.shared.held_back,
+            f.shared.content_oid,
+        )
+        for f in diff.files
+        if f.shared is not None
+    ]
     if not shared:
         return diff
     digest = sha256()

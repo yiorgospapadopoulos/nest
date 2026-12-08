@@ -153,10 +153,15 @@ class SessionReactions:
             if session.mode == "in_place":
                 await self.refs_moved(session.repo, exclude=session.id)
 
-    async def refresh_review(self, session: Session) -> None:
-        """Refresh a session's review (e.g. after approving own files while shared files wait)."""
-        if session.habit_run_id is None and await self._reviewable(session):
-            await self._reviews.refresh(session)
+    async def shared_changed(self, session: Session) -> None:
+        """Who takes a shared file of the idle chat changed: its review is updated in place
+        (B177.3.1). A chat in a turn, or waiting for its helpers, is reviewed when that ends.
+        """
+        busy = session.state in IN_FLIGHT or self._reviews.has_start(session.id)
+        if busy or self._holds.holds(session.id) or session.habit_run_id is not None:
+            return
+        if await self._reviewable(session):
+            await self._reviews.shared_changed(session)
 
     async def refs_moved(self, repo: str, *, exclude: str | None = None) -> None:
         """The project's branches moved, or an in-place chat finished/claimed a shared file:

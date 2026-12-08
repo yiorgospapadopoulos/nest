@@ -2,6 +2,7 @@
 // bottom, Jump to latest once the reader scrolled up, a search hit scrolled to and glowing,
 // and a long chat drawing only the rows near the screen (B117). Rows that open keep their
 // open state outside the rows, so scrolling them away and back keeps them as left.
+import { flushSync } from "react-dom";
 import {
   useEffect,
   useLayoutEffect,
@@ -33,6 +34,7 @@ import { Button } from "../ui/controls.tsx";
 import { onRewindLast } from "./composerFocus.ts";
 import { groupRow, hoverTurn, setOpen, turnEnds, useOpen } from "./expanded.ts";
 import { Disclosure, Glyph } from "./glyphs.tsx";
+import type { RestoreOutcome } from "../../screens/chat/rewind.ts";
 import { RewindSheet } from "./RewindSheet.tsx";
 import { BashRow, TranscriptRow } from "./Rows.tsx";
 import { RowsContext, type ChatRows, type RowsHost } from "./rowsContext.ts";
@@ -209,9 +211,14 @@ export function Transcript({
     event: number,
     restore: Restore,
     confirmShared = false,
-  ): Promise<boolean> => {
+  ): Promise<RestoreOutcome> => {
     const done = await actions.rewind(id, event, restore, confirmShared);
     if (done === null) return false;
+    if ("shared" in done) return done.shared;
+    // Closed first, so the sheet hands focus back before the composer takes it.
+    flushSync(() => {
+      setRewinding(null);
+    });
     if (done.text != null && restore !== "code") {
       fill({ text: done.text, files: asDraftFiles(done.attachments) });
     }

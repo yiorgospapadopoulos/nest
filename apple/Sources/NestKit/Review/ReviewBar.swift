@@ -8,12 +8,15 @@ public struct ReviewBar: Sendable, Hashable {
     public var files: Int
     public var additions: Int
     public var deletions: Int
+    /// Shared files that wait for the user to pick a chat (B177.3).
+    public var waiting: Int
 
-    public init(approvalID: String, files: Int, additions: Int, deletions: Int) {
+    public init(approvalID: String, files: Int, additions: Int, deletions: Int, waiting: Int = 0) {
         self.approvalID = approvalID
         self.files = files
         self.additions = additions
         self.deletions = deletions
+        self.waiting = waiting
     }
 
     /// The bar for the session's pending review, the newest when there are several; nil
@@ -34,6 +37,11 @@ public struct ReviewBar: Sendable, Hashable {
         default: "\(files) files changed"
         }
     }
+
+    /// "1 shared", while shared files wait for a pick.
+    public var waitingText: String? {
+        waiting > 0 ? "\(waiting) shared" : nil
+    }
 }
 
 extension Approval {
@@ -42,6 +50,6 @@ extension Approval {
         let review = self.review
         return ReviewBar(
             approvalID: id, files: review?.files ?? 0, additions: review?.additions ?? 0,
-            deletions: review?.deletions ?? 0)
+            deletions: review?.deletions ?? 0, waiting: review?.heldBackPaths.count ?? 0)
     }
 }

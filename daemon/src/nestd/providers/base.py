@@ -424,6 +424,10 @@ AGENT_TOOLS = frozenset({"Agent", "Task"})
 # names the pixie by slug as `pixie`.
 CALL_PIXIE_TOOL = "call_pixie"
 
+# The file tools, as Claude Code names them; every engine's file edits are shown under these
+# names, with the file in `file_path` (`notebook_path` for a notebook).
+FILE_EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+
 
 @dataclass(frozen=True)
 class CallRules:

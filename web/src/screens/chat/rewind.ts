@@ -1,4 +1,4 @@
-import type { RewindPreview } from "../../api/types.ts";
+import type { RewindPreview, SharedRewindFile } from "../../api/types.ts";
 
 function fileCount(preview: RewindPreview): number {
   const files = preview.files_changed;
@@ -22,3 +22,9 @@ export function changes(preview: RewindPreview): string {
       : `${String(count)} files go back to how they were before this message ${lines}`;
   return Array.isArray(files) ? `${what}: ${files.join(", ")}.` : `${what}.`;
 }
+
+/**
+ * How a rewind went: done, failed (it said why), or refused until the user confirms undoing
+ * someone else's later edits in these files (B177.3.1).
+ */
+export type RestoreOutcome = boolean | SharedRewindFile[];
