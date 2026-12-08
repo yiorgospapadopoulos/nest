@@ -1,21 +1,34 @@
-// Ephemeral side-chat drawer anchored inside a desktop chat pane (B177.8).
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+// A chat's side chat, beside its transcript in a desktop pane and in a Mac pane (B177.8,
+// B177.8.5): questions with the chat's context that stay out of it, unless an answer is
+// brought to the chat.
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useSideChatDraft } from "../../screens/chat/sideChatDraft.ts";
 import { useStore } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Markdown } from "../../ui/Markdown.tsx";
+import { Confirm } from "../sheets/Alert.tsx";
 import { Glyph } from "./glyphs.tsx";
 
 interface Props {
   sessionId: string;
+  /** The whole page, as in a Mac pane, rather than beside the transcript. */
+  whole?: boolean;
+  /** Whether the user sees it: a Mac pane's page lives on while its panel is closed. */
+  shown?: boolean;
   onClose: () => void;
 }
 
-export function SideChatPanel({ sessionId, onClose }: Props) {
+// As the main composer's field: it grows with its text up to this, then scrolls.
+const FIELD_MAX = 160;
+
+export function SideChatPanel({ sessionId, whole = false, shown = true, onClose }: Props) {
   const { state, actions } = useStore();
   const view = state.sideChats[sessionId];
-  const [text, setText] = useState("");
+  const [text, setText] = useSideChatDraft(sessionId);
   const [sending, setSending] = useState(false);
   const [bringing, setBringing] = useState<string | null>(null);
+  const [discarding, setDiscarding] = useState(false);
+  const [focused, setFocused] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -24,19 +37,33 @@ export function SideChatPanel({ sessionId, onClose }: Props) {
   const streaming = view?.streaming_text ?? "";
   const error = view?.state === "error" ? view.error : null;
   const hasContent = messages.length > 0 || running || error !== null;
+  const unread = view?.unread === true;
+  const ready = !running && !sending && text.trim() !== "";
 
   useEffect(() => {
     void actions.loadSideChat(sessionId);
   }, [actions, sessionId]);
 
+  // Open where the user sees it: an answer that lands now is read at once.
   useEffect(() => {
-    inputRef.current?.focus({ preventScroll: true });
-  }, [sessionId]);
+    if (unread && shown) void actions.readSideChat(sessionId);
+  }, [actions, sessionId, unread, shown]);
+
+  useEffect(() => {
+    if (shown) inputRef.current?.focus({ preventScroll: true });
+  }, [sessionId, shown]);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (el !== null) el.scrollTop = el.scrollHeight;
   }, [messages.length, streaming, running]);
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (el === null) return;
+    el.style.height = "0px";
+    el.style.height = `${String(Math.min(el.scrollHeight, FIELD_MAX))}px`;
+  }, [text]);
 
   const submit = async () => {
     const trimmed = text.trim();
@@ -48,13 +75,7 @@ export function SideChatPanel({ sessionId, onClose }: Props) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void submit();
     }
@@ -67,14 +88,15 @@ export function SideChatPanel({ sessionId, onClose }: Props) {
     setBringing(null);
   };
 
-  const onDiscard = async () => {
+  const discard = async () => {
+    setDiscarding(false);
     await actions.closeSideChat(sessionId);
-    onClose();
+    setText("");
   };
 
   return (
     <aside
-      className="dc-side"
+      className={whole ? "dc-side whole" : "dc-side"}
       aria-label="Side chat"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -85,37 +107,32 @@ export function SideChatPanel({ sessionId, onClose }: Props) {
       }}
     >
       <div className="dc-side-h">
-        <Glyph name="sideChat" size={12} />
+        <button
+          type="button"
+          className="dk-btn k-plain icon dc-pbtn"
+          title="Close"
+          aria-label="Close side chat"
+          onClick={onClose}
+        >
+          <Glyph name="close" size={10} />
+        </button>
         <h3 className="dc-side-t">Side chat</h3>
         <span className="grow" />
         {hasContent && (
           <button
             type="button"
-            className="dc-side-act"
-            title="Discard this side chat and clear its messages"
-            onClick={() => void onDiscard()}
+            className="dk-btn k-plain"
+            disabled={running}
+            onClick={() => {
+              setDiscarding(true);
+            }}
           >
             Discard
           </button>
         )}
-        <button
-          type="button"
-          className="dc-side-x"
-          aria-label="Close side chat"
-          title="Hide side chat (keeps its messages until discarded)"
-          onClick={onClose}
-        >
-          <Glyph name="close" size={11} />
-        </button>
       </div>
 
       <div className="dc-side-b" ref={scrollRef}>
-        {!hasContent && (
-          <p className="dc-side-empty">
-            Ask a side question using this chat&apos;s context. Replies stay out of the main thread
-            unless you bring an answer back.
-          </p>
-        )}
         {messages.map((message) =>
           message.role === "user" ? (
             <div key={message.id} className="dc-side-u">
@@ -135,11 +152,12 @@ export function SideChatPanel({ sessionId, onClose }: Props) {
                 ) : (
                   <button
                     type="button"
-                    className="dc-side-bring"
+                    className="dk-btn"
                     disabled={bringing !== null}
                     onClick={() => void onBringBack(message.id)}
                   >
-                    {bringing === message.id ? "Bringing…" : "Bring to chat"}
+                    {bringing === message.id && <Fireflies size={9} />}
+                    Bring to chat
                   </button>
                 )}
               </div>
@@ -153,9 +171,9 @@ export function SideChatPanel({ sessionId, onClose }: Props) {
                 <Markdown text={streaming} />
               </div>
             ) : (
-              <div className="dc-side-wait">
-                <Fireflies size={11} />
-                <span>Thinking…</span>
+              <div className="dc-wline static">
+                <Fireflies size={10} />
+                <span>Working...</span>
               </div>
             )}
           </div>
@@ -164,41 +182,70 @@ export function SideChatPanel({ sessionId, onClose }: Props) {
       </div>
 
       <div className="dc-side-f">
-        <textarea
-          ref={inputRef}
-          className="dc-side-in"
-          rows={2}
-          value={text}
-          placeholder="Ask a side question…"
-          aria-label="Side chat message"
-          onChange={(event) => {
-            setText(event.target.value);
+        <div
+          className={focused ? "dc-field focus" : "dc-field"}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              event.preventDefault();
+              inputRef.current?.focus();
+            }
           }}
-          onKeyDown={onKeyDown}
-        />
-        {running ? (
-          <button
-            type="button"
-            className="dc-side-send stop"
-            aria-label="Stop side chat"
-            title="Stop"
-            onClick={() => void actions.stopSideChat(sessionId)}
-          >
-            <Glyph name="stop" size={11} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="dc-side-send"
-            aria-label="Send side question"
-            title="Send"
-            disabled={sending || text.trim() === ""}
-            onClick={() => void submit()}
-          >
-            <Glyph name="send" size={11} />
-          </button>
-        )}
+        >
+          <div className="dc-fieldc">
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={text}
+              placeholder="Ask a side question"
+              aria-label="Side question"
+              spellCheck
+              onChange={(event) => {
+                setText(event.target.value);
+              }}
+              onFocus={() => {
+                setFocused(true);
+              }}
+              onBlur={() => {
+                setFocused(false);
+              }}
+              onKeyDown={onKeyDown}
+            />
+          </div>
+          {running ? (
+            <button
+              type="button"
+              className="dc-send stop"
+              title="Stop"
+              aria-label="Stop"
+              onClick={() => void actions.stopSideChat(sessionId)}
+            >
+              <Glyph name="stop" size={9} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={ready || sending ? "dc-send ready" : "dc-send"}
+              title="Send"
+              aria-label="Send"
+              disabled={!ready}
+              onClick={() => void submit()}
+            >
+              {sending ? <Fireflies size={10} /> : <Glyph name="send" size={13} />}
+            </button>
+          )}
+        </div>
       </div>
+      {discarding && (
+        <Confirm
+          title="Discard this side chat?"
+          action="Discard"
+          destructive
+          onConfirm={() => void discard()}
+          onClose={() => {
+            setDiscarding(false);
+          }}
+        />
+      )}
     </aside>
   );
 }

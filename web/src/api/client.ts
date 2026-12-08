@@ -220,11 +220,12 @@ export interface Api {
   ): Promise<SendResponse>;
   interrupt(id: string): Promise<null>;
   // Ephemeral side chat attached to a chat (B177.8).
-  sideChat(id: string): Promise<SideChatView>;
+  sideChat(id: string): Promise<SideChatView | null>;
   sendSideChat(id: string, text: string): Promise<SideChatView>;
   stopSideChat(id: string): Promise<SideChatView>;
   bringSideChatBack(id: string, body?: SideChatBringBackBody): Promise<SendResponse>;
   closeSideChat(id: string): Promise<null>;
+  readSideChat(id: string): Promise<SideChatView | null>;
   // Opens the chat in Claude Code in a terminal on the daemon's machine; `warning` is set
   // when Nest runs the chat too.
   openInClaudeCode(id: string): Promise<{ launcher: string; warning: string | null }>;
@@ -729,7 +730,7 @@ export class HttpApi implements Api {
   }
 
   sideChat(id: string) {
-    return this.json<SideChatView>("GET", `${session(id)}/side-chat`);
+    return this.json<SideChatView | null>("GET", `${session(id)}/side-chat`);
   }
 
   sendSideChat(id: string, text: string) {
@@ -746,6 +747,10 @@ export class HttpApi implements Api {
 
   closeSideChat(id: string) {
     return this.json<null>("DELETE", `${session(id)}/side-chat`);
+  }
+
+  readSideChat(id: string) {
+    return this.json<SideChatView | null>("POST", `${session(id)}/side-chat/read`);
   }
 
   openInClaudeCode(id: string) {

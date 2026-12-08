@@ -91,15 +91,7 @@ export function fakeApi(): FakeApi {
       .fn<Api["sendMessage"]>()
       .mockResolvedValue({ ...session({ state: "running" }), queued_message: null }),
     interrupt: vi.fn<Api["interrupt"]>().mockResolvedValue(null),
-    sideChat: vi.fn<Api["sideChat"]>().mockImplementation((id) =>
-      Promise.resolve({
-        session_id: id,
-        state: "idle",
-        messages: [],
-        streaming_text: "",
-        error: null,
-      }),
-    ),
+    sideChat: vi.fn<Api["sideChat"]>().mockResolvedValue(null),
     sendSideChat: vi.fn<Api["sendSideChat"]>().mockImplementation((id, text) =>
       Promise.resolve({
         session_id: id,
@@ -107,6 +99,7 @@ export function fakeApi(): FakeApi {
         messages: [{ id: "m1", role: "user", text, created_at: NOW, brought_back: false }],
         streaming_text: "",
         error: null,
+        unread: false,
       }),
     ),
     stopSideChat: vi.fn<Api["stopSideChat"]>().mockImplementation((id) =>
@@ -116,12 +109,14 @@ export function fakeApi(): FakeApi {
         messages: [],
         streaming_text: "",
         error: null,
+        unread: false,
       }),
     ),
     bringSideChatBack: vi
       .fn<Api["bringSideChatBack"]>()
       .mockResolvedValue({ ...session({ state: "running" }), queued_message: null }),
     closeSideChat: vi.fn<Api["closeSideChat"]>().mockResolvedValue(null),
+    readSideChat: vi.fn<Api["readSideChat"]>().mockResolvedValue(null),
     openInClaudeCode: vi
       .fn<Api["openInClaudeCode"]>()
       .mockResolvedValue({ launcher: "terminal", warning: null }),

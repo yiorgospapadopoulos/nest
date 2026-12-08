@@ -3128,34 +3128,67 @@ button.dc-line:disabled {
   gap: 8px;
   margin-top: 4px;
 }
-/* Ephemeral side-chat drawer inside a chat pane (B177.8). */
+/* A chat's side chat (B177.8, B177.8.5): beside the transcript and composer, as wide as fits;
+   in a pane too narrow for both it goes under them, and both stay usable. */
+.dc-chatrow {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  container-type: inline-size;
+}
+.dc-chatsplit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.dc-chatcol {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .dc-sidebtn {
   position: relative;
 }
-.dc-sidebtn.open {
-  background: var(--sel);
-  color: var(--t1);
+.dk-btn.k-plain.dc-sidebtn.open {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .dc-sidebtn-dot {
   position: absolute;
   top: 2px;
-  right: 2px;
+  right: 1px;
   width: 5px;
   height: 5px;
   border-radius: 99px;
   background: var(--accent);
 }
 .dc-side {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(380px, 88%);
-  z-index: 12;
+  flex: none;
+  width: clamp(240px, 40%, 360px);
   display: flex;
   flex-direction: column;
-  background: var(--mac-sheet);
   border-left: 1px solid var(--div);
+}
+.dc-side.whole {
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  border-left: 0;
+}
+@container (max-width: 520px) {
+  .dc-chatsplit:has(> .dc-side) {
+    flex-direction: column;
+  }
+  .dc-side {
+    width: auto;
+    height: 45%;
+    min-height: 200px;
+    border-left: 0;
+    border-top: 1px solid var(--div);
+  }
 }
 .dc-side-h {
   flex: none;
@@ -3163,37 +3196,13 @@ button.dc-line:disabled {
   align-items: center;
   gap: 6px;
   height: 34px;
-  padding: 0 8px 0 12px;
+  padding: 0 10px 0 6px;
   border-bottom: 1px solid var(--div);
-  color: var(--t2);
 }
 .dc-side-t {
   margin: 0;
   font-size: var(--dc-ui);
   font-weight: 500;
-  color: var(--t1);
-}
-.dc-side-act {
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--radius-mac-button);
-  font-size: var(--dc-meta);
-  color: var(--t3);
-}
-.dc-side-act:hover {
-  background: var(--mac-hover);
-  color: var(--t1);
-}
-.dc-side-x {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-mac-button);
-  color: var(--t3);
-}
-.dc-side-x:hover {
-  background: var(--mac-hover);
   color: var(--t1);
 }
 .dc-side-b {
@@ -3204,12 +3213,6 @@ button.dc-line:disabled {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-.dc-side-empty {
-  margin: 12px 4px;
-  font-size: var(--dc-meta);
-  line-height: 1.5;
-  color: var(--t3);
 }
 .dc-side-u {
   display: flex;
@@ -3240,21 +3243,6 @@ button.dc-line:disabled {
   align-items: center;
   gap: 8px;
 }
-.dc-side-bring {
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--radius-mac-button);
-  background: var(--soft);
-  color: var(--t2);
-  font-size: var(--dc-meta);
-}
-.dc-side-bring:hover:not(:disabled) {
-  background: var(--sel);
-  color: var(--t1);
-}
-.dc-side-bring:disabled {
-  opacity: 0.6;
-}
 .dc-side-brought {
   display: inline-flex;
   align-items: center;
@@ -3262,53 +3250,10 @@ button.dc-line:disabled {
   font-size: var(--dc-meta);
   color: var(--ok);
 }
-.dc-side-wait {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--dc-meta);
-  color: var(--t3);
-}
 .dc-side-err {
   margin: 0;
 }
 .dc-side-f {
   flex: none;
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--div);
-}
-.dc-side-in {
-  flex: 1;
-  min-width: 0;
-  resize: none;
-  border: 1px solid var(--div);
-  border-radius: var(--radius-mac-card);
-  background: var(--soft);
-  color: var(--t1);
-  padding: 6px 8px;
-  font: var(--dc-read) / 1.4 var(--sf);
-}
-.dc-side-in:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-.dc-side-send {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 99px;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.dc-side-send:disabled {
-  opacity: 0.4;
-}
-.dc-side-send.stop {
-  background: var(--soft);
-  color: var(--t1);
+  padding: 0 10px 8px;
 }

@@ -3,11 +3,11 @@
 // pane has the focus (B93) and the header kept as it is. A Claude Code chat shows its
 // history with Continue in Nest in place of the composer; a subagent's or pixie's work
 // shows read-only.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session } from "../../api/types.ts";
 import { workRoot } from "../../screens/approvals/hooks.ts";
 import { useStore } from "../../store/context.ts";
-import { outsideEngineName } from "../../store/selectors.ts";
+import { offersSideChat, outsideEngineName } from "../../store/selectors.ts";
 import { NO_BACKGROUND } from "../../store/state.ts";
 import { Dot } from "../../ui/bits.tsx";
 import { Fireflies } from "../../ui/Fireflies.tsx";
@@ -131,10 +131,13 @@ function SessionBody({
   const background = tracking?.background ?? NO_BACKGROUND;
   const history = state.history[id] ?? "loading";
   const project = session.pixie_id == null;
-  const [sideOpen, setSideOpen] = useState(false);
-  const sideView = state.sideChats[id];
-  const sideActive =
-    sideView !== undefined && (sideView.state === "running" || sideView.messages.length > 0);
+  const sideOffered = offersSideChat(state, session);
+  const sideOpen = sideOffered && state.sideChatsOpen[id] === true;
+  const sideUnread = !sideOpen && state.sideChats[id]?.unread === true;
+  const sideButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (sideOffered) void actions.loadSideChat(id);
+  }, [actions, id, sideOffered]);
   const membersOf = (team: string) =>
     Object.values(state.pixies)
       .filter((p) => p.team_id === team)
@@ -147,19 +150,24 @@ function SessionBody({
         <ChatHeaderParts
           session={session}
           sideChat={
-            session.habit_run_id == null ? (
+            sideOffered ? (
               <button
+                ref={sideButton}
                 type="button"
-                className={sideOpen ? "dc-run dc-sidebtn open" : "dc-run dc-sidebtn"}
-                aria-expanded={sideOpen}
-                aria-label="Side chat"
-                title="Open side chat: ask with this chat's context without adding to the thread"
+                className={
+                  sideOpen
+                    ? "dk-btn k-plain icon dc-pbtn dc-sidebtn open"
+                    : "dk-btn k-plain icon dc-pbtn dc-sidebtn"
+                }
+                aria-pressed={sideOpen}
+                aria-label={sideUnread ? "Side chat, new answer" : "Side chat"}
+                title={sideOpen ? "Close side chat" : "Side chat"}
                 onClick={() => {
-                  setSideOpen((was) => !was);
+                  actions.setSideChatOpen(id, !sideOpen);
                 }}
               >
-                <Glyph name="sideChat" size={12} />
-                {sideActive && <span className="dc-sidebtn-dot" aria-hidden="true" />}
+                <Glyph name="sideChat" size={10} />
+                {sideUnread && <span className="dc-sidebtn-dot" aria-hidden="true" />}
               </button>
             ) : null
           }
@@ -167,55 +175,62 @@ function SessionBody({
         />
       }
     >
-      <Transcript
-        session={session}
-        background={background}
-        focus={focus}
-        history={history}
-        onRetry={() => void actions.reloadChat(id)}
-        dimmed={chrome.dimmed}
-        nav={{
-          openPixie: shell.openPixie,
-          openTeamWork: project
-            ? (team) => {
-                shell.openWork({ team: { session: id, team, members: membersOf(team) } });
+      <div className="dc-chatrow">
+        <div className="dc-chatsplit">
+          <div className="dc-chatcol">
+            <Transcript
+              session={session}
+              background={background}
+              focus={focus}
+              history={history}
+              onRetry={() => void actions.reloadChat(id)}
+              dimmed={chrome.dimmed}
+              nav={{
+                openPixie: shell.openPixie,
+                openTeamWork: project
+                  ? (team) => {
+                      shell.openWork({ team: { session: id, team, members: membersOf(team) } });
+                    }
+                  : null,
+                openPixieWork: project
+                  ? (pixie) => {
+                      shell.openWork({ pixie: { session: id, pixie } });
+                    }
+                  : null,
+                openChat: (chat) => {
+                  shell.openChat(chat);
+                },
+              }}
+              bottom={
+                <>
+                  {history === "loaded" && <BackgroundBar chat={id} summary={background} />}
+                  {session.habit_run_id == null && (
+                    <>
+                      <ReviewBar session={session} />
+                      <LimitBar session={session} />
+                      <AutopilotBar session={session} />
+                    </>
+                  )}
+                </>
               }
-            : null,
-          openPixieWork: project
-            ? (pixie) => {
-                shell.openWork({ pixie: { session: id, pixie } });
-              }
-            : null,
-          openChat: (chat) => {
-            shell.openChat(chat);
-          },
-        }}
-        bottom={
-          <>
-            {history === "loaded" && <BackgroundBar chat={id} summary={background} />}
-            {session.habit_run_id == null && (
-              <>
-                <ReviewBar session={session} />
-                <LimitBar session={session} />
-                <AutopilotBar session={session} />
-              </>
+            />
+            {session.habit_run_id == null ? (
+              <Composer target={{ kind: "chat", session }} />
+            ) : (
+              <p className="dc-readonly">A habit run. Its chat is read only.</p>
             )}
-          </>
-        }
-      />
-      {session.habit_run_id == null ? (
-        <Composer target={{ kind: "chat", session }} />
-      ) : (
-        <p className="dc-readonly">A habit run. Its chat is read only.</p>
-      )}
-      {sideOpen && session.habit_run_id == null && (
-        <SideChatPanel
-          sessionId={id}
-          onClose={() => {
-            setSideOpen(false);
-          }}
-        />
-      )}
+          </div>
+          {sideOpen && (
+            <SideChatPanel
+              sessionId={id}
+              onClose={() => {
+                actions.setSideChatOpen(id, false);
+                sideButton.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
+        </div>
+      </div>
     </PaneFrame>
   );
 }

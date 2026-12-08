@@ -26,6 +26,7 @@ const DESKTOP_SHARED = [
   "screens/chat/prWork.ts",
   "screens/chat/rewind.ts",
   "screens/chat/scrollFollow.ts",
+  "screens/chat/sideChatDraft.ts",
   "screens/chat/start.ts",
   "screens/chat/startFacts.ts",
   "screens/chat/thumbnails.ts",

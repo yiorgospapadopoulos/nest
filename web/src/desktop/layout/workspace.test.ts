@@ -6,6 +6,7 @@ import {
   dropHit,
   dropZone,
   loadPaneGrid,
+  MINIMUM_PANE_WIDTH,
   savePaneGrid,
   WorkspaceLayout,
   type DropSide,
@@ -34,7 +35,7 @@ const column = (split: number, first: LayoutNode, second: LayoutNode): LayoutNod
 /** a | b, with a split into a over c, and b into b over d. */
 function fourPanes(): WorkspaceLayout {
   const layout = new WorkspaceLayout();
-  for (const id of ["a", "b", "c", "d"]) layout.open(id, wide);
+  for (const id of ["a", "b", "c", "d"]) layout.open(id, wide, "2x2");
   return layout;
 }
 
@@ -47,70 +48,70 @@ function ratioOf(node: LayoutNode | null, split: number): number | null {
 describe("opening panes", () => {
   it("splits the largest pane, beside it while two columns fit, else below", () => {
     const layout = new WorkspaceLayout();
-    expect(layout.open("a", wide)).toBe("added");
+    expect(layout.open("a", wide, "2x2")).toBe("added");
     expect(layout.root).toEqual(leaf("a"));
-    layout.open("b", wide);
+    layout.open("b", wide, "2x2");
     expect(layout.root).toEqual(row(1, leaf("a"), leaf("b")));
-    layout.open("c", wide);
+    layout.open("c", wide, "2x2");
     expect(layout.root).toEqual(row(1, column(2, leaf("a"), leaf("c")), leaf("b")));
-    layout.open("d", wide);
+    layout.open("d", wide, "2x2");
     expect(layout.leaves).toEqual(["a", "c", "b", "d"]);
     expect(layout.focused).toBe("d");
   });
 
   it("stacks the second pane in a tall or narrow workspace", () => {
     const tall = new WorkspaceLayout();
-    tall.open("a", { width: 600, height: 900 });
-    tall.open("b", { width: 600, height: 900 });
+    tall.open("a", { width: 600, height: 900 }, "2x2");
+    tall.open("b", { width: 600, height: 900 }, "2x2");
     expect(tall.root).toEqual(column(1, leaf("a"), leaf("b")));
     // A nearly square middle with both side panels open still fits two columns.
     const square = new WorkspaceLayout();
-    square.open("a", { width: 860, height: 820 });
-    square.open("b", { width: 860, height: 820 });
+    square.open("a", { width: 860, height: 820 }, "2x2");
+    square.open("b", { width: 860, height: 820 }, "2x2");
     expect(square.root).toEqual(row(1, leaf("a"), leaf("b")));
   });
 
   it("shows a fifth pane in the last pane's place, even when maximized", () => {
     const layout = fourPanes();
-    expect(layout.open("e", wide)).toEqual({ replaced: "d" });
+    expect(layout.open("e", wide, "2x2")).toEqual({ replaced: "d" });
     expect(layout.leaves).toEqual(["a", "c", "b", "e"]);
     expect(layout.focused).toBe("e");
     layout.toggleMaximize("a");
-    expect(layout.open("f", wide)).toEqual({ replaced: "e" });
+    expect(layout.open("f", wide, "2x2")).toEqual({ replaced: "e" });
     expect(layout.maximized).toBeNull();
   });
 
   it("focuses an open pane without moving anything, keeping a maximized view", () => {
     const layout = fourPanes();
     const before = layout.root;
-    expect(layout.open("a", wide)).toBe("focused");
+    expect(layout.open("a", wide, "2x2")).toBe("focused");
     expect(layout.root).toBe(before);
     expect(layout.focused).toBe("a");
     layout.toggleMaximize("a");
-    layout.open("c", wide);
+    layout.open("c", wide, "2x2");
     expect(layout.maximized).toBe("c");
   });
 
   it("splits the maximized pane for a new one and shows the split again", () => {
     const size = { width: 600, height: 900 };
     const layout = new WorkspaceLayout();
-    layout.open("a", size);
-    layout.open("b", size);
+    layout.open("a", size, "2x2");
+    layout.open("b", size, "2x2");
     layout.toggleMaximize("b");
-    layout.open("c", size);
+    layout.open("c", size, "2x2");
     expect(layout.root).toEqual(column(1, leaf("a"), row(2, leaf("b"), leaf("c"))));
     expect(layout.maximized).toBeNull();
   });
 
   it("places a run pane beside its chat without taking the focus", () => {
     const layout = new WorkspaceLayout();
-    layout.open("a", wide);
-    layout.place("run:1", "a", wide);
+    layout.open("a", wide, "2x2");
+    layout.place("run:1", "a", wide, "2x2");
     expect(layout.leaves).toEqual(["a", "run:1"]);
     expect(layout.focused).toBe("a");
     const full = fourPanes();
     full.focus("d");
-    full.place("run:2", "d", wide);
+    full.place("run:2", "d", wide, "2x2");
     expect(full.leaves).toEqual(["a", "c", "run:2", "d"]);
     expect(full.focused).toBe("d");
   });
@@ -124,35 +125,35 @@ describe("dropping panes", () => {
     ["bottom", column(1, leaf("a"), leaf("b"))],
   ])("splits the target on the %s", (side, expected) => {
     const layout = new WorkspaceLayout();
-    layout.open("a", wide);
-    expect(layout.drop("b", "a", side)).toBe("added");
+    layout.open("a", wide, "2x2");
+    expect(layout.drop("b", "a", side, "2x2")).toBe("added");
     expect(layout.root).toEqual(expected);
     expect(layout.focused).toBe("b");
   });
 
   it("moves an open pane, and replaces the target with a new one when full", () => {
     const layout = new WorkspaceLayout();
-    for (const id of ["a", "b", "c"]) layout.open(id, wide);
-    layout.drop("b", "c", "right");
+    for (const id of ["a", "b", "c"]) layout.open(id, wide, "2x2");
+    layout.drop("b", "c", "right", "2x2");
     expect(layout.leaves).toEqual(["a", "c", "b"]);
 
     const full = fourPanes();
-    expect(full.drop("e", "c", "left")).toEqual({ replaced: "c" });
+    expect(full.drop("e", "c", "left", "2x2")).toEqual({ replaced: "c" });
     expect(full.leaves).toEqual(["a", "e", "b", "d"]);
     // An open pane still splits when full.
-    expect(full.drop("d", "a", "top")).toBe("added");
+    expect(full.drop("d", "a", "top", "2x2")).toBe("added");
     expect(full.leaves).toEqual(["d", "a", "e", "b"]);
   });
 
   it("opens into an empty workspace and ignores meaningless drops", () => {
     const empty = new WorkspaceLayout();
-    expect(empty.drop("a", null, "left")).toBe("added");
+    expect(empty.drop("a", null, "left", "2x2")).toBe("added");
     expect(empty.root).toEqual(leaf("a"));
     const layout = fourPanes();
     const before = layout.toJSON();
-    expect(layout.drop("a", "a", "left")).toBeNull();
-    expect(layout.drop("e", "zzz", "left")).toBeNull();
-    expect(layout.drop("e", null, "left")).toBeNull();
+    expect(layout.drop("a", "a", "left", "2x2")).toBeNull();
+    expect(layout.drop("e", "zzz", "left", "2x2")).toBeNull();
+    expect(layout.drop("e", null, "left", "2x2")).toBeNull();
     expect(layout.toJSON()).toEqual(before);
   });
 
@@ -175,11 +176,11 @@ describe("dropping panes", () => {
 
   it("finds the pane under the pointer, none over a gutter", () => {
     const layout = new WorkspaceLayout();
-    layout.open("a", wide);
-    layout.open("b", wide);
-    expect(dropHit(layout, 900, 300, wide, "c", "chat")?.pane).toBe("b");
-    expect(dropHit(layout, 499.7, 300, wide, "c", "chat")).toBeNull();
-    expect(dropHit(layout, 100, 300, wide, "a", "chat")?.zone).toEqual({ none: true });
+    layout.open("a", wide, "2x2");
+    layout.open("b", wide, "2x2");
+    expect(dropHit(layout, 900, 300, wide, "c", "chat", "2x2")?.pane).toBe("b");
+    expect(dropHit(layout, 499.7, 300, wide, "c", "chat", "2x2")).toBeNull();
+    expect(dropHit(layout, 100, 300, wide, "a", "chat", "2x2")?.zone).toEqual({ none: true });
   });
 });
 
@@ -223,8 +224,8 @@ describe("closing, swapping and resizing", () => {
     expect(ratioOf(layout.root, 3)).toBe(1 - 180 / 599);
     // Too small for both: the space is shared by their minimums.
     const small = new WorkspaceLayout();
-    small.open("a", wide);
-    small.open("b", wide);
+    small.open("a", wide, "2x2");
+    small.open("b", wide, "2x2");
     small.resize(1, 0.9, { width: 500, height: 600 });
     expect(ratioOf(small.root, 1)).toBeCloseTo(0.5);
   });
@@ -238,8 +239,8 @@ describe("closing, swapping and resizing", () => {
 
   it("gives every point of the workspace to a maximized pane", () => {
     const layout = new WorkspaceLayout();
-    layout.open("a", wide);
-    layout.open("b", wide);
+    layout.open("a", wide, "2x2");
+    layout.open("b", wide, "2x2");
     expect(layout.paneAt(10, 10, wide)).toBe("a");
     expect(layout.paneAt(500, 300, wide)).toBeNull();
     layout.toggleMaximize("b");
@@ -251,7 +252,7 @@ describe("closing, swapping and resizing", () => {
 describe("focus dim and sidebar rows (B93)", () => {
   it("dims every pane but the focused one while two or more show", () => {
     const one = new WorkspaceLayout();
-    one.open("a", wide);
+    one.open("a", wide, "2x2");
     expect(one.isDimmed("a")).toBe(false);
     const layout = fourPanes();
     layout.focus("b");
@@ -275,12 +276,12 @@ describe("focus dim and sidebar rows (B93)", () => {
   it("marks a chat's row focused, open or closed", () => {
     const layout = new WorkspaceLayout();
     expect(layout.rowState("a")).toBe("closed");
-    layout.open("a", wide);
-    layout.open("terminal:1", wide);
+    layout.open("a", wide, "2x2");
+    layout.open("terminal:1", wide, "2x2");
     // The only chat beside a focused terminal still reads as focused.
     expect(layout.rowState("a")).toBe("focused");
     expect(layout.rowState("terminal:1")).toBe("closed");
-    layout.open("b", wide);
+    layout.open("b", wide, "2x2");
     layout.focus("terminal:1");
     expect(layout.rowState("a")).toBe("open");
     expect(layout.rowState("b")).toBe("open");
@@ -332,6 +333,15 @@ describe("balanced pane grids (B177.8)", () => {
     }
     expect(layout.open("j", size, "3x3")).toEqual({ replaced: "i" });
     expect(layout.leaves).toHaveLength(9);
+  });
+
+  it("never makes a pane narrower than the minimum: a narrow window gets fewer columns", () => {
+    const layout = new WorkspaceLayout();
+    const size: Size = { width: 720, height: 1200 };
+    for (const id of ["a", "b", "c", "d", "e", "f", "g", "h", "i"]) layout.open(id, size, "3x3");
+    const frames = layout.paneFrames(size);
+    expect(frames.length).toBeLessThan(9);
+    for (const { frame } of frames) expect(frame.width).toBeGreaterThanOrEqual(MINIMUM_PANE_WIDTH);
   });
 
   it("respects the 3x3 cap in dropZone and minimum sizes when resizing", () => {

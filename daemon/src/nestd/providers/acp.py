@@ -124,6 +124,8 @@ logger = logging.getLogger(__name__)
 ACP_UNSUPPORTED: frozenset[ProviderFeature] = frozenset(
     {"withdraw", "compact_window", "review_guide"}
 )
+# An engine not known to keep a run to reading its folders offers no side chat (B177.8.5).
+ACP_NO_SIDE_CHAT: frozenset[ProviderFeature] = frozenset({*ACP_UNSUPPORTED, "side_chat"})
 # The model a chat without a model uses: the engine's own default (left as it is).
 DEFAULT_MODEL = "default"
 PROTOCOL_VERSION = 1
@@ -422,6 +424,7 @@ class AcpRun:
             self._nest,
             worktrees=spec.guard_worktrees,
             subagents=spec.guard_subagents,
+            read_only=bool(spec.read_roots),
         )
 
     @property
@@ -769,7 +772,7 @@ class AcpProvider:
 
     @property
     def unsupported(self) -> frozenset[ProviderFeature]:
-        return ACP_UNSUPPORTED
+        return ACP_UNSUPPORTED if self._engine.side_chat else ACP_NO_SIDE_CHAT
 
     async def open(
         self, spec: SessionSpec, handler: ApprovalHandler, sink: ProviderEventSink
@@ -779,7 +782,9 @@ class AcpProvider:
             msg = f"{engine.name} cannot keep this run to its own folder: pick another engine."
             raise AcpNotReadyError(msg)
         launch = await self._launcher(spec.account)
-        meta = await asyncio.to_thread(session_meta, engine, launch, spec.cwd, spec.guard_git)
+        meta = await asyncio.to_thread(
+            session_meta, engine, launch, spec.cwd, spec.guard_git, read_only=bool(spec.read_roots)
+        )
         run = AcpRun(engine, spec, handler, sink, meta)
         extra = {
             **spec.env,

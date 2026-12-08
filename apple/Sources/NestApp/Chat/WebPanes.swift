@@ -76,6 +76,11 @@ final class WebPanes: NSObject {
         }
     }
 
+    /// Sends a command to the target's page only if it is loaded; it loads none.
+    func sendIfLoaded(_ command: WebPaneBridge.Command, to target: WebPaneBridge.Target) {
+        pages[target]?.send(command)
+    }
+
     /// Shows the page in `container`.
     func hold(
         _ target: WebPaneBridge.Target, in container: PaneContentView, transient: Bool
@@ -215,6 +220,7 @@ final class WebPanes: NSObject {
         switch message {
         case .daemon: break
         case .ready: page.becameReady()
+        case .closeSideChat: shell.closeSideChat(chat)
         case .openLink(let url): NSWorkspace.shared.open(url)
         case .openFile(let path):
             let root =

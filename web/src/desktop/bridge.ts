@@ -209,6 +209,7 @@ interface TauriGlobal {
 export type PaneMessage =
   | { kind: "daemon" }
   | { kind: "ready" }
+  | { kind: "closeSideChat" }
   | { kind: "openExternal"; url: string }
   | { kind: "openFile"; path: string }
   | { kind: "open"; target: OpenTarget }

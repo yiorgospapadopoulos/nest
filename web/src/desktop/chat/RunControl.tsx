@@ -16,7 +16,7 @@ function useRunOutput(chat: string): (status: RunStatus) => void {
     if (status.folder === null) return;
     const folder = status.folder;
     shell.update((s) => {
-      s.runOutput(folder, chat, chat, shell.workspaceSize());
+      s.runOutput(folder, chat, chat, shell.workspaceSize(), shell.paneGrid);
     });
   };
 }

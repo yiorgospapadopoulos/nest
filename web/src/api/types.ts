@@ -1012,7 +1012,8 @@ export type ProviderFeature =
   | "memory"
   | "pixie_skills"
   | "compact_window"
-  | "review_guide";
+  | "review_guide"
+  | "side_chat";
 
 /** Whether an engine can run chats on this Mac (B107); only "ready" can. */
 export type EngineState = "ready" | "not_installed" | "installing" | "install_failed";
@@ -2505,6 +2506,8 @@ export interface SideChatView {
   messages: SideChatMessage[];
   streaming_text: string;
   error: string | null;
+  // An answer finished that nobody has opened the side chat to see (B177.8.5).
+  unread: boolean;
 }
 
 /** `POST /api/sessions/{id}/side-chat/bring-back` request body (B177.8). */

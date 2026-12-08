@@ -56,7 +56,7 @@ export class ProjectState {
   }
 
   /** Opens a chat by click; the workspace view comes back if the board was showing. */
-  openChat(id: string, size: Size, grid: PaneGrid = "2x2"): OpenOutcome {
+  openChat(id: string, size: Size, grid: PaneGrid): OpenOutcome {
     this.view = "workspace";
     this.selectedChat = id;
     const outcome = this.layout.open(id, size, grid);
@@ -64,7 +64,7 @@ export class ProjectState {
     return outcome;
   }
 
-  dropChat(id: string, target: string | null, side: DropSide, grid: PaneGrid = "2x2"): void {
+  dropChat(id: string, target: string | null, side: DropSide, grid: PaneGrid): void {
     this.view = "workspace";
     if (this.layout.drop(id, target, side, grid) !== null) this.selectedChat = id;
     this.pruneTools();
@@ -84,7 +84,7 @@ export class ProjectState {
   }
 
   /** Opens a terminal, browser or run pane by the same rules as a chat. */
-  openTool(pane: ToolPane, size: Size, grid: PaneGrid = "2x2"): void {
+  openTool(pane: ToolPane, size: Size, grid: PaneGrid): void {
     this.view = "workspace";
     this.tools.set(pane.id, pane);
     this.layout.open(pane.id, size, grid);
@@ -92,11 +92,7 @@ export class ProjectState {
   }
 
   /** The terminal for `folder`, focused: an open one, or a new one (`opened`). */
-  terminal(
-    folder: string,
-    size: Size,
-    grid: PaneGrid = "2x2",
-  ): { pane: ToolPane; opened: boolean } {
+  terminal(folder: string, size: Size, grid: PaneGrid): { pane: ToolPane; opened: boolean } {
     const normal = normalizedFolder(folder);
     const open = this.openTools.find((p) => p.kind === "terminal" && p.folder === normal);
     if (open !== undefined) {
@@ -110,11 +106,7 @@ export class ProjectState {
   }
 
   /** The status bar's Terminal: the project's open terminal, else a new one in `folder`. */
-  projectTerminal(
-    folder: string,
-    size: Size,
-    grid: PaneGrid = "2x2",
-  ): { pane: ToolPane; opened: boolean } {
+  projectTerminal(folder: string, size: Size, grid: PaneGrid): { pane: ToolPane; opened: boolean } {
     const open = this.openTools.find((p) => p.kind === "terminal");
     if (open !== undefined) {
       this.view = "workspace";
@@ -127,13 +119,7 @@ export class ProjectState {
   }
 
   /** The run output pane of `folder` (B108): an open one, or a new one beside `chat`. */
-  runOutput(
-    folder: string,
-    session: string,
-    chat: string,
-    size: Size,
-    grid: PaneGrid = "2x2",
-  ): ToolPane {
+  runOutput(folder: string, session: string, chat: string, size: Size, grid: PaneGrid): ToolPane {
     this.view = "workspace";
     const open = this.openTools.find((p) => p.kind === "run" && p.folder === folder);
     if (open !== undefined) return open;

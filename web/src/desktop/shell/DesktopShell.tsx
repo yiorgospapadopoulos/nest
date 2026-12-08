@@ -180,7 +180,7 @@ export function DesktopShell() {
       setPixieDetailsOpen(details);
     };
     const openPane = (pane: string) => {
-      update((s) => s.openChat(pane, size.current));
+      update((s) => s.openChat(pane, size.current, paneGrid));
     };
     const toggle = (side: "leftCollapsed" | "rightCollapsed") => {
       update((s) => {

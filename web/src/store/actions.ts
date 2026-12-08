@@ -477,6 +477,15 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     if (status !== null) dispatch({ type: "run", id, status });
   }
 
+  /** A chat's side chat (B177.8.5): one the daemon no longer has, after a restart or from
+   * another screen, is dropped with its dot; a failed read changes nothing. */
+  async function loadSideChat(id: string): Promise<void> {
+    const found = await quietly(async () => ({ view: await api.sideChat(id) }));
+    if (found === null) return;
+    if (found.view === null) dispatch({ type: "sideChatClosed", id });
+    else dispatch({ type: "sideChat", view: found.view });
+  }
+
   async function load(): Promise<void> {
     let sessions: Session[] = [];
     try {
@@ -1769,10 +1778,23 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       dispatch({ type: "usageBarEngine", provider, shown });
     },
 
-    /** Fetches a chat's current ephemeral side chat, quietly so older daemons ignore it. */
-    async loadSideChat(id: string): Promise<void> {
-      const view = await quietly(() => api.sideChat(id));
+    /** Reads a chat's side chat again, quietly; one the daemon no longer has goes here too. */
+    loadSideChat,
+
+    /** After a reconnect: side chat events are not stored, so each on screen is read again. */
+    async reloadSideChats(): Promise<void> {
+      await Promise.all([...onScreen].map(loadSideChat));
+    },
+
+    /** The side chat is open on this screen: its answers are read, and its dot goes. */
+    async readSideChat(id: string): Promise<void> {
+      const view = await quietly(() => api.readSideChat(id));
       if (view !== null) dispatch({ type: "sideChat", view });
+    },
+
+    /** Opens or closes the chat's side chat on this screen (B177.8.5). */
+    setSideChatOpen(id: string, open: boolean): void {
+      dispatch({ type: "sideChatOpen", id, open });
     },
 
     /** Asks a question in a chat's ephemeral side chat (B177.8). */
@@ -1793,7 +1815,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     async bringSideChatBack(id: string, body: SideChatBringBackBody = {}): Promise<boolean> {
       const sent = await attempt(() => api.bringSideChatBack(id, body));
       if (sent === null) return false;
-      toast("Brought into chat", "ok");
+      toast("Brought to chat", "ok");
       if (body.close === true) dispatch({ type: "sideChatClosed", id });
       return true;
     },

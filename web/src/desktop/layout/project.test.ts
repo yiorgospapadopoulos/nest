@@ -29,18 +29,18 @@ describe("tool panes", () => {
   it("open like chats and keep to four panes, forgetting a replaced one", () => {
     const state = new ProjectState();
     state.view = "board";
-    state.openChat("c1", size);
+    state.openChat("c1", size, "2x2");
     const terminal = terminalPane("/repo");
     const browser = browserPane();
-    state.openTool(terminal, size);
+    state.openTool(terminal, size, "2x2");
     expect(state.view).toBe("workspace");
     expect(state.layout.focused).toBe(terminal.id);
-    state.openChat("c2", size);
-    state.openTool(browser, size);
-    state.openChat("c3", size);
+    state.openChat("c2", size, "2x2");
+    state.openTool(browser, size, "2x2");
+    state.openChat("c3", size, "2x2");
     expect(state.layout.leaves).toEqual(["c1", "c2", terminal.id, "c3"]);
     expect(state.openTools).toEqual([terminal]);
-    state.dropChat("c4", terminal.id, "left");
+    state.dropChat("c4", terminal.id, "left", "2x2");
     expect(state.layout.leaves).toEqual(["c1", "c2", "c4", "c3"]);
     expect(state.tools.size).toBe(0);
   });
@@ -48,8 +48,8 @@ describe("tool panes", () => {
   it("stay when a draft becomes a chat", () => {
     const state = new ProjectState();
     const browser = browserPane();
-    state.openChat("draft-1", size);
-    state.openTool(browser, size);
+    state.openChat("draft-1", size, "2x2");
+    state.openTool(browser, size, "2x2");
     state.replaceChat("draft-1", "s1");
     expect(state.layout.leaves).toEqual(["s1", browser.id]);
     expect(state.selectedChat).toBe("s1");
@@ -57,33 +57,41 @@ describe("tool panes", () => {
 
   it("reuse the terminal of a folder and open a new one for another", () => {
     const state = new ProjectState();
-    state.openChat("c1", size);
-    const first = state.terminal("/repo", size);
+    state.openChat("c1", size, "2x2");
+    const first = state.terminal("/repo", size, "2x2");
     expect(first.opened).toBe(true);
     state.focusPane("c1");
     state.view = "board";
-    const again = state.terminal("/repo/", size);
+    const again = state.terminal("/repo/", size, "2x2");
     expect(again.opened).toBe(false);
     expect(again.pane).toEqual(first.pane);
     expect(state.layout.focused).toBe(first.pane.id);
     expect(state.view).toBe("workspace");
-    expect(state.terminal("/wt/a", size).opened).toBe(true);
+    expect(state.terminal("/wt/a", size, "2x2").opened).toBe(true);
     // The status bar's Terminal takes whichever terminal is open.
-    expect(state.projectTerminal("/elsewhere", size).opened).toBe(false);
+    expect(state.projectTerminal("/elsewhere", size, "2x2").opened).toBe(false);
   });
 
   it("place a run's output beside its chat and reuse it", () => {
     const state = new ProjectState();
-    state.openChat("c1", size);
-    const pane = state.runOutput("/repo", "c1", "c1", size);
+    state.openChat("c1", size, "2x2");
+    const pane = state.runOutput("/repo", "c1", "c1", size, "2x2");
     expect(state.layout.leaves).toEqual(["c1", pane.id]);
     expect(state.layout.focused).toBe("c1");
-    expect(state.runOutput("/repo", "c1", "c1", size)).toEqual(pane);
+    expect(state.runOutput("/repo", "c1", "c1", size, "2x2")).toEqual(pane);
+  });
+
+  it("with 3x3 chosen, a run's output is a fifth pane, not in place of the fourth", () => {
+    const state = new ProjectState();
+    const big = { width: 1800, height: 1200 };
+    for (const id of ["c1", "c2", "c3", "c4"]) state.openChat(id, big, "3x3");
+    const pane = state.runOutput("/repo", "c1", "c1", big, "3x3");
+    expect(state.layout.leaves).toEqual(expect.arrayContaining(["c1", "c2", "c3", "c4", pane.id]));
   });
 
   it("marks only the chat in the one pane, after a draft became it in place of another", () => {
     const state = new ProjectState();
-    state.openChat("readme", size);
+    state.openChat("readme", size, "2x2");
     state.replaceChat("readme", "draft:1");
     state.replaceChat("draft:1", "test");
     expect(state.layout.leaves).toEqual(["test"]);
@@ -93,8 +101,8 @@ describe("tool panes", () => {
 
   it("close, and a closed selected chat hands the selection to the focus", () => {
     const state = new ProjectState();
-    state.openChat("c1", size);
-    state.openChat("c2", size);
+    state.openChat("c1", size, "2x2");
+    state.openChat("c2", size, "2x2");
     state.closePane("c2");
     expect(state.selectedChat).toBe("c1");
   });

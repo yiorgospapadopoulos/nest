@@ -99,6 +99,7 @@ export function PaneApp({
 /** What the store loads and listens to for a pane: one Nest chat, or a Claude Code chat. */
 const paneOf = (target: TranscriptTarget): PaneOf => {
   if ("chat" in target) return { chat: target.chat };
+  if ("side" in target) return { chat: target.side };
   return "claude" in target ? { claude: target.claude } : { chat: target.work.session };
 };
 

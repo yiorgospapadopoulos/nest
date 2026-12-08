@@ -163,7 +163,7 @@ from nestd.release_notes.service import ReleaseNotes
 from nestd.repos.branch_watch import BranchWatch
 from nestd.repos.fetching import RepoFetcher
 from nestd.repos.places import PlaceBook
-from nestd.repos.service import GENERAL, RepoService
+from nestd.repos.service import GENERAL, RepoNotFoundError, RepoService
 from nestd.review.actions import ReviewActions
 from nestd.review.publish import GitPublisher
 from nestd.review.recheck import ReviewRecheck
@@ -746,7 +746,16 @@ class AppContext:
             weekly_used=partial(weekly_used, usage),
             can_push=can_push,
         )
-        side_chats = SideChatManager(sessions=sessions, bus=bus, clock=clock, local=local)
+        side_chats = SideChatManager(
+            sessions=sessions,
+            bus=bus,
+            clock=clock,
+            local=local,
+            usage=usage.record_turn,
+            project_folder=partial(_project_folder, repos),
+        )
+        # A side chat goes with its chat, however it closes (B177.8.5).
+        followers.append(side_chats)
         orchestrator = Orchestrator(
             sessions=sessions,
             store=store,
@@ -1337,3 +1346,11 @@ def _general_stand_in(clock: Clock) -> Session:
 async def _engine_of(store: SessionStore, session_id: str) -> str:
     """A chat's engine, for continuing the pixies it called its own way (B112)."""
     return (await store.get(session_id)).provider
+
+
+def _project_folder(repos: RepoService, name: str) -> Path | None:
+    """A project's own folder; None for one Nest no longer has."""
+    try:
+        return repos.get(name).path
+    except RepoNotFoundError:
+        return None

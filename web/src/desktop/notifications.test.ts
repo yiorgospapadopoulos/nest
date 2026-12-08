@@ -68,8 +68,8 @@ describe("desktop notifications", () => {
 
   it("count as on screen the workspace's panes in the focused window, a maximized one alone", () => {
     const state = new ProjectState();
-    state.openChat("a", size);
-    state.openChat("b", size);
+    state.openChat("a", size, "2x2");
+    state.openChat("b", size, "2x2");
     expect(visibleChats(true, state, false, [])).toEqual(new Set(["a", "b"]));
     expect(visibleChats(false, state, false, [])).toEqual(new Set());
     state.layout.toggleMaximize("a");
@@ -94,12 +94,12 @@ describe("desktop notifications", () => {
   it("see a pixie pane as its chat, and only the focused pane as seen", () => {
     const pixies = [pixie({ id: "p1", chat_session_id: "pc1" })];
     const tab = new ProjectState();
-    tab.openChat("p1", size);
+    tab.openChat("p1", size, "2x2");
     expect(visibleChats(true, tab, true, pixies)).toEqual(new Set(["pc1"]));
     expect(focusedChat(true, tab, true, pixies)).toBe("pc1");
     const project = new ProjectState();
-    project.openChat("a", size);
-    project.openChat("b", size);
+    project.openChat("a", size, "2x2");
+    project.openChat("b", size, "2x2");
     expect(focusedChat(true, project, false, [])).toBe("b");
     expect(focusedChat(false, project, false, [])).toBeNull();
   });

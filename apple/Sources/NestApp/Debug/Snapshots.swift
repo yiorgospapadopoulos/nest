@@ -247,6 +247,10 @@
                 try await renderAccounts(model, shell, controller, folder)
                 return
             }
+            if only == "b177.8.5" {
+                try await renderEngineMarks(folder)
+                return
+            }
             if only == "b96" || only == "b131" {
                 try await renderBranchMap(model, shell, controller, folder)
                 return
@@ -847,6 +851,22 @@
         /// failed sign-in; Settings > Usage's "Top bar shows" by default and reordered; the
         /// chip and popover with both Claude accounts checked (titles on the chip), and with
         /// Codex first and Claude's work account.
+        /// B177.8.5: each engine's mark at the Accounts and tab sizes, Gemini and Antigravity
+        /// in their own colours.
+        private static func renderEngineMarks(_ folder: URL) async throws {
+            let engines = ["claude", EngineMark.codex, EngineMark.gemini, EngineMark.antigravity]
+            let marks = VStack(alignment: .leading, spacing: 12) {
+                ForEach([12.0, 18.0], id: \.self) { size in
+                    HStack(spacing: 16) {
+                        ForEach(engines, id: \.self) { EngineMark(provider: $0, size: size) }
+                    }
+                }
+            }
+            .foregroundStyle(Palette.t2)
+            .padding(16)
+            try await pairView(marks, "b177.8.5-engine-marks", folder)
+        }
+
         private static func renderAccounts(
             _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
         ) async throws {
