@@ -60,17 +60,28 @@ async def test_the_setting_requires_a_device_token(api: Api, method: str, path: 
 
 
 async def test_the_setting_is_off_until_turned_on_and_stays_on(api: Api, tmp_path: Path) -> None:
-    assert (await api.http.get("/api/limits/settings")).json() == {"can_push": False}
+    assert (await api.http.get("/api/limits/settings")).json() == {
+        "can_push": False,
+        "max_spawned_chats": 7,
+    }
 
     saved = await api.http.put("/api/limits/settings", json={"can_push": True})
 
-    assert saved.json() == {"can_push": True}
-    assert (await api.http.get("/api/limits/settings")).json() == {"can_push": True}
+    on = {"can_push": True, "max_spawned_chats": 7}
+    assert saved.json() == on
+    assert (await api.http.get("/api/limits/settings")).json() == on
     paths = AppPaths(config_dir=tmp_path / "config", data_dir=tmp_path / "data")
-    assert tomllib.loads(paths.settings_file.read_text(encoding="utf-8"))["limits"] == {
-        "can_push": True
-    }
+    assert tomllib.loads(paths.settings_file.read_text(encoding="utf-8"))["limits"] == on
     assert load_settings(paths).limits.can_push is True
+
+
+@pytest.mark.parametrize(("count", "status"), [(0, 200), (20, 200), (21, 422), (-1, 422)])
+async def test_chats_a_chat_can_start_stay_from_0_to_20(api: Api, count: int, status: int) -> None:
+    saved = await api.http.put(
+        "/api/limits/settings", json={"can_push": False, "max_spawned_chats": count}
+    )
+
+    assert saved.status_code == status
 
 
 async def test_a_pixie_run_is_guarded_while_the_setting_is_off(env: Env) -> None:

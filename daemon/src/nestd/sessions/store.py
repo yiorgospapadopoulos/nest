@@ -343,6 +343,38 @@ class SessionStore:
         )
         return [row["started_by_pixie"] for row in rows]
 
+    async def started_by_chat(self, session_id: str) -> list[Session]:
+        """Every chat the chat started with its start_chat tool, oldest first (B177.8.1)."""
+        rows = await self._db.fetch_all(
+            "SELECT * FROM sessions WHERE started_by_session = ? ORDER BY created_at, rowid",
+            (session_id,),
+        )
+        return [_session(row) for row in rows]
+
+    async def reports_for(self, session_id: str) -> list[Session]:
+        """The chats the chat started whose report has not gone back to it yet."""
+        rows = await self._db.fetch_all(
+            "SELECT * FROM sessions WHERE started_by_session = ? AND pixie_batch IS NOT NULL"
+            " ORDER BY created_at, rowid",
+            (session_id,),
+        )
+        return [_session(row) for row in rows]
+
+    async def report_chats(self) -> list[str]:
+        """The chats with started chats whose report has not gone back yet."""
+        rows = await self._db.fetch_all(
+            "SELECT DISTINCT started_by_session FROM sessions"
+            " WHERE pixie_batch IS NOT NULL AND started_by_session IS NOT NULL"
+            " ORDER BY started_by_session"
+        )
+        return [row["started_by_session"] for row in rows]
+
+    async def await_report(self, session_id: str, batch: str) -> None:
+        """A chat another chat started owes it a report again, as after a new message."""
+        await self._db.execute(
+            "UPDATE sessions SET pixie_batch = ? WHERE id = ?", (batch, session_id)
+        )
+
     async def clear_batch(self, session_ids: list[str]) -> None:
         """Their report went back: they leave their batch, without moving in the lists."""
         for session_id in session_ids:

@@ -377,6 +377,8 @@ def _starter(session: Session) -> str:
         return "a pixie"
     if session.started_by_trigger is not None:
         return "a GitHub trigger"
+    if session.started_by_session is not None:
+        return "another chat"
     return "the user"
 
 
