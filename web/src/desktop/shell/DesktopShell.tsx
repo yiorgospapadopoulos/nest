@@ -6,6 +6,7 @@ import { deviceStorage } from "../../store/legacyKeys.ts";
 import { ArtifactsView } from "../artifacts/ArtifactsView.tsx";
 import { useApi, useBridge } from "../context.ts";
 import { ProjectState, type ProjectView } from "../layout/project.ts";
+import { loadPaneGrid, PANE_GRID_KEY, type PaneGrid } from "../layout/workspace.ts";
 import { clampSidebar } from "../layout/sidebar.ts";
 import { shortcutFor } from "../layout/shortcuts.ts";
 import {
@@ -60,6 +61,18 @@ export function DesktopShell() {
   const api = useApi();
   const storage = deviceStorage();
   const [saved, setDesk] = useState<Desk>(() => loadDesk(storage));
+  const [paneGrid, setPaneGrid] = useState<PaneGrid>(() => loadPaneGrid(storage));
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === null || event.key === PANE_GRID_KEY) {
+        setPaneGrid(loadPaneGrid(storage));
+      }
+    };
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("storage", sync);
+    };
+  }, [storage]);
   const [settings, setSettings] = useState<Shell["settings"]>(null);
   const [addingLocal, setAddingLocal] = useState<{ address: string | null } | null>(null);
   const [guide, setGuide] = useState<Shell["guide"]>(null);
@@ -154,7 +167,7 @@ export function DesktopShell() {
       const pane = draftPane();
       updateIn(name, (s) => {
         if (place !== null) s.draftPlaces.set(pane, place);
-        s.openChat(pane, size.current);
+        s.openChat(pane, size.current, paneGrid);
       });
     };
     const setTabs = (change: (tabs: Desk["tabs"]) => Desk["tabs"]) => {
@@ -163,7 +176,7 @@ export function DesktopShell() {
     // A pixie just made: its pane, and with `details` its details to set it up.
     const openCreated = (id: string, details: boolean) => {
       setTabs(selectPixies);
-      updateIn(null, (s) => s.openChat(id, size.current));
+      updateIn(null, (s) => s.openChat(id, size.current, paneGrid));
       setPixieDetailsOpen(details);
     };
     const openPane = (pane: string) => {
@@ -184,6 +197,7 @@ export function DesktopShell() {
       setWorkspaceSize: (next) => {
         size.current = next;
       },
+      paneGrid,
       selectTab: (name) => {
         setSettings(null);
         setTabs((tabs) => (name === "pixies" ? selectPixies(tabs) : selectProject(tabs, name)));
@@ -232,7 +246,7 @@ export function DesktopShell() {
         // A chat of another project opens in that project's tab, as the Mac reveals it.
         if (session !== undefined && session.repo !== project && session.pixie_id == null) {
           setTabs((tabs) => openProject(tabs, session.repo, repoNames));
-          updateIn(session.repo, (s) => s.openChat(id, size.current));
+          updateIn(session.repo, (s) => s.openChat(id, size.current, paneGrid));
           return;
         }
         openPane(id);
@@ -244,7 +258,7 @@ export function DesktopShell() {
       },
       dropPane: (pane, target, side) => {
         update((s) => {
-          s.dropChat(pane, target, side);
+          s.dropChat(pane, target, side, paneGrid);
         });
       },
       closePane: (pane) => {
@@ -269,7 +283,7 @@ export function DesktopShell() {
         // folder belongs to Nest (B110).
         if (project === null || repo.path === "") return;
         update((s) => {
-          s.openTool(terminalPane(repo.path), size.current);
+          s.openTool(terminalPane(repo.path), size.current, paneGrid);
         });
       },
       newBrowser: (url) => {
@@ -278,24 +292,24 @@ export function DesktopShell() {
           return;
         }
         update((s) => {
-          s.openTool(browserPane(), size.current);
+          s.openTool(browserPane(), size.current, paneGrid);
         });
       },
       openPixie: (id) => {
         setSettings(null);
         setTabs(selectPixies);
-        updateIn(null, (s) => s.openChat(id, size.current));
+        updateIn(null, (s) => s.openChat(id, size.current, paneGrid));
       },
       pixieDetailsOpen,
       togglePixieDetails: (id) => {
         const showing = pixieDetailsOpen && desk.pixies.layout.focused === id;
-        updateIn(null, (s) => s.openChat(id, size.current));
+        updateIn(null, (s) => s.openChat(id, size.current, paneGrid));
         setPixieDetailsOpen(!showing);
       },
       showPixieDetails: (id) => {
         setSettings(null);
         setTabs(selectPixies);
-        updateIn(null, (s) => s.openChat(id, size.current));
+        updateIn(null, (s) => s.openChat(id, size.current, paneGrid));
         setPixieDetailsOpen(true);
       },
       setPixieDetailsOpen,
@@ -384,7 +398,7 @@ export function DesktopShell() {
         const pane = draftPane();
         updateIn(GENERAL, (s) => {
           if (model !== null) s.draftModels.set(pane, model);
-          s.openChat(pane, size.current);
+          s.openChat(pane, size.current, paneGrid);
         });
       },
       palette,
@@ -400,6 +414,7 @@ export function DesktopShell() {
     };
   }, [
     desk,
+    paneGrid,
     project,
     repo,
     current,

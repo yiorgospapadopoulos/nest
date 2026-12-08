@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
   dropHit,
   dropZone,
+  loadPaneGrid,
+  savePaneGrid,
   WorkspaceLayout,
   type DropSide,
   type LayoutNode,
@@ -284,5 +286,97 @@ describe("focus dim and sidebar rows (B93)", () => {
     expect(layout.rowState("b")).toBe("open");
     layout.focus("b");
     expect(layout.rowState("b")).toBe("focused");
+  });
+});
+
+describe("balanced pane grids (B177.8)", () => {
+  const ultrawide: Size = { width: 2400, height: 1200 };
+
+  it("builds a 2x2 grid on wide screens instead of 3-4 vertical columns", () => {
+    const layout = new WorkspaceLayout();
+    for (const id of ["a", "b", "c", "d"]) {
+      expect(layout.open(id, ultrawide, "2x2")).toBe("added");
+    }
+    expect(layout.root).toEqual(
+      row(1, column(2, leaf("a"), leaf("c")), column(3, leaf("b"), leaf("d"))),
+    );
+    const frames = layout.paneFrames(ultrawide);
+    expect(frames).toHaveLength(4);
+    for (const { frame } of frames) {
+      expect(frame.width).toBeCloseTo(1199.5, 5);
+      expect(frame.height).toBeCloseTo(599.5, 5);
+    }
+    expect(layout.open("e", ultrawide, "2x2")).toEqual({ replaced: "d" });
+  });
+
+  it("scales 3x3 smoothly from 1 to 9 panes with balanced geometry", () => {
+    const layout = new WorkspaceLayout();
+    const size: Size = { width: 1800, height: 1200 };
+    for (const id of ["a", "b", "c", "d", "e", "f"]) {
+      expect(layout.open(id, size, "3x3")).toBe("added");
+    }
+    const six = layout.paneFrames(size);
+    expect(six).toHaveLength(6);
+    for (const { frame } of six) {
+      expect(Math.abs(frame.width - 600)).toBeLessThan(2);
+      expect(Math.abs(frame.height - 600)).toBeLessThan(2);
+    }
+    for (const id of ["g", "h", "i"]) {
+      expect(layout.open(id, size, "3x3")).toBe("added");
+    }
+    const nine = layout.paneFrames(size);
+    expect(nine).toHaveLength(9);
+    for (const { frame } of nine) {
+      expect(Math.abs(frame.width - 600)).toBeLessThan(2);
+      expect(Math.abs(frame.height - 400)).toBeLessThan(2);
+    }
+    expect(layout.open("j", size, "3x3")).toEqual({ replaced: "i" });
+    expect(layout.leaves).toHaveLength(9);
+  });
+
+  it("respects the 3x3 cap in dropZone and minimum sizes when resizing", () => {
+    const size: Size = { width: 400, height: 400 };
+    expect(
+      dropZone(300, 200, size, "chat", {
+        isDragged: false,
+        draggedIsOpen: false,
+        openCount: 4,
+        maxPanes: 9,
+      }),
+    ).toEqual({ split: "right" });
+    expect(
+      dropZone(300, 200, size, "chat", {
+        isDragged: false,
+        draggedIsOpen: false,
+        openCount: 9,
+        maxPanes: 9,
+      }),
+    ).toEqual({ replace: true });
+
+    const layout = new WorkspaceLayout();
+    const gridSize: Size = { width: 1200, height: 900 };
+    for (const id of ["a", "b", "c", "d", "e", "f", "g", "h", "i"]) {
+      layout.open(id, gridSize, "3x3");
+    }
+    const outer = layout.gutterFrames(gridSize).find((g) => g.direction === "row");
+    expect(outer).toBeDefined();
+    if (outer !== undefined) layout.resize(outer.split, 0.99, gridSize);
+    for (const { frame } of layout.paneFrames(gridSize)) {
+      expect(frame.width).toBeGreaterThanOrEqual(280 - 1e-6);
+      expect(frame.height).toBeGreaterThanOrEqual(180 - 1e-6);
+    }
+  });
+
+  it("persists pane grid in storage with 2x2 default", () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+    };
+    expect(loadPaneGrid(storage)).toBe("2x2");
+    savePaneGrid(storage, "3x3");
+    expect(loadPaneGrid(storage)).toBe("3x3");
   });
 });

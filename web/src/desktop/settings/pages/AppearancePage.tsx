@@ -8,6 +8,12 @@ import {
   saveIslandSettings,
   type IslandSettings,
 } from "../../islandData.ts";
+import {
+  loadPaneGrid,
+  PANE_GRID_KEY,
+  savePaneGrid,
+  type PaneGrid,
+} from "../../layout/workspace.ts";
 import { Segmented } from "../../ui/controls.tsx";
 import { SettingsRow, SettingsSection, SwitchRow } from "../rows.tsx";
 import "../parts1/parts1.css";
@@ -18,7 +24,12 @@ const MODES: { value: Appearance["theme"]; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
-/** The Mac's Appearance (GeneralPages.swift): mode and accent, then the pill's Island settings. */
+const PANE_GRIDS: { value: PaneGrid; label: string }[] = [
+  { value: "2x2", label: "2×2" },
+  { value: "3x3", label: "3×3" },
+];
+
+/** The Mac's Appearance (GeneralPages.swift): mode and accent, workspace grid, and Island settings. */
 export function AppearancePage() {
   const { appearance, change } = useAppearance();
   return (
@@ -56,8 +67,30 @@ export function AppearancePage() {
           </span>
         </SettingsRow>
       </SettingsSection>
+      <WorkspaceSection />
       <IslandSection />
     </>
+  );
+}
+
+/** How many panes opening chats builds up to, stored on this device (B177.8). */
+function WorkspaceSection() {
+  const storage = deviceStorage();
+  const [grid, setGrid] = useState<PaneGrid>(() => loadPaneGrid(storage));
+  const change = (next: PaneGrid) => {
+    savePaneGrid(storage, next);
+    setGrid(next);
+    window.dispatchEvent(new StorageEvent("storage", { key: PANE_GRID_KEY }));
+  };
+  return (
+    <SettingsSection title="Workspace">
+      <SettingsRow
+        label="Pane grid"
+        help="How many panes opening chats builds up to: 2×2 (up to 4) or 3×3 (up to 9)."
+      >
+        <Segmented label="Pane grid" value={grid} options={PANE_GRIDS} onChange={change} />
+      </SettingsRow>
+    </SettingsSection>
   );
 }
 

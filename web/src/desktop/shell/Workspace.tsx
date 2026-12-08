@@ -91,7 +91,7 @@ export function Workspace() {
     event.preventDefault();
     const { x, y } = point(event);
     // The dragged id is unreadable while dragging; the drop checks it again.
-    const hit = dropHit(layout, x, y, size, "", kind);
+    const hit = dropHit(layout, x, y, size, "", kind, shell.paneGrid);
     setHover(hit === null ? null : { frame: hit.frame, zone: hit.zone });
   };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -106,7 +106,7 @@ export function Workspace() {
       return;
     }
     const { x, y } = point(event);
-    const hit = dropHit(layout, x, y, size, pane, kind);
+    const hit = dropHit(layout, x, y, size, pane, kind, shell.paneGrid);
     if (hit === null) return;
     const { zone } = hit;
     if ("split" in zone) shell.dropPane(pane, hit.pane, zone.split);

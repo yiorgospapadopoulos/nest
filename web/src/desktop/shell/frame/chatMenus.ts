@@ -45,7 +45,7 @@ export function useChatMenus(onDelete: (session: Session) => void) {
           actions.toast(GONE_MESSAGE, "error");
           return;
         }
-        shell.update((s) => s.terminal(folder, shell.workspaceSize()));
+        shell.update((s) => s.terminal(folder, shell.workspaceSize(), shell.paneGrid));
       },
       delete: () => {
         onDelete(chat);

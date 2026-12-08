@@ -98,10 +98,10 @@ export function runInTerminal(
   }
   const size = shell.workspaceSize();
   // Worked out on a copy first, so the pane's id is known before the change applies.
-  const target = shell.state.copy().terminal(folder, size).pane;
+  const target = shell.state.copy().terminal(folder, size, shell.paneGrid).pane;
   shell.update((s) => {
-    if (s.openTools.some((p) => p.id === target.id)) s.terminal(folder, size);
-    else s.openTool(target, size);
+    if (s.openTools.some((p) => p.id === target.id)) s.terminal(folder, size, shell.paneGrid);
+    else s.openTool(target, size, shell.paneGrid);
   });
   type(target.id, line);
 }
@@ -123,7 +123,7 @@ export function openProjectTerminal(
     return;
   }
   shell.update((s) => {
-    if (target.kind === "chat") s.terminal(target.folder, shell.workspaceSize());
-    else s.projectTerminal(target.folder, shell.workspaceSize());
+    if (target.kind === "chat") s.terminal(target.folder, shell.workspaceSize(), shell.paneGrid);
+    else s.projectTerminal(target.folder, shell.workspaceSize(), shell.paneGrid);
   });
 }
