@@ -31,6 +31,7 @@ public final class LiveSync {
     var performance: PerformanceStore?
     /// Computer use (B150), set by the app model.
     var computer: ComputerStore?
+    var sideChats: SideChatStore?
     /// Called for each `usage.warning` event, for a notification (B81).
     public var onUsageWarning: ((UsageWarning) -> Void)?
     let artifacts: ArtifactsStore
@@ -139,6 +140,7 @@ public final class LiveSync {
         try? await app.loadEditors()
         await island?.refresh()
         computer?.reset()
+        sideChats?.reset()
         try? await computer?.loadSettings()
     }
 
@@ -172,6 +174,7 @@ public final class LiveSync {
         island?.apply(event)
         performance?.apply(event)
         computer?.apply(event)
+        sideChats?.apply(event)
         switch event.body {
         case .usageWarning(let warning):
             onUsageWarning?(warning)
@@ -254,6 +257,8 @@ public final class AppModel {
     public let performance: PerformanceStore
     /// Computer use (B150).
     public let computer: ComputerStore
+    /// Ephemeral side chats attached to any chat (B177.8).
+    public let sideChats: SideChatStore
     public let terminalAgents: TerminalAgentsStore
     public let shortcuts: ShortcutsStore
     /// Artifacts the chats saved and the Artifacts view (B79).
@@ -331,6 +336,7 @@ public final class AppModel {
         features = FeaturesStore(api: api, store: preferences)
         performance = PerformanceStore(api: api)
         computer = ComputerStore(api: api)
+        sideChats = SideChatStore(api: api)
         terminalAgents = TerminalAgentsStore(api: api)
         shortcuts = ShortcutsStore(store: preferences)
         artifacts = ArtifactsStore(api: api)
@@ -353,6 +359,7 @@ public final class AppModel {
         live.island = island
         live.performance = performance
         live.computer = computer
+        live.sideChats = sideChats
         // A restarted daemon has forgotten that this app is on screen.
         live.onConnected = { [weak self, visibility] in
             visibility.resend()

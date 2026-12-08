@@ -148,6 +148,10 @@ public enum EventType {
     public static let computerState = "computer.state"
     /// A new screenshot of what the chat uses (B150); not stored.
     public static let computerFrame = "computer.frame"
+    /// Side chats attached to any chat (B177.8); not stored.
+    public static let sideChatUpdated = "side_chat.updated"
+    public static let sideChatDelta = "side_chat.delta"
+    public static let sideChatClosed = "side_chat.closed"
 }
 
 public enum EventBody: Sendable, Hashable {
@@ -254,6 +258,9 @@ public enum EventBody: Sendable, Hashable {
     /// The targets the chat holds now; empty once it let them go (B150).
     case computerState([ComputerTarget])
     case computerFrame(ComputerFrame)
+    case sideChatUpdated(SideChatView)
+    case sideChatDelta(String)
+    case sideChatClosed
     case other
 
     init(type: String, payload: JSONValue) throws {
@@ -397,6 +404,11 @@ public enum EventBody: Sendable, Hashable {
         case EventType.computerState:
             self = .computerState(try field("targets", as: [ComputerTarget].self))
         case EventType.computerFrame: self = .computerFrame(try payload.decode(ComputerFrame.self))
+        case EventType.sideChatUpdated:
+            self = .sideChatUpdated(try field("side_chat", as: SideChatView.self))
+        case EventType.sideChatDelta:
+            self = .sideChatDelta(try field("text", as: String.self))
+        case EventType.sideChatClosed: self = .sideChatClosed
         default: self = .other
         }
     }
