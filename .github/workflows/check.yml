@@ -1,6 +1,8 @@
-# The daemon and web quality gates on Linux. The Swift gates (`make check-apple`) run locally.
-# Off main, a job runs only when its part or a shared input changed (B100), picked by the same
-# rules as `make check-changed`; on main every job runs.
+# The daemon, web and Linux app quality gates on Linux. The Swift gates (`make check-apple`)
+# run locally. Off main, a job runs only when its part or a shared input changed (B100), picked
+# by the same rules as `make check-changed`; on main every job runs. The Linux app has no local
+# `make` gate (it builds in Docker, `desktop/docker/build.sh`), so its job runs when `desktop/`
+# or this workflow changed (B177.0.1).
 
 name: check
 
@@ -22,6 +24,7 @@ jobs:
     outputs:
       daemon: ${{ steps.pick.outputs.daemon }}
       web: ${{ steps.pick.outputs.web }}
+      desktop: ${{ steps.pick.outputs.desktop }}
     steps:
       # The full history, so the merge base with main can be found.
       - uses: actions/checkout@v7
@@ -45,11 +48,14 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'origin/main' }}
         run: |
           if [ "$GITHUB_REF" = refs/heads/main ]; then
-            parts="daemon web apple"
+            parts="daemon web apple desktop"
           else
-            parts="$(cd daemon && uv run nestd gates changed --base "$BASE")" || parts="daemon web apple"
+            parts="$(cd daemon && uv run nestd gates changed --base "$BASE")" || parts="daemon web apple desktop"
+            if git diff --name-only "$(git merge-base "$BASE" HEAD)" HEAD -- desktop .github/workflows | grep -q .; then
+              parts="$parts desktop"
+            fi
           fi
-          for part in daemon web; do
+          for part in daemon web desktop; do
             case " $parts " in
               *" $part "*) echo "$part=true" >> "$GITHUB_OUTPUT" ;;
               *) echo "$part=false" >> "$GITHUB_OUTPUT" ;;
@@ -102,3 +108,54 @@ jobs:
 
       - name: Gates
         run: make check-web
+
+  desktop:
+    name: desktop (cargo fmt, clippy, test)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The same system libraries as desktop/docker/Dockerfile.
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev pkg-config
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: desktop-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+          restore-keys: desktop-${{ runner.os }}-
+
+      # Without a web build Tauri needs some page to bundle; the tests never load it.
+      - name: Placeholder UI
+        run: |
+          mkdir -p /tmp/placeholder-ui
+          printf '<!doctype html><title>Nest</title>' > /tmp/placeholder-ui/desktop.html
+          echo 'TAURI_CONFIG={"build":{"frontendDist":"/tmp/placeholder-ui"}}' >> "$GITHUB_ENV"
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
