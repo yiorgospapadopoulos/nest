@@ -335,10 +335,12 @@ async def test_only_one_sign_in_of_an_engine_runs_at_a_time(api: Api) -> None:
 async def test_a_new_account_not_signed_in_in_time_is_removed(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(claude_account, "SIGN_IN_WAIT_SECONDS", 0.05)
     added = (await api.http.post("/api/accounts/claude")).json()["account"]
     profile = profile_of(api, "claude", added["id"])
     api.claude.script(*STATUS, reply=claude_status(None), profile=profile)
+    # The time runs out only once the account is added: a real 50 ms limit could end the
+    # sign in, and remove the account, before the request had its answer (B177.0.1).
+    monkeypatch.setattr(claude_account, "SIGN_IN_WAIT_SECONDS", 0.0)
 
     async def gone() -> bool:
         return len(await accounts(api)) == 2
