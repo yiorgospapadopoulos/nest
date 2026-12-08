@@ -1249,6 +1249,28 @@ button.dc-line:disabled {
   font-size: var(--dc-meta);
   color: var(--t3);
 }
+/* A started chat's branch (B177.8.1), cut short before its state. */
+.dc-cardbr {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+.dc-cardbr > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dc-cardm:has(.dc-cardbr) {
+  max-width: 100%;
+  min-width: 0;
+}
+.dc-cardm > .dc-status {
+  flex: none;
+  white-space: nowrap;
+}
 .dc-cardbody {
   color: var(--t2);
   white-space: pre-wrap;
@@ -1454,6 +1476,37 @@ button.dc-line:disabled {
   gap: 6px;
   margin-top: 6px;
   color: var(--t2);
+}
+/* The chats a chat asks to start (B177.8.1), each as a new pixie shows. */
+.dc-starts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dc-starts b {
+  font-weight: 600;
+}
+.dc-start-prompt {
+  display: -webkit-box;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.dc-start-prompt.whole {
+  display: block;
+  max-height: 16em;
+  overflow-y: auto;
 }
 .dc-ask-acts {
   display: flex;

@@ -11,7 +11,7 @@ import type {
   JsonValue,
   Pixie,
 } from "../api/types.ts";
-import { computerAskOf, permissionOf } from "../api/payloads.ts";
+import { computerAskOf, permissionOf, startChatsOf } from "../api/payloads.ts";
 import { CALL_TOOL, toolKind, turnLabel } from "./activity.ts";
 import { computerCall, computerNames, isComputerTool, namedAction } from "./computer.ts";
 import { decisionOf, reportOf } from "./decisions.ts";
@@ -164,6 +164,7 @@ export type TranscriptItem =
   | AutopilotReportItem
   // `from`: the pixie that sent it into this chat (B41).
   // `client`: the app or command outside Nest that sent it (B151), as words.
+  // `chat`: the chat that started this one and sent it (B177.8.1), by id.
   // `github`: the issue or review comments Nest wrote into it (B101), after `text`.
   | {
       kind: "user";
@@ -172,6 +173,7 @@ export type TranscriptItem =
       attachments: SentFile[];
       from?: string;
       client?: string;
+      chat?: string;
       github?: GitHubPart;
     }
   // What Nest tells a pixie once the chats it started have finished (B41), or after a
@@ -542,9 +544,15 @@ function userItems(key: string, p: JsonObject): TranscriptItem[] {
   const item: TranscriptItem = { kind: "user", key, text: rest, attachments };
   const from = str(p.from_pixie);
   const client = clientLabel(str(p.from_client));
+  const chat = str(p.from_chat);
   return [
     ...bash,
-    { ...item, ...(from === null ? {} : { from }), ...(client === null ? {} : { client }) },
+    {
+      ...item,
+      ...(from === null ? {} : { from }),
+      ...(client === null ? {} : { client }),
+      ...(chat === null ? {} : { chat }),
+    },
   ];
 }
 
@@ -884,6 +892,12 @@ function resolvedText(approval: Approval | undefined, root: string | null): stri
       const computer = computerAskOf(approval);
       if (computer !== null)
         return `${r.behavior === "allow" ? "Allowed" : "Denied"} ${computer.name}`;
+      const starts = startChatsOf(approval);
+      if (starts !== null) {
+        const count = starts.chats.length;
+        const what = count === 1 ? "a chat" : `${String(count)} chats`;
+        return r.behavior === "allow" ? `Started ${what}` : `Did not start ${what}`;
+      }
       const command = permissionOf(approval, root).command;
       return r.behavior === "allow" ? `Allowed: ${command}` : `Rejected: ${command}`;
     }
