@@ -600,6 +600,27 @@ private func fourPanes() -> WorkspaceLayout {
         }
     }
 
+    @Test func narrowWindowUsesFewerColumnsThanTheGrid() {
+        var layout = WorkspaceLayout()
+        // Three columns would be about 266 points wide, under the 280 minimum.
+        let size = CGSize(width: 800, height: 1200)
+        for chat in ["a", "b", "c", "d", "e", "f"] {
+            #expect(layout.open(chat, in: size, grid: .threeByThree) == .added)
+        }
+        #expect(layout.root?.columnCount == 2)
+        for (_, frame) in layout.paneFrames(in: size) {
+            #expect(frame.width >= WorkspaceLayout.minimumPaneWidth)
+        }
+        #expect(layout.open("g", in: size, grid: .threeByThree) == .replaced("f"))
+    }
+
+    @Test @MainActor func relaunchReopensPanesInTheChosenGrid() {
+        let backing = MemoryStore()
+        backing.set("a\nb\nc\nd\ne", forKey: "pixies.panes")
+        let app = AppStore(api: FakeAPI(), store: backing) { .threeByThree }
+        #expect(app.pixieState.layout.leaves.count == 5)
+    }
+
     @Test @MainActor func settingsStorePersistsPaneGrid() {
         let backing = MemoryStore()
         let first = SettingsStore(store: backing)

@@ -261,10 +261,17 @@ public final class AppStore {
 
     let api: any NestAPI
     @ObservationIgnored let store: any KeyValueStore
+    /// The chosen pane grid.
+    @ObservationIgnored private let grid: @MainActor () -> PaneGrid
 
-    public init(api: any NestAPI, store: any KeyValueStore = UserDefaultsStore()) {
+    /// `grid` reads the chosen pane grid, for the panes it reopens (B177.8.5).
+    public init(
+        api: any NestAPI, store: any KeyValueStore = UserDefaultsStore(),
+        grid: @escaping @MainActor () -> PaneGrid = { .twoByTwo }
+    ) {
         self.api = api
         self.store = store
+        self.grid = grid
         openProjects = (store.string(forKey: Key.openProjects) ?? "")
             .split(separator: "\n").map(String.init)
         currentProject = store.string(forKey: Key.currentProject)
@@ -273,7 +280,7 @@ public final class AppStore {
         }
         let pixies = store.string(forKey: Key.pixiePanes)?.split(separator: "\n") ?? []
         for pixie in pixies {
-            pixieState.openChat(String(pixie), in: Self.restoreSize)
+            pixieState.openChat(String(pixie), in: Self.restoreSize, grid: grid())
         }
         foldedTeams = Set(
             store.string(forKey: Key.foldedTeams)?.split(separator: "\n").map(String.init) ?? [])
@@ -700,7 +707,7 @@ public final class AppStore {
         else { return }
         var state = ProjectState()
         for pane in panes {
-            state.openTool(pane, in: Self.restoreSize)
+            state.openTool(pane, in: Self.restoreSize, grid: grid())
         }
         projects[project] = state
     }
