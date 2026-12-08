@@ -3,7 +3,7 @@
 // each choice sends, and each git step's progress.
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/client.ts";
-import type { Session } from "../../api/types.ts";
+import type { Session, SessionDiff } from "../../api/types.ts";
 import { diff, event, prStatus, review, session } from "../../test/fixtures.ts";
 import {
   applyGitEvent,
@@ -189,5 +189,83 @@ describe("the approve steps", () => {
       ["failed", "Failed to fetch"],
       ["pending", ""],
     ]);
+  });
+});
+
+describe("shared files in in-place reviews (B177.3)", () => {
+  it("excludes held-back shared files and keeps own and claimed files in approveBody", () => {
+    const form = publishForm(
+      review({
+        title: "Update shared",
+        payload: {
+          files: 3,
+          additions: 6,
+          deletions: 1,
+          paths: ["own.ts", "held.ts", "claimed.ts"],
+        },
+      }),
+      inPlace,
+    );
+    const sharedDiff: SessionDiff = {
+      ...diff(),
+      files: [
+        {
+          path: "own.ts",
+          old_path: null,
+          status: "modified",
+          additions: 2,
+          deletions: 0,
+          binary: false,
+          truncated: false,
+          nested_repository: false,
+          hunks: [],
+          shared: null,
+        },
+        {
+          path: "held.ts",
+          old_path: null,
+          status: "modified",
+          additions: 2,
+          deletions: 1,
+          binary: false,
+          truncated: false,
+          nested_repository: false,
+          hunks: [],
+          shared: {
+            others: [{ session_id: "s2", title: "Other chat" }],
+            taken_by: null,
+            taken_by_title: null,
+            held_back: true,
+            content_oid: "aaa",
+          },
+        },
+        {
+          path: "claimed.ts",
+          old_path: null,
+          status: "modified",
+          additions: 2,
+          deletions: 0,
+          binary: false,
+          truncated: false,
+          nested_repository: false,
+          hunks: [],
+          shared: {
+            others: [{ session_id: null, title: "You" }],
+            taken_by: "s1",
+            taken_by_title: "Chat",
+            held_back: false,
+            content_oid: "bbb",
+          },
+        },
+      ],
+    };
+    expect(approveBody(form, sharedDiff).files).toEqual(["own.ts", "claimed.ts"]);
+    expect(
+      publishFailure(
+        new ApiError(409, "shared files held back", "shared_files_held_back", {
+          paths: ["held.ts"],
+        }),
+      ).hint,
+    ).toContain("Pick which chat takes each shared file");
   });
 });

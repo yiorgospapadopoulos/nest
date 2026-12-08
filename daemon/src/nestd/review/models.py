@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from nestd.sessions.models import Text
+from nestd.sessions.models import SharedFilePeer, Text
 
 type FileStatus = Literal["added", "modified", "deleted", "renamed"]
 type LineKind = Literal["context", "add", "delete"]
@@ -40,6 +40,36 @@ class FileDiff(BaseModel):
     # untracked folder (`lib/`), or one staged as a gitlink (`lib`) that is neither in the
     # base nor declared in `.gitmodules`.
     nested_repository: bool = False
+    # Present when this in-place file was also changed by another chat or the user (B177.3).
+    shared: "SharedFileInfo | None" = None
+
+
+class SharedFileInfo(BaseModel):
+    """Overlap state for a file touched by more than one chat, or a chat and the user,
+    in an in-place folder (B177.3).
+    """
+
+    others: list[SharedFilePeer]
+    # Which chat the user chose to take this file; None while held back.
+    taken_by: str | None = None
+    # Title of the chat that took this file, for display in the other chat's review.
+    taken_by_title: str | None = None
+    # True when this chat cannot commit the file yet (unassigned, or assigned to another chat).
+    held_back: bool = True
+    # Content digest (blob OID) when read; claiming checks it so unseen edits are not claimed.
+    content_oid: str = ""
+
+
+class ClaimSharedFileRequest(BaseModel):
+    """Assign a held-back shared file to a chat, or hold it back again (B177.3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: Text
+    # The chat that takes the file, or None to hold it back again.
+    owner_session_id: str | None = None
+    # Content OID from the review; refused with 409 review_changed if the file changed since.
+    expected_oid: str | None = None
 
 
 class DiffStats(BaseModel):

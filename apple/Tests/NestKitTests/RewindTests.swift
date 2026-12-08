@@ -198,6 +198,63 @@ import Testing
         #expect(!RewindFlow.isAvailable(for: nil))
     }
 
+    /// Shared files require explicit confirmation before restoring code, and pass
+    /// confirm_shared=true to the daemon (B177.3).
+    @Test func sharedRewindRequiresConfirmationAndSendsConfirmShared() async {
+        let shared = [
+            SharedRewindFile(
+                path: "shared.swift",
+                others: [SharedFilePeer(sessionID: "s2", title: "Chat B")])
+        ]
+        api.set {
+            $0.rewinds["s1 code"] = RewindPreview(
+                canRewind: true, files: ["shared.swift"], insertions: 1, deletions: 1,
+                sharedFiles: shared)
+        }
+        let flow = flow()
+        await flow.load()
+        #expect(flow.selected == .both)
+        #expect(flow.sharedConflicts == shared)
+        #expect(flow.needsSharedConfirmation)
+        #expect(!flow.canConfirm)
+        #expect(await flow.confirm() == nil)
+
+        // Switching to conversation-only rewind clears the conflict gate.
+        flow.select(.conversation)
+        #expect(flow.sharedConflicts.isEmpty)
+        #expect(flow.canConfirm)
+
+        // Switching back to code requires ticking confirmedShared.
+        flow.select(.code)
+        #expect(!flow.canConfirm)
+        flow.confirmedShared = true
+        #expect(flow.canConfirm)
+        _ = await flow.confirm()
+        #expect(api.calls.last == "rewind s1 42 code confirm_shared=true")
+    }
+
+    @Test func decodesSharedFilesOnRewindPreview() {
+        let preview = Fixture.decode(
+            RewindPreview.self,
+            json: #"""
+                {
+                  "can_rewind": true,
+                  "files_changed": ["shared.swift"],
+                  "insertions": 1,
+                  "deletions": 1,
+                  "shared_files": [
+                    {
+                      "path": "shared.swift",
+                      "others": [{"session_id": null, "title": "You"}]
+                    }
+                  ]
+                }
+                """#)
+        #expect(preview.sharedFiles.count == 1)
+        #expect(preview.sharedFiles[0].path == "shared.swift")
+        #expect(preview.sharedFiles[0].others == [SharedFilePeer(sessionID: nil, title: "You")])
+    }
+
     /// A pixie's runs never resume, so the daemon cannot rewind its chat.
     @Test func aPixieChatCannotRewind() {
         var chat = Fixture.session(state: .idle)

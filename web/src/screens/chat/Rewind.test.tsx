@@ -398,3 +398,38 @@ describe("message actions", () => {
     expect(screen.queryByRole("button", { name: ACTIONS })).toBeNull();
   });
 });
+
+describe("shared-file rewind confirmation (B177.3)", () => {
+  it("asks before undoing another chat's edit in a shared file and sends confirmShared", async () => {
+    const api = fakeApi();
+    api.rewindPreview.mockImplementation((_s, _m, restore) =>
+      Promise.resolve(
+        restore === "code"
+          ? {
+              can_rewind: true,
+              files_changed: ["shared.ts"],
+              insertions: 2,
+              deletions: 1,
+              error: null,
+              shared_files: [
+                { path: "shared.ts", others: [{ session_id: "s2", title: "Other chat" }] },
+              ],
+            }
+          : NO_FILES,
+      ),
+    );
+    api.rewind.mockResolvedValue(reply("code", null));
+    const { user } = await openChat(session({ mode: "in_place" }), [asked(3, "Add zod")], api);
+
+    await user.click(screen.getByRole("button", { name: ACTIONS }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rewind..." }));
+    await user.click(await screen.findByRole("button", { name: "Restore code" }));
+
+    // Does not rewind yet; asks first naming the other chat.
+    expect(api.rewind).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Undo edits from Other chat/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Restore anyway" }));
+
+    expect(api.rewind).toHaveBeenCalledWith("s1", 3, "code", true);
+  });
+});

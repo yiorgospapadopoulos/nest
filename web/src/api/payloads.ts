@@ -234,6 +234,8 @@ export interface ReviewView {
   deletions: number;
   paths: string[];
   summary: string | null;
+  sharedPaths: string[];
+  heldBackPaths: string[];
 }
 
 export function reviewOf(approval: Approval): ReviewView {
@@ -244,6 +246,10 @@ export function reviewOf(approval: Approval): ReviewView {
     deletions: num(p.deletions),
     paths: list(p.paths).filter((path): path is string => typeof path === "string"),
     summary: str(p.summary),
+    sharedPaths: list(p.shared_paths).filter((path): path is string => typeof path === "string"),
+    heldBackPaths: list(p.held_back_paths).filter(
+      (path): path is string => typeof path === "string",
+    ),
   };
 }
 

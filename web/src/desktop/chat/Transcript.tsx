@@ -205,8 +205,12 @@ export function Transcript({
     [id, atRest, canRewind, lastMessage],
   );
 
-  const rewind = async (event: number, restore: Restore): Promise<boolean> => {
-    const done = await actions.rewind(id, event, restore);
+  const rewind = async (
+    event: number,
+    restore: Restore,
+    confirmShared = false,
+  ): Promise<boolean> => {
+    const done = await actions.rewind(id, event, restore, confirmShared);
     if (done === null) return false;
     if (done.text != null && restore !== "code") {
       fill({ text: done.text, files: asDraftFiles(done.attachments) });
@@ -407,7 +411,7 @@ export function Transcript({
           onClose={() => {
             setRewinding(null);
           }}
-          onRestore={(restore) => rewind(rewinding.event, restore)}
+          onRestore={(restore, confirmShared) => rewind(rewinding.event, restore, confirmShared)}
         />
       )}
       {ask}

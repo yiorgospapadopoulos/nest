@@ -229,6 +229,27 @@ public final class ApprovalsStore {
             && !loadingDiffs.contains(approval.sessionID)
     }
 
+    /// True when this review has at least one file Approve can commit (not all held back, B177.3).
+    public func hasCommittableFiles(_ approval: Approval, session: Session?) -> Bool {
+        guard session?.mode == .inPlace, let diff = diffs[approval.sessionID] else { return true }
+        return !diff.committablePaths(fallback: approval.review?.paths).isEmpty
+    }
+
+    /// Assigns a held-back shared file in an in-place review to a chat, or holds it back (B177.3).
+    @discardableResult
+    public func claimSharedFile(
+        for approval: Approval, path: String, ownerSessionID: String?, expectedOID: String? = nil
+    ) async throws -> SessionDiff {
+        let session = approval.sessionID
+        let updated = try await api.claimSharedFile(
+            session,
+            ClaimSharedFileRequest(
+                path: path, ownerSessionID: ownerSessionID, expectedOID: expectedOID))
+        diffs[session] = updated
+        loadedReviews[session] = approval.id
+        return updated
+    }
+
     /// The approve sheet's starting point for a review of this session.
     public func publishForm(for approval: Approval, session: Session?) -> PublishForm {
         PublishForm(approval: approval, session: session)
@@ -251,6 +272,9 @@ public final class ApprovalsStore {
         publishing[approval.sessionID] = progress
         progress.start()
         var request = form.request
+        if form.mode == .inPlace {
+            request.files = diff.committablePaths(fallback: form.files)
+        }
         request.expectedHead = diff.head?.commit
         request.expectedFingerprint = diff.fingerprint
         do {

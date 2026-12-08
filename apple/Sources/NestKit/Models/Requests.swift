@@ -287,6 +287,38 @@ struct RewindRequest: Encodable {
     /// The user message's event id.
     var message: Int
     var restore: RewindRestore
+    var confirmShared: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case message, restore
+        case confirmShared = "confirm_shared"
+    }
+}
+
+/// Body of `POST /api/sessions/{id}/shared-files` (B177.3).
+public struct ClaimSharedFileRequest: Encodable, Sendable, Hashable {
+    public var path: String
+    public var ownerSessionID: String?
+    public var expectedOID: String?
+
+    public init(path: String, ownerSessionID: String?, expectedOID: String? = nil) {
+        self.path = path
+        self.ownerSessionID = ownerSessionID
+        self.expectedOID = expectedOID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case ownerSessionID = "owner_session_id"
+        case expectedOID = "expected_oid"
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(path, forKey: .path)
+        try container.encode(ownerSessionID, forKey: .ownerSessionID)
+        try container.encodeIfPresent(expectedOID, forKey: .expectedOID)
+    }
 }
 
 struct ShellRequest: Encodable {

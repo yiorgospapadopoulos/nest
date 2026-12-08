@@ -62,6 +62,9 @@ _CHECK_IGNORE_HARDENED = tuple(option for option in HARDENED if option != "--lit
 logger = logging.getLogger(__name__)
 
 
+ABSENT_OID = "0" * 40
+
+
 @dataclass(frozen=True)
 class Change:
     path: str
@@ -69,6 +72,9 @@ class Change:
     status: str
     insertions: int = 0
     deletions: int = 0
+    # Blob OIDs before and after the change (`ABSENT_OID` when created or deleted; B177.3).
+    old_oid: str = ABSENT_OID
+    new_oid: str = ABSENT_OID
 
 
 @dataclass(frozen=True)
@@ -109,9 +115,45 @@ async def state(folder: Path) -> str:
 
 async def changed_since(folder: Path, commit: str) -> list[str]:
     """The paths that differ between `commit` and the work tree at `folder` now."""
+    return [change.path for change in await changed_details_since(folder, commit)]
+
+
+async def changed_details_since(folder: Path, commit: str) -> list[Change]:
+    """Each path that differs between `commit` and the work tree at `folder` now, with
+    its before and after blob OIDs (B177.3).
+    """
     git = await _Git.top_at(folder)
     found = await git.changes_since(commit, await git.commit_of_work_tree())
-    return [change.path for change in found.changes]
+    return found.changes
+
+
+async def head_commit(folder: Path) -> str:
+    """HEAD's full commit SHA at `folder`, or empty string when the branch has no commits."""
+    git = await _Git.at(folder)
+    try:
+        return (await git.run(["rev-parse", "--verify", "HEAD"])).strip()
+    except GitError:
+        return ""
+
+
+async def work_tree_oids(folder: Path, paths: Sequence[str]) -> dict[str, str]:
+    """The current git blob OID of each path in `folder` (`ABSENT_OID` when missing),
+    hashed the same way snapshots hash the work tree (B177.3).
+    """
+    if not paths:
+        return {}
+    git = await _Git.top_at(folder)
+    now = await git.commit_of_work_tree()
+    listing = await git.run(["ls-tree", "-r", "-z", now, "--", *paths])
+    found = dict.fromkeys(paths, ABSENT_OID)
+    for entry in listing.split("\0"):
+        if not entry:
+            continue
+        meta, _, path = entry.partition("\t")
+        parts = meta.split(" ")
+        if len(parts) >= 3 and path in found:
+            found[path] = parts[2]
+    return found
 
 
 async def changes(folder: Path, commit: str, only: Collection[str] | None = None) -> Changes:
@@ -365,22 +407,22 @@ class _Git:
 
     async def changes_since(self, before: str, now: str) -> Changes:
         diff = ["diff-tree", "-r", "-z", "--no-renames", "--no-ext-diff", "--no-textconv"]
-        statuses = _statuses(await self.run([*diff, "--raw", before, now]))
+        statuses = _statuses(await self.run([*diff, "--raw", "--no-abbrev", before, now]))
         counts = _counts(await self.run([*diff, "--numstat", before, now]))
         found = [
-            Change(path, status, *counts.get(path, (0, 0)))
-            for path, status in statuses.items()
+            Change(path, status, *counts.get(path, (0, 0)), old_oid=old_oid, new_oid=new_oid)
+            for path, (status, old_oid, new_oid) in statuses.items()
             if status != "G"
         ]
         return Changes(self.top, found)
 
 
-def _statuses(raw: str) -> dict[str, str]:
-    """`diff-tree --raw -z`: `:<mode> <mode> <sha> <sha> <status>\\0<path>\\0` per file;
-    submodules are marked `G` so they are left out.
+def _statuses(raw: str) -> dict[str, tuple[str, str, str]]:
+    """`diff-tree --raw --no-abbrev -z`: `:<mode> <mode> <sha> <sha> <status>\\0<path>\\0`
+    per file; submodules are marked `G` so they are left out.
     """
     parts = raw.split("\0")
-    found: dict[str, str] = {}
+    found: dict[str, tuple[str, str, str]] = {}
     index = 0
     while index + 1 < len(parts):
         header, path = parts[index], parts[index + 1]
@@ -389,7 +431,8 @@ def _statuses(raw: str) -> dict[str, str]:
             continue
         fields = header[1:].split(" ")
         gitlink = _GITLINK in (fields[0], fields[1])
-        found[path] = "G" if gitlink else fields[4][:1]
+        status = "G" if gitlink else fields[4][:1]
+        found[path] = (status, fields[2], fields[3])
     return found
 
 

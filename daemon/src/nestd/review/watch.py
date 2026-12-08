@@ -16,9 +16,10 @@ from pydantic import JsonValue
 
 from nestd.approvals.models import Approval, ApprovalKind, ApprovalStatus
 from nestd.approvals.queue import ApprovalQueue
-from nestd.review.diffs import session_diff
+from nestd.review.diffs import session_diff, session_diff_work
 from nestd.review.models import SessionDiff
 from nestd.review.scope import ReviewScope
+from nestd.review.shared import SharedFiles
 from nestd.sessions.models import Session
 from nestd.sessions.rules import require_cwd
 from nestd.tracking.service import Tracking
@@ -27,10 +28,17 @@ logger = logging.getLogger(__name__)
 
 
 class ReviewWatcher:
-    def __init__(self, approvals: ApprovalQueue, tracking: Tracking, scope: ReviewScope) -> None:
+    def __init__(
+        self,
+        approvals: ApprovalQueue,
+        tracking: Tracking,
+        scope: ReviewScope,
+        shared: SharedFiles | None = None,
+    ) -> None:
         self._approvals = approvals
         self._tracking = tracking
         self._scope = scope
+        self._shared = shared
         # Session id to the work's fingerprint when its turns started.
         self._starts: dict[str, str] = {}
 
@@ -118,7 +126,13 @@ class ReviewWatcher:
         """The work not committed yet, by Nest or by the agent (B58)."""
         try:
             cwd = require_cwd(session)
-            return await session_diff(cwd, only=await self._scope.paths(session, cwd))
+            only = await self._scope.paths(session, cwd)
+            if self._shared is None or session.mode != "in_place":
+                return await session_diff(cwd, only=only)
+            work = await session_diff_work(cwd, only=only, include_oids=True)
+            return await self._shared.annotate(
+                session, cwd, work.diff, work.work_oids, work.head_oids
+            )
         except Exception:
             # Whatever the tree holds, the turn still ends with its "finished" notice.
             logger.exception("could not diff session %s for review", session.id)
@@ -126,15 +140,26 @@ class ReviewWatcher:
 
 
 def _payload(diff: SessionDiff) -> dict[str, JsonValue]:
-    return {
+    shared_paths: list[JsonValue] = [f.path for f in diff.files if f.shared is not None]
+    held_back_paths: list[JsonValue] = [
+        f.path for f in diff.files if f.shared is not None and f.shared.held_back
+    ]
+    payload: dict[str, JsonValue] = {
         "base": diff.base,
         "files": diff.stats.files,
         "additions": diff.stats.additions,
         "deletions": diff.stats.deletions,
         "paths": [f.path for f in diff.files],
     }
+    if shared_paths:
+        payload["shared_paths"] = shared_paths
+        payload["held_back_paths"] = held_back_paths
+    return payload
 
 
 def _counts(payload: dict[str, JsonValue]) -> tuple[JsonValue, ...]:
     """What the review card shows of the work, its base aside."""
-    return tuple(payload.get(key) for key in ("files", "additions", "deletions", "paths"))
+    return tuple(
+        payload.get(key)
+        for key in ("files", "additions", "deletions", "paths", "shared_paths", "held_back_paths")
+    )

@@ -112,7 +112,7 @@ export function ReviewBar({ session }: { session: Session }) {
 function PendingReview({ approval, session }: { approval: Approval; session: Session }) {
   const review = useReview(approval, session);
   const [sheet, setSheet] = useState<"diff" | "publish" | "commit" | null>(null);
-  const { files, additions, deletions } = reviewOf(approval);
+  const { files, additions, deletions, heldBackPaths } = reviewOf(approval);
   const close = () => {
     setSheet(null);
   };
@@ -127,6 +127,11 @@ function PendingReview({ approval, session }: { approval: Approval; session: Ses
         {files === 1 ? "1 file changed" : `${String(files)} files changed`}
       </span>
       <DiffCounts added={additions} removed={deletions} />
+      {heldBackPaths.length > 0 && (
+        <span className="dc-dshared held">
+          {heldBackPaths.length === 1 ? "1 shared" : `${String(heldBackPaths.length)} shared`}
+        </span>
+      )}
       <span className="grow" />
       <Button
         title="See the changes and approve them"

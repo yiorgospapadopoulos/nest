@@ -149,12 +149,16 @@ public enum ApproveRefusal: String, Sendable {
     case lfsUnsupported = "lfs_unsupported"
     /// The changes differ from the review the user saw.
     case reviewChanged = "review_changed"
+    /// A shared file in an in-place review is still held back (B177.3).
+    case sharedFilesHeldBack = "shared_files_held_back"
 
     /// What to do, beyond the daemon's own words.
     public var hint: String? {
         switch self {
         case .headChanged: "The branch moved since you looked. Check the changes again."
         case .reviewChanged: "The changes were read again. Check them before approving."
+        case .sharedFilesHeldBack:
+            "Pick which chat takes each shared file, or commit only this chat's own files."
         default: nil
         }
     }

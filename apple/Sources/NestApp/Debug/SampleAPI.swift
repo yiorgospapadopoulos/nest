@@ -588,9 +588,9 @@
                 deletions: 4, restore: restore)
         }
 
-        func rewind(_ id: String, message: Int, restore: RewindRestore) async throws
-            -> RewindPreview
-        {
+        func rewind(
+            _ id: String, message: Int, restore: RewindRestore, confirmShared: Bool
+        ) async throws -> RewindPreview {
             RewindPreview(canRewind: true, restore: restore)
         }
 
@@ -724,6 +724,12 @@
         }
 
         /// Pushing fails, so snapshots show a failed step with git's output.
+        func claimSharedFile(
+            _ sessionID: String, _ request: ClaimSharedFileRequest
+        ) async throws -> SessionDiff {
+            try await diff(sessionID)
+        }
+
         func approve(_ sessionID: String, _ request: ApproveRequest) async throws -> Session {
             if let refusal = lock.withLock({ approveRefusal }) {
                 throw refusal

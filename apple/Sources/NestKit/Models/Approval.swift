@@ -197,4 +197,26 @@ public struct ReviewSummary: Decodable, Sendable, Hashable {
     public var paths: [String]
     /// The agent's last summary of the work.
     public var summary: String?
+    /// Paths shared with another in-place chat or the user (B177.3).
+    public var sharedPaths: [String]
+    /// Shared paths currently held back from Approve for this chat (B177.3).
+    public var heldBackPaths: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case base, files, additions, deletions, paths, summary
+        case sharedPaths = "shared_paths"
+        case heldBackPaths = "held_back_paths"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        base = try container.decodeIfPresent(String.self, forKey: .base)
+        files = try container.decode(Int.self, forKey: .files)
+        additions = try container.decode(Int.self, forKey: .additions)
+        deletions = try container.decode(Int.self, forKey: .deletions)
+        paths = try container.decode([String].self, forKey: .paths)
+        summary = try container.decodeIfPresent(String.self, forKey: .summary)
+        sharedPaths = try container.decodeIfPresent([String].self, forKey: .sharedPaths) ?? []
+        heldBackPaths = try container.decodeIfPresent([String].self, forKey: .heldBackPaths) ?? []
+    }
 }

@@ -33,6 +33,24 @@ public struct SessionDiff: Decodable, Sendable, Hashable {
         stats = try container.decode(DiffStats.self, forKey: .stats)
         fingerprint = try container.decodeIfPresent(String.self, forKey: .fingerprint)
     }
+
+    /// Files marked shared with another in-place chat or the user (B177.3).
+    public var sharedFiles: [FileDiff] {
+        files.filter { $0.shared != nil }
+    }
+
+    /// Shared files currently held back from Approve for this chat (B177.3).
+    public var heldBackFiles: [FileDiff] {
+        files.filter { $0.shared?.heldBack == true }
+    }
+
+    /// Paths in this diff that can be committed by this chat (excluding held-back shared files).
+    public func committablePaths(fallback: [String]? = nil) -> [String] {
+        if sharedFiles.isEmpty, let fallback {
+            return fallback
+        }
+        return files.filter { $0.shared?.heldBack != true }.map(\.path)
+    }
 }
 
 /// HEAD's commit and the branch it names, each nil when there is none.
@@ -57,6 +75,61 @@ public enum FileStatus: String, UnknownSafeEnum {
     case unknown
 }
 
+/// Another open in-place chat, or the user ("You"), that also edited a file (B177.3).
+public struct SharedFilePeer: Decodable, Sendable, Hashable {
+    public var sessionID: String?
+    public var title: String
+
+    public init(sessionID: String?, title: String) {
+        self.sessionID = sessionID
+        self.title = title
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case title
+        case sessionID = "session_id"
+    }
+
+    /// Formats peer names into readable prose ("Chat B", "Chat B and You").
+    public static func formatNames(_ peers: [SharedFilePeer]) -> String {
+        let names = peers.map(\.title)
+        switch names.count {
+        case 0: return "another chat"
+        case 1: return names[0]
+        case 2: return "\(names[0]) and \(names[1])"
+        default: return "\(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1])"
+        }
+    }
+}
+
+/// Shared-file state on an in-place review file (B177.3).
+public struct SharedFileInfo: Decodable, Sendable, Hashable {
+    public var others: [SharedFilePeer]
+    public var takenBy: String?
+    public var takenByTitle: String?
+    public var heldBack: Bool
+    public var contentOID: String
+
+    public init(
+        others: [SharedFilePeer], takenBy: String? = nil, takenByTitle: String? = nil,
+        heldBack: Bool = true, contentOID: String = ""
+    ) {
+        self.others = others
+        self.takenBy = takenBy
+        self.takenByTitle = takenByTitle
+        self.heldBack = heldBack
+        self.contentOID = contentOID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case others
+        case takenBy = "taken_by"
+        case takenByTitle = "taken_by_title"
+        case heldBack = "held_back"
+        case contentOID = "content_oid"
+    }
+}
+
 public struct FileDiff: Decodable, Sendable, Hashable, Identifiable {
     public var path: String
     /// The previous path of a renamed file.
@@ -70,6 +143,8 @@ public struct FileDiff: Decodable, Sendable, Hashable, Identifiable {
     public var hunks: [Hunk]
     /// Sent by daemons from B32 on; read through `isNestedRepository`.
     var nested: Bool?
+    /// Present when another in-place chat or the user also edited this file before commit (B177.3).
+    public var shared: SharedFileInfo?
 
     public var id: String { path }
 
@@ -80,7 +155,7 @@ public struct FileDiff: Decodable, Sendable, Hashable, Identifiable {
     public static let nestedRepositoryNote = "Nested repository, not committed"
 
     enum CodingKeys: String, CodingKey {
-        case path, status, additions, deletions, binary, truncated, hunks
+        case path, status, additions, deletions, binary, truncated, hunks, shared
         case oldPath = "old_path"
         case nested = "nested_repository"
     }

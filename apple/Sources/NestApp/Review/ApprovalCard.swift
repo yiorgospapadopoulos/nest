@@ -456,6 +456,23 @@ private struct ReviewBody: View {
                 }
                 .padding(.top, 8)
             }
+            if let heldBack = review?.heldBackPaths, !heldBack.isEmpty {
+                let count = heldBack.count
+                let allHeld = (review?.paths.count ?? 0) > 0 && count >= (review?.paths.count ?? 0)
+                Text(
+                    allHeld
+                        ? (count == 1
+                            ? "1 shared file held back: pick a chat in View changes or Approve."
+                            : "\(count) shared files held back: pick a chat in View changes or Approve.")
+                        : (count == 1
+                            ? "1 shared file held back from Approve."
+                            : "\(count) shared files held back from Approve.")
+                )
+                .font(.ui(TypeSize.meta))
+                .foregroundStyle(StatusTone.waiting.color)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
+            }
             ActionRow {
                 Button {
                     shell.showPublish(approval)

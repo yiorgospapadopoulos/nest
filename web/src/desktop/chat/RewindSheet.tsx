@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Restore } from "../../api/types.ts";
+import { formatPeerNames } from "../../screens/approvals/hooks.ts";
 import { useStore } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Button } from "../ui/controls.tsx";
@@ -25,7 +26,7 @@ interface Props {
   purpose: Purpose;
   onClose: () => void;
   // Rewinds as chosen; resolves once done (false when it failed).
-  onRestore: (restore: Restore) => Promise<boolean>;
+  onRestore: (restore: Restore, confirmShared?: boolean) => Promise<boolean>;
 }
 
 /**
@@ -38,6 +39,7 @@ export function RewindSheet({ sessionId, event, purpose, onClose, onRestore }: P
   const [code, setCode] = useState<Loaded>(undefined);
   const [talk, setTalk] = useState<Loaded>(undefined);
   const [picked, setPicked] = useState<Restore | null>(null);
+  const [confirmedShared, setConfirmedShared] = useState(false);
   const [restoring, setRestoring] = useState(false);
   useEffect(() => {
     let live = true;
@@ -56,10 +58,13 @@ export function RewindSheet({ sessionId, event, purpose, onClose, onRestore }: P
   const loading = code === undefined || talk === undefined;
   const selected = picked ?? (loading ? null : firstChoice(purpose, code, talk));
   const files = code != null && Array.isArray(code.files_changed) ? code.files_changed : [];
+  const sharedFiles = code?.shared_files ?? [];
+  const affectsShared = selected !== null && selected !== "conversation" && sharedFiles.length > 0;
+  const needsSharedConfirm = affectsShared && !confirmedShared;
   const confirm = () => {
-    if (selected === null) return;
+    if (selected === null || needsSharedConfirm) return;
     setRestoring(true);
-    void onRestore(selected).then((done) => {
+    void onRestore(selected, affectsShared).then((done) => {
       if (done) onClose();
       else setRestoring(false);
     });
@@ -118,6 +123,38 @@ export function RewindSheet({ sessionId, event, purpose, onClose, onRestore }: P
                   )}
                 </div>
               )}
+            {affectsShared && (
+              <div className="dc-rwwarn" role="alert">
+                <p className="dc-rwwarn-t">
+                  Restoring files would undo edits from{" "}
+                  {formatPeerNames(
+                    Array.from(
+                      new Map(
+                        sharedFiles
+                          .flatMap((f) => f.others)
+                          .map((peer) => [peer.session_id ?? "__you__", peer]),
+                      ).values(),
+                    ),
+                  )}
+                  :
+                </p>
+                {sharedFiles.map((item) => (
+                  <span key={item.path} className="dc-rwwarn-f">
+                    <code>{item.path}</code> ({formatPeerNames(item.others)})
+                  </span>
+                ))}
+                <label className="dc-rwwarn-ck">
+                  <input
+                    type="checkbox"
+                    checked={confirmedShared}
+                    onChange={(event) => {
+                      setConfirmedShared(event.target.checked);
+                    }}
+                  />
+                  <span>Restore anyway and undo those edits</span>
+                </label>
+              </div>
+            )}
             {selected !== null && <p className="dc-rwscope">{RESTORE_SCOPES[selected]}</p>}
           </>
         )}
@@ -125,7 +162,7 @@ export function RewindSheet({ sessionId, event, purpose, onClose, onRestore }: P
           <Button onClick={onClose}>Cancel</Button>
           <Button
             kind="destructive"
-            disabled={selected === null || restoring}
+            disabled={selected === null || restoring || needsSharedConfirm}
             data-autofocus
             onClick={confirm}
           >

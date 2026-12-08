@@ -325,3 +325,158 @@ import Testing
         #expect(progress.steps.isEmpty)
     }
 }
+
+@MainActor
+@Suite struct SharedFileTests {
+    @Test func decodesSharedFilesAndExcludesHeldBackPaths() {
+        let diff = Fixture.decode(
+            SessionDiff.self,
+            json: #"""
+                {
+                  "base": "abc123",
+                  "head": {"commit": "abc123", "branch": "main"},
+                  "fingerprint": "fp-1",
+                  "files": [
+                    {
+                      "path": "own.swift",
+                      "status": "modified",
+                      "additions": 2,
+                      "deletions": 0,
+                      "binary": false,
+                      "truncated": false,
+                      "hunks": []
+                    },
+                    {
+                      "path": "shared.swift",
+                      "status": "modified",
+                      "additions": 3,
+                      "deletions": 1,
+                      "binary": false,
+                      "truncated": false,
+                      "hunks": [],
+                      "shared": {
+                        "others": [{"session_id": "s2", "title": "Chat B"}, {"session_id": null, "title": "You"}],
+                        "taken_by": null,
+                        "taken_by_title": null,
+                        "held_back": true,
+                        "content_oid": "oid-1"
+                      }
+                    }
+                  ],
+                  "stats": {"files": 2, "additions": 5, "deletions": 1}
+                }
+                """#)
+        #expect(diff.sharedFiles.map(\.path) == ["shared.swift"])
+        #expect(diff.heldBackFiles.map(\.path) == ["shared.swift"])
+        #expect(diff.committablePaths(fallback: ["own.swift", "shared.swift"]) == ["own.swift"])
+        #expect(
+            SharedFilePeer.formatNames(diff.sharedFiles[0].shared?.others ?? []) == "Chat B and You"
+        )
+    }
+
+    @Test func inPlacePublishExcludesHeldBackSharedFilesAndClaimUpdatesDiff() async throws {
+        let api = FakeAPI()
+        let heldDiff = Fixture.decode(
+            SessionDiff.self,
+            json: #"""
+                {
+                  "base": "abc123",
+                  "head": {"commit": "abc123", "branch": "main"},
+                  "fingerprint": "fp-1",
+                  "files": [
+                    {
+                      "path": "shared.swift",
+                      "status": "modified",
+                      "additions": 1,
+                      "deletions": 0,
+                      "binary": false,
+                      "truncated": false,
+                      "hunks": [],
+                      "shared": {
+                        "others": [{"session_id": "s2", "title": "Chat B"}],
+                        "taken_by": null,
+                        "taken_by_title": null,
+                        "held_back": true,
+                        "content_oid": "oid-1"
+                      }
+                    }
+                  ],
+                  "stats": {"files": 1, "additions": 1, "deletions": 0}
+                }
+                """#)
+        let claimedDiff = Fixture.decode(
+            SessionDiff.self,
+            json: #"""
+                {
+                  "base": "abc123",
+                  "head": {"commit": "abc123", "branch": "main"},
+                  "fingerprint": "fp-2",
+                  "files": [
+                    {
+                      "path": "shared.swift",
+                      "status": "modified",
+                      "additions": 1,
+                      "deletions": 0,
+                      "binary": false,
+                      "truncated": false,
+                      "hunks": [],
+                      "shared": {
+                        "others": [{"session_id": "s2", "title": "Chat B"}],
+                        "taken_by": "s1",
+                        "taken_by_title": "Chat A",
+                        "held_back": false,
+                        "content_oid": "oid-1"
+                      }
+                    }
+                  ],
+                  "stats": {"files": 1, "additions": 1, "deletions": 0}
+                }
+                """#)
+        let approval = Fixture.decode(
+            Approval.self,
+            json: #"""
+                {
+                  "id": "ap-1",
+                  "session_id": "s1",
+                  "repo": "demo",
+                  "title": "Chat A",
+                  "kind": "review",
+                  "status": "pending",
+                  "created_at": "2026-12-08T10:00:00Z",
+                  "payload": {
+                    "summary": "Edited shared",
+                    "files": 1,
+                    "additions": 1,
+                    "deletions": 0,
+                    "paths": ["shared.swift"],
+                    "shared_paths": ["shared.swift"],
+                    "held_back_paths": ["shared.swift"]
+                  }
+                }
+                """#)
+        var session = Fixture.session("s1")
+        session.mode = .inPlace
+        api.set {
+            $0.diff = heldDiff
+            $0.sessions = [session]
+        }
+        let store = ApprovalsStore(api: api)
+        _ = try await store.loadDiff(for: approval)
+        #expect(!store.hasCommittableFiles(approval, session: session))
+        #expect(approval.review?.heldBackPaths == ["shared.swift"])
+
+        api.set { $0.diff = claimedDiff }
+        let updated = try await store.claimSharedFile(
+            for: approval, path: "shared.swift", ownerSessionID: "s1", expectedOID: "oid-1")
+        #expect(updated.heldBackFiles.isEmpty)
+        #expect(store.hasCommittableFiles(approval, session: session))
+        #expect(api.calls.contains("claimSharedFile s1 shared.swift owner=s1"))
+
+        let form = store.publishForm(for: approval, session: session)
+        _ = try await store.publish(approval, form)
+        #expect(
+            api.calls.contains {
+                $0.hasPrefix("approve s1 ") && $0.contains("files=[\"shared.swift\"]")
+            })
+    }
+}

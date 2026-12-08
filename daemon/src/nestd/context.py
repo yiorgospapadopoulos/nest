@@ -168,6 +168,7 @@ from nestd.review.actions import ReviewActions
 from nestd.review.publish import GitPublisher
 from nestd.review.recheck import ReviewRecheck
 from nestd.review.scope import ReviewScope
+from nestd.review.shared import SharedFiles
 from nestd.review.watch import ReviewWatcher
 from nestd.runs.blocks import PortBlocks
 from nestd.runs.listening import PortProbe
@@ -640,10 +641,11 @@ class AppContext:
         issues = IssueService(
             repo=repos.get, run=runner, clock=clock, cwd=paths.data_dir, chats=store.issue_chats
         )
-        review_scope = ReviewScope(store.changed_paths)
+        shared_files = SharedFiles(store)
+        review_scope = ReviewScope(store.changed_paths, shared=shared_files)
         reactions = SessionReactions(
             tracking,
-            ReviewWatcher(approvals, tracking, review_scope),
+            ReviewWatcher(approvals, tracking, review_scope, shared=shared_files),
             notifier,
             usage,
             connectors,
@@ -881,6 +883,9 @@ class AppContext:
             publisher=publisher,
             prs=monitor,
             scope=review_scope,
+            shared=shared_files,
+            recheck_repo=reactions.refs_moved,
+            refresh_review=reactions.refresh_review,
         )
         prs = PullRequests(
             sessions=sessions,

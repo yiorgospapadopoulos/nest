@@ -48,6 +48,43 @@ struct RewindSheet: View {
                 {
                     FileList(preview: files)
                 }
+                if !flow.sharedConflicts.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Shared files have edits from outside this chat")
+                            .font(.ui(TypeSize.ui, .medium))
+                            .foregroundStyle(StatusTone.waiting.color)
+                        Text("Restoring files here would undo uncommitted edits in:")
+                            .font(.ui(TypeSize.meta))
+                            .foregroundStyle(Palette.t2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ForEach(flow.sharedConflicts) { conflict in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(conflict.path)
+                                    .font(.mono(TypeSize.meta))
+                                    .foregroundStyle(Palette.link)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Text("(\(SharedFilePeer.formatNames(conflict.others)))")
+                                    .font(.ui(TypeSize.meta))
+                                    .foregroundStyle(Palette.t2)
+                            }
+                        }
+                        Toggle(
+                            "Undo those edits too",
+                            isOn: Binding(
+                                get: { flow.confirmedShared },
+                                set: { flow.confirmedShared = $0 })
+                        )
+                        .toggleStyle(.checkbox)
+                        .font(.ui(TypeSize.ui))
+                        .foregroundStyle(Palette.t1)
+                        .padding(.top, 2)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .softFill()
+                }
                 if let selected = flow.selected {
                     Text(selected.scope)
                         .font(.ui(TypeSize.meta))

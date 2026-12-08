@@ -1,6 +1,7 @@
 from pydantic import JsonValue
 
 from nestd.errors import ConflictError, InvalidInputError, NotFoundError
+from nestd.sessions.models import SharedRewindFile
 
 
 class SessionNotFoundError(NotFoundError):
@@ -53,6 +54,39 @@ class CannotRewindError(ConflictError):
 
     def payload(self) -> dict[str, JsonValue]:
         return {"detail": str(self), "code": self.code}
+
+
+class SharedRewindError(ConflictError):
+    """Restoring files would undo another chat's or the user's edit in a shared file (B177.3)."""
+
+    code = "shared_rewind"
+
+    def __init__(self, shared_files: list[SharedRewindFile]) -> None:
+        self.shared_files = shared_files
+        names = list(dict.fromkeys(peer.title for item in shared_files for peer in item.others))
+        paths = [item.path for item in shared_files]
+        who = _join_list(names)
+        files = _join_list(paths)
+        super().__init__(
+            f"Restoring {files} would also undo edits from {who}. Confirm to restore them anyway."
+        )
+
+    def payload(self) -> dict[str, JsonValue]:
+        return {
+            "detail": str(self),
+            "code": self.code,
+            "shared_files": [item.model_dump(mode="json") for item in self.shared_files],
+        }
+
+
+def _join_list(items: list[str]) -> str:
+    if not items:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return f"{items[0]} and {items[1]}"
+    return f"{', '.join(items[:-1])}, and {items[-1]}"
 
 
 class PixieChatError(ConflictError):

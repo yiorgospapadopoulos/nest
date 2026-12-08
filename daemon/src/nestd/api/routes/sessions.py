@@ -227,7 +227,13 @@ async def rewind(session_id: str, body: RewindRequest, ctx: Context) -> RewindRe
     reply's `text` and `attachments` going back to the composer; `both` does both. 409
     unless the chat is idle, `cannot_rewind` with the reason, or `pixie_chat`.
     """
-    return await ctx.sessions.rewind(session_id, body.message, dry_run=False, restore=body.restore)
+    return await ctx.sessions.rewind(
+        session_id,
+        body.message,
+        dry_run=False,
+        restore=body.restore,
+        confirm_shared=body.confirm_shared,
+    )
 
 
 @router.post("/{session_id}/fork", status_code=status.HTTP_201_CREATED)
