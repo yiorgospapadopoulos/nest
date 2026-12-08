@@ -51,7 +51,8 @@ from nestd.providers.acp_engines import (
     AcpEngine,
 )
 from nestd.providers.acp_process import AcpLaunch, AcpTransportFactory, spawn_acp
-from nestd.providers.base import EngineDetails, ModelOption, RunAccount
+from nestd.providers.acp_usage import USAGE_COMMANDS, ask_command
+from nestd.providers.base import EngineDetails, ModelOption, RunAccount, UsageInfo
 from nestd.providers.shell_env import ShellEnvSource
 from nestd.storage.db import Database
 from nestd.usage.store import first_account
@@ -382,6 +383,33 @@ class AcpEngineService:
                 "could not ask %s for its models: %s", self.engine.id, type(error).__name__
             )
             return None
+
+    async def usage(self) -> UsageInfo | None:
+        """The active account's plan windows from the engine's own usage command, which it
+        answers without a model turn. None while it is not installed or signed in, or
+        could not say; a failure is logged by its kind only.
+        """
+        command = USAGE_COMMANDS.get(self.engine.id)
+        if command is None or (await self.install.current()).state != "ready":
+            return None
+        account = await self._active()
+        auth_file = self.engine.auth_file
+        if auth_file is not None and not await self._logged_in(account, auth_file):
+            return None
+        folder = self.install.folder / PROBE_FOLDER
+        try:
+            launch = await self.launch(account)
+            launch = replace(launch, env={**launch.env, **self.engine.probe_env})
+            await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
+            reply = await ask_command(launch, folder, command.name, self._transport)
+        except AcpNotReadyError:
+            return None
+        except Exception as error:
+            logger.warning(
+                "could not ask %s for its usage: %s", self.engine.id, type(error).__name__
+            )
+            return None
+        return None if reply is None else command.parse(reply)
 
     async def _logged_in(self, account: RunAccount, auth_file: str) -> bool:
         """Whether the engine's login file for the account holds an entry, under the

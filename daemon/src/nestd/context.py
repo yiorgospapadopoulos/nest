@@ -927,6 +927,7 @@ class AppContext:
             account=lambda: active.prepare(CLAUDE_ACCOUNTS),
             other_codex=lambda: accounts.read_other_codex(),
             claude_signed_in=logins.claude,
+            engines={"antigravity": acp["antigravity"].usage},
         )
         accounts = Accounts(
             store=account_store,

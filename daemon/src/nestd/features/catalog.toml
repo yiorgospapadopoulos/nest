@@ -637,6 +637,15 @@ added = 2026-11-08
 block = "B142"
 
 [[features]]
+id = "more-engine-limits"
+group = "engines"
+name = "Limits of more engines"
+text = "An engine that can tell its plan's limits without using them gets a line in the usage meter, kept up to date like the others, with each of its model groups' limits next to the account's own."
+where = "Usage meter"
+added = 2026-12-08
+block = "B177"
+
+[[features]]
 id = "per-model-limits"
 group = "engines"
 name = "Per-model limits"
