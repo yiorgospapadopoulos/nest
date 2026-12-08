@@ -7,48 +7,74 @@ import SwiftUI
 struct PaneView: View {
     let chat: String
     @Environment(Shell.self) private var shell
+    @State private var sideChatOpen = false
 
     var body: some View {
+        let showSideChat =
+            sideChatOpen && !shell.isDraft(chat) && !shell.isClaudeChatPane(chat)
+            && shell.sessions.session(chat) != nil
         VStack(spacing: 0) {
-            PaneHeader(chat: chat)
+            PaneHeader(chat: chat, sideChatOpen: $sideChatOpen)
             Rectangle().fill(Palette.divider).frame(height: 1)
-            VStack(spacing: 0) {
-                if shell.isDraft(chat) {
-                    NewChatPlaceholder()
-                } else {
-                    // An inset rather than a row: the transcript keeps its size, and the open
-                    // lists cover it instead of pushing it.
-                    ChatTranscript(chat: chat)
-                        .safeAreaInset(edge: .bottom, spacing: 0) {
-                            if !shell.isClaudeChatPane(chat) {
-                                VStack(spacing: 0) {
-                                    if let down = shell.model.local.serverDown[chat] {
-                                        ServerDownCard(chat: chat, down: down)
-                                            .padding(.horizontal, 12)
-                                            .padding(.bottom, 6)
+            GeometryReader { geo in
+                let sideBySide = geo.size.width >= 560
+                HStack(spacing: 0) {
+                    if !showSideChat || sideBySide {
+                        VStack(spacing: 0) {
+                            if shell.isDraft(chat) {
+                                NewChatPlaceholder()
+                            } else {
+                                // An inset rather than a row: the transcript keeps its size, and the open
+                                // lists cover it instead of pushing it.
+                                ChatTranscript(chat: chat)
+                                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                                        if !shell.isClaudeChatPane(chat) {
+                                            VStack(spacing: 0) {
+                                                if let down = shell.model.local.serverDown[chat] {
+                                                    ServerDownCard(chat: chat, down: down)
+                                                        .padding(.horizontal, 12)
+                                                        .padding(.bottom, 6)
+                                                }
+                                                BackgroundBar(chat: chat)
+                                                PendingReviewBar(chat: chat)
+                                                LimitPauseBar(chat: chat)
+                                                AutopilotBar(chat: chat)
+                                            }
+                                        }
                                     }
-                                    BackgroundBar(chat: chat)
-                                    PendingReviewBar(chat: chat)
-                                    LimitPauseBar(chat: chat)
-                                    AutopilotBar(chat: chat)
-                                }
+                            }
+                            if shell.isClaudeChatPane(chat) {
+                                ContinueBar(pane: chat)
+                            } else {
+                                Composer(chat: chat)
                             }
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // A file dropped anywhere on the chat is attached to its message (B144).
+                        .onDrop(
+                            of: shell.isClaudeChatPane(chat) ? [] : Composer.dropTypes,
+                            isTargeted: nil
+                        ) { providers in
+                            Composer.attach(providers, to: chat, shell: shell)
+                            return true
+                        }
+                    }
+                    if showSideChat {
+                        SideChatDrawer(chat: chat, showDivider: sideBySide) {
+                            sideChatOpen = false
+                        }
+                        .frame(
+                            width: sideBySide
+                                ? min(360, max(260, geo.size.width * 0.4)) : geo.size.width
+                        )
+                        .frame(maxHeight: .infinity)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
                 }
-                if shell.isClaudeChatPane(chat) {
-                    ContinueBar(pane: chat)
-                } else {
-                    Composer(chat: chat)
-                }
-            }
-            // A file dropped anywhere on the chat is attached to its message (B144).
-            .onDrop(of: shell.isClaudeChatPane(chat) ? [] : Composer.dropTypes, isTargeted: nil) {
-                providers in
-                Composer.attach(providers, to: chat, shell: shell)
-                return true
             }
             .modifier(PaneBodyDim())
         }
+        .onChange(of: chat) { _, _ in sideChatOpen = false }
         .modifier(PaneChrome(pane: chat))
     }
 }
@@ -143,7 +169,9 @@ enum PaneColors {
 /// Stuck, the Run control (B108), maximize and close (B60). Drag it to swap panes.
 private struct PaneHeader: View {
     let chat: String
+    @Binding var sideChatOpen: Bool
     @Environment(Shell.self) private var shell
+    @Environment(\.accentColors) private var accent
     @Environment(\.paneFit) private var fit
 
     var body: some View {
@@ -214,6 +242,29 @@ private struct PaneHeader: View {
                 StuckBadge(flag: stuck)
             }
             if session != nil {
+                Button {
+                    withAnimation(.smooth(duration: 0.18)) { sideChatOpen.toggle() }
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "bubble.left.and.bubble.right")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(sideChatOpen ? Palette.t1 : Palette.t2)
+                            .frame(width: 22, height: 20)
+                            .background(
+                                RoundedRectangle.rounded(Radius.button)
+                                    .fill(sideChatOpen ? Palette.selection : Color.clear)
+                            )
+                        if shell.model.sideChats.isActive(chat) {
+                            Circle()
+                                .fill(accent.fill)
+                                .frame(width: 5, height: 5)
+                                .offset(x: -2, y: 2)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .help("Open side chat: ask with this chat's context without adding to the thread")
+                .accessibilityLabel("Side chat")
                 RunControlView(chat: chat)
             }
             PaneButtons(pane: chat)
