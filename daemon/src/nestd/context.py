@@ -179,6 +179,7 @@ from nestd.sessions.manager import SessionManager
 from nestd.sessions.merged_worktrees import MergedWorktrees
 from nestd.sessions.models import Session
 from nestd.sessions.queue import MessageQueue
+from nestd.sessions.side_chat import SideChatManager
 from nestd.sessions.store import SessionStore
 from nestd.sessions.turns import PLAIN_FOLDER_PROMPT
 from nestd.storage.archiver import ChatArchiver
@@ -224,6 +225,7 @@ class AppContext:
     fetcher: RepoFetcher
     attachments: AttachmentStore
     sessions: SessionManager
+    side_chats: SideChatManager
     approvals: ApprovalQueue
     tracking: Tracking
     reactions: SessionReactions
@@ -734,6 +736,7 @@ class AppContext:
             weekly_used=partial(weekly_used, usage),
             can_push=can_push,
         )
+        side_chats = SideChatManager(sessions=sessions, bus=bus, clock=clock, local=local)
         call_runs: PixieCallRuns = PixieCallRuns(
             pixies=pixie_store,
             sessions=sessions,
@@ -1063,6 +1066,7 @@ class AppContext:
             repos=repos,
             attachments=attachments,
             sessions=sessions,
+            side_chats=side_chats,
             approvals=approvals,
             tracking=tracking,
             reactions=reactions,

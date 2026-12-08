@@ -142,6 +142,7 @@ def create_app(ctx: AppContext, *, restart: Restarter, loops: bool = True) -> Fa
             await ctx.merged_worktrees.stop()
             await ctx.branch_watch.stop()
             await ctx.claude_chats.stop()
+            await ctx.side_chats.shutdown()
             await ctx.sessions.shutdown()
             await ctx.guides.shutdown()
             ctx.reactions.shutdown()
