@@ -2,6 +2,7 @@ import type { Api } from "../api/client.ts";
 import { UPDATES_CHANGED } from "../api/events.ts";
 import { updatesOf } from "../api/payloads.ts";
 import type { EngineUpdates, NestEvent } from "../api/types.ts";
+import { page } from "./page.ts";
 import type { Action, Toast, UpdatesState } from "./state.ts";
 
 interface Tools {
@@ -43,7 +44,7 @@ export function updateActions(
     put({ restarting: kind });
     const result = await restartAndWait(call);
     if (result === "back") {
-      window.location.reload();
+      page.reload();
       return;
     }
     put({ restarting: null });

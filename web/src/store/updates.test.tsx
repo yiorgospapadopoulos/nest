@@ -7,6 +7,7 @@ import { fakeApi } from "../test/fakeApi.ts";
 import { engineUpdates, session } from "../test/fixtures.ts";
 import { renderApp } from "../test/render.tsx";
 import { RESTART_POLL_MS, RESTART_POLLS } from "./actions.ts";
+import { page } from "./page.ts";
 
 const READY = engineUpdates({
   state: "ready",
@@ -33,12 +34,12 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** Clicks with fake timers, so the waits between the daemon's checks are in the test's hands. */
 async function clickWithTimers(button: HTMLElement) {
-  const reload = vi.fn();
-  vi.stubGlobal("location", { pathname: window.location.pathname, reload });
+  const reload = vi.spyOn(page, "reload").mockReturnValue(undefined);
   vi.useFakeTimers();
   fireEvent.click(button);
   await act(async () => {

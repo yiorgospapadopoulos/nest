@@ -8,6 +8,7 @@ import { accountWindow, engineAccount } from "../../test/accounts.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
 import { configurationPage, connector, engineSection, usagePeriod } from "../../test/fixtures.ts";
 import { memoryStorage, renderApp } from "../../test/render.tsx";
+import { page } from "../../store/page.ts";
 import { openSettings } from "../../test/settings.ts";
 
 // Each section's page; the usage meters are on Usage, the connectors in Claude's part of
@@ -601,6 +602,7 @@ describe("restart", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   const restartButton = () => screen.getByRole("button", { name: /^Restart/ });
@@ -617,8 +619,7 @@ describe("restart", () => {
   async function confirmRestart(user: Awaited<ReturnType<typeof openGeneral>>["user"]) {
     await user.click(restartButton());
     const dialog = screen.getByRole("alertdialog", { name: "Restart Nest?" });
-    const reload = vi.fn();
-    vi.stubGlobal("location", { pathname: window.location.pathname, reload });
+    const reload = vi.spyOn(page, "reload").mockReturnValue(undefined);
     vi.useFakeTimers();
     fireEvent.click(within(dialog).getByRole("button", { name: "Restart" }));
     await act(async () => {

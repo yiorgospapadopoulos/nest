@@ -24,6 +24,10 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Each file in its own VM context on a worker's one jsdom set-up: building jsdom per
+    // file was a third of the run (B177.0.1). Storage, the document and globals start clean
+    // in every file, as before.
+    pool: "vmThreads",
     setupFiles: ["./src/test/setup.ts"],
     coverage: {
       provider: "v8",
