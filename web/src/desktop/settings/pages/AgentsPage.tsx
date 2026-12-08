@@ -1,4 +1,9 @@
-import type { AgentDefaults, SessionMode, StuckSettings } from "../../../api/types.ts";
+import type {
+  AgentDefaults,
+  LimitSettings,
+  SessionMode,
+  StuckSettings,
+} from "../../../api/types.ts";
 import {
   CLAUDE,
   effortAfterSwitching,
@@ -15,6 +20,13 @@ import {
   effortLabel,
   PERMISSIONS,
 } from "../../../screens/chat/options.ts";
+import {
+  STARTED_CHATS_CHOICES,
+  STARTED_CHATS_HELP,
+  STARTED_CHATS_TITLE,
+  startedChatsLabel,
+  withCurrent,
+} from "../../../screens/settings/choices.ts";
 import { Segmented } from "../../ui/controls.tsx";
 import type { MenuEntry } from "../../ui/menuItems.ts";
 import { choiceItems } from "../parts1/choices.ts";
@@ -176,7 +188,36 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
           }}
         />
       </SettingsRow>
+      <StartedChatsRow limits={state.settings.limits} />
     </SettingsSection>
+  );
+}
+
+/** How many chats one chat may have working at once (B177.8.1); 0 is off. */
+function StartedChatsRow({ limits }: { limits: LimitSettings | null }) {
+  const { actions } = useStore();
+  const value = limits?.max_spawned_chats ?? 0;
+  return (
+    <SettingsRow label={STARTED_CHATS_TITLE} help={STARTED_CHATS_HELP}>
+      <Dropdown
+        label={STARTED_CHATS_TITLE}
+        title={limits === null ? "-" : startedChatsLabel(value)}
+        width={130}
+        disabled={limits === null}
+        items={() =>
+          choiceItems(
+            withCurrent(STARTED_CHATS_CHOICES, value),
+            value,
+            startedChatsLabel,
+            (count) => {
+              if (limits !== null) {
+                void actions.saveSection("limits", { ...limits, max_spawned_chats: count }, limits);
+              }
+            },
+          )
+        }
+      />
+    </SettingsRow>
   );
 }
 

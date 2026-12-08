@@ -24,7 +24,7 @@ beforeAll(() => {
 describe("Pixies and subagents can push", () => {
   it("shows the saved value and saves a change", async () => {
     const api = fakeApi();
-    api.limitSettings.mockResolvedValue({ can_push: true });
+    api.limitSettings.mockResolvedValue({ can_push: true, max_spawned_chats: 4 });
     const storage = memoryStorage();
     render(
       <DesktopApp
@@ -45,7 +45,10 @@ describe("Pixies and subagents can push", () => {
     });
     fireEvent.click(toggle());
 
-    expect(api.saveLimitSettings).toHaveBeenLastCalledWith({ can_push: false });
+    expect(api.saveLimitSettings).toHaveBeenLastCalledWith({
+      can_push: false,
+      max_spawned_chats: 4,
+    });
     await waitFor(() => {
       expect(toggle()).not.toBeChecked();
     });
