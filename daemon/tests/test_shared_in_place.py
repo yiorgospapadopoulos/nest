@@ -1,4 +1,8 @@
-"""B177.3: several in-place chats (or a chat and the user) editing the same file safely."""
+"""B177.3, B177.3.1: several in-place chats (or a chat and the user) in one folder.
+
+Whose a file is comes from what each chat's engine reported editing; a change no engine
+reported is shared only when more than one chat's turn was running.
+"""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -9,12 +13,13 @@ import httpx
 import pytest
 
 from nestd.events import types
+from nestd.providers.base import ToolUseBlock
 from tests.api_client import Api, running_api
 from tests.async_support import until
-from tests.fake_provider import FakeRun, Turn, edit, reply
+from tests.fake_provider import FakeRun, Turn, reply
 from tests.fakes import FakeClock, FakeSecretStore
 from tests.git_support import git, init_repo, with_origin
-from tests.test_api_sessions import create, notified, reach
+from tests.test_api_sessions import create, reach
 
 APPROVE = {"commit_message": "Commit work", "open_pr": False, "push": False}
 
@@ -28,12 +33,65 @@ async def api(tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore) -> Asy
         yield running
 
 
+def edits(
+    files: dict[str, str],
+    *,
+    reported: bool = True,
+    started: asyncio.Event | None = None,
+    release: asyncio.Event | None = None,
+    then: Turn | None = None,
+) -> Turn:
+    """A turn that writes `files`, reported as the engine's own Write calls unless
+    `reported` is false (a shell command's), then waits for `release` when given.
+    """
+    finish = then or reply("Done.")
+
+    async def turn(run: FakeRun) -> None:
+        cwd = Path(run.spec.cwd)
+        blocks: list[ToolUseBlock] = []
+        for name, content in files.items():
+            path = cwd / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            blocks.append(
+                ToolUseBlock(
+                    id=f"write-{name}",
+                    name="Write",
+                    input={"file_path": str(path), "content": content},
+                )
+            )
+        if reported:
+            await run.sink.message(list(blocks), None)
+        if started is not None:
+            started.set()
+        if release is not None:
+            await release.wait()
+        await finish(run)
+
+    return turn
+
+
+def gated(started: asyncio.Event, release: asyncio.Event, then: Turn) -> Turn:
+    """A turn that signals `started`, waits for `release`, then does `then`."""
+
+    async def turn(run: FakeRun) -> None:
+        started.set()
+        await release.wait()
+        await then(run)
+
+    return turn
+
+
 async def approve(api: Api, session_id: str, body: dict[str, Any]) -> httpx.Response:
     if "expected_fingerprint" not in body:
         diff = await api.http.get(f"/api/sessions/{session_id}/diff")
-        fingerprint = diff.json()["fingerprint"] if diff.status_code == 200 else ""
-        body = {**body, "expected_fingerprint": fingerprint}
+        body = {**body, "expected_fingerprint": diff.json()["fingerprint"]}
     return await api.http.post(f"/api/sessions/{session_id}/approve", json=body)
+
+
+async def files_of(api: Api, session_id: str) -> dict[str, Any]:
+    diff = (await api.http.get(f"/api/sessions/{session_id}/diff")).json()
+    return {f["path"]: f for f in diff["files"]}
 
 
 async def first_user_message(api: Api, session_id: str) -> int:
@@ -41,365 +99,373 @@ async def first_user_message(api: Api, session_id: str) -> int:
     return next(e["id"] for e in events if e["type"] == types.SESSION_USER_MESSAGE)
 
 
-async def wait_turns(api: Api, session_id: str, count: int) -> None:
-    async def done() -> bool:
-        events = (await api.http.get(f"/api/sessions/{session_id}/events")).json()
-        return sum(1 for e in events if e["type"] == types.SESSION_RESULT) >= count
-
-    await until(done)
-    await reach(api, session_id, "idle")
-
-
 async def pending_review(api: Api, session_id: str) -> dict[str, Any] | None:
     items = (await api.http.get("/api/approvals", params={"status": "pending"})).json()
     return next((a for a in items if a["session_id"] == session_id and a["kind"] == "review"), None)
 
 
-def gated_edit(
-    files: dict[str, str],
-    started: asyncio.Event,
-    release: asyncio.Event,
-    then: Turn | None = None,
-) -> Turn:
-    """A turn that writes `files`, signals `started`, waits for `release`, then finishes."""
-    finish = then or reply("Done.")
-
-    async def turn(run: FakeRun) -> None:
-        cwd = Path(run.spec.cwd)
-        for rel, content in files.items():
-            path = cwd / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-        started.set()
-        await release.wait()
-        await finish(run)
-
-    return turn
+async def review_notices(api: Api, session_id: str) -> int:
+    events = (await api.http.get(f"/api/sessions/{session_id}/events")).json()
+    return sum(
+        1 for e in events if e["type"] == types.NOTIFY and e["payload"]["kind"] == "review_ready"
+    )
 
 
-def shell_edit(command: str, then: Turn | None = None) -> Turn:
-    """A turn that edits files through a shell command rather than a direct file write."""
-    finish = then or reply("Done.")
-
-    async def turn(run: FakeRun) -> None:
-        proc = await asyncio.create_subprocess_exec(
-            "/bin/sh", "-c", command, cwd=Path(run.spec.cwd)
-        )
-        assert await proc.wait() == 0
-        await finish(run)
-
-    return turn
+async def held_back(api: Api, session_id: str) -> list[str]:
+    review = await pending_review(api, session_id)
+    return [] if review is None else review["payload"].get("held_back_paths", [])
 
 
-async def test_overlapping_in_place_turns_mark_shared_and_hold_back_until_picked(
+def chats(peers: list[dict[str, Any]]) -> list[str | None]:
+    return [peer["session_id"] for peer in peers]
+
+
+async def two_at_once(api: Api, first: Turn, second: Turn) -> tuple[str, str, asyncio.Event]:
+    """Chat A runs `first` until released; chat B runs `second` meanwhile, to its end."""
+    started, release = asyncio.Event(), asyncio.Event()
+    api.provider.script(gated(started, release, first), second)
+    chat_a = str((await create(api, mode="in_place", prompt="Chat A"))["id"])
+    await started.wait()
+    chat_b = str((await create(api, mode="in_place", prompt="Chat B"))["id"])
+    await reach(api, chat_b, "idle", results=1)
+    return chat_a, chat_b, release
+
+
+async def test_two_chats_at_once_on_different_files_each_approve_their_own(api: Api) -> None:
+    repo = api.ctx.repos.get("repo").path
+    chat_a, chat_b, release = await two_at_once(
+        api, edits({"only_a.txt": "a\n"}), edits({"only_b.txt": "b\n"})
+    )
+    release.set()
+    await reach(api, chat_a, "idle", results=1)
+
+    files_a, files_b = await files_of(api, chat_a), await files_of(api, chat_b)
+    assert list(files_a) == ["only_a.txt"]
+    assert list(files_b) == ["only_b.txt"]
+    assert files_a["only_a.txt"]["shared"] is None
+    assert files_b["only_b.txt"]["shared"] is None
+
+    assert (await approve(api, chat_a, {**APPROVE, "files": ["only_a.txt"]})).status_code == 200
+    assert (await approve(api, chat_b, {**APPROVE, "files": ["only_b.txt"]})).status_code == 200
+    assert git(repo, "show", "HEAD~1:only_a.txt") == "a\n"
+    assert git(repo, "show", "HEAD:only_b.txt") == "b\n"
+
+
+async def test_the_same_file_is_held_back_and_one_pick_updates_the_reviews_in_place(
     api: Api,
 ) -> None:
     repo = api.ctx.repos.get("repo").path
-    a_started = asyncio.Event()
-    a_release = asyncio.Event()
-
-    api.provider.script(
-        gated_edit({"shared.txt": "from A\n", "only_a.txt": "a\n"}, a_started, a_release),
-        edit({"shared.txt": "from A and B\n"}, reply("Done B.")),
+    chat_a, chat_b, release = await two_at_once(
+        api,
+        edits({"shared.txt": "from A\n", "only_a.txt": "a\n"}),
+        edits({"shared.txt": "from B\n"}),
     )
+    release.set()
+    await reach(api, chat_a, "idle", results=1)
 
-    chat_a = str((await create(api, mode="in_place", prompt="Chat A work"))["id"])
-    await a_started.wait()
-    chat_b = str((await create(api, mode="in_place", prompt="Chat B work"))["id"])
-    await reach(api, chat_b, "idle")
-    a_release.set()
-    await reach(api, chat_a, "idle")
-    await notified(api, chat_a, "review_ready")
-    await notified(api, chat_b, "review_ready")
+    async def both_held() -> bool:
+        return await held_back(api, chat_a) == ["shared.txt"] and await held_back(api, chat_b) == [
+            "shared.txt"
+        ]
 
-    # Chat B also edits its own file in a non-overlapping turn.
-    api.provider.script(edit({"only_b.txt": "b\n"}, reply("Own file B.")))
-    await api.http.post(f"/api/sessions/{chat_b}/messages", json={"text": "add own file"})
-    await wait_turns(api, chat_b, 2)
-
-    async def both_marked_shared() -> bool:
-        return await _has_shared_payload(api, chat_a, "shared.txt") and await _has_shared_payload(
-            api, chat_b, "shared.txt"
-        )
-
-    await until(both_marked_shared)
-
-    diff_a = (await api.http.get(f"/api/sessions/{chat_a}/diff")).json()
-    diff_b = (await api.http.get(f"/api/sessions/{chat_b}/diff")).json()
-    file_a = {f["path"]: f for f in diff_a["files"]}
-    file_b = {f["path"]: f for f in diff_b["files"]}
-
-    assert file_a["only_a.txt"]["shared"] is None
-    assert file_b["only_b.txt"]["shared"] is None
-    assert file_a["shared.txt"]["shared"]["held_back"] is True
-    assert file_a["shared.txt"]["shared"]["taken_by"] is None
-    assert [p["session_id"] for p in file_a["shared.txt"]["shared"]["others"]] == [chat_b]
-    assert file_b["shared.txt"]["shared"]["held_back"] is True
-    assert [p["session_id"] for p in file_b["shared.txt"]["shared"]["others"]] == [chat_a]
-
-    # Neither Approve can commit shared.txt while it is held back.
-    refused_a = await approve(api, chat_a, {**APPROVE, "files": ["only_a.txt", "shared.txt"]})
-    assert refused_a.status_code == 409
-    assert refused_a.json()["code"] == "shared_files_held_back"
-    assert refused_a.json()["paths"] == ["shared.txt"]
-
-    refused_b = await approve(api, chat_b, {**APPROVE, "files": ["shared.txt"]})
-    assert refused_b.status_code == 409
-    assert refused_b.json()["code"] == "shared_files_held_back"
-
-    # Chat A's own file commits normally while shared.txt stays held back in the tree.
-    own_ok = await approve(api, chat_a, {**APPROVE, "files": ["only_a.txt"]})
-    assert own_ok.status_code == 200, own_ok.text
-    assert git(repo, "show", "HEAD:only_a.txt") == "a\n"
-    assert (repo / "shared.txt").read_text(encoding="utf-8") == "from A and B\n"
-    # Chat A keeps a pending review for the still-unassigned shared file.
-    await until(lambda: _has_shared_payload(api, chat_a, "shared.txt"))
-
-    # Picking Chat B unlocks shared.txt for Chat B and keeps it held back for Chat A.
-    picked = await api.http.post(
-        f"/api/sessions/{chat_a}/shared-files",
-        json={"path": "shared.txt", "owner_session_id": chat_b},
-    )
-    assert picked.status_code == 200, picked.text
-    picked_file_a = {f["path"]: f for f in picked.json()["files"]}["shared.txt"]
-    assert picked_file_a["shared"]["taken_by"] == chat_b
-    assert picked_file_a["shared"]["held_back"] is True
-
-    diff_b_after = (await api.http.get(f"/api/sessions/{chat_b}/diff")).json()
-    file_b_after = {f["path"]: f for f in diff_b_after["files"]}["shared.txt"]
-    assert file_b_after["shared"]["taken_by"] == chat_b
-    assert file_b_after["shared"]["held_back"] is False
-
-    # Chat A still cannot commit shared.txt, while Chat B commits both only_b.txt and shared.txt.
-    still_refused = await approve(api, chat_a, {**APPROVE, "files": ["shared.txt"]})
-    assert still_refused.status_code == 409
-    assert still_refused.json()["code"] == "shared_files_held_back"
-
-    approved_b = await approve(api, chat_b, {**APPROVE, "files": ["only_b.txt", "shared.txt"]})
-    assert approved_b.status_code == 200, approved_b.text
-    assert git(repo, "show", "HEAD:only_b.txt") == "b\n"
-    assert git(repo, "show", "HEAD:shared.txt") == "from A and B\n"
-    await until(lambda: _no_pending_review(api, chat_a))
-
-
-async def test_sequential_uncommitted_edits_and_later_edit_invalidating_claim(api: Api) -> None:
-    api.provider.script(
-        edit({"shared.txt": "v1\n"}, reply("First.")),
-        edit({"shared.txt": "v2\n"}, reply("Second.")),
-    )
-
-    chat_a = str((await create(api, mode="in_place", prompt="Chat A"))["id"])
-    await reach(api, chat_a, "idle")
-    diff_a_solo = (await api.http.get(f"/api/sessions/{chat_a}/diff")).json()
-    assert diff_a_solo["files"][0]["shared"] is None
-
-    chat_b = str((await create(api, mode="in_place", prompt="Chat B"))["id"])
-    await reach(api, chat_b, "idle")
-    await until(lambda: _has_shared_payload(api, chat_a, "shared.txt"))
-
-    # Claim shared.txt for Chat A.
-    claim = await api.http.post(
-        f"/api/sessions/{chat_a}/shared-files",
-        json={"path": "shared.txt", "owner_session_id": chat_a},
-    )
-    assert claim.status_code == 200
-    assert claim.json()["files"][0]["shared"]["held_back"] is False
-
-    # Chat B edits shared.txt again -> content changes, invalidating the previous claim.
-    api.provider.script(edit({"shared.txt": "v3\n"}, reply("Third.")))
-    await api.http.post(f"/api/sessions/{chat_b}/messages", json={"text": "update again"})
-    await wait_turns(api, chat_b, 2)
-
-    diff_a_after = (await api.http.get(f"/api/sessions/{chat_a}/diff")).json()
-    assert diff_a_after["files"][0]["shared"]["taken_by"] is None
-    assert diff_a_after["files"][0]["shared"]["held_back"] is True
-
-
-async def test_user_edit_alongside_in_place_chat_marks_file_shared_with_you(api: Api) -> None:
-    repo = api.ctx.repos.get("repo").path
-
-    # 1. Pre-existing user edit before the chat's turn.
-    (repo / "README.md").write_text("user before\n", encoding="utf-8")
-    api.provider.script(edit({"README.md": "user before + agent\n"}, reply("Updated.")))
-    chat = str((await create(api, mode="in_place", prompt="Edit readme"))["id"])
-    await reach(api, chat, "idle")
-
-    diff = (await api.http.get(f"/api/sessions/{chat}/diff")).json()
-    readme = {f["path"]: f for f in diff["files"]}["README.md"]
-    assert readme["shared"]["held_back"] is True
-    assert readme["shared"]["others"] == [{"session_id": None, "title": "You"}]
-
-    # Refused until the user picks this chat.
-    refused = await approve(api, chat, {**APPROVE, "files": ["README.md"]})
+    await until(both_held)
+    shared_a = (await files_of(api, chat_a))["shared.txt"]["shared"]
+    assert chats(shared_a["others"]) == [chat_b]
+    assert (await files_of(api, chat_a))["only_a.txt"]["shared"] is None
+    refused = await approve(api, chat_a, {**APPROVE, "files": ["shared.txt"]})
     assert refused.status_code == 409
     assert refused.json()["code"] == "shared_files_held_back"
 
-    claimed = await api.http.post(
-        f"/api/sessions/{chat}/shared-files",
-        json={"path": "README.md", "owner_session_id": chat},
+    review_a, review_b = await pending_review(api, chat_a), await pending_review(api, chat_b)
+    notices_a, notices_b = await review_notices(api, chat_a), await review_notices(api, chat_b)
+    picked = await api.http.post(
+        f"/api/sessions/{chat_a}/shared-files",
+        json={
+            "path": "shared.txt",
+            "owner_session_id": chat_b,
+            "expected_oid": shared_a["content_oid"],
+        },
     )
-    assert claimed.status_code == 200
-    assert claimed.json()["files"][0]["shared"]["held_back"] is False
+    assert picked.status_code == 200, picked.text
+    after = {f["path"]: f for f in picked.json()["files"]}["shared.txt"]["shared"]
+    assert after["taken_by"] == chat_b
 
-    # 2. User edits the file again after the claim -> invalidated and held back again.
-    (repo / "README.md").write_text("user after\n", encoding="utf-8")
-    diff2 = (await api.http.get(f"/api/sessions/{chat}/diff")).json()
-    readme2 = {f["path"]: f for f in diff2["files"]}["README.md"]
-    assert readme2["shared"]["others"] == [{"session_id": None, "title": "You"}]
-    assert readme2["shared"]["held_back"] is True
+    # The same reviews, said again: no new review, no new notification.
+    await until(lambda: _held_back_is(api, chat_b, []))
+    await until(lambda: _held_back_is(api, chat_a, []))
+    assert (await pending_review(api, chat_a) or {})["id"] == (review_a or {})["id"]
+    assert (await pending_review(api, chat_b) or {})["id"] == (review_b or {})["id"]
+    assert await review_notices(api, chat_a) == notices_a
+    assert await review_notices(api, chat_b) == notices_b
 
-    # Re-claiming allows commit.
-    claimed2 = await api.http.post(
-        f"/api/sessions/{chat}/shared-files",
-        json={"path": "README.md", "owner_session_id": chat},
-    )
-    assert claimed2.status_code == 200
-    ok = await approve(api, chat, {**APPROVE, "files": ["README.md"]})
-    assert ok.status_code == 200, ok.text
-    assert git(repo, "show", "HEAD:README.md") == "user after\n"
-
-
-async def test_shell_command_edits_count_the_same_as_direct_edits(api: Api) -> None:
-    api.provider.script(
-        shell_edit("printf 'shell A\\n' > shared.txt"),
-        shell_edit("printf 'shell B\\n' >> shared.txt"),
-    )
-
-    chat_a = str((await create(api, mode="in_place", prompt="Shell A"))["id"])
-    await reach(api, chat_a, "idle")
-    chat_b = str((await create(api, mode="in_place", prompt="Shell B"))["id"])
-    await reach(api, chat_b, "idle")
-
-    diff_a = (await api.http.get(f"/api/sessions/{chat_a}/diff")).json()
-    diff_b = (await api.http.get(f"/api/sessions/{chat_b}/diff")).json()
-    assert diff_a["files"][0]["shared"]["held_back"] is True
-    assert [p["session_id"] for p in diff_a["files"][0]["shared"]["others"]] == [chat_b]
-    assert diff_b["files"][0]["shared"]["held_back"] is True
-    assert [p["session_id"] for p in diff_b["files"][0]["shared"]["others"]] == [chat_a]
-
-
-async def test_single_chat_multi_turn_and_post_commit_edits_are_not_shared(api: Api) -> None:
-    api.provider.script(
-        edit({"solo.txt": "turn 1\n"}, reply("One.")),
-        edit({"solo.txt": "turn 2\n"}, reply("Two.")),
-    )
-
-    chat_a = str((await create(api, mode="in_place", prompt="Solo A"))["id"])
-    await reach(api, chat_a, "idle")
-    await api.http.post(f"/api/sessions/{chat_a}/messages", json={"text": "again"})
-    await wait_turns(api, chat_a, 2)
-
-    diff_a = (await api.http.get(f"/api/sessions/{chat_a}/diff")).json()
-    assert diff_a["files"][0]["shared"] is None
-    approved = await approve(api, chat_a, {**APPROVE, "files": ["solo.txt"]})
+    approved = await approve(api, chat_b, {**APPROVE, "files": ["shared.txt"]})
     assert approved.status_code == 200, approved.text
-
-    # After commit, another chat editing solo.txt is NOT shared with Chat A.
-    api.provider.script(edit({"solo.txt": "turn 3\n"}, reply("Three.")))
-    chat_b = str((await create(api, mode="in_place", prompt="Solo B"))["id"])
-    await reach(api, chat_b, "idle")
-
-    diff_b = (await api.http.get(f"/api/sessions/{chat_b}/diff")).json()
-    assert diff_b["files"][0]["shared"] is None
-    assert await pending_review(api, chat_a) is None
+    assert git(repo, "show", "HEAD:shared.txt") == "from A\n"
 
 
-async def test_rewind_asks_and_names_other_chat_or_user_before_undoing_shared_edit(
+async def test_a_stale_pick_is_refused(api: Api) -> None:
+    chat_a, chat_b, release = await two_at_once(
+        api, edits({"shared.txt": "A\n"}), edits({"shared.txt": "B\n"})
+    )
+    release.set()
+    await reach(api, chat_a, "idle", results=1)
+    refused = await api.http.post(
+        f"/api/sessions/{chat_a}/shared-files",
+        json={"path": "shared.txt", "owner_session_id": chat_b, "expected_oid": "0" * 40},
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "review_changed"
+
+
+async def test_a_shell_edit_while_two_chats_run_is_shared_with_a_pick(api: Api) -> None:
+    chat_a, chat_b, release = await two_at_once(
+        api, reply("Nothing."), edits({"tool.txt": "formatted\n"}, reported=False)
+    )
+    release.set()
+    await reach(api, chat_a, "idle", results=1)
+
+    shared_b = (await files_of(api, chat_b))["tool.txt"]["shared"]
+    assert chats(shared_b["others"]) == [chat_a]
+    assert shared_b["held_back"] is True
+    shared_a = (await files_of(api, chat_a))["tool.txt"]["shared"]
+    assert chats(shared_a["others"]) == [chat_b]
+
+
+async def test_a_shell_edit_by_the_only_chat_running_is_its_own(api: Api) -> None:
+    api.provider.script(edits({"tool.txt": "formatted\n"}, reported=False))
+    chat = str((await create(api, mode="in_place", prompt="Format"))["id"])
+    await reach(api, chat, "idle", results=1)
+    assert (await files_of(api, chat))["tool.txt"]["shared"] is None
+
+
+async def test_a_chats_own_running_turn_never_names_the_user(api: Api) -> None:
+    api.provider.script(edits({"f.txt": "one\n"}))
+    chat = str((await create(api, mode="in_place", prompt="First"))["id"])
+    await reach(api, chat, "idle", results=1)
+
+    started, release = asyncio.Event(), asyncio.Event()
+    api.provider.script(edits({"f.txt": "two\n"}, started=started, release=release))
+    await api.http.post(f"/api/sessions/{chat}/messages", json={"text": "again"})
+    await started.wait()
+    assert (await files_of(api, chat))["f.txt"]["shared"] is None
+    release.set()
+    await reach(api, chat, "idle", results=2)
+
+
+async def test_the_user_is_named_only_for_an_edit_made_while_no_chat_worked(api: Api) -> None:
+    repo = api.ctx.repos.get("repo").path
+    # An uncommitted edit from before Nest kept track: unknown, not the user's.
+    (repo / "README.md").write_text("before\n", encoding="utf-8")
+    api.provider.script(edits({"README.md": "before + agent\n"}))
+    chat = str((await create(api, mode="in_place", prompt="Edit readme"))["id"])
+    await reach(api, chat, "idle", results=1)
+    others = (await files_of(api, chat))["README.md"]["shared"]["others"]
+    assert [peer["kind"] for peer in others] == ["unknown"]
+
+    picked = await api.http.post(
+        f"/api/sessions/{chat}/shared-files",
+        json={"path": "README.md", "owner_session_id": chat},
+    )
+    assert picked.json()["files"][0]["shared"]["held_back"] is False
+
+    # An edit after the chat's turn, with no chat working: the user's, and the pick goes.
+    (repo / "README.md").write_text("user after\n", encoding="utf-8")
+    shared = (await files_of(api, chat))["README.md"]["shared"]
+    assert {"kind": "you", "session_id": None, "title": "You"} in shared["others"]
+    assert shared["held_back"] is True
+
+
+async def test_an_archived_chat_is_never_offered_to_take_a_file(api: Api) -> None:
+    chat_a, chat_b, release = await two_at_once(
+        api, edits({"shared.txt": "A\n"}), edits({"shared.txt": "B\n"})
+    )
+    release.set()
+    await reach(api, chat_a, "idle", results=1)
+    await api.http.patch(f"/api/sessions/{chat_b}", json={"archived": True})
+
+    shared = (await files_of(api, chat_a))["shared.txt"]["shared"]
+    assert [peer["kind"] for peer in shared["others"]] == ["unknown"]
+    refused = await api.http.post(
+        f"/api/sessions/{chat_a}/shared-files",
+        json={"path": "shared.txt", "owner_session_id": chat_b},
+    )
+    assert refused.status_code == 422
+
+    # Back from the archive, its edits are its own again.
+    await api.http.patch(f"/api/sessions/{chat_b}", json={"archived": False})
+    assert chats((await files_of(api, chat_a))["shared.txt"]["shared"]["others"]) == [chat_b]
+    assert chats((await files_of(api, chat_b))["shared.txt"]["shared"]["others"]) == [chat_a]
+
+
+async def test_another_chat_being_retitled_keeps_the_review(api: Api) -> None:
+    chat_a, chat_b, release = await two_at_once(
+        api, edits({"shared.txt": "A\n"}), edits({"shared.txt": "B\n"})
+    )
+    release.set()
+    await reach(api, chat_a, "idle", results=1)
+    seen = (await api.http.get(f"/api/sessions/{chat_a}/diff")).json()
+    await api.http.patch(f"/api/sessions/{chat_b}", json={"title": "Renamed"})
+    await api.http.post(
+        f"/api/sessions/{chat_a}/shared-files",
+        json={"path": "shared.txt", "owner_session_id": chat_a},
+    )
+    picked = (await api.http.get(f"/api/sessions/{chat_a}/diff")).json()
+    assert seen["fingerprint"] != picked["fingerprint"]
+    await api.http.patch(f"/api/sessions/{chat_b}", json={"title": "Renamed again"})
+    ok = await approve(
+        api,
+        chat_a,
+        {**APPROVE, "files": ["shared.txt"], "expected_fingerprint": picked["fingerprint"]},
+    )
+    assert ok.status_code == 200, ok.text
+
+
+async def test_a_partial_commit_from_a_terminal_keeps_the_rest_in_the_review(
+    api: Api, tmp_path: Path
+) -> None:
+    repo = api.ctx.repos.get("repo").path
+    (repo / "notes.txt").write_text("one\ntwo\n", encoding="utf-8")
+    git(repo, "add", "notes.txt")
+    git(repo, "commit", "-m", "Notes")
+    api.provider.script(edits({"notes.txt": "ONE\ntwo\nTHREE\n"}))
+    chat = str((await create(api, mode="in_place", prompt="Edit notes"))["id"])
+    await reach(api, chat, "idle", results=1)
+
+    # Commit only the first change, as `git add -p` would.
+    part = tmp_path / "part.txt"
+    part.write_text("ONE\ntwo\n", encoding="utf-8")
+    blob = git(repo, "hash-object", "-w", str(part)).strip()
+    git(repo, "update-index", "--cacheinfo", f"100644,{blob},notes.txt")
+    git(repo, "commit", "-m", "Part of it")
+
+    files = await files_of(api, chat)
+    assert list(files) == ["notes.txt"]
+    assert files["notes.txt"]["additions"] == 1
+
+
+async def test_a_rewind_sent_after_the_other_chat_edited_is_refused_then_confirmed(
     api: Api,
 ) -> None:
     repo = api.ctx.repos.get("repo").path
-    api.provider.script(
-        edit({"shared.txt": "from A\n", "only_a.txt": "a\n"}, reply("Done A.")),
-        edit({"shared.txt": "from B\n"}, reply("Done B.")),
-    )
-
+    api.provider.script(edits({"shared.txt": "from A\n"}))
     chat_a = str((await create(api, mode="in_place", prompt="Chat A"))["id"])
-    await reach(api, chat_a, "idle")
+    await reach(api, chat_a, "idle", results=1)
+    message = await first_user_message(api, chat_a)
+    preview = (
+        await api.http.get(
+            f"/api/sessions/{chat_a}/rewind", params={"message": message, "restore": "code"}
+        )
+    ).json()
+    assert preview["shared_files"] == []
+
+    # Chat B edits the file after the preview was read.
+    api.provider.script(edits({"shared.txt": "from B\n"}))
     chat_b = str((await create(api, mode="in_place", prompt="Chat B"))["id"])
-    await reach(api, chat_b, "idle")
+    await reach(api, chat_b, "idle", results=1)
 
-    msg_a = await first_user_message(api, chat_a)
-    msg_b = await first_user_message(api, chat_b)
-
-    # Preview for Chat A warns about shared.txt naming Chat B, not only_a.txt.
-    preview_a = (
-        await api.http.get(
-            f"/api/sessions/{chat_a}/rewind", params={"message": msg_a, "restore": "code"}
-        )
-    ).json()
-    assert preview_a["can_rewind"] is True
-    assert len(preview_a["shared_files"]) == 1
-    assert preview_a["shared_files"][0]["path"] == "shared.txt"
-    assert [p["session_id"] for p in preview_a["shared_files"][0]["others"]] == [chat_b]
-
-    # Preview for Chat B (whose snapshot was taken AFTER Chat A's edit) does NOT claim
-    # restoring to before Chat B's message would undo Chat A's earlier edit.
-    preview_b = (
-        await api.http.get(
-            f"/api/sessions/{chat_b}/rewind", params={"message": msg_b, "restore": "code"}
-        )
-    ).json()
-    assert preview_b["shared_files"] == []
-
-    # Rewind on Chat A without confirm_shared is refused (409 shared_rewind).
     refused = await api.http.post(
-        f"/api/sessions/{chat_a}/rewind",
-        json={"message": msg_a, "restore": "code"},
+        f"/api/sessions/{chat_a}/rewind", json={"message": message, "restore": "code"}
     )
     assert refused.status_code == 409
     assert refused.json()["code"] == "shared_rewind"
-    assert refused.json()["shared_files"][0]["path"] == "shared.txt"
+    assert chats(refused.json()["shared_files"][0]["others"]) == [chat_b]
     assert (repo / "shared.txt").read_text(encoding="utf-8") == "from B\n"
 
-    # With confirm_shared=True, rewind proceeds and restores the files.
     confirmed = await api.http.post(
         f"/api/sessions/{chat_a}/rewind",
-        json={"message": msg_a, "restore": "code", "confirm_shared": True},
+        json={"message": message, "restore": "code", "confirm_shared": True},
     )
     assert confirmed.status_code == 200, confirmed.text
     assert not (repo / "shared.txt").exists()
-    assert not (repo / "only_a.txt").exists()
 
 
-async def test_rewind_warns_when_user_edited_file_after_chat_turn(api: Api) -> None:
+async def test_a_rewind_leaves_the_files_only_another_chat_changed(api: Api) -> None:
     repo = api.ctx.repos.get("repo").path
-    api.provider.script(edit({"README.md": "agent\n"}, reply("Edited.")))
-
-    chat = str((await create(api, mode="in_place", prompt="Edit readme"))["id"])
-    await reach(api, chat, "idle")
-    (repo / "README.md").write_text("user tweak\n", encoding="utf-8")
-    msg = await first_user_message(api, chat)
+    chat_a, _, release = await two_at_once(
+        api, edits({"only_a.txt": "a\n"}), edits({"only_b.txt": "b\n"})
+    )
+    release.set()
+    await reach(api, chat_a, "idle", results=1)
+    message = await first_user_message(api, chat_a)
 
     preview = (
         await api.http.get(
-            f"/api/sessions/{chat}/rewind", params={"message": msg, "restore": "code"}
+            f"/api/sessions/{chat_a}/rewind", params={"message": message, "restore": "code"}
         )
     ).json()
-    assert preview["shared_files"] == [
-        {"path": "README.md", "others": [{"session_id": None, "title": "You"}]}
-    ]
+    assert preview["files_changed"] == ["only_a.txt"]
+    assert preview["shared_files"] == []
+    done = await api.http.post(
+        f"/api/sessions/{chat_a}/rewind", json={"message": message, "restore": "code"}
+    )
+    assert done.status_code == 200, done.text
+    assert not (repo / "only_a.txt").exists()
+    assert (repo / "only_b.txt").read_text(encoding="utf-8") == "b\n"
+
+
+async def test_the_user_editing_after_a_turn_makes_its_rewind_ask(api: Api) -> None:
+    repo = api.ctx.repos.get("repo").path
+    api.provider.script(edits({"README.md": "agent\n"}))
+    chat = str((await create(api, mode="in_place", prompt="Edit readme"))["id"])
+    await reach(api, chat, "idle", results=1)
+    (repo / "README.md").write_text("user tweak\n", encoding="utf-8")
+    message = await first_user_message(api, chat)
 
     refused = await api.http.post(
-        f"/api/sessions/{chat}/rewind", json={"message": msg, "restore": "code"}
+        f"/api/sessions/{chat}/rewind", json={"message": message, "restore": "code"}
     )
     assert refused.status_code == 409
-    assert refused.json()["code"] == "shared_rewind"
-    assert (repo / "README.md").read_text(encoding="utf-8") == "user tweak\n"
+    assert refused.json()["shared_files"] == [
+        {"path": "README.md", "others": [{"kind": "you", "session_id": None, "title": "You"}]}
+    ]
+    assert "later edits by you" in refused.json()["detail"]
 
-    ok = await api.http.post(
-        f"/api/sessions/{chat}/rewind",
-        json={"message": msg, "restore": "code", "confirm_shared": True},
+
+async def test_a_committed_file_another_chat_edits_later_is_not_reopened(api: Api) -> None:
+    # Two turns: the first one's content is never committed as such.
+    api.provider.script(edits({"solo.txt": "one\n"}), edits({"solo.txt": "one more\n"}))
+    chat_a = str((await create(api, mode="in_place", prompt="Solo A"))["id"])
+    await reach(api, chat_a, "idle", results=1)
+    await api.http.post(f"/api/sessions/{chat_a}/messages", json={"text": "Again"})
+    await reach(api, chat_a, "idle", results=2)
+    assert (await approve(api, chat_a, {**APPROVE, "files": ["solo.txt"]})).status_code == 200
+
+    api.provider.script(edits({"solo.txt": "two\n"}))
+    chat_b = str((await create(api, mode="in_place", prompt="Solo B"))["id"])
+    await reach(api, chat_b, "idle", results=1)
+    assert (await files_of(api, chat_b))["solo.txt"]["shared"] is None
+    assert await files_of(api, chat_a) == {}
+    assert await pending_review(api, chat_a) is None
+
+
+async def test_a_file_given_to_a_chat_and_committed_is_not_shared_with_the_next(
+    api: Api,
+) -> None:
+    chat_a, chat_b, release = await two_at_once(
+        api, edits({"shared.txt": "from A\n"}), edits({"shared.txt": "from B\n"})
     )
-    assert ok.status_code == 200, ok.text
-    assert (repo / "README.md").read_text(encoding="utf-8") == "hello\n"
+    release.set()
+    await reach(api, chat_a, "idle", results=1)
+    shared = (await files_of(api, chat_a))["shared.txt"]["shared"]
+    picked = await api.http.post(
+        f"/api/sessions/{chat_a}/shared-files",
+        json={
+            "path": "shared.txt",
+            "owner_session_id": chat_b,
+            "expected_oid": shared["content_oid"],
+        },
+    )
+    assert picked.status_code == 200, picked.text
+    assert (await approve(api, chat_b, {**APPROVE, "files": ["shared.txt"]})).status_code == 200
+
+    api.provider.script(edits({"shared.txt": "from C\n"}))
+    chat_c = str((await create(api, mode="in_place", prompt="Chat C"))["id"])
+    await reach(api, chat_c, "idle", results=1)
+    assert (await files_of(api, chat_c))["shared.txt"]["shared"] is None
+    assert await pending_review(api, chat_b) is None
+    assert await files_of(api, chat_a) == {}
 
 
-async def _has_shared_payload(api: Api, session_id: str, path: str) -> bool:
+async def _held_back_is(api: Api, session_id: str, paths: list[str]) -> bool:
     review = await pending_review(api, session_id)
-    if review is None:
-        return False
-    return path in review["payload"].get("shared_paths", [])
-
-
-async def _no_pending_review(api: Api, session_id: str) -> bool:
-    return await pending_review(api, session_id) is None
+    return review is not None and review["payload"].get("held_back_paths", []) == paths
