@@ -54,6 +54,19 @@ public struct RestoredMessage: Sendable, Hashable {
 /// `GET` and `POST /api/sessions/{id}/rewind`: what restoring to before a user message
 /// changes (the files part, from Claude Code's file checkpoints) and, for a conversation
 /// rewind, the message for the composer.
+/// A file whose rewind would undo another open chat's or the user's edit (B177.3).
+public struct SharedRewindFile: Decodable, Sendable, Hashable, Identifiable {
+    public var path: String
+    public var others: [SharedFilePeer]
+
+    public var id: String { path }
+
+    public init(path: String, others: [SharedFilePeer]) {
+        self.path = path
+        self.others = others
+    }
+}
+
 public struct RewindPreview: Decodable, Sendable, Hashable {
     public var canRewind: Bool
     /// The files that would change, when the daemon lists them.
@@ -67,11 +80,14 @@ public struct RewindPreview: Decodable, Sendable, Hashable {
     /// The rewound message, for `conversation` and `both`.
     public var text: String?
     public var attachments: [Attachment]
+    /// Files where restoring would undo another chat's or the user's edit (B177.3).
+    public var sharedFiles: [SharedRewindFile]
 
     public init(
         canRewind: Bool, files: [String] = [], filesChanged: Int? = nil, insertions: Int = 0,
         deletions: Int = 0, error: String? = nil, restore: RewindRestore? = nil,
-        text: String? = nil, attachments: [Attachment] = []
+        text: String? = nil, attachments: [Attachment] = [],
+        sharedFiles: [SharedRewindFile] = []
     ) {
         self.canRewind = canRewind
         self.files = files
@@ -82,12 +98,14 @@ public struct RewindPreview: Decodable, Sendable, Hashable {
         self.restore = restore
         self.text = text
         self.attachments = attachments
+        self.sharedFiles = sharedFiles
     }
 
     enum CodingKeys: String, CodingKey {
         case insertions, deletions, error, restore, text, attachments
         case canRewind = "can_rewind"
         case filesChanged = "files_changed"
+        case sharedFiles = "shared_files"
     }
 
     /// `files_changed` is Claude Code's list of paths, or a count.
@@ -107,6 +125,8 @@ public struct RewindPreview: Decodable, Sendable, Hashable {
         restore = try container.decodeIfPresent(RewindRestore.self, forKey: .restore)
         text = try container.decodeIfPresent(String.self, forKey: .text)
         attachments = try container.decodeIfPresent([Attachment].self, forKey: .attachments) ?? []
+        sharedFiles =
+            try container.decodeIfPresent([SharedRewindFile].self, forKey: .sharedFiles) ?? []
     }
 
     /// "2 files change: +12 -4", or that nothing changed since the message.
@@ -166,6 +186,8 @@ public final class RewindFlow {
     private var loadFailure: String?
     private var loaded = false
     public private(set) var selected: RewindRestore?
+    /// Explicit confirmation when restoring files would undo another chat's or the user's edit.
+    public var confirmedShared = false
     /// Why the rewind failed.
     public private(set) var failure: String?
     public private(set) var isRestoring = false
@@ -226,8 +248,19 @@ public final class RewindFlow {
         selected = restore
     }
 
+    /// Shared files that the current restore choice would undo another edit in (B177.3).
+    public var sharedConflicts: [SharedRewindFile] {
+        guard let selected, selected != .conversation else { return [] }
+        return files?.sharedFiles ?? []
+    }
+
+    /// True when the user must explicitly confirm undoing another chat's or their own edits.
+    public var needsSharedConfirmation: Bool {
+        !sharedConflicts.isEmpty && !confirmedShared
+    }
+
     public var canConfirm: Bool {
-        selected != nil && !isRestoring
+        selected != nil && !isRestoring && !needsSharedConfirmation
     }
 
     /// The confirm button's title.
@@ -272,7 +305,9 @@ public final class RewindFlow {
         isRestoring = true
         defer { isRestoring = false }
         do {
-            let reply = try await api.rewind(session, message: message, restore: selected)
+            let reply = try await api.rewind(
+                session, message: message, restore: selected,
+                confirmShared: !sharedConflicts.isEmpty)
             failure = nil
             return reply
         } catch {

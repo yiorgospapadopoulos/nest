@@ -81,8 +81,9 @@ public protocol NestAPI: Sendable {
         -> RewindPreview
     /// Rewinds the files, the conversation or both to before a user message; no turn may
     /// run. A conversation rewind answers the message for the composer.
-    func rewind(_ id: String, message: Int, restore: RewindRestore) async throws
-        -> RewindPreview
+    func rewind(
+        _ id: String, message: Int, restore: RewindRestore, confirmShared: Bool
+    ) async throws -> RewindPreview
     /// A new chat continuing the conversation as it was before a user message.
     func fork(_ id: String, message: Int) async throws -> ForkedChat
     /// The daemon reads the failing checks' logs with its own GitHub login and sends them
@@ -127,6 +128,9 @@ public protocol NestAPI: Sendable {
 
     func diff(_ sessionID: String) async throws -> SessionDiff
     func approve(_ sessionID: String, _ request: ApproveRequest) async throws -> Session
+    /// Assigns a held-back shared file in an in-place review to a chat, or holds it back (B177.3).
+    func claimSharedFile(_ sessionID: String, _ request: ClaimSharedFileRequest) async throws
+        -> SessionDiff
     func feedback(_ sessionID: String, text: String) async throws -> Session
     /// Merges the session's pull request and closes the session.
     func merge(_ sessionID: String, _ request: MergeRequest) async throws -> Session

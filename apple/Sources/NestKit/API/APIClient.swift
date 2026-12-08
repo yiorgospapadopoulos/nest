@@ -227,12 +227,13 @@ public struct APIClient: NestAPI {
             ])
     }
 
-    public func rewind(_ id: String, message: Int, restore: RewindRestore) async throws
-        -> RewindPreview
-    {
+    public func rewind(
+        _ id: String, message: Int, restore: RewindRestore, confirmShared: Bool = false
+    ) async throws -> RewindPreview {
         try await call(
             "POST", ["sessions", id, "rewind"],
-            body: RewindRequest(message: message, restore: restore))
+            body: RewindRequest(
+                message: message, restore: restore, confirmShared: confirmShared ? true : nil))
     }
 
     public func fork(_ id: String, message: Int) async throws -> ForkedChat {
@@ -334,6 +335,12 @@ public struct APIClient: NestAPI {
 
     public func approve(_ sessionID: String, _ request: ApproveRequest) async throws -> Session {
         try await call("POST", ["sessions", sessionID, "approve"], body: request)
+    }
+
+    public func claimSharedFile(
+        _ sessionID: String, _ request: ClaimSharedFileRequest
+    ) async throws -> SessionDiff {
+        try await call("POST", ["sessions", sessionID, "shared-files"], body: request)
     }
 
     public func feedback(_ sessionID: String, text: String) async throws -> Session {

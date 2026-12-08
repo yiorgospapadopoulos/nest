@@ -548,11 +548,12 @@ final class FakeAPI: NestAPI {
     }
 
     /// A conversation rewind answers "message <id>" for the composer.
-    func rewind(_ id: String, message: Int, restore: RewindRestore) async throws
-        -> RewindPreview
-    {
+    func rewind(
+        _ id: String, message: Int, restore: RewindRestore, confirmShared: Bool = false
+    ) async throws -> RewindPreview {
         await pass("rewind")
-        return try call("rewind", "\(id) \(message) \(restore.rawValue)") { _ in
+        let suffix = confirmShared ? " confirm_shared=true" : ""
+        return try call("rewind", "\(id) \(message) \(restore.rawValue)\(suffix)") { _ in
             RewindPreview(
                 canRewind: true, restore: restore,
                 text: restore == .code ? nil : "message \(message)")
@@ -715,6 +716,15 @@ final class FakeAPI: NestAPI {
             state.sessions.append(session)
             return session
         }
+    }
+
+    func claimSharedFile(
+        _ sessionID: String, _ request: ClaimSharedFileRequest
+    ) async throws -> SessionDiff {
+        try call(
+            "claimSharedFile",
+            "\(sessionID) \(request.path) owner=\(request.ownerSessionID ?? "none")"
+        ) { $0.diff }
     }
 
     func diff(_ sessionID: String) async throws -> SessionDiff {
