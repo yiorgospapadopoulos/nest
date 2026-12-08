@@ -203,6 +203,10 @@
                 try await renderReviewBar(model, shell, controller, folder)
                 return
             }
+            if only == "b177.3.1" {
+                try await renderSharedFiles(model, shell, controller, folder)
+                return
+            }
             if only == "b81" {
                 try await renderSettings(model, shell, controller, folder)
                 return
@@ -1451,6 +1455,54 @@
             try await snap(controller, "b56-publish-with-pr-light", .aqua, folder)
             model.sessions.insert(original)
             shell.close()
+        }
+
+        /// B177.3.1: an in-place review whose files other chats edited too: one waits for a
+        /// pick, one another chat took; the review bar, Changes and the Approve sheet.
+        private static func renderSharedFiles(
+            _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
+        ) async throws {
+            guard let sample = model.api as? SampleAPI else { return }
+            let peer: [String: Any] = ["kind": "chat", "session_id": "c1", "title": "Herb plan"]
+            sample.share([
+                "app/globals.css": try SampleData.decode([
+                    "others": [peer], "taken_by": NSNull(), "taken_by_title": NSNull(),
+                    "held_back": true, "content_oid": "a1",
+                ]),
+                "app/layout.tsx": try SampleData.decode([
+                    "others": [peer], "taken_by": "c1", "taken_by_title": "Herb plan",
+                    "held_back": true, "content_oid": "b2",
+                ]),
+            ])
+            shell.close()
+            try await model.approvals.load()
+            let original = model.sessions.session("c3")!
+            var inPlace = original
+            inPlace.mode = .inPlace
+            model.sessions.insert(inPlace)
+            model.app.openProject("todo-ui")
+            model.app.update("todo-ui") { state in
+                state.view = .workspace
+                state.layout = WorkspaceLayout()
+                state.leftCollapsed = false
+                state.rightCollapsed = true
+                state.openChat("c3", in: CGSize(width: 828, height: 790))
+            }
+            let review = model.approvals.pending.first {
+                $0.sessionID == "c3" && $0.kind == .review
+            }!
+            try await model.approvals.loadDiff(for: review)
+            try await pair(controller, "b177.3.1-review-bar", folder)
+            shell.show(.diff(review.id))
+            try await model.approvals.loadDiff(for: review)
+            try await pair(controller, "b177.3.1-diff-sheet", folder)
+            shell.close()
+            shell.show(.publish(review.id))
+            try await model.approvals.loadDiff(for: review)
+            try await pair(controller, "b177.3.1-publish", folder)
+            shell.close()
+            model.sessions.insert(original)
+            sample.share([:])
         }
 
         /// B55: where each chat works. Every sidebar row (Nest's and Claude Code's) and
