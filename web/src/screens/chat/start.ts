@@ -7,6 +7,7 @@ import {
   restackOf,
   reviewCommentsDetail,
   reviewOf,
+  startChatsOf,
 } from "../../api/payloads.ts";
 import type { Approval, IssueSummary, Session } from "../../api/types.ts";
 import {
@@ -93,6 +94,8 @@ export function needsYouLine(approval: Approval): string {
     default: {
       const computer = computerAskOf(approval);
       if (computer !== null) return line("Permission", computer.question);
+      const starts = startChatsOf(approval);
+      if (starts !== null) return line("Permission", starts.question);
       const { tool, command } = permissionOf(approval, null);
       // A command reads as the others do, after its tool's name.
       return line("Permission", tool === "Bash" ? `Bash ${command}` : command);
