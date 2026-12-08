@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { SetupReport } from "../../../api/types.ts";
 import { useStore } from "../../../store/context.ts";
+import { page } from "../../../store/page.ts";
 import {
   readyUpdate,
   restartQuestion,
@@ -368,7 +369,7 @@ function RestartRow() {
     setFailed(false);
     const result = await actions.restartService();
     if (result === "back") {
-      window.location.reload();
+      page.reload();
       return;
     }
     setRestarting(false);

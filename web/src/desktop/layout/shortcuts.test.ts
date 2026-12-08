@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The Mac's shortcuts with Ctrl for Cmd: the right command runs, plain typing never does.
 import { describe, expect, it } from "vitest";
 import { clampSidebar, SIDEBAR_MAXIMUM, SIDEBAR_MINIMUM, storedSidebar } from "./sidebar.ts";

@@ -5,10 +5,12 @@ import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
+from nestd.outside import client as outside_client
 from nestd.outside.client import InsideNestError, NestClient
 from nestd.outside.command import add_commands, execute, launch
 from nestd.outside.entry import reply_to
@@ -16,7 +18,7 @@ from nestd.outside.mcp_server import Tools, tools_for
 from nestd.outside.models import ClientKind
 from nestd.providers.base import AgentTool, ToolRefusedError
 from tests.api_client import Api, running_api
-from tests.fake_provider import FakeRun, reply
+from tests.fake_provider import FakeRun, Turn, reply
 from tests.fakes import FakeClock, FakeSecretStore
 from tests.git_support import init_repo
 from tests.tool_support import tool_text
@@ -47,14 +49,32 @@ async def nest(nest_client: NestClient, *argv: str) -> int:
     return await execute(parser.parse_args(argv), nest_client)
 
 
+@pytest.fixture(autouse=True)
+def quick_polls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--wait` asks for the chat every few ms instead of every 2 s."""
+    monkeypatch.setattr(outside_client, "POLL_SECONDS", 0.005)
+
+
+def answer(clock: FakeClock, text: str) -> Turn:
+    """A turn that takes a second, as a real one does: `--wait` knows the turn began once
+    the chat's time moves on, and waits out its 10 s grace on a clock that stands still."""
+    replied = reply(text)
+
+    async def turn(run: FakeRun) -> None:
+        clock.advance(timedelta(seconds=1))
+        await replied(run)
+
+    return turn
+
+
 def tool(tools: tuple[AgentTool, ...], name: str) -> AgentTool:
     return next(t for t in tools if t.name == name)
 
 
 async def test_nest_new_waits_for_the_chats_answer(
-    api: Api, capsys: pytest.CaptureFixture[str]
+    api: Api, clock: FakeClock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    api.provider.script(reply("Fixed the bug."))
+    api.provider.script(answer(clock, "Fixed the bug."))
     shell = await client(api, "shell", "full")
 
     code = await nest(shell, "new", "Fix the bug", "--project", "repo", "--wait", "--json")
@@ -77,7 +97,7 @@ async def test_a_wait_that_runs_out_says_the_chat_still_works(
     api.provider.script(works_on)
     shell = await client(api, "shell", "full")
 
-    code = await nest(shell, "new", "Go", "--project", "repo", "--wait", "--timeout", "0.02")
+    code = await nest(shell, "new", "Go", "--project", "repo", "--wait", "--timeout", "0.002")
 
     assert code == 3
     assert "Status: running" in capsys.readouterr().out
@@ -85,9 +105,9 @@ async def test_a_wait_that_runs_out_says_the_chat_still_works(
 
 
 async def test_a_chat_is_named_by_the_start_of_its_id(
-    api: Api, capsys: pytest.CaptureFixture[str]
+    api: Api, clock: FakeClock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    api.provider.script(reply("Hello."))
+    api.provider.script(answer(clock, "Hello."))
     shell = await client(api, "shell", "full")
     await nest(shell, "new", "Say hello", "--project", "repo", "--wait", "--json")
     chat_id = json.loads(capsys.readouterr().out)["id"]

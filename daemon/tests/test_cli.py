@@ -20,6 +20,7 @@ from nestd.cli import main
 from nestd.paths import AppPaths
 from nestd.platform import LINUX, MACOS, Platform
 from nestd.runtime import Runtime
+from nestd.service import launchd
 from nestd.service.base import CommandResult
 from nestd.service.launchd import LABEL
 from nestd.service.restart import terminate_self
@@ -274,7 +275,9 @@ def test_service_install(cli: Rig) -> None:
     assert f"Installed and started {LABEL}" in cli.out.getvalue()
 
 
-def test_service_install_failure(cli: Rig) -> None:
+def test_service_install_failure(cli: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Every attempt is still made, without the half second between them.
+    monkeypatch.setattr(launchd, "BOOTSTRAP_PAUSE_SECONDS", 0.0)
     cli.recorder.bootstrap_result = CommandResult(5, "", "Input/output error")
 
     assert cli.run("service", "install") == 1

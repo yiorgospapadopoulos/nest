@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { accountList, accountWindow, codexAccount, engineAccount } from "../test/accounts.ts";
 import { chipEntries, NO_METER_CHOICE } from "./usageMeter.ts";

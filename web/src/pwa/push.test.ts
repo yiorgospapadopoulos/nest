@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { fakeApi } from "../test/fakeApi.ts";
 import { fakePushEnv, fakeSubscription, KEY_BYTES } from "../test/fakePush.ts";

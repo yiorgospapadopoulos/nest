@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Init's text goes with the draft it was put in, as on the Mac (Shell.setUpGit), and never
 // takes away what the user typed.
 import { describe, expect, it } from "vitest";

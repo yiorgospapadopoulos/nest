@@ -9,6 +9,7 @@ use tauri::{
 use crate::artifact;
 use crate::commands::AppState;
 use crate::platform::Area;
+use crate::sync::LockExt;
 
 pub const MAIN: &str = "main";
 /// The main window's smallest inside, in the page's px.
@@ -170,8 +171,7 @@ pub fn report_maximized(window: &Window) {
     let state = window.state::<AppState>();
     let previous = state
         .maximized
-        .lock()
-        .unwrap()
+        .lock_or_recover()
         .insert(window.label().to_owned(), maximized);
     if previous != Some(maximized) {
         let _ = window
@@ -303,7 +303,7 @@ pub fn pill_starts_by_main(
     // The inside's size, known before the window is first shown; it has no frame.
     let middle = middle_of(position, main.inner_size()?);
     let state = main.state::<AppState>();
-    state.pill_home.lock().unwrap().main_middle = Some(middle);
+    state.pill_home.lock_or_recover().main_middle = Some(middle);
     Ok(())
 }
 
@@ -313,7 +313,7 @@ pub fn pill_follows_main(main: &Window, position: (i32, i32)) -> tauri::Result<(
     let middle = middle_of(position, main.outer_size()?);
     let state = main.state::<AppState>();
     let before = {
-        let mut home = state.pill_home.lock().unwrap();
+        let mut home = state.pill_home.lock_or_recover();
         home.main_middle = Some(middle);
         home.monitor
     };
@@ -324,7 +324,7 @@ pub fn pill_follows_main(main: &Window, position: (i32, i32)) -> tauri::Result<(
     let now = screen_at(middle, &screens(main.available_monitors()?)).map(|screen| screen.frame);
     if now != before {
         if let Some(pill) = main.app_handle().get_webview_window(PILL) {
-            let size = *state.pill_size.lock().unwrap();
+            let size = *state.pill_size.lock_or_recover();
             place_pill(&pill, size)?;
         }
     }
@@ -347,7 +347,7 @@ pub fn place_pill(pill: &WebviewWindow, size: PillSize) -> tauri::Result<()> {
     let screens = screens(pill.available_monitors()?);
     let screen = {
         let state = pill.state::<AppState>();
-        let mut home = state.pill_home.lock().unwrap();
+        let mut home = state.pill_home.lock_or_recover();
         let screen = home
             .main_middle
             .and_then(|middle| screen_at(middle, &screens));
@@ -390,7 +390,7 @@ pub fn pointer_in(
 pub fn keep_pill_placed(pill: &WebviewWindow) {
     let target = pill.clone();
     crate::platform::on_monitors_changed(pill, move || {
-        let size = *target.state::<AppState>().pill_size.lock().unwrap();
+        let size = *target.state::<AppState>().pill_size.lock_or_recover();
         let _ = place_pill(&target, size);
     });
 }
@@ -476,7 +476,7 @@ pub fn keep_main_placed(main: &WebviewWindow) {
             let _ = later.run_on_main_thread(move || {
                 let _ = keep_main_on_screen(&main, None, None);
                 if let Some(pill) = main.app_handle().get_webview_window(PILL) {
-                    let size = *main.state::<AppState>().pill_size.lock().unwrap();
+                    let size = *main.state::<AppState>().pill_size.lock_or_recover();
                     let _ = place_pill(&pill, size);
                 }
             });

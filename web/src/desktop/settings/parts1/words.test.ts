@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { StorageUsage, StoredAttachment } from "../../../api/types.ts";
 import {

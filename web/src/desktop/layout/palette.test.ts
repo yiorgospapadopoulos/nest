@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests/CommandPaletteTests.swift: what the palette lists, how a query
 // filters it, and how the selection moves.
 import { describe, expect, it } from "vitest";

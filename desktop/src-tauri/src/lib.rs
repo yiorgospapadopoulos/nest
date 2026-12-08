@@ -11,6 +11,7 @@ mod notification;
 mod platform;
 mod pty;
 mod settings;
+mod sync;
 #[cfg(test)]
 mod testing;
 mod tray;

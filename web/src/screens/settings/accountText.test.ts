@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { checkResult, foundModel } from "../../test/accounts.ts";
 import { checkedLine } from "./accountText.ts";

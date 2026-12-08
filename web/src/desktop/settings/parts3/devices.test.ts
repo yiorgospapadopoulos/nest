@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { ListedDevice } from "../../../api/types.ts";
 import { canRevoke, deviceDetail, deviceTitle, expiryText, shownDevices } from "./devices.ts";

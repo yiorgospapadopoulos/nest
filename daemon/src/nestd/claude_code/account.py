@@ -155,8 +155,9 @@ class ClaudeAccount:
         try:
             error: str | None = NOT_FINISHED
             status = self._signed_out()
-            deadline = asyncio.get_running_loop().time() + SIGN_IN_WAIT_SECONDS
-            while asyncio.get_running_loop().time() < deadline:
+            started = asyncio.get_running_loop().time()
+            # The limit is read at every ask, so a test can end the wait when it chooses.
+            while asyncio.get_running_loop().time() - started < SIGN_IN_WAIT_SECONDS:
                 await asyncio.sleep(SIGN_IN_POLL_SECONDS)
                 try:
                     status = await self.status()

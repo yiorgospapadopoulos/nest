@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests' ArtifactsTests (queries, the view's scope and its selection).
 import { describe, expect, it } from "vitest";
 import { artifact, pixie, session } from "../../test/fixtures.ts";

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests' StartChatTests (the usage chip) and EngineUsageTests (B91, B98).
 import { describe, expect, it } from "vitest";
 import type { AccountWindow, EngineAccount } from "../../../api/types.ts";

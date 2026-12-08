@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Regression (B117 VM check): a pixie that finished in the chat you were looking at left
 // the pill at once, with no landing: the main window marked the chat seen the moment the
 // call changed. D140: it flies to the right, lands, then pops.

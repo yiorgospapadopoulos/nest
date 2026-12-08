@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests/IslandTests.swift (B114): what the pixie pill shows, which side,
 // until when, and when Nightshade works or sleeps.
 import { describe, expect, it } from "vitest";

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The browser pane's address field reads what is typed as the Mac's BrowserAddress
 // (NestKitTests BrowserTests): ports open on localhost, hosts over http or https, the rest
 // is a web search.

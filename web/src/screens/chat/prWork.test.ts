@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { claudeProvider, prStatus, session } from "../../test/fixtures.ts";
 import { initialState } from "../../store/state.ts";

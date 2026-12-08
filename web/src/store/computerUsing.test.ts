@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Which chats are using an app now (B150), for the mark on their rows.
 import { describe, expect, it } from "vitest";
 import { COMPUTER_STATE } from "../api/events.ts";

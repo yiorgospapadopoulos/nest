@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests' TerminalFolderTests (B60, audit BUG-55, BUG-56).
 import { describe, expect, it } from "vitest";
 import { GENERAL } from "../../../store/general.ts";

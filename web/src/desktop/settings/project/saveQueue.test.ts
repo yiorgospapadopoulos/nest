@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import type { RepoConfig, RepoPatch } from "../../../api/types.ts";
 import { repo } from "../../../test/fixtures.ts";

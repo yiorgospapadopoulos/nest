@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Desktop notifications follow the Mac's NotificationPolicy: switched-on kinds only, never
 // about the chat on screen, and named by project or pixie.
 import { describe, expect, it } from "vitest";

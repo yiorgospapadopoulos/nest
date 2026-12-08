@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Regression (B117 audit, P1): new chat drafts were saved with the window's arrangement and
 // came back after a restart as panes that could not be closed. The Mac never keeps them.
 import { describe, expect, it } from "vitest";

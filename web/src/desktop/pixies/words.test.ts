@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { addingFact, factCount, facts, removingLine, shortName, skillMenu } from "./words.ts";
 

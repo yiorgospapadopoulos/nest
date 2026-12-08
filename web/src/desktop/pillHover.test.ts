@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Regression (B117 VM check): the pill's list opened the moment the pointer crossed the
 // strip on its way to the window below, then held open under the pointer and covered the
 // + popover; and a hover that only passed by left it open. The list opens once the pointer

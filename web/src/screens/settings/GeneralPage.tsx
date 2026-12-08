@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../../store/context.ts";
+import { page } from "../../store/page.ts";
 import {
   readyUpdate,
   restartQuestion,
@@ -93,7 +94,7 @@ function NestSection() {
   const restart = async () => {
     setPhase("restarting");
     const result = await actions.restartService();
-    if (result === "back") window.location.reload();
+    if (result === "back") page.reload();
     else setPhase(result === null ? "idle" : "failed");
   };
 

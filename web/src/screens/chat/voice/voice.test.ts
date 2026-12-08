@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Voice input's own logic (B154): the WAV the daemon accepts, and words that land in the
 // draft without touching what is there.
 import { describe, expect, it } from "vitest";

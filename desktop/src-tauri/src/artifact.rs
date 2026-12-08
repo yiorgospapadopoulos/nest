@@ -16,6 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::http::{header, Response, StatusCode};
 
 use crate::platform;
+use crate::sync::LockExt;
 
 pub const SCHEME: &str = "nest-artifact";
 /// The same policy as ARTIFACT_CSP in web/src/screens/artifacts/html.ts (a test compares).
@@ -33,7 +34,7 @@ impl Artifacts {
     /// Keeps the page until its frame loads it; returns the frame's address.
     pub fn stage(&self, html: String) -> String {
         let id = random_id();
-        let mut pages = self.pages.lock().unwrap();
+        let mut pages = self.pages.lock_or_recover();
         pages.push_back((id.clone(), html));
         while pages.len() > 1
             && (pages.len() > MAX_PAGES
@@ -48,8 +49,7 @@ impl Artifacts {
     pub fn release(&self, url: &str) {
         let id = id_of(url);
         self.pages
-            .lock()
-            .unwrap()
+            .lock_or_recover()
             .retain(|(staged, _)| staged != id);
     }
 
@@ -57,7 +57,7 @@ impl Artifacts {
     pub fn serve(&self, path: &str) -> Response<Vec<u8>> {
         let id = id_of(path);
         let page = {
-            let mut pages = self.pages.lock().unwrap();
+            let mut pages = self.pages.lock_or_recover();
             let found = pages.iter().position(|(staged, _)| staged == id);
             found.and_then(|index| pages.remove(index))
         };
