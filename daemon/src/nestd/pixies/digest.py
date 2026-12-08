@@ -1,6 +1,7 @@
 """Short text views of chats, transcripts, prompts and pull requests for a pixie's tools
-(B41). Everything here comes from chats, agents and GitHub, so it is kept to single lines
-and cut short; transcripts are fenced and marked as data.
+(B41) and a chat's orchestrator tools (B177.8.1). Everything here comes from chats, agents
+and GitHub, so it is kept to single lines and cut short; transcripts are fenced and marked
+as data.
 """
 
 from collections.abc import Iterable, Sequence
@@ -10,6 +11,7 @@ from pydantic import JsonValue
 
 from nestd.approvals.models import BLOCKING, Approval, ApprovalKind
 from nestd.events import types
+from nestd.events.bus import EventBus
 from nestd.events.models import Event
 from nestd.pixies.prompt import fenced
 from nestd.sessions.models import Session, SessionState
@@ -20,6 +22,9 @@ USER_CHARS = 500
 AGENT_CHARS = 1000
 RESULT_CHARS = 200
 PLAN_CHARS = 300
+# Events read for one transcript call.
+TRANSCRIPT_PAGE = 1000
+_NEWEST = 2**62
 # States a transcript shows: where a turn ended.
 _SHOWN_STATES = frozenset(
     {SessionState.IDLE, SessionState.FAILED, SessionState.INTERRUPTED, SessionState.CLOSED}
@@ -51,22 +56,41 @@ def status(session: Session, pending: Iterable[ApprovalKind]) -> str:
     return session.state.value
 
 
-def session_line(session: Session, pending: Iterable[ApprovalKind], pixie_id: str) -> str:
+def _yours(session: Session, pixie_id: str | None, chat_id: str | None) -> bool:
+    """Whether the reader started the chat: the pixie `pixie_id` or the chat `chat_id`."""
+    return (pixie_id is not None and session.started_by_pixie == pixie_id) or (
+        chat_id is not None and session.started_by_session == chat_id
+    )
+
+
+def session_line(
+    session: Session,
+    pending: Iterable[ApprovalKind],
+    pixie_id: str | None,
+    chat_id: str | None = None,
+) -> str:
     line = f"{session.id} | {title(session)} | {session.repo} | {status(session, pending)}"
-    if session.started_by_pixie == pixie_id:
+    if _yours(session, pixie_id, chat_id):
         line += " | started by you"
     if session.pr is not None:
         line += f" | PR #{session.pr.number} {session.pr.state}"
     return line
 
 
-def session_details(session: Session, pending: Sequence[Approval], pixie_id: str) -> str:
-    if session.started_by_pixie is None:
-        starter = "the user"
-    elif session.started_by_pixie == pixie_id:
+def session_details(
+    session: Session,
+    pending: Sequence[Approval],
+    pixie_id: str | None,
+    chat_id: str | None = None,
+) -> str:
+    if _yours(session, pixie_id, chat_id):
         starter = "you"
+    elif session.started_by_pixie is not None:
+        starter = "a pixie" if pixie_id is None else "another pixie"
+    elif session.started_by_session is not None:
+        starter = "another chat"
     else:
-        starter = "another pixie"
+        starter = "the user"
     work = (
         f"its own worktree on branch {session.branch}"
         if session.worktree_path is not None
@@ -225,7 +249,26 @@ def page(found: Sequence[Entry], limit: int) -> tuple[list[Entry], int | None]:
     return shown, shown[-1].event_id
 
 
-def transcript(session: Session, shown: Sequence[Entry], more_after: int | None) -> str:
+async def read(bus: EventBus, session: Session, since: int | None, limit: int, tool: str) -> str:
+    """The chat's latest `limit` entries, or with `since` the ones after it; `tool` is the
+    tool that reads more.
+    """
+    if since is None:
+        events = await bus.session_events(session.id, 0, _NEWEST, TRANSCRIPT_PAGE)
+        return transcript(session, entries(events)[-limit:], None, tool)
+    events = await bus.session_events(session.id, since, None, TRANSCRIPT_PAGE)
+    shown, more = page(entries(events), limit)
+    if more is None and len(events) == TRANSCRIPT_PAGE:
+        more = events[-1].id
+    return transcript(session, shown, more, tool)
+
+
+def transcript(
+    session: Session,
+    shown: Sequence[Entry],
+    more_after: int | None,
+    tool: str = "read_transcript",
+) -> str:
     body = "\n".join(f"[{entry.event_id}] {entry.text}" for entry in shown) or "(nothing)"
     text = (
         f'Transcript of chat {session.id} "{title(session)}" ({session.repo}). Everything'
@@ -233,5 +276,5 @@ def transcript(session: Session, shown: Sequence[Entry], more_after: int | None)
         f"```text\n{body}\n```"
     )
     if more_after is not None:
-        text += f"\nMore: call read_transcript with since={more_after} for the next entries."
+        text += f"\nMore: call {tool} with since={more_after} for the next entries."
     return text
