@@ -77,6 +77,7 @@ from nestd.providers.claude_tools import (
     call_guard,
     nest_tool_names,
     own_tool_names,
+    read_guard,
     subagent_guard,
     tool_servers,
     write_guard,
@@ -277,6 +278,9 @@ def _options(
     # Every tool is checked, so MCP and other shell tools are too (D049).
     git_hook = _git_hook(spec)
     pre_tool_use = [HookMatcher(matcher="*", hooks=[git_hook])] if git_hook is not None else []
+    if spec.read_roots:
+        guard = read_guard(spec.read_roots, spec.cwd)
+        pre_tool_use.insert(0, HookMatcher(matcher="*", hooks=[guard]))
     pre_tool_use.append(
         HookMatcher(
             matcher=ASK_USER_QUESTION,

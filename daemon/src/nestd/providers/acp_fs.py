@@ -19,6 +19,7 @@ from nestd.providers.codex_items import text
 
 OUTSIDE_FOLDERS = "Nest reads files only in the chat's folders."
 OUTSIDE_ROOT = "Nest refused the write: it is outside the folder this run may write in."
+READ_ONLY = "Nest refused the write: this run may only read."
 NOT_ABSOLUTE = "The path must be absolute."
 
 
@@ -41,7 +42,10 @@ class AcpFiles:
 
     async def write(self, params: JsonObject) -> JsonValue:
         path = _path(params)
-        root = self._rules().write_root
+        rules = self._rules()
+        if rules.read_only:
+            raise AcpRpcError(INVALID_PARAMS, READ_ONLY)
+        root = rules.write_root
         if root is not None and not within([str(path)], (root,)):
             raise AcpRpcError(INVALID_PARAMS, OUTSIDE_ROOT)
         content = text(params.get("content"))

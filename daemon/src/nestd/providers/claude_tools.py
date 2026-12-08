@@ -156,3 +156,65 @@ def write_guard(root: Path) -> HookCallback:
         return _deny(WRITE_DENIED)
 
     return guard
+
+
+# Claude Code's tools that only read files, by the inputs that name a path.
+READ_TOOL_PATHS: dict[str, tuple[str, ...]] = {
+    "Read": ("file_path",),
+    "Glob": ("path", "pattern"),
+    "Grep": ("path", "glob"),
+    "LS": ("path",),
+    "NotebookRead": ("notebook_path",),
+}
+READ_ONLY_DENIED = (
+    "A side chat may only read files in this chat's folders: no commands, edits, web or"
+    " other tools."
+)
+_GLOB_CHARS = frozenset("*?[{")
+
+
+def _literal_part(value: str) -> str:
+    """A path or glob up to its first wildcard part, which names the folder it reads in."""
+    parts: list[str] = []
+    for part in Path(value).parts:
+        if any(char in part for char in _GLOB_CHARS):
+            break
+        parts.append(part)
+    return str(Path(*parts)) if parts else "."
+
+
+def read_guard(roots: tuple[Path, ...], cwd: Path) -> HookCallback:
+    """PreToolUse hook of a side chat's run (B177.8.5): reading tools whose paths stay inside
+    `roots` go on; every other call is denied, in every mode, whatever the user allowed.
+    Relative paths are read against `cwd`, as Claude Code does, and links are followed, so
+    one pointing outside is refused.
+    """
+    resolved = tuple(root.resolve() for root in roots)
+
+    def inside(value: str) -> bool:
+        # A `..` after a wildcard is never judged, and `~` is the home folder to Claude
+        # Code, as it is here.
+        if ".." in Path(value).parts:
+            return False
+        path = Path(_literal_part(value)).expanduser()
+        target = (path if path.is_absolute() else cwd / path).resolve()
+        return any(target == root or root in target.parents for root in resolved)
+
+    async def guard(
+        input_data: HookInput, tool_use_id: str | None, context: HookContext
+    ) -> HookJSONOutput:
+        data: dict[str, Any] = dict(input_data)
+        if data.get("hook_event_name") != "PreToolUse":
+            return {}
+        keys = READ_TOOL_PATHS.get(str(data.get("tool_name")))
+        raw = data.get("tool_input")
+        tool_input = cast("dict[str, Any]", raw) if isinstance(raw, dict) else {}
+        if keys is None:
+            return _deny(READ_ONLY_DENIED)
+        values = [str(tool_input[key]) for key in keys if tool_input.get(key)]
+        checks = [asyncio.to_thread(inside, value) for value in values]
+        if all(await asyncio.gather(*checks)):
+            return {}
+        return _deny(READ_ONLY_DENIED)
+
+    return guard

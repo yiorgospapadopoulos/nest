@@ -515,6 +515,10 @@ class SessionSpec:
     # settings, MCP servers, plugins or skills, so nothing the text says can act. Only an
     # engine that reports `review_guide` supported honours it.
     bare: bool = False
+    # A side chat's run (B177.8.5): it may only read files inside these folders; commands,
+    # edits, web fetches and searches, MCP tools and subagents are refused in every mode.
+    # Only an engine that reports `side_chat` supported honours it.
+    read_roots: tuple[Path, ...] = ()
 
     @property
     def nest_decides(self) -> bool:
@@ -883,6 +887,8 @@ type ProviderFeature = Literal[
     "compact_window",
     # A review guide for a pull request, written by a run with every tool off (B149).
     "review_guide",
+    # A side chat, whose run must be held to reading its chat's folders (B177.8.5).
+    "side_chat",
 ]
 
 

@@ -73,8 +73,10 @@ from nestd.providers.shell_env import ShellEnvSource, no_shell_env
 logger = logging.getLogger(__name__)
 
 # A review guide needs a run with every tool off, which Codex has no setting for (B149).
+# A side chat needs a run that reads only its folders, but Codex runs the commands it knows
+# to be read-only unasked, anywhere on disk (B177.8.5).
 CODEX_UNSUPPORTED: frozenset[ProviderFeature] = frozenset(
-    {"slash_commands", "withdraw", "review_guide"}
+    {"slash_commands", "withdraw", "review_guide", "side_chat"}
 )
 # Codex's own words when its plan is approved (B145).
 IMPLEMENT_PLAN = "Implement the plan."

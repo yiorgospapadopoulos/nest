@@ -25,13 +25,29 @@ from nestd.providers.acp_grok import hook_meta, plugin_dir
 from nestd.providers.acp_process import AcpLaunch
 from nestd.providers.acp_rpc import JsonObject
 
+# Antigravity's tools that act without asking or reach the web: its subagents, workflows and
+# schedules run unasked (D225), and searching or browsing could send what it read away. A
+# side chat's run has them off (B177.8.5); the rest ask, and Nest refuses them.
+ANTIGRAVITY_ACTING_TOOLS = (
+    "invoke_subagent",
+    "run_workflow",
+    "schedule",
+    "browser_subagent",
+    "search_web",
+    "read_url_content",
+    "open_browser_url",
+)
 # The most of one instruction file Nest passes on.
 INSTRUCTION_LIMIT = 100_000
 _PROJECT_FILES = ("AGENTS.md", "GEMINI.md")
 
 
-def session_meta(engine: AcpEngine, launch: AcpLaunch, cwd: Path, guarded: bool) -> JsonObject:
-    """`guarded`: the run may not push (`SessionSpec.guard_git`)."""
+def session_meta(
+    engine: AcpEngine, launch: AcpLaunch, cwd: Path, guarded: bool, *, read_only: bool = False
+) -> JsonObject:
+    """`guarded`: the run may not push (`SessionSpec.guard_git`); `read_only`: a side chat's
+    run, held to reading its folders (`SessionSpec.read_roots`).
+    """
     meta = merged(engine.session_meta, launch.meta)
     if engine.id == GROK.id:
         meta = merged(meta, hook_meta())
@@ -42,6 +58,9 @@ def session_meta(engine: AcpEngine, launch: AcpLaunch, cwd: Path, guarded: bool)
         text = instructions(cwd, Path(home) if home else None)
         if text:
             meta = merged(meta, {"antigravity": {"systemPrompt": {"append": text}}})
+        if read_only:
+            off: list[JsonValue] = list(ANTIGRAVITY_ACTING_TOOLS)
+            meta = merged(meta, {"antigravity": {"disabledTools": off}})
     return meta
 
 
