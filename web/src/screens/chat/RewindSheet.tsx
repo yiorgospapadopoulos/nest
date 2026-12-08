@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Restore, RewindPreview } from "../../api/types.ts";
+import type { Restore, RewindPreview, SharedRewindFile } from "../../api/types.ts";
+import { formatPeerNames } from "../approvals/hooks.ts";
 import { useStore } from "../../store/context.ts";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 import { changes, changesFiles } from "./rewind.ts";
@@ -9,7 +10,7 @@ interface Props {
   // The user message to rewind to before.
   eventId: number;
   onClose: () => void;
-  onRestore: (restore: Restore) => void;
+  onRestore: (restore: Restore, confirmShared?: boolean) => void;
 }
 
 // Loading (undefined), failed (null) or loaded.
@@ -33,6 +34,7 @@ export function RewindSheet({ sessionId, eventId, onClose, onRestore }: Props) {
   const { actions } = useStore();
   const [code, setCode] = useState<Loaded>(undefined);
   const [talk, setTalk] = useState<Loaded>(undefined);
+  const [pendingShared, setPendingShared] = useState<Restore | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -49,11 +51,28 @@ export function RewindSheet({ sessionId, eventId, onClose, onRestore }: Props) {
 
   const files = changesFiles(code);
   const conversation = talk?.can_rewind === true;
+  const sharedFiles = code?.shared_files ?? [];
+  if (pendingShared !== null && sharedFiles.length > 0) {
+    return (
+      <SharedRewindConfirm
+        sharedFiles={sharedFiles}
+        onClose={onClose}
+        onConfirm={() => {
+          onClose();
+          onRestore(pendingShared, true);
+        }}
+      />
+    );
+  }
   const choice = (restore: Restore, label: string, enabled: boolean) => (
     <button
       className="asi mid"
       disabled={!enabled}
       onClick={() => {
+        if (restore !== "conversation" && sharedFiles.length > 0) {
+          setPendingShared(restore);
+          return;
+        }
         onClose();
         onRestore(restore);
       }}
@@ -88,16 +107,72 @@ export function RewindSheet({ sessionId, eventId, onClose, onRestore }: Props) {
   );
 }
 
+function SharedRewindConfirm({
+  sharedFiles,
+  onClose,
+  onConfirm,
+}: {
+  sharedFiles: SharedRewindFile[];
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const peers = Array.from(
+    new Map(
+      sharedFiles.flatMap((f) => f.others).map((peer) => [peer.session_id ?? "__you__", peer]),
+    ).values(),
+  );
+  return (
+    <ActionSheet
+      label="Undo another chat's edits?"
+      role="alertdialog"
+      onClose={onClose}
+      title={
+        <>
+          <b>Undo edits from {formatPeerNames(peers)}?</b>
+          {sharedFiles.map((item) => (
+            <span key={item.path} className="rwp">
+              {item.path} ({formatPeerNames(item.others)})
+            </span>
+          ))}
+          Restoring these files will undo those edits too.
+        </>
+      }
+    >
+      <button className="asi bad" onClick={onConfirm}>
+        Restore anyway
+      </button>
+    </ActionSheet>
+  );
+}
+
 interface EditProps {
   // The code preview that found changed files.
   preview: RewindPreview;
   onClose: () => void;
-  onEdit: (restore: Restore) => void;
+  onEdit: (restore: Restore, confirmShared?: boolean) => void;
 }
 
 /** Editing a message after files changed since it: restore them too, or keep them. */
 export function EditSheet({ preview, onClose, onEdit }: EditProps) {
+  const [confirming, setConfirming] = useState(false);
+  const sharedFiles = preview.shared_files ?? [];
+  if (confirming && sharedFiles.length > 0) {
+    return (
+      <SharedRewindConfirm
+        sharedFiles={sharedFiles}
+        onClose={onClose}
+        onConfirm={() => {
+          onClose();
+          onEdit("both", true);
+        }}
+      />
+    );
+  }
   const pick = (restore: Restore) => () => {
+    if (restore !== "conversation" && sharedFiles.length > 0) {
+      setConfirming(true);
+      return;
+    }
     onClose();
     onEdit(restore);
   };

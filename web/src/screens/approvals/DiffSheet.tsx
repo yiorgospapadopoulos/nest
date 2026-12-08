@@ -3,7 +3,7 @@ import type { FileDiff, SessionDiff } from "../../api/types.ts";
 import { DiffStats } from "../../ui/bits.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
-import { COMMIT_TITLE, type Review } from "./hooks.ts";
+import { COMMIT_TITLE, formatPeerNames, sharedOwnerOptions, type Review } from "./hooks.ts";
 
 interface Props {
   review: Review;
@@ -36,7 +36,7 @@ export function DiffSheet({ review, onClose, footer }: Props) {
           </div>
           {diff.files.length === 0 && <p className="note">No changes against the base.</p>}
           {diff.files.map((file) => (
-            <FileView key={file.path} file={file} />
+            <FileView key={file.path} file={file} review={review} />
           ))}
         </>
       )}
@@ -46,7 +46,20 @@ export function DiffSheet({ review, onClose, footer }: Props) {
 
 /** On a review card: where approving goes, once loaded. */
 export function ReviewSummary({ review }: { review: Review }) {
-  if (review.diff !== null) return <ReviewHead diff={review.diff} commitOnly={review.commitOnly} />;
+  if (review.diff !== null) {
+    return (
+      <>
+        <ReviewHead diff={review.diff} commitOnly={review.commitOnly} />
+        {review.heldBackFiles.length > 0 && (
+          <p className="note">
+            {review.heldBackFiles.length === 1
+              ? "1 shared file is held back. Open View changes to pick which chat takes it."
+              : `${String(review.heldBackFiles.length)} shared files are held back. Open View changes to pick which chat takes each.`}
+          </p>
+        )}
+      </>
+    );
+  }
   if (!review.diffFailed) return null;
   return (
     <p className="note">
@@ -71,7 +84,7 @@ export function ApproveButtons({
   message: string;
   primary?: string;
 }) {
-  const disabled = review.busy || !review.ready;
+  const disabled = review.busy || !review.ready || !review.hasCommittable;
   return (
     <>
       <button
@@ -105,14 +118,45 @@ export function ReviewHead({ diff, commitOnly }: { diff: SessionDiff; commitOnly
   );
 }
 
-function FileView({ file }: { file: FileDiff }) {
+function FileView({ file, review }: { file: FileDiff; review: Review }) {
   const name = file.old_path === null ? file.path : `${file.old_path} → ${file.path}`;
+  const shared = file.shared ?? null;
+  const options = sharedOwnerOptions(file, review.sessionId, review.title);
   return (
     <section className="dfile" aria-label={file.path}>
       <div className="dfh">
         <Icon name="file" />
         <span>{name}</span>
+        {shared !== null && (
+          <span className={shared.held_back ? "dshared held" : "dshared"}>
+            {shared.held_back ? "Shared · Held back" : "Shared · This chat"}
+          </span>
+        )}
       </div>
+      {shared !== null && (
+        <div className="dsharedbar">
+          <span>Also edited by {formatPeerNames(shared.others)}.</span>
+          <select
+            aria-label={`Chat to take ${file.path}`}
+            value={shared.taken_by ?? ""}
+            disabled={review.claiming === file.path}
+            onChange={(event) => {
+              const value = event.target.value;
+              void review.claimSharedFile(
+                file.path,
+                value === "" ? null : value,
+                shared.content_oid,
+              );
+            }}
+          >
+            {options.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {file.binary && <div className="dnote">Binary file</div>}
       {file.nested_repository && <div className="dnote">Nested repository, not committed</div>}
       {file.hunks.map((hunk) => (

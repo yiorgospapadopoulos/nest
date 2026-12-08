@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { mergeOf, permissionOf, planOf, restackOf, reviewOf } from "../../api/payloads.ts";
-import type { Approval, ApproveBody, PlanMode, Session, SessionDiff } from "../../api/types.ts";
+import type {
+  Approval,
+  ApproveBody,
+  FileDiff,
+  PlanMode,
+  Session,
+  SessionDiff,
+  SharedFilePeer,
+} from "../../api/types.ts";
 import type { RemotePrompt } from "../../store/actions.ts";
 import { useStore } from "../../store/context.ts";
 import { planModes } from "../chat/options.ts";
@@ -115,12 +123,70 @@ function useDiff(approval: Approval, session: Session | undefined) {
   const loadDiff = useCallback(() => {
     setReloads((n) => n + 1);
   }, []);
+  const replaceDiff = useCallback(
+    (next: SessionDiff) => {
+      setAnswer({ request, diff: next, failed: false });
+    },
+    [request],
+  );
   return {
     diff: answer.diff,
     loading: answer.request !== request,
     failed: answer.failed,
     loadDiff,
+    replaceDiff,
   };
+}
+
+/** Files in `seen` that are not held back as shared (B177.3). */
+export function committableFiles(seen: SessionDiff, fallbackPaths?: string[]): string[] {
+  const hasShared = seen.files.some((f) => f.shared != null);
+  if (!hasShared && fallbackPaths !== undefined) return fallbackPaths;
+  return seen.files.filter((f) => f.shared?.held_back !== true).map((f) => f.path);
+}
+
+/** Files in `diff` marked shared with another in-place chat or the user (B177.3). */
+export function sharedFilesOf(diff: SessionDiff | null): FileDiff[] {
+  return diff === null ? [] : diff.files.filter((f) => f.shared != null);
+}
+
+/** Files in `diff` currently held back from Approve for this chat (B177.3). */
+export function heldBackFilesOf(diff: SessionDiff | null): FileDiff[] {
+  return diff === null ? [] : diff.files.filter((f) => f.shared?.held_back === true);
+}
+
+/** Formats peer chat names (and "You") into readable prose. */
+export function formatPeerNames(others: readonly SharedFilePeer[]): string {
+  const names = others.map((p) => p.title);
+  if (names.length === 0) return "another chat";
+  if (names.length === 1) return names[0] ?? "another chat";
+  if (names.length === 2) return `${names[0] ?? ""} and ${names[1] ?? ""}`;
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`;
+}
+
+export interface SharedOwnerOption {
+  value: string;
+  label: string;
+}
+
+/** Per-file chat ownership options for a shared file in `sessionId`'s review (B177.3). */
+export function sharedOwnerOptions(
+  file: FileDiff,
+  sessionId: string,
+  sessionTitle: string,
+): SharedOwnerOption[] {
+  const shared = file.shared;
+  if (shared == null) return [];
+  const options: SharedOwnerOption[] = [
+    { value: "", label: "Hold back" },
+    { value: sessionId, label: `This chat (${sessionTitle})` },
+  ];
+  for (const peer of shared.others) {
+    if (peer.session_id !== null && peer.session_id !== sessionId) {
+      options.push({ value: peer.session_id, label: peer.title });
+    }
+  }
+  return options;
 }
 
 /**
@@ -155,7 +221,8 @@ export const COMMIT_TITLE = "Approve and commit";
 export function useReview(approval: Approval, session: Session | undefined) {
   const { actions } = useStore();
   const { busy, run } = useBusy();
-  const { diff, loading, failed, loadDiff } = useDiff(approval, session);
+  const { diff, loading, failed, loadDiff, replaceDiff } = useDiff(approval, session);
+  const [claiming, setClaiming] = useState<string | null>(null);
   // Publishing waits for the push address to be confirmed, with the message it was for.
   const [remote, setRemote] = useState<
     (RemotePrompt & { message: string; commitOnly: boolean }) | null
@@ -169,6 +236,27 @@ export function useReview(approval: Approval, session: Session | undefined) {
   const commitOnly = pushTo === null && (inPlace || session?.pr_url != null);
   // Approving sends what the user saw, so it waits for the diff, and for any reload of it.
   const ready = diff !== null && !loading;
+  const sharedFiles = sharedFilesOf(diff);
+  const heldBackFiles = heldBackFilesOf(diff);
+  const hasCommittable = !inPlace || diff === null || committableFiles(diff, view.paths).length > 0;
+  const claimSharedFile = async (
+    path: string,
+    ownerSessionId: string | null,
+    expectedOid?: string,
+  ) => {
+    setClaiming(path);
+    try {
+      const updated = await actions.claimSharedFile(approval.session_id, {
+        path,
+        owner_session_id: ownerSessionId,
+        ...(expectedOid === undefined ? {} : { expected_oid: expectedOid }),
+      });
+      if (updated !== null) replaceDiff(updated);
+      else loadDiff();
+    } finally {
+      setClaiming(null);
+    }
+  };
   const publish = async (message: string, onlyCommit: boolean, confirmUrl?: string) => {
     // Every Approve is disabled until `ready`; the hook still never publishes unseen changes.
     if (diff === null || loading) return;
@@ -199,8 +287,8 @@ export function useReview(approval: Approval, session: Session | undefined) {
   };
   const body = (seen: SessionDiff, message: string, noPush: boolean): ApproveBody => ({
     commit_message: message,
-    // In-place work commits only the changed files.
-    ...(inPlace ? { files: view.paths } : {}),
+    // In-place work commits only this chat's committable files, leaving held-back shared files untouched.
+    ...(inPlace ? { files: committableFiles(seen, view.paths) } : {}),
     // Pushing to the open pull request's branch opens none.
     ...(noPush ? { open_pr: false, push: false } : pushTo === null ? {} : { open_pr: false }),
     // Publish exactly what was reviewed, or be told it changed.
@@ -208,10 +296,16 @@ export function useReview(approval: Approval, session: Session | undefined) {
     ...(seen.head.commit === null ? {} : { expected_head: seen.head.commit }),
   });
   return {
+    sessionId: approval.session_id,
     view,
     busy,
+    claiming,
     commitOnly,
     ready,
+    sharedFiles,
+    heldBackFiles,
+    hasCommittable,
+    claimSharedFile,
     title: session?.title ?? approval.title,
     approveLabel:
       pushTo !== null

@@ -179,8 +179,8 @@ export function Transcript({
   };
 
   /** Rewinds; the conversation's message goes back in the composer. */
-  const rewind = async (event: number, restore: Restore) => {
-    const done = await actions.rewind(session.id, event, restore);
+  const rewind = async (event: number, restore: Restore, confirmShared = false) => {
+    const done = await actions.rewind(session.id, event, restore, confirmShared);
     if (done?.text != null && restore !== "code") {
       fill({ text: done.text, files: asDraftFiles(done.attachments) });
     }
@@ -319,14 +319,14 @@ export function Transcript({
             sessionId={session.id}
             eventId={sheet.event}
             onClose={close}
-            onRestore={(restore) => void rewind(sheet.event, restore)}
+            onRestore={(restore, confirmShared) => void rewind(sheet.event, restore, confirmShared)}
           />
         )}
         {sheet?.kind === "edit" && (
           <EditSheet
             preview={sheet.preview}
             onClose={close}
-            onEdit={(restore) => void rewind(sheet.event, restore)}
+            onEdit={(restore, confirmShared) => void rewind(sheet.event, restore, confirmShared)}
           />
         )}
         {ask}

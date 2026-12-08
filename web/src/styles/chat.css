@@ -3238,3 +3238,38 @@ p.fv-meta {
   margin: 0 auto;
   border-radius: var(--radius-mac-card);
 }
+
+/* Shared files in in-place reviews (B177.3). */
+.dshared {
+  margin-left: auto;
+  font-size: 0.6471rem;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--t2);
+  white-space: nowrap;
+}
+.dshared.held {
+  background: var(--wait-soft);
+  color: var(--t1);
+}
+.dsharedbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--wait-soft);
+  font-size: 0.7647rem;
+  color: var(--t2);
+}
+.dsharedbar select {
+  font-size: 0.7647rem;
+  color: var(--t1);
+  background: var(--bg);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-sm);
+  padding: 4px 8px;
+}
