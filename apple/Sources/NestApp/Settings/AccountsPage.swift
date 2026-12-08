@@ -438,7 +438,7 @@ private struct AccountConfirmations: ViewModifier {
     }
 }
 
-/// Claude's accounts show their initials, Codex's the OpenAI mark, as before B98.
+/// Claude's accounts show their initials, any other engine's its mark, as before B98.
 private struct AccountMark: View {
     let account: EngineAccount
 
@@ -446,7 +446,7 @@ private struct AccountMark: View {
         if account.provider == ProviderInfo.claude {
             Avatar(name: account.title, size: 30)
         } else {
-            OpenAIMark(size: 18)
+            EngineMark(provider: account.provider, size: 18)
                 .foregroundStyle(Palette.t2)
                 .frame(width: 26, height: 26)
                 .background(Palette.soft, in: .rounded(6))

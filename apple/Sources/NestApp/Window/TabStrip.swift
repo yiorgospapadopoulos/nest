@@ -492,10 +492,13 @@ private struct StackedMeter: View {
 }
 
 /// An engine's small mark: Claude's starburst, OpenAI's blossom for Codex in the chip's
-/// grey, else a terminal glyph for an engine without a mark.
+/// grey, Gemini's sparkle, Antigravity's arch, else a terminal glyph for an engine without
+/// a mark.
 struct EngineMark: View {
     /// Codex's provider name, as the daemon lists it.
     static let codex = "codex"
+    static let gemini = "gemini"
+    static let antigravity = "antigravity"
 
     let provider: String
     let size: Double
@@ -505,6 +508,10 @@ struct EngineMark: View {
             ClaudeMark(size: size)
         } else if provider == Self.codex {
             OpenAIMark(size: size)
+        } else if provider == Self.gemini {
+            GeminiMark(size: size)
+        } else if provider == Self.antigravity {
+            AntigravityMark(size: size)
         } else {
             Image(systemName: Icon.terminal)
                 .font(.system(size: size - 1, weight: .medium))
