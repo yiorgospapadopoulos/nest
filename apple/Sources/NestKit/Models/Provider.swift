@@ -26,6 +26,8 @@ public enum ProviderFeature: String, UnknownSafeEnum {
     case compactWindow = "compact_window"
     /// A review guide for a pull request, written by a run with every tool off (B149).
     case reviewGuide = "review_guide"
+    /// A side chat beside the chat, held to reading its folder (B177.8.5).
+    case sideChat = "side_chat"
     case unknown
 
     /// What a chat without it cannot do, for a refusal that came without words.
@@ -46,6 +48,7 @@ public enum ProviderFeature: String, UnknownSafeEnum {
         case .pixieSkills: "keep a pixie's own skill list"
         case .compactWindow: "choose when to compact"
         case .reviewGuide: "write a review guide"
+        case .sideChat: "have a side chat"
         case .unknown: "do that"
         }
     }

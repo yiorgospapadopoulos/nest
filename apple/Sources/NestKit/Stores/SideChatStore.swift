@@ -1,12 +1,17 @@
 import Foundation
 import Observation
 
-/// Ephemeral side chats attached to any chat (B177.8): seeded from the main chat's context,
-/// streamed live via ephemeral events, and optionally brought back into the main chat.
+/// The side chats the Mac's panes show (B177.8.5): which are open, and which have an answer
+/// the user has not seen, for the dot on the pane's side chat button. The side chat itself
+/// is the web panel, which talks to the daemon.
 @MainActor @Observable
 public final class SideChatStore {
-    /// Known side chats by main session id.
-    public private(set) var views: [String: SideChatView] = [:]
+    /// Chats whose side chat is open beside them; it stays open across project tabs.
+    public private(set) var open: Set<String> = []
+    /// Chats whose side chat has an answer not read yet.
+    public private(set) var unread: Set<String> = []
+    /// Chats whose side chat was read, read again after a reconnect.
+    @ObservationIgnored private var watched: Set<String> = []
 
     let api: any NestAPI
 
@@ -14,74 +19,63 @@ public final class SideChatStore {
         self.api = api
     }
 
-    public func view(of session: String) -> SideChatView? {
-        views[session]
+    public func isOpen(_ session: String) -> Bool {
+        open.contains(session)
     }
 
-    /// True while a side chat is running or has messages waiting in memory.
-    public func isActive(_ session: String) -> Bool {
-        guard let view = views[session] else { return false }
-        return view.state == .running || !view.messages.isEmpty
-    }
-
-    /// Quietly reads the session's current side chat; older daemons without the endpoint are ignored.
-    public func load(_ session: String) async {
-        guard let view = try? await api.sideChat(session) else { return }
-        views[session] = view
-    }
-
-    @discardableResult
-    public func send(_ session: String, text: String) async throws -> SideChatView {
-        let view = try await api.sendSideChat(session, text: text)
-        views[session] = view
-        return view
-    }
-
-    @discardableResult
-    public func stop(_ session: String) async throws -> SideChatView {
-        let view = try await api.stopSideChat(session)
-        views[session] = view
-        return view
-    }
-
-    @discardableResult
-    public func bringBack(
-        _ session: String, messageID: String? = nil, note: String? = nil, close: Bool = false
-    ) async throws -> SentMessage {
-        let sent = try await api.bringSideChatBack(
-            session, SideChatBringBackRequest(messageID: messageID, note: note, close: close))
-        if close {
-            views[session] = nil
+    public func setOpen(_ session: String, _ shown: Bool) {
+        if shown {
+            open.insert(session)
+        } else {
+            open.remove(session)
         }
-        return sent
     }
 
-    public func close(_ session: String) async throws {
-        try await api.closeSideChat(session)
-        views[session] = nil
+    /// Whether the dot shows: an unread answer while the side chat is closed.
+    public func hasUnread(_ session: String) -> Bool {
+        unread.contains(session) && !open.contains(session)
     }
 
-    public func reset() {
-        views = [:]
+    /// Reads the chat's side chat; none on the daemon drops the dot. Older daemons without
+    /// the endpoint are ignored.
+    public func load(_ session: String) async {
+        watched.insert(session)
+        guard let view = try? await api.sideChat(session) else {
+            unread.remove(session)
+            return
+        }
+        show(view, of: session)
+    }
+
+    /// The daemon is back: what changed while it was away is read again.
+    public func reconnected() async {
+        unread = []
+        for session in watched {
+            await load(session)
+        }
     }
 
     public func apply(_ event: Event) {
         switch event.body {
         case .sideChatUpdated(let view):
-            views[view.sessionID] = view
-        case .sideChatDelta(let text):
-            guard let id = event.sessionID, !text.isEmpty else { return }
-            var current = views[id] ?? SideChatView(sessionID: id, state: .running)
-            current.state = .running
-            current.streamingText += text
-            views[id] = current
+            show(view, of: view.sessionID)
         case .sideChatClosed:
             guard let id = event.sessionID else { return }
-            views[id] = nil
+            unread.remove(id)
         case .sessionDeleted(let id):
-            views[id] = nil
+            unread.remove(id)
+            open.remove(id)
+            watched.remove(id)
         default:
             break
+        }
+    }
+
+    private func show(_ view: SideChatView?, of session: String) {
+        if view?.unread == true {
+            unread.insert(session)
+        } else {
+            unread.remove(session)
         }
     }
 }
