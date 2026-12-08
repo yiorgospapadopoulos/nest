@@ -174,10 +174,11 @@ block = "B09"
 id = "side-chats"
 group = "chats"
 name = "Side chats"
-text = "Ask a quick side question from any chat with its full context, without adding the detour to the main thread. Bring an answer back into the chat when you want it, or discard it."
+text = "Ask a quick side question about a chat, beside it, without adding the detour to the chat. It can only read the chat's own folder. Bring an answer back into the chat when you want it, or discard it."
 where = "Chat header"
 added = 2026-12-08
-block = "B177"
+changed = 2026-12-08
+block = "B177.8"
 
 [[features]]
 id = "rich-messages"

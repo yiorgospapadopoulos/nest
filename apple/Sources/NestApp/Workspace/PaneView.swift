@@ -7,75 +7,124 @@ import SwiftUI
 struct PaneView: View {
     let chat: String
     @Environment(Shell.self) private var shell
-    @State private var sideChatOpen = false
 
     var body: some View {
-        let showSideChat =
-            sideChatOpen && !shell.isDraft(chat) && !shell.isClaudeChatPane(chat)
-            && shell.sessions.session(chat) != nil
+        let showSideChat = shell.model.sideChats.isOpen(chat) && shell.offersSideChat(chat)
         VStack(spacing: 0) {
-            PaneHeader(chat: chat, sideChatOpen: $sideChatOpen)
+            PaneHeader(chat: chat)
             Rectangle().fill(Palette.divider).frame(height: 1)
             GeometryReader { geo in
-                let sideBySide = geo.size.width >= 560
-                HStack(spacing: 0) {
-                    if !showSideChat || sideBySide {
-                        VStack(spacing: 0) {
-                            if shell.isDraft(chat) {
-                                NewChatPlaceholder()
-                            } else {
-                                // An inset rather than a row: the transcript keeps its size, and the open
-                                // lists cover it instead of pushing it.
-                                ChatTranscript(chat: chat)
-                                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                                        if !shell.isClaudeChatPane(chat) {
-                                            VStack(spacing: 0) {
-                                                if let down = shell.model.local.serverDown[chat] {
-                                                    ServerDownCard(chat: chat, down: down)
-                                                        .padding(.horizontal, 12)
-                                                        .padding(.bottom, 6)
-                                                }
-                                                BackgroundBar(chat: chat)
-                                                PendingReviewBar(chat: chat)
-                                                LimitPauseBar(chat: chat)
-                                                AutopilotBar(chat: chat)
-                                            }
-                                        }
-                                    }
-                            }
-                            if shell.isClaudeChatPane(chat) {
-                                ContinueBar(pane: chat)
-                            } else {
-                                Composer(chat: chat)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        // A file dropped anywhere on the chat is attached to its message (B144).
-                        .onDrop(
-                            of: shell.isClaudeChatPane(chat) ? [] : Composer.dropTypes,
-                            isTargeted: nil
-                        ) { providers in
-                            Composer.attach(providers, to: chat, shell: shell)
-                            return true
-                        }
-                    }
+                // As the web pane: beside the chat while both stay readable, else under it,
+                // so the chat and its composer stay usable (B177.8.5). One layout either
+                // way, so the chat's views stay the same views.
+                let beside = geo.size.width >= SideChatPage.besideWidth
+                let layout =
+                    beside
+                    ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+                layout {
+                    chatColumn
                     if showSideChat {
-                        SideChatDrawer(chat: chat, showDivider: sideBySide) {
-                            sideChatOpen = false
-                        }
-                        .frame(
-                            width: sideBySide
-                                ? min(360, max(260, geo.size.width * 0.4)) : geo.size.width
-                        )
-                        .frame(maxHeight: .infinity)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        Rectangle().fill(Palette.divider)
+                            .frame(width: beside ? 1 : nil, height: beside ? nil : 1)
+                        SideChatPage(chat: chat)
+                            .frame(
+                                width: beside ? SideChatPage.width(in: geo.size.width) : nil,
+                                height: beside ? nil : SideChatPage.height(in: geo.size.height))
                     }
                 }
             }
             .modifier(PaneBodyDim())
         }
-        .onChange(of: chat) { _, _ in sideChatOpen = false }
         .modifier(PaneChrome(pane: chat))
+    }
+
+    private var chatColumn: some View {
+        VStack(spacing: 0) {
+            if shell.isDraft(chat) {
+                NewChatPlaceholder()
+            } else {
+                // An inset rather than a row: the transcript keeps its size, and the open
+                // lists cover it instead of pushing it.
+                ChatTranscript(chat: chat)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if !shell.isClaudeChatPane(chat) {
+                            VStack(spacing: 0) {
+                                if let down = shell.model.local.serverDown[chat] {
+                                    ServerDownCard(chat: chat, down: down)
+                                        .padding(.horizontal, 12)
+                                        .padding(.bottom, 6)
+                                }
+                                BackgroundBar(chat: chat)
+                                PendingReviewBar(chat: chat)
+                                LimitPauseBar(chat: chat)
+                                AutopilotBar(chat: chat)
+                            }
+                        }
+                    }
+            }
+            if shell.isClaudeChatPane(chat) {
+                ContinueBar(pane: chat)
+            } else {
+                Composer(chat: chat)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A file dropped anywhere on the chat is attached to its message (B144).
+        .onDrop(
+            of: shell.isClaudeChatPane(chat) ? [] : Composer.dropTypes,
+            isTargeted: nil
+        ) { providers in
+            Composer.attach(providers, to: chat, shell: shell)
+            return true
+        }
+    }
+}
+
+/// A chat's side chat: the web panel, as in the web pane (D151, B177.8.5).
+struct SideChatPage: View {
+    /// Below this pane width the side chat goes under the chat.
+    static let besideWidth = 521.0
+
+    /// Its width beside the chat: 40% of the pane, from 240 to 360 points.
+    static func width(in pane: Double) -> Double {
+        min(360, max(240, pane * 0.4))
+    }
+
+    /// Its height under the chat: 45% of the pane, at least 200 points.
+    static func height(in pane: Double) -> Double {
+        max(200, pane * 0.45)
+    }
+
+    let chat: String
+    @Environment(Shell.self) private var shell
+
+    var body: some View {
+        // The page outlives the panel, keeping what was typed; while it is off screen it
+        // leaves new answers unread, so the button's dot shows.
+        WebPage(target: .sideChat(chat), label: "the side chat", name: "Side chat")
+            .onAppear { shell.webPanes.sendIfLoaded(.shown(true), to: .sideChat(chat)) }
+            .onDisappear { shell.webPanes.sendIfLoaded(.shown(false), to: .sideChat(chat)) }
+    }
+}
+
+extension Shell {
+    /// Whether a chat's pane offers a side chat: a Nest chat on an engine that keeps it to
+    /// reading, not a pixie's own chat or habit run (B177.8.5).
+    func offersSideChat(_ chat: String) -> Bool {
+        guard !isDraft(chat), !isClaudeChatPane(chat),
+            let session = sessions.session(chat), session.pixieID == nil,
+            session.state != .closed
+        else { return false }
+        return supports(.sideChat, chat: chat)
+    }
+
+    func toggleSideChat(_ chat: String) {
+        let open = !model.sideChats.isOpen(chat)
+        withAnimation(.smooth(duration: 0.18)) { model.sideChats.setOpen(chat, open) }
+    }
+
+    func closeSideChat(_ chat: String) {
+        withAnimation(.smooth(duration: 0.18)) { model.sideChats.setOpen(chat, false) }
     }
 }
 
@@ -169,7 +218,6 @@ enum PaneColors {
 /// Stuck, the Run control (B108), maximize and close (B60). Drag it to swap panes.
 private struct PaneHeader: View {
     let chat: String
-    @Binding var sideChatOpen: Bool
     @Environment(Shell.self) private var shell
     @Environment(\.accentColors) private var accent
     @Environment(\.paneFit) private var fit
@@ -242,29 +290,9 @@ private struct PaneHeader: View {
                 StuckBadge(flag: stuck)
             }
             if session != nil {
-                Button {
-                    withAnimation(.smooth(duration: 0.18)) { sideChatOpen.toggle() }
-                } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "bubble.left.and.bubble.right")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(sideChatOpen ? Palette.t1 : Palette.t2)
-                            .frame(width: 22, height: 20)
-                            .background(
-                                RoundedRectangle.rounded(Radius.button)
-                                    .fill(sideChatOpen ? Palette.selection : Color.clear)
-                            )
-                        if shell.model.sideChats.isActive(chat) {
-                            Circle()
-                                .fill(accent.fill)
-                                .frame(width: 5, height: 5)
-                                .offset(x: -2, y: 2)
-                        }
-                    }
+                if shell.offersSideChat(chat) {
+                    SideChatButton(chat: chat)
                 }
-                .buttonStyle(.plain)
-                .help("Open side chat: ask with this chat's context without adding to the thread")
-                .accessibilityLabel("Side chat")
                 RunControlView(chat: chat)
             }
             PaneButtons(pane: chat)
@@ -384,6 +412,41 @@ struct PaneButtons: View {
         .buttonStyle(.nest(.plain, iconOnly: true))
         .help("Close")
         .accessibilityLabel("Close pane")
+    }
+}
+
+/// Opens and closes the chat's side chat, the same button as Maximize and Close; the dot
+/// beside its icon says an answer came while it was closed (B177.8.5).
+private struct SideChatButton: View {
+    let chat: String
+    @Environment(Shell.self) private var shell
+    @Environment(\.accentColors) private var accent
+
+    var body: some View {
+        let sideChats = shell.model.sideChats
+        let open = sideChats.isOpen(chat)
+        Button {
+            shell.toggleSideChat(chat)
+        } label: {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(open ? accent.fill : Palette.t3)
+        }
+        .buttonStyle(.nest(.plain, iconOnly: true))
+        .background(open ? accent.selection : Color.clear, in: .rounded(Radius.button))
+        .overlay(alignment: .topTrailing) {
+            if sideChats.hasUnread(chat) {
+                Circle()
+                    .fill(accent.fill)
+                    .frame(width: 5, height: 5)
+                    .offset(x: -1, y: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .help(open ? "Close side chat" : "Side chat")
+        .accessibilityLabel(open ? "Close side chat" : "Side chat")
+        .accessibilityValue(sideChats.hasUnread(chat) ? "New answer" : "")
+        .task(id: chat) { await sideChats.load(chat) }
     }
 }
 

@@ -9,9 +9,9 @@ import { memoryStorage } from "../../test/render.tsx";
 import { paneBridge, type PaneMessage } from "../bridge.ts";
 import { PaneApp } from "../PaneApp.tsx";
 import { PANE_EVENT } from "./paneEvent.ts";
-import { transcriptTarget } from "./transcriptTarget.ts";
+import { transcriptTarget, type TranscriptTarget } from "./transcriptTarget.ts";
 
-function renderPane() {
+function renderPane(target: TranscriptTarget = { chat: "s1" }) {
   const chat = session({ id: "s1", state: "idle" });
   const api = fakeApi();
   api.repos.mockResolvedValue([repo("todo-ui")]);
@@ -33,7 +33,7 @@ function renderPane() {
       connect={sockets.connect}
       location={{ protocol: "http:", host: "127.0.0.1" }}
       storage={() => memoryStorage()}
-      target={{ chat: "s1" }}
+      target={target}
     />,
   );
   return { sent, api, sockets };
@@ -58,6 +58,46 @@ describe("a transcript page", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("shows a chat's side chat alone, and leaves closing it to the app", async () => {
+    const { sent, api } = renderPane({ side: "s1" });
+    const field = await screen.findByRole("textbox", { name: "Side question" });
+    expect(api.sideChat).toHaveBeenCalledWith("s1");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(sent).toContainEqual({ kind: "closeSideChat" });
+  });
+
+  it("leaves a side answer unread while the app keeps the side chat page off screen", async () => {
+    const { api, sockets } = renderPane({ side: "s1" });
+    await screen.findByRole("textbox", { name: "Side question" });
+    act(() => {
+      sockets.last().open();
+      const detail = { kind: "shown", value: false };
+      window.dispatchEvent(new CustomEvent(PANE_EVENT, { detail }));
+    });
+    const view = {
+      session_id: "s1",
+      state: "idle",
+      messages: [],
+      streaming_text: "",
+      error: null,
+      unread: true,
+    };
+    act(() => {
+      sockets
+        .last()
+        .emit({ type: "side_chat.updated", session_id: "s1", payload: { side_chat: view } });
+    });
+    expect(api.readSideChat).not.toHaveBeenCalled();
+
+    act(() => {
+      const detail = { kind: "shown", value: true };
+      window.dispatchEvent(new CustomEvent(PANE_EVENT, { detail }));
+    });
+    await waitFor(() => {
+      expect(api.readSideChat).toHaveBeenCalledWith("s1");
+    });
+  });
+
   it("follows the app's accent", async () => {
     renderPane();
     await screen.findByText("Hello");
@@ -77,6 +117,7 @@ describe("a transcript page's address", () => {
   it("names a chat, a Claude Code chat or a work sheet's work", () => {
     expect(target("chat=c1")).toEqual({ chat: "c1" });
     expect(target("claude=x")).toEqual({ claude: "x" });
+    expect(target("side=c1")).toEqual({ side: "c1" });
     expect(target("session=c1&pixie=p1")).toEqual({ work: { session: "c1", pixie: "p1" } });
     expect(target("session=c1&team=t1")).toEqual({ work: { session: "c1", team: "t1" } });
     expect(target("session=c1&call=u1")).toEqual({ work: { session: "c1", call: "u1" } });

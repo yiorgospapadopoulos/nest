@@ -200,7 +200,7 @@ async function openDesktop({ chats, panes, events = [], api = fakeApi(), project
   );
   api.sessionEvents.mockResolvedValue(events);
   const project = new ProjectState();
-  for (const pane of panes) project.openChat(pane, { width: 1200, height: 800 });
+  for (const pane of panes) project.openChat(pane, { width: 1200, height: 800 }, "2x2");
   saveDesk(localStorage, {
     ...EMPTY_DESK,
     tabs: { open: ["todo-ui"], current: "todo-ui", last: "todo-ui" },

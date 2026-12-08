@@ -1,14 +1,15 @@
-// Side chats on web desktop (B177.8): reducer events, streaming, bring-back, discard.
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+// Side chats on the desktop (B177.8, B177.8.5): the dot clears once the side chat is open,
+// a side chat the daemon no longer has goes with its dot, Enter waits for an input method,
+// what was typed stays while it is closed, and Discard asks first.
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { SIDE_CHAT_CLOSED, SIDE_CHAT_DELTA, SIDE_CHAT_UPDATED } from "../../api/events.ts";
-import type { JsonObject, SideChatView } from "../../api/types.ts";
-import { applyEvent, reduce } from "../../store/reducer.ts";
-import { initialState } from "../../store/state.ts";
+import type { SideChatView } from "../../api/types.ts";
+import { useStore } from "../../store/context.ts";
 import { StoreProvider } from "../../store/StoreProvider.tsx";
-import { fakeApi } from "../../test/fakeApi.ts";
+import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
 import { socketFactory } from "../../test/fakeSocket.ts";
-import { event, NOW, session } from "../../test/fixtures.ts";
+import { NOW } from "../../test/fixtures.ts";
 import { memoryStorage } from "../../test/render.tsx";
 import { SideChatPanel } from "./SideChatPanel.tsx";
 
@@ -16,104 +17,110 @@ const VIEW: SideChatView = {
   session_id: "s1",
   state: "idle",
   messages: [
-    {
-      id: "u1",
-      role: "user",
-      text: "What does this file do?",
-      created_at: NOW,
-      brought_back: false,
-    },
+    { id: "u1", role: "user", text: "What does this do?", created_at: NOW, brought_back: false },
     {
       id: "a1",
       role: "assistant",
-      text: "It parses the workspace layout.",
+      text: "It lays out panes.",
       created_at: NOW,
       brought_back: false,
     },
   ],
   streaming_text: "",
   error: null,
+  unread: false,
 };
 
-describe("side chat reducer", () => {
-  it("applies updated, delta, closed, and clears on session removal", () => {
-    let state = reduce(initialState, { type: "session", session: session({ id: "s1" }) });
-    state = applyEvent(
-      state,
-      event({
-        id: null,
-        type: SIDE_CHAT_UPDATED,
-        session_id: "s1",
-        payload: { side_chat: { ...VIEW, state: "running" } as unknown as JsonObject },
-      }),
-    );
-    expect(state.sideChats.s1?.messages).toHaveLength(2);
-    expect(state.sideChats.s1?.state).toBe("running");
+let store: ReturnType<typeof useStore> | null = null;
 
-    state = applyEvent(
-      state,
-      event({ id: null, type: SIDE_CHAT_DELTA, session_id: "s1", payload: { text: "Hello " } }),
-    );
-    state = applyEvent(
-      state,
-      event({ id: null, type: SIDE_CHAT_DELTA, session_id: "s1", payload: { text: "world" } }),
-    );
-    expect(state.sideChats.s1?.streaming_text).toBe("Hello world");
+function Probe({ onStore }: { onStore: (seen: ReturnType<typeof useStore>) => void }) {
+  const seen = useStore();
+  useEffect(() => {
+    onStore(seen);
+  }, [seen, onStore]);
+  return null;
+}
 
-    state = applyEvent(
-      state,
-      event({ id: null, type: SIDE_CHAT_CLOSED, session_id: "s1", payload: { session_id: "s1" } }),
-    );
-    expect(state.sideChats.s1).toBeUndefined();
+const keep = (seen: ReturnType<typeof useStore>) => {
+  store = seen;
+};
 
-    state = applyEvent(
-      state,
-      event({
-        id: null,
-        type: SIDE_CHAT_UPDATED,
-        session_id: "s1",
-        payload: { side_chat: VIEW as unknown as JsonObject },
-      }),
-    );
-    state = reduce(state, { type: "sessionRemoved", id: "s1" });
-    expect(state.sideChats.s1).toBeUndefined();
+function show(api: FakeApi, chat = "s1") {
+  const sockets = socketFactory();
+  const storage = memoryStorage();
+  return render(
+    <StoreProvider api={api} connect={sockets.connect} storage={() => storage}>
+      <Probe onStore={keep} />
+      <SideChatPanel sessionId={chat} onClose={vi.fn()} />
+    </StoreProvider>,
+  );
+}
+
+describe("desktop side chat", () => {
+  it("reads an unseen answer once it is open, so the dot goes", async () => {
+    const api = fakeApi();
+    api.sideChat.mockResolvedValue({ ...VIEW, unread: true });
+    show(api);
+    await waitFor(() => {
+      expect(api.readSideChat).toHaveBeenCalledWith("s1");
+    });
   });
-});
 
-describe("desktop SideChatPanel", () => {
-  it("loads, sends, brings an answer back, and discards cleanly", async () => {
+  it("drops a side chat the daemon no longer has", async () => {
+    const api = fakeApi();
+    api.sideChat.mockResolvedValueOnce({ ...VIEW, unread: true });
+    show(api);
+    await screen.findByText("It lays out panes.");
+
+    api.sideChat.mockResolvedValueOnce(null);
+    await store?.actions.loadSideChat("s1");
+    await waitFor(() => {
+      expect(screen.queryByText("It lays out panes.")).toBeNull();
+    });
+    expect(store?.state.sideChats.s1).toBeUndefined();
+  });
+
+  it("keeps a failed read from dropping what it has", async () => {
     const api = fakeApi();
     api.sideChat.mockResolvedValueOnce(VIEW);
-    const sockets = socketFactory();
-    const storage = memoryStorage();
-    const onClose = vi.fn();
+    show(api);
+    await screen.findByText("It lays out panes.");
 
-    render(
-      <StoreProvider api={api} connect={sockets.connect} storage={() => storage}>
-        <SideChatPanel sessionId="s1" onClose={onClose} />
-      </StoreProvider>,
-    );
+    api.sideChat.mockRejectedValueOnce(new Error("offline"));
+    await store?.actions.loadSideChat("s1");
+    expect(store?.state.sideChats.s1).toBeDefined();
+  });
 
+  it("waits for an input method before Enter sends, and keeps the text while closed", async () => {
+    const api = fakeApi();
+    const shown = show(api, "s2");
+    const field = screen.getByLabelText("Side question");
+    fireEvent.change(field, { target: { value: "日本" } });
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(api.sendSideChat).not.toHaveBeenCalled();
+
+    shown.unmount();
+    show(api, "s2");
+    const again = screen.getByLabelText("Side question");
+    expect((again as HTMLTextAreaElement).value).toBe("日本");
+    fireEvent.keyDown(again, { key: "Enter" });
     await waitFor(() => {
-      expect(screen.getByText("It parses the workspace layout.")).toBeTruthy();
+      expect(api.sendSideChat).toHaveBeenCalledWith("s2", "日本");
     });
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Bring to chat" }));
-    await waitFor(() => {
-      expect(api.bringSideChatBack).toHaveBeenCalledWith("s1", { message_id: "a1" });
-    });
-
-    const input = screen.getByLabelText("Side chat message");
-    fireEvent.change(input, { target: { value: "Any edge cases?" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => {
-      expect(api.sendSideChat).toHaveBeenCalledWith("s1", "Any edge cases?");
-    });
+  it("asks before Discard wipes the side chat", async () => {
+    const api = fakeApi();
+    api.sideChat.mockResolvedValueOnce(VIEW);
+    show(api);
+    await screen.findByText("It lays out panes.");
 
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(api.closeSideChat).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard this side chat?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
     await waitFor(() => {
       expect(api.closeSideChat).toHaveBeenCalledWith("s1");
-      expect(onClose).toHaveBeenCalled();
     });
   });
 });

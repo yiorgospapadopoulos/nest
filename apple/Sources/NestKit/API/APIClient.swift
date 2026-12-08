@@ -190,28 +190,8 @@ public struct APIClient: NestAPI {
         try await perform("POST", ["sessions", id, "interrupt"])
     }
 
-    public func sideChat(_ id: String) async throws -> SideChatView {
+    public func sideChat(_ id: String) async throws -> SideChatView? {
         try await get("sessions", id, "side-chat")
-    }
-
-    public func sendSideChat(_ id: String, text: String) async throws -> SideChatView {
-        try await call(
-            "POST", ["sessions", id, "side-chat", "messages"],
-            body: SideChatSendRequest(text: text))
-    }
-
-    public func stopSideChat(_ id: String) async throws -> SideChatView {
-        try await call("POST", ["sessions", id, "side-chat", "stop"])
-    }
-
-    public func bringSideChatBack(_ id: String, _ request: SideChatBringBackRequest) async throws
-        -> SentMessage
-    {
-        try await call("POST", ["sessions", id, "side-chat", "bring-back"], body: request)
-    }
-
-    public func closeSideChat(_ id: String) async throws {
-        try await perform("DELETE", ["sessions", id, "side-chat"])
     }
 
     public func resumeLimit(_ id: String) async throws -> Session {

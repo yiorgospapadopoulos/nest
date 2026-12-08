@@ -731,9 +731,9 @@ describe("the project menu", () => {
 describe("the Terminal button", () => {
   it("opens where the focused chat works, and reuses that terminal", () => {
     const { project } = setup();
-    project.openChat("s1", { width: 1200, height: 800 });
+    project.openChat("s1", { width: 1200, height: 800 }, "2x2");
     fireEvent.click(screen.getByRole("button", { name: "Terminal" }));
-    project.openChat("s1", { width: 1200, height: 800 });
+    project.openChat("s1", { width: 1200, height: 800 }, "2x2");
     fireEvent.click(screen.getByRole("button", { name: "Terminal" }));
     const terminals = project.openTools.filter((p) => p.kind === "terminal");
     expect(terminals.map((p) => p.folder)).toEqual(["/w/s1"]);

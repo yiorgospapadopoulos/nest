@@ -222,6 +222,13 @@ export function reduce(state: State, action: Action): State {
       };
     case "sideChatClosed":
       return { ...state, sideChats: omit(state.sideChats, action.id) };
+    case "sideChatOpen":
+      return {
+        ...state,
+        sideChatsOpen: action.open
+          ? { ...state.sideChatsOpen, [action.id]: true }
+          : omit(state.sideChatsOpen, action.id),
+      };
     case "event":
       return applyEvent(state, action.event);
     case "replayed":
@@ -487,6 +494,7 @@ export function applyEvent(state: State, event: NestEvent): State {
         messages: [],
         streaming_text: "",
         error: null,
+        unread: false,
       };
       return {
         ...next,
@@ -728,6 +736,7 @@ function removeSession(state: State, id: string): State {
     computerUsing: without(state.computerUsing),
     queued: without(state.queued),
     sideChats: without(state.sideChats),
+    sideChatsOpen: without(state.sideChatsOpen),
     bash: without(state.bash),
     drafts: omit(state.drafts, draftKey({ session: id })),
   };

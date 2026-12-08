@@ -60,20 +60,11 @@ import { dropThumbnail, keepThumbnail, useThumbnail } from "./thumbnails.ts";
 import { useSuggestions } from "./useSuggestions.ts";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { withSpoken } from "./voice/spoken.ts";
+import { returnAddsLine } from "./returnKey.ts";
 import { dictateTitle, spokenAt, useDictation } from "./voice/useDictation.ts";
 
 const BUSY = new Set<Session["state"]>(["starting", "running", "waiting"]);
 const BYPASS: PermissionMode = "bypassPermissions";
-
-/**
- * Whether Return adds a line: on a touch screen with no fine pointer and no hover, as a
- * phone's keyboard Return, while the Send button sends. With a mouse or trackpad around,
- * Enter sends, as on the Mac. A hardware keyboard on a phone alone cannot be told apart.
- */
-function returnAddsLine(): boolean {
-  const { matchMedia } = window as { matchMedia?: Window["matchMedia"] };
-  return matchMedia?.("(any-pointer: fine), (any-hover: hover)").matches === false;
-}
 
 // The model, thinking and mode a chat runs, or a new chat will.
 interface Choices {

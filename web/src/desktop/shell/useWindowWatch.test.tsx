@@ -69,7 +69,7 @@ describe("a notice while the window is minimised", () => {
       windowState: () => Promise.resolve(manager),
     };
     const project = new ProjectState();
-    project.openChat("s1", { width: 1000, height: 600 });
+    project.openChat("s1", { width: 1000, height: 600 }, "2x2");
     const shell = { project: "todo-ui", state: project } as unknown as Shell;
     const actions = {
       onEvent: (listener: (event: NestEvent) => void) => {

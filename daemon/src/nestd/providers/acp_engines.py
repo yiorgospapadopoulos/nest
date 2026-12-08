@@ -127,6 +127,10 @@ class AcpEngine:
     # Whether it asks before editing files inside its folder; one that does not cannot keep
     # a run to its write root (`SessionSpec.write_root`).
     asks_edits: bool = True
+    # Whether a run can be held to reading its folders (`SessionSpec.read_roots`), so its
+    # chats offer a side chat (B177.8.5): it asks before every command, edit, fetch, search
+    # and MCP tool, and refuses reads outside its folder.
+    side_chat: bool = False
 
     @property
     def several_accounts(self) -> bool:
@@ -373,6 +377,8 @@ ANTIGRAVITY = AcpEngine(
     # a probe.
     probe_env={"BROWSER": "true"},
     mcp_tool_timeout=timedelta(minutes=3),
+    # With its subagents, web search and browser off for the run (`acp_meta`).
+    side_chat=True,
     registry_id="antigravity-acp",
     downloads={
         "darwin-aarch64": Download(

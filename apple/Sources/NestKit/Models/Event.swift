@@ -150,7 +150,6 @@ public enum EventType {
     public static let computerFrame = "computer.frame"
     /// Side chats attached to any chat (B177.8); not stored.
     public static let sideChatUpdated = "side_chat.updated"
-    public static let sideChatDelta = "side_chat.delta"
     public static let sideChatClosed = "side_chat.closed"
 }
 
@@ -259,7 +258,6 @@ public enum EventBody: Sendable, Hashable {
     case computerState([ComputerTarget])
     case computerFrame(ComputerFrame)
     case sideChatUpdated(SideChatView)
-    case sideChatDelta(String)
     case sideChatClosed
     case other
 
@@ -406,8 +404,6 @@ public enum EventBody: Sendable, Hashable {
         case EventType.computerFrame: self = .computerFrame(try payload.decode(ComputerFrame.self))
         case EventType.sideChatUpdated:
             self = .sideChatUpdated(try field("side_chat", as: SideChatView.self))
-        case EventType.sideChatDelta:
-            self = .sideChatDelta(try field("text", as: String.self))
         case EventType.sideChatClosed: self = .sideChatClosed
         default: self = .other
         }

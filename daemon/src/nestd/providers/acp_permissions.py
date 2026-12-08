@@ -91,6 +91,8 @@ class AcpRules:
     worktrees: bool = False
     # A subagent's git writes are rejected where the engine marks its calls (Copilot).
     subagents: bool = False
+    # A side chat's run (B177.8.5): every file write is refused, whatever was asked.
+    read_only: bool = False
 
 
 class AcpPermissions:

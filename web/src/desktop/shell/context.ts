@@ -20,7 +20,7 @@ export interface Shell {
   workspaceSize: () => { width: number; height: number };
   setWorkspaceSize: (size: { width: number; height: number }) => void;
   // How many panes opening chats builds up to: 2x2 (default) or 3x3 (B177.8).
-  paneGrid?: PaneGrid;
+  paneGrid: PaneGrid;
 
   selectTab: (name: string) => void;
   openProject: (name: string) => void;

@@ -46,7 +46,10 @@ extension Shell {
     func openRunOutput(from chat: String) {
         guard let folder = runs.status(of: chat)?.folder else { return }
         let size = workspaceSize
-        update { $0.runOutput(folder: folder, session: chat, beside: chat, in: size) }
+        let grid = settings.paneGrid
+        update {
+            $0.runOutput(folder: folder, session: chat, beside: chat, in: size, grid: grid)
+        }
     }
 
     /// A port chip: the page in a new browser pane.

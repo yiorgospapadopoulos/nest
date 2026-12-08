@@ -140,7 +140,7 @@ public final class LiveSync {
         try? await app.loadEditors()
         await island?.refresh()
         computer?.reset()
-        sideChats?.reset()
+        await sideChats?.reconnected()
         try? await computer?.loadSettings()
     }
 
@@ -303,12 +303,14 @@ public final class AppModel {
         self.link = link
         self.now = now
         approvals = ApprovalsStore(api: api)
-        app = AppStore(api: api, store: daemonPreferences ?? preferences)
+        settings = SettingsStore(store: preferences)
+        app = AppStore(
+            api: api, store: daemonPreferences ?? preferences
+        ) { [settings] in settings.paneGrid }
         sessions = SessionsStore(api: api, approvals: approvals)
         activity = ActivityStore(api: api)
         usage = UsageStore(api: api, calendar: calendar, now: now)
         connectors = ConnectorsStore(api: api)
-        settings = SettingsStore(store: preferences)
         claudeChats = ClaudeChatsStore(api: api, settings: settings)
         completions = CompletionStore(api: api)
         bash = BashStore(api: api)

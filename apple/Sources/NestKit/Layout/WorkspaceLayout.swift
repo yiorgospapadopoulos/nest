@@ -394,16 +394,27 @@ public struct WorkspaceLayout: Sendable, Hashable {
         let rows = root.rowCount
         let targetColRows = root.columnStackRows(containing: target.chat) ?? 1
 
-        if cols > 1 && target.frame.width > (size.width / Double(cols)) * 1.25 {
+        // A new column only when every column keeps the minimum width (B177.8.5).
+        let columnsFit = { (columns: Double) in
+            (size.width - Self.gutter * (columns - 1)) / columns >= Self.minimumPaneWidth
+        }
+        let halves = (target.frame.width - Self.gutter) / 2 >= Self.minimumPaneWidth
+
+        if cols > 1 && target.frame.width > (size.width / Double(cols)) * 1.25 && halves {
             insert(chat, at: target.chat, side: .right)
         } else if targetColRows < rows {
             appendRow(inColumnOf: target.chat, pane: chat)
         } else if cols >= 2 && rows == 1 && targetColRows < grid.rows {
             appendRow(inColumnOf: target.chat, pane: chat)
-        } else if cols < grid.columns {
+        } else if cols < grid.columns && columnsFit(Double(cols + 1)) {
             appendColumn(pane: chat, existingColumns: cols)
         } else if targetColRows < grid.rows {
             appendRow(inColumnOf: target.chat, pane: chat)
+        } else if cols < grid.columns {
+            // Too narrow for another column and every row is used: the last pane shows it.
+            let last = open[open.count - 1]
+            self.root = root.replacingLeaf(last, with: .leaf(chat))
+            return .replaced(last)
         } else {
             insert(chat, at: target.chat, side: .bottom)
         }

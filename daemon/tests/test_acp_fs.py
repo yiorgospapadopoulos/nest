@@ -39,3 +39,13 @@ async def test_a_write_outside_the_write_root_is_refused(tmp_path: Path) -> None
     with pytest.raises(AcpRpcError):
         await served.write({"path": str(tmp_path / "repo" / "a.md"), "content": "no"})
     assert not (tmp_path / "repo" / "a.md").exists()
+
+
+async def test_a_side_chats_run_writes_nothing(tmp_path: Path) -> None:
+    (tmp_path / "repo").mkdir()
+    rules = AcpRules("default", guarded=False, folders=(tmp_path / "repo",), read_only=True)
+    served = AcpFiles(lambda: rules)
+
+    with pytest.raises(AcpRpcError):
+        await served.write({"path": str(tmp_path / "repo" / "a.md"), "content": "no"})
+    assert not (tmp_path / "repo" / "a.md").exists()

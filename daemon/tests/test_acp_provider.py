@@ -810,6 +810,19 @@ async def test_antigravity_subagents_are_never_switched_off(
     await run.close()
 
 
+async def test_a_side_chat_on_antigravity_has_its_acting_and_web_tools_off(
+    tmp_path: Path,
+) -> None:
+    """B177.8.5: a side chat only reads, so the tools that run unasked or reach the web go."""
+    agent = FakeAgent(load("opencode-text", tmp_path))
+    run, _, _ = await open_run(agent, tmp_path, engine=ANTIGRAVITY, read_roots=(tmp_path,))
+
+    [opened] = agent.requests("session/new")
+    off = opened["_meta"]["antigravity"]["disabledTools"]  # type: ignore[index]
+    assert {"invoke_subagent", "run_workflow", "search_web", "browser_subagent"} <= set(off)  # type: ignore[arg-type]
+    await run.close()
+
+
 async def test_a_reopened_session_saved_in_yolo_goes_back_to_default(tmp_path: Path) -> None:
     """B153: Antigravity restores a loaded session's mode, which may run everything unasked."""
     (tmp_path / "AGENTS.md").write_text("Use tabs.\n")

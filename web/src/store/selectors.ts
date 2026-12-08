@@ -828,6 +828,17 @@ export function chatModel(state: State, session: Session): string | null {
   return session.model ?? catalogFor(state, session.provider).defaultModel;
 }
 
+/** Whether a chat offers a side chat (B177.8.5): an open chat, not a habit run's or a
+ * pixie's own, on an engine that can be held to reading the chat's folders. */
+export function offersSideChat(state: State, session: Session): boolean {
+  return (
+    session.state !== "closed" &&
+    session.habit_run_id == null &&
+    session.pixie_id == null &&
+    supportsFeature(state, "side_chat", session.provider)
+  );
+}
+
 /** Whether chats on the engine (none is Claude) can do it. */
 export function supportsFeature(
   state: State,

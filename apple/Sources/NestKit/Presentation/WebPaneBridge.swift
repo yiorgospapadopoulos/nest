@@ -37,6 +37,8 @@ public enum WebPaneBridge {
         case terminal(String)
         case image(String)
         case saveFile(name: String, data: Data)
+        /// The side chat page's close button (B177.8.5).
+        case closeSideChat
     }
 
     /// Reads a message body from the page; anything else in any shape is nil.
@@ -52,6 +54,7 @@ public enum WebPaneBridge {
         func id(_ key: String) -> String? { text(key, longestID) }
         switch kind {
         case "daemon": return .daemon
+        case "closeSideChat": return .closeSideChat
         case "ready": return .ready
         case "openExternal":
             return text("url", longestPath).flatMap(SafeLink.url).map(Message.openLink)
@@ -96,6 +99,8 @@ public enum WebPaneBridge {
         case focus(event: Int)
         case appearance(dark: Bool, accent: String)
         case bash([BashStore.Row])
+        /// Whether the side chat page is on screen (B177.8.5): it marks answers read only then.
+        case shown(Bool)
 
         /// Commands of a kind replace each other while the page is not ready.
         public var kind: String {
@@ -104,12 +109,13 @@ public enum WebPaneBridge {
             case .focus: "focus"
             case .appearance: "appearance"
             case .bash: "bash"
+            case .shown: "shown"
             }
         }
 
         var payload: [String: Any] {
             switch self {
-            case .dimmed(let value): ["kind": kind, "value": value]
+            case .dimmed(let value), .shown(let value): ["kind": kind, "value": value]
             case .focus(let event): ["kind": kind, "event": event]
             case .appearance(let dark, let accent):
                 ["kind": kind, "theme": dark ? "dark" : "light", "accent": accent]
@@ -153,11 +159,13 @@ public enum WebPaneBridge {
         case work(WorkTarget)
         /// A chat opened only to time it, apart from any pane showing it.
         case probe(String)
+        /// A chat's side chat, beside it in its pane (B177.8.5).
+        case sideChat(String)
 
         /// The Nest chat it belongs to.
         public var chat: String {
             switch self {
-            case .pane(let chat), .probe(let chat): chat
+            case .pane(let chat), .probe(let chat), .sideChat(let chat): chat
             case .work(let work): work.session
             }
         }
@@ -172,6 +180,8 @@ public enum WebPaneBridge {
                     return items(("claude", claude))
                 }
                 return items(("chat", pane))
+            case .sideChat(let chat):
+                return items(("side", chat))
             case .work(.subagent(let session, let call)):
                 return items(("session", session), ("call", call))
             case .work(.pixie(let session, let pixie)):
