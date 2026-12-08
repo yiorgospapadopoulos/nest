@@ -58,6 +58,9 @@ struct PublishSheet: View {
         let progress = shell.approvals.progress(session: approval.sessionID)
         let running = progress?.isRunning ?? false
         let loaded = shell.approvals.isReviewLoaded(approval)
+        let session = shell.sessions.session(approval.sessionID)
+        let diff = shell.approvals.diffs[approval.sessionID]
+        let hasCommittable = shell.approvals.hasCommittableFiles(approval, session: session)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text(approval.title).font(.ui(TypeSize.ui, .medium)).lineLimit(1)
@@ -69,7 +72,7 @@ struct PublishSheet: View {
                 }
             }
             .padding(.top, 14)
-            if let diff = shell.approvals.diffs[approval.sessionID] {
+            if let diff {
                 PublishTarget(diff: diff, pushes: form.wrappedValue.pushes).padding(.top, 10)
             }
             if let loadFailure {
@@ -86,6 +89,53 @@ struct PublishSheet: View {
                         .foregroundStyle(Palette.t3)
                 }
                 .padding(.top, 8)
+            }
+            if let diff, !diff.sharedFiles.isEmpty {
+                FieldLabel(text: "Shared files")
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(diff.sharedFiles) { file in
+                        if let shared = file.shared {
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(file.path)
+                                        .font(.mono(TypeSize.meta))
+                                        .foregroundStyle(Palette.link)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Text(
+                                        "Also edited by \(SharedFilePeer.formatNames(shared.others))"
+                                    )
+                                    .font(.ui(TypeSize.caption))
+                                    .foregroundStyle(Palette.t3)
+                                }
+                                Spacer(minLength: 8)
+                                SharedFileOwnerMenu(
+                                    approval: approval, path: file.path, shared: shared)
+                            }
+                        }
+                    }
+                    let heldCount = diff.heldBackFiles.count
+                    if !hasCommittable {
+                        Text(
+                            "Every changed file is shared. Pick which chat takes at least one file before approving."
+                        )
+                        .font(.ui(TypeSize.meta))
+                        .foregroundStyle(StatusTone.waiting.color)
+                        .fixedSize(horizontal: false, vertical: true)
+                    } else if heldCount > 0 {
+                        Text(
+                            heldCount == 1
+                                ? "1 shared file is held back and will not be committed yet."
+                                : "\(heldCount) shared files are held back and will not be committed yet."
+                        )
+                        .font(.ui(TypeSize.meta))
+                        .foregroundStyle(Palette.t3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .softFill()
             }
             FieldLabel(text: "Commit message")
             SheetTextField(placeholder: "Commit message", text: form.commitMessage, lines: 3)
@@ -139,7 +189,7 @@ struct PublishSheet: View {
                                 ? "Try again" : PublishForm.commitTitle)
                     }
                     .buttonStyle(.nest(.plain))
-                    .disabled(running || !loaded || !form.wrappedValue.canSubmit)
+                    .disabled(running || !loaded || !form.wrappedValue.canSubmit || !hasCommittable)
                     .help("Commit without pushing; the pull request stays as it is")
                     Button {
                         form.wrappedValue.pushToPR = true
@@ -155,7 +205,7 @@ struct PublishSheet: View {
                         }
                     }
                     .buttonStyle(.nest(.primary))
-                    .disabled(running || !loaded || !form.wrappedValue.canSubmit)
+                    .disabled(running || !loaded || !form.wrappedValue.canSubmit || !hasCommittable)
                     .keyboardShortcut(.defaultAction)
                 } else {
                     Button {
@@ -169,7 +219,7 @@ struct PublishSheet: View {
                         }
                     }
                     .buttonStyle(.nest(.primary))
-                    .disabled(running || !loaded || !form.wrappedValue.canSubmit)
+                    .disabled(running || !loaded || !form.wrappedValue.canSubmit || !hasCommittable)
                     .keyboardShortcut(.defaultAction)
                 }
             }

@@ -2302,6 +2302,17 @@ final class Shell {
         }
     }
 
+    /// Assigns a held-back shared file in an in-place review to a chat, or holds it back (B177.3).
+    func claimSharedFile(
+        _ approval: Approval, path: String, ownerSessionID: String?, expectedOID: String?
+    ) {
+        run("Could not update shared file") {
+            try await self.approvals.claimSharedFile(
+                for: approval, path: path, ownerSessionID: ownerSessionID,
+                expectedOID: expectedOID)
+        }
+    }
+
     // MARK: Pull requests
 
     /// Merges a green pull request; the daemon closes the chat and removes its worktree.
