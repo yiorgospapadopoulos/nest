@@ -167,12 +167,13 @@ class Rewinds:
             # A message sent meanwhile waits, so no new turn lands among what is dropped.
             async with live.hold():
                 if restore != "conversation":
+                    # Checked again now, whatever the preview showed: another chat may have
+                    # edited a file since (B177.3.1).
                     if (
                         not confirm_shared
                         and session.mode == "in_place"
                         and message.id is not None
-                        and await self._store.snapshot_started_at(session.id, message.id)
-                        is not None
+                        and await self._checkpoints.has(session.id, message.id)
                     ):
                         preview = await self._files(
                             live, session, message, checkpoint, dry_run=True
@@ -319,8 +320,16 @@ class Rewinds:
         assert message.id is not None  # noqa: S101 (a stored event)
         if await self._checkpoints.has(session.id, message.id):
             folder = require_cwd(session)
+
+            async def others_only(paths: set[str]) -> set[str]:
+                # Files only other chats changed are theirs, not this rewind's (B177.3.1).
+                return await self._shared.not_mine(session, folder, paths)
+
             return _named_from(
-                await self._checkpoints.restore(session.id, message.id, folder, dry_run), session
+                await self._checkpoints.restore(
+                    session.id, message.id, folder, dry_run, leave=others_only
+                ),
+                session,
             )
         if checkpoint is None:
             return RewindResult(can_rewind=False, error=NO_CHECKPOINT)
@@ -337,11 +346,7 @@ class Rewinds:
         if session.mode != "in_place" or not files.files_changed or message.id is None:
             return []
         return await self._shared.rewind_conflicts(
-            session,
-            require_cwd(session),
-            message.id,
-            message.ts.timestamp(),
-            files.files_changed,
+            session, require_cwd(session), message.id, files.files_changed
         )
 
     async def _point(self, session: Session, checkpoint: str) -> ForkPoint | None:
