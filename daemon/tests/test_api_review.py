@@ -724,6 +724,12 @@ async def test_files_git_is_told_to_ignore_are_never_committed(
     refused = await approve(api, session_id, body)
     git(repo, "update-index", flag.replace("--", "--no-"), "agent.txt")
     review = (await api.http.get(f"/api/sessions/{session_id}/diff")).json()
+    # Clearing the flag reveals the user's edit alongside the chat's (B177.3); pick this chat.
+    claimed = await api.http.post(
+        f"/api/sessions/{session_id}/shared-files",
+        json={"path": "agent.txt", "owner_session_id": session_id},
+    )
+    assert claimed.status_code == 200, claimed.text
     approved = await approve(api, session_id, body)
 
     assert refused.status_code == 409

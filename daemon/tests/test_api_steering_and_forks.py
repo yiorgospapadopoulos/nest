@@ -187,6 +187,7 @@ async def test_rewinding_the_conversation_gives_the_message_back(api: Api) -> No
         "restore": "conversation",
         "text": "second",
         "attachments": [],
+        "shared_files": [],
     }
     assert (preview.status_code, preview.json()) == (200, expected)
     assert (rewound.status_code, rewound.json()) == (200, expected)

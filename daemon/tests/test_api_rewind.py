@@ -63,6 +63,7 @@ async def test_a_preview_then_a_restore(api: Api) -> None:
         "restore": "code",
         "text": None,
         "attachments": [],
+        "shared_files": [],
     }
     assert (preview.status_code, preview.json()) == (200, expected)
     assert (restored.status_code, restored.json()) == (200, expected)
