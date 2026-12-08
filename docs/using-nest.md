@@ -226,6 +226,8 @@ Stuck chats get an amber Stuck badge and a Needs you card with Send a nudge and 
 
 Nest flags a running chat as stuck when it waits on a permission prompt, question or plan for too long, runs without any new output, repeats the same tool call with the same input, or runs one turn very long. A stuck chat shows a **Stuck** badge in the chat list and a card in the inbox with the reason, **Interrupt**, and **Send a nudge**, which stops the turn and sends "You seem stuck: <reason>. Step back and try a different approach." The flag clears as soon as the condition ends. Pushing it to the phone is off by default (Settings > Notifications).
 
+Stop and Send now always free a chat, even when its engine ignores them. If the turn has not ended a few seconds after you press either, Nest closes the engine's run itself and ends the turn, keeping what the agent had written so far. Send now then starts your message on a fresh run that picks up the same conversation. A run with background tasks of its own stays open, so they go on, as after any Stop.
+
 ```toml
 [stuck]
 waiting_minutes = 15  # on a prompt; 0 turns a check off
