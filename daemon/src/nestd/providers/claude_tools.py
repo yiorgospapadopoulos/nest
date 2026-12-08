@@ -10,14 +10,20 @@ from typing import Any, cast
 from claude_agent_sdk import McpServerConfig, SdkMcpTool, create_sdk_mcp_server
 from claude_agent_sdk.types import HookCallback, HookContext, HookInput, HookJSONOutput
 
-from nestd.providers.base import CALL_PIXIE_TOOL, AgentTool, CallRules, ToolRefusedError
+from nestd.providers.base import (
+    CALL_PIXIE_TOOL,
+    FILE_EDIT_TOOLS,
+    AgentTool,
+    CallRules,
+    ToolRefusedError,
+)
 
 TOOL_SERVER = "pixie"
 # The server of the tools every run gets (B79), so a chat shows `mcp__nest__create_artifact`.
 NEST_SERVER = "nest"
 # Nest's call tool as Claude Code names it (B91).
 CALL_TOOL = f"mcp__{NEST_SERVER}__{CALL_PIXIE_TOOL}"
-WRITE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+WRITE_TOOLS = FILE_EDIT_TOOLS
 WRITE_DENIED = "A pixie may only write files in its own workdir; use its memory tools instead."
 SUBAGENT_DENIED = "A pixie's own tools are only for the pixie, not for agents it calls."
 MEMBER_CALL_DENIED = (

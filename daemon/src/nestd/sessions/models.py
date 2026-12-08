@@ -60,13 +60,20 @@ class TurnMark(BaseModel):
     first: bool
     # UTC epoch seconds when this turn started, for overlap detection (B177.3).
     started_at: float | None = None
+    # The chat's newest event when the turn started: the file edits its engine reports
+    # after it are this turn's (B177.3.1). None on a mark from before B177.3.1.
+    from_event: int | None = None
 
 
 class TurnFileChange(BaseModel):
-    """One file changed by a chat's turn in an in-place folder (B177.3)."""
+    """One file that changed in an in-place folder during a chat's turn (B177.3). The
+    change is the chat's own when its engine reported editing the file (`reported`); else
+    it may be anyone's who was working there then (B177.3.1). `session_id` is None once the
+    chat was closed, archived or deleted.
+    """
 
     id: int = 0
-    session_id: str
+    session_id: str | None
     event_id: int
     folder: Path
     path: str
@@ -75,6 +82,10 @@ class TurnFileChange(BaseModel):
     before_oid: str
     after_oid: str
     head_commit: str = ""
+    reported: bool = False
+    # The turn's content of the path is committed: kept only to know the chat's work on it
+    # landed (B177.3.1).
+    landed: bool = False
 
 
 class SharedFileClaim(BaseModel):
@@ -89,8 +100,12 @@ class SharedFileClaim(BaseModel):
 
 
 class SharedFilePeer(BaseModel):
-    """Another chat (or the user, when `session_id` is None) that also changed a file."""
+    """Who else changed a file: another open chat, the user (`you`: Nest saw the change
+    while no chat was working there), or someone Nest cannot name (`unknown`: a change from
+    before Nest kept track, or from a chat that is closed now; B177.3.1).
+    """
 
+    kind: Literal["chat", "you", "unknown"] = "chat"
     session_id: str | None = None
     title: str
 

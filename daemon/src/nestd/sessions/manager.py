@@ -992,6 +992,7 @@ class SessionManager:
         if changes.get("archived_at") is not None:
             await self._release(session_id, "the session was archived")
             await self._moves.drop(session_id)
+            # Its records stay: they count as someone else's until it comes back (B177.3.1).
             await self._end_pause(session_id, "archived")
             if self._bridge is not None:
                 # The pixies it called stop with it, as subagents end with their run (B112).
@@ -1174,6 +1175,8 @@ class SessionManager:
                 # Its commits are the merged pull request's; files it holds would be lost.
                 if not await self._holds_work(repo, worktree, files_only=True):
                     await self._remove_worktree(repo, session, worktree)
+            # A closed chat takes no shared file any more (B177.3.1).
+            await self._store.leave_shared_files(session_id)
             return await self._states.set(session_id, SessionState.CLOSED)
 
     async def close_keeping_work(self, session_id: str) -> bool:
