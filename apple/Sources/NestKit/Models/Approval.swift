@@ -140,6 +140,9 @@ public struct PermissionRequest: Decodable, Sendable, Hashable {
         computer = try? container.decodeIfPresent(ComputerAsk.self, forKey: .computer)
     }
 
+    /// A chat asking to start chats (B177.8.1): allowed or denied once, never always.
+    public var isStartChat: Bool { tool == "start_chat" }
+
     /// The suggested rule, unless blank.
     public var suggestedRule: String? {
         alwaysRule.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }

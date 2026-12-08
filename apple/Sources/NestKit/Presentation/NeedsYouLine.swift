@@ -39,7 +39,9 @@ public struct NeedsYouLine: Sendable, Hashable {
             NeedsYouLine(
                 kind: "Permission",
                 detail: approval.permission.map {
-                    "\($0.tool) \(ToolSummary.argument(tool: $0.tool, input: $0.input))"
+                    $0.isStartChat
+                        ? $0.title ?? "Start chats"
+                        : "\($0.tool) \(ToolSummary.argument(tool: $0.tool, input: $0.input))"
                 })
         }
     }
