@@ -1,13 +1,14 @@
 """Keeps the usage windows fresh while a client is visible: Claude's with a probe (D031),
-Codex's by asking its app-server for the account's rate limits, without a model call (B91).
-The schedule asks for the active accounts' windows and every other signed-in Codex
-account's; another Claude account is probed only when asked (B98).
+Codex's by asking its app-server for the account's rate limits (B91), and Antigravity's
+with its own usage command (B177.0.2), the last two without a model call. The schedule
+asks for the active accounts' windows and every other signed-in Codex account's; another
+Claude account is probed only when asked (B98).
 """
 
 import asyncio
 import logging
 import math
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import suppress
 from datetime import datetime, timedelta
 
@@ -34,8 +35,9 @@ IDLE_CLOSE = timedelta(minutes=10)
 FORCED_SPACING = timedelta(seconds=20)
 
 type Interval = Callable[[], timedelta | None]
-# Codex's windows now; None while it is not signed in or could not say.
-type CodexUsage = Callable[[], Awaitable[UsageInfo | None]]
+# An engine's windows now (Codex's, Antigravity's); None while it is not signed in or
+# could not say.
+type EngineUsage = Callable[[], Awaitable[UsageInfo | None]]
 # The active Claude account, ready for a probe (B98).
 type ActiveAccount = Callable[[], Awaitable[RunAccount]]
 
@@ -70,17 +72,19 @@ class UsageRefresher:
         probe: UsageProbe,
         visibility: ClientVisibility,
         interval: Interval,
-        codex: CodexUsage,
+        codex: EngineUsage,
         tick: timedelta = TICK,
         account: ActiveAccount | None = None,
         other_codex: Callable[[], Awaitable[None]] | None = None,
         claude_signed_in: Callable[[], Awaitable[bool]] | None = None,
+        engines: Mapping[UsageProvider, EngineUsage] | None = None,
     ) -> None:
         """`interval` reads the refresh setting each time; None turns the schedule off.
         `account` is the Claude account probes run on (None: Claude Code's own), and
         `other_codex` reads the inactive Codex accounts' windows with the active one's
         (B98). `claude_signed_in` says whether Claude can be probed at all: without a
-        login the schedule leaves it quietly (B106).
+        login the schedule leaves it quietly (B106). `engines` reads the other engines'
+        windows as `codex` reads Codex's.
         """
         self._claude_signed_in = claude_signed_in
         self._account = account
@@ -91,13 +95,13 @@ class UsageRefresher:
         self._probe = probe
         self.visibility = visibility
         self._interval = interval
-        self._codex = codex
+        self._engines: dict[UsageProvider, EngineUsage] = {CODEX: codex, **(engines or {})}
         self._tick = tick
         self._lock = asyncio.Lock()
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._last_attempt: datetime | None = None
-        self._codex_attempt: datetime | None = None
+        self._engine_attempts: dict[UsageProvider, datetime] = {}
 
     async def start(self) -> None:
         self._task = asyncio.create_task(self._loop())
@@ -128,10 +132,12 @@ class UsageRefresher:
         if await self._due(CLAUDE, self._last_attempt, now, interval) and await self._claude():
             self._last_attempt = now
             await self._run_probe()
-        if await self._due(CODEX, self._codex_attempt, now, interval):
-            self._codex_attempt = now
-            await self._run_codex()
-            if self._other_codex is not None:
+        for provider in self._engines:
+            if not await self._due(provider, self._engine_attempts.get(provider), now, interval):
+                continue
+            self._engine_attempts[provider] = now
+            await self._run_engine(provider)
+            if provider == CODEX and self._other_codex is not None:
                 await self._other_codex()
 
     async def _claude(self) -> bool:
@@ -145,12 +151,12 @@ class UsageRefresher:
         return await self._store.limits()
 
     async def refresh_engine(self, provider: UsageProvider) -> EngineLimits:
-        """An ask the user made for another engine's windows (Codex's), spaced as Claude's
-        are but apart from them.
+        """An ask the user made for another engine's windows, spaced as Claude's are but
+        apart from them and from each other's.
         """
-        self._codex_attempt = self._spaced(self._codex_attempt)
-        if not await self._run_codex():
-            raise ProbeFailedError("Codex")
+        self._engine_attempts[provider] = self._spaced(self._engine_attempts.get(provider))
+        if not await self._run_engine(provider):
+            raise ProbeFailedError(provider.capitalize())
         return await self._store.engine_limits(provider)
 
     async def probe(self, account: RunAccount, announce: bool) -> bool:
@@ -174,9 +180,10 @@ class UsageRefresher:
         updated = await self._store.limits_updated_at(provider)
         return all(moment is None or now - moment >= interval for moment in (attempt, updated))
 
-    async def _run_codex(self) -> bool:
-        """Whether Codex reported its windows; it logs its own failures."""
-        info = await self._codex()
+    async def _run_engine(self, provider: UsageProvider) -> bool:
+        """Whether the engine reported its windows; its reader logs its own failures."""
+        read = self._engines.get(provider)
+        info = None if read is None else await read()
         if info is None:
             return False
         await self._store.update_limits(info)

@@ -91,6 +91,8 @@ import { nudgeText } from "./selectors.ts";
 import { accountActions } from "./accountActions.ts";
 import { voiceActions } from "./voiceActions.ts";
 import { localActions } from "./localActions.ts";
+import { needsClaudeChats, type PaneOf } from "./pane.ts";
+import { STREAM_EVENTS, Streams } from "./streams.ts";
 import { settingsActions } from "./settingsActions.ts";
 import { updateActions } from "./updateActions.ts";
 import { draftKey, type Action, type Toast } from "./state.ts";
@@ -197,8 +199,11 @@ function remotePrompt(data: Record<string, unknown>): RemotePrompt {
  * Everything the screens can do. Each call reports its own failure as a toast (or sends
  * the app back to pairing on 401) and resolves to null, so screens only handle success.
  */
-export function createActions(api: Api, dispatch: Dispatch, storage: () => Storage) {
+/** `pane`: the store of a Mac pane, which loads only what its one chat needs (B177.0.2). */
+export function createActions(api: Api, dispatch: Dispatch, storage: () => Storage, pane?: PaneOf) {
   let toastId = 0;
+  // What each chat streams now, outside the state so a token renders only its chat.
+  const streams = new Streams();
   // Numbers the `!` commands run on this page.
   let bashRuns = 0;
   let showAutomated = loadShowAutomated(storage);
@@ -428,7 +433,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     });
     if (result === "gone") {
       failed.delete(id);
-      dispatch({ type: "sessionRemoved", id });
+      sessionRemoved(id);
     } else if (result === null && onScreen.has(id)) {
       failed.add(id);
       dispatch({ type: "historyFailed", id });
@@ -448,9 +453,14 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         dispatch({ type: "queued", id, queued: found.queued });
         // A chat closed meanwhile keeps no transcript.
         if (onScreen.has(id)) dispatch({ type: "transcriptLoaded", id, events });
-        if (stale && !WORKING.has(found.state)) dispatch({ type: "liveCleared", id });
+        if (stale && !WORKING.has(found.state)) streams.clear(id);
       },
     );
+  }
+
+  function sessionRemoved(id: string): void {
+    streams.clear(id);
+    dispatch({ type: "sessionRemoved", id });
   }
 
   /** The chat's dev server (B108); quiet, as a daemon before B108 has none to tell. */
@@ -469,19 +479,20 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
             api.sessions(false),
             api.sessions(true),
             api.approvals(),
-            api.claudeChats(showAutomated),
+            needsClaudeChats(pane) ? api.claudeChats(showAutomated) : null,
           ]),
         ([repos, open, archived, approvals, chats]) => {
           dispatch({ type: "loaded", repos, sessions: [...open, ...archived], approvals });
-          dispatch({ type: "claudeChats", chats });
+          if (chats !== null) dispatch({ type: "claudeChats", chats });
           sessions = open;
         },
       );
       loaded = true;
-      await loadUnseenArtifacts();
+      // A pane shows no project list, and its own chat's agents come with the chat.
+      if (pane === undefined) await loadUnseenArtifacts();
       // Apart, so the app still opens when only the pixies cannot load.
       await loadPixies();
-      await loadChatAgents(sessions);
+      await loadChatAgents(pane === undefined ? sessions : []);
     } catch (error) {
       if (error instanceof ApiError && error.unauthorized) {
         dispatch({ type: "auth", auth: "unpaired" });
@@ -538,6 +549,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     ...accounts,
     ...updates,
     ...voiceActions(api, { attempt, quietly }),
+    /** What each chat streams now; read with `useChatStream`. */
+    streams,
     /** This device's id, when it was paired since B81. */
     toast,
     dismissToast: () => {
@@ -768,7 +781,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       if (event.id !== null) {
         for (const arrived of arriving) arrived.push(event);
       }
-      dispatch({ type: "event", event });
+      streams.apply(event);
+      if (!STREAM_EVENTS.has(event.type)) dispatch({ type: "event", event });
       local.receiveLocal(event);
       accounts.accountEvent(event);
       updates.updatesEvent(event);
@@ -945,7 +959,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         return true;
       });
       if (done === null) return false;
-      for (const id of sessions) dispatch({ type: "sessionRemoved", id });
+      for (const id of sessions) sessionRemoved(id);
       dispatch({ type: "repoRemoved", name });
       toast(`Removed ${name}`, "info");
       return true;
@@ -1425,7 +1439,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         return true;
       });
       if (!done) return false;
-      dispatch({ type: "sessionRemoved", id: session.id });
+      sessionRemoved(session.id);
       toast(`Deleted ${session.title}`, "info");
       return true;
     },

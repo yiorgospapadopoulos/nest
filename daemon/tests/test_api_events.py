@@ -80,6 +80,25 @@ def test_replays_after_id_then_streams_live_events(
     assert received == live.model_dump(mode="json")
 
 
+def test_a_chats_socket_leaves_out_only_the_streaming_of_other_chats(
+    client: TestClient, ctx: AppContext, secrets: FakeSecretStore
+) -> None:
+    auth = {"Authorization": f"Bearer {local_token(secrets)}"}
+    assert client.portal is not None
+    portal = client.portal
+    with client.websocket_connect(
+        "wss://mac.tailnet.ts.net/api/events?session_id=mine", headers=auth
+    ) as ws:
+        portal.call(ctx.bus.publish_ephemeral, types.SESSION_DELTA, {"text": "x"}, "other")
+        mine = portal.call(ctx.bus.publish_ephemeral, types.SESSION_DELTA, {"text": "y"}, "mine")
+        nothing: dict[str, JsonValue] = {}
+        everyone = portal.call(ctx.bus.publish_ephemeral, types.UPDATES_CHANGED, nothing)
+        stored = portal.call(ctx.bus.publish, types.SESSION_STATE, {"state": "idle"}, "other")
+        received = [ws.receive_json() for _ in range(3)]
+
+    assert received == [e.model_dump(mode="json") for e in (mine, everyone, stored)]
+
+
 def test_cookie_auth_and_live_only_without_after(
     client: TestClient, ctx: AppContext, secrets: FakeSecretStore
 ) -> None:

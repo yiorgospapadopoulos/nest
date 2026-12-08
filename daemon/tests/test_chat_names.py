@@ -212,6 +212,20 @@ async def test_an_engine_without_names_gets_one_from_a_small_call_of_its_own(env
     assert not any("Login redirect loop" in message for message in messages)
 
 
+async def test_an_engine_that_shows_only_its_placeholder_gets_a_name_from_a_small_call(
+    env: Env,
+) -> None:
+    env.provider.placeholder_titles = True
+    env.provider.script(reply("ok"), reply('"Login redirect loop."'))
+    created = await env.create(title=None, prompt="Users bounce between pages after login")
+
+    await renamed(env, created.id, "Login redirect loop")
+    assert env.provider.title_asks > 0
+    call = env.provider.runs[1]
+    assert call.spec.keep_history is False
+    assert call.closed
+
+
 async def test_a_failed_name_call_leaves_the_quick_name_and_the_chat_working(env: Env) -> None:
     other = no_engine_names(env)
     other.script(reply("ok"), crash("the engine fell over"))

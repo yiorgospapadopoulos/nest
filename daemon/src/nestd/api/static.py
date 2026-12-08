@@ -14,9 +14,15 @@ ASSETS_PREFIX = "assets/"
 NO_CACHE = "no-cache"
 # Vite names everything under assets/ by content hash, so it never changes.
 IMMUTABLE = "public, max-age=31536000, immutable"
-# B159 R07: no other page (another tailnet host) may frame the app. Not a script policy:
-# artifact frames inherit the app's CSP.
-NO_FRAMING = {"Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY"}
+# B159 R07: no other page (another tailnet host) may frame the app. No plugins, no form
+# posts away and no guessed file types either (B177.0.2). Not a script, style or base
+# policy: artifact pages, in srcdoc frames, inherit the app's CSP and load their own.
+SHELL_CSP = "frame-ancestors 'none'; object-src 'none'; form-action 'self'"
+NO_FRAMING = {
+    "Content-Security-Policy": SHELL_CSP,
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+}
 _MEDIA_TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}
 
 

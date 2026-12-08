@@ -136,16 +136,19 @@ class EventBus:
     async def publish_ephemeral(
         self, event_type: str, payload: Mapping[str, JsonValue], session_id: str | None = None
     ) -> Event:
-        async with self._publish_lock:
-            event = Event(
-                id=None,
-                type=event_type,
-                ts=self._clock.now(),
-                session_id=session_id,
-                payload=dict(payload),
-            )
-            for subscriber in list(self._subscribers):
-                self._deliver(subscriber, event)
+        """Fan out at once, without waiting for a stored event being written (B177.0.2).
+
+        It needs no lock: fanning out never awaits, and a publisher that awaited its own
+        stored event before still has it delivered first.
+        """
+        event = Event(
+            id=None,
+            type=event_type,
+            ts=self._clock.now(),
+            session_id=session_id,
+            payload=dict(payload),
+        )
+        self._fan_out([event])
         return event
 
     async def last_id(self) -> int:

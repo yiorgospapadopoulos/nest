@@ -1,59 +1,32 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ApiError, HttpApi, type Api } from "../api/client.ts";
-import { browserSockets, type SocketFactory } from "../api/events.ts";
+import { useState, type ReactNode } from "react";
+import type { Api } from "../api/client.ts";
+import type { SocketFactory } from "../api/events.ts";
 import { AppearanceProvider } from "../appearance/AppearanceProvider.tsx";
 import { useStore } from "../store/context.ts";
 import { DRAFTS_KEY } from "../store/devicePrefs.ts";
 import { deviceStorage } from "../store/legacyKeys.ts";
 import { StoreProvider } from "../store/StoreProvider.tsx";
-import { connectionLost } from "../store/updates.ts";
 import { DesktopToast } from "./ui/Toast.tsx";
-import type { Bridge, DaemonConnection, InstallState } from "./bridge.ts";
-import { ApiContext, BridgeContext, useBridge } from "./context.ts";
-import { TranscriptPage } from "./chat/TranscriptPage.tsx";
-import type { TranscriptTarget } from "./chat/transcriptTarget.ts";
-import {
-  DEFAULT_RELEASE_URL,
-  daemonDown,
-  heldView,
-  holdUpdate,
-  installLine,
-  type UpdateHold,
-} from "./layout/connection.ts";
+import type { Bridge, DaemonConnection } from "./bridge.ts";
+import { ApiContext, BridgeContext } from "./context.ts";
 import { Pill } from "./Pill.tsx";
 import { ConnectionBanner, Connecting } from "./shell/ConnectionBanner.tsx";
-import { DaemonDown, UpdatingNest } from "./shell/DaemonDown.tsx";
+import {
+  httpDaemon,
+  useDaemon,
+  useDaemonReconnect,
+  type Daemon,
+  type Refresh,
+} from "./shell/daemon.ts";
 import { DesktopShell } from "./shell/DesktopShell.tsx";
-import { useReconnect } from "./shell/useReconnect.ts";
+import { Launch } from "./shell/Launch.tsx";
 import { WindowFrame } from "./shell/WindowFrame.tsx";
-
-type Refresh = () => Promise<"changed" | "same">;
 
 function forgetDrafts(storage: () => Storage) {
   try {
     storage().removeItem(DRAFTS_KEY);
   } catch {
     // A blocked storage kept nothing either.
-  }
-}
-
-export interface Daemon {
-  api: Api;
-  connect: SocketFactory;
-}
-
-const httpDaemon = (found: DaemonConnection): Daemon => ({
-  api: new HttpApi(undefined, { base: found.base, token: found.token ?? "" }),
-  connect: browserSockets(found.token),
-});
-
-/** Whether the daemon answers at all; a refusal is an answer. */
-async function answers(api: Api): Promise<boolean> {
-  try {
-    await api.health();
-    return true;
-  } catch (error) {
-    return error instanceof ApiError;
   }
 }
 
@@ -65,14 +38,11 @@ async function answers(api: Api): Promise<boolean> {
 export function DesktopRoot({
   bridge,
   pill = false,
-  transcript = null,
   open = httpDaemon,
   storage,
 }: {
   bridge: Bridge;
   pill?: boolean;
-  // One chat's transcript alone, for a pane in the Mac app (B124).
-  transcript?: TranscriptTarget | null;
   // The daemon's API and event socket at an address; tests give fakes.
   open?: (found: DaemonConnection) => Daemon;
   storage?: () => Storage;
@@ -80,156 +50,27 @@ export function DesktopRoot({
   // Unsent text lives only while the app runs, as the Mac's DraftBook: the shared store
   // keeps it on the device, so the window forgets it at launch. The pill only reads it.
   useState(() => {
-    if (!pill && transcript === null) forgetDrafts(storage ?? deviceStorage);
+    if (!pill) forgetDrafts(storage ?? deviceStorage);
   });
-  const [daemon, setDaemon] = useState<DaemonConnection | null>(null);
-  const current = useRef<DaemonConnection | null>(null);
-  const adopt = useCallback((found: DaemonConnection) => {
-    const now = current.current;
-    if (now !== null && now.base === found.base && now.token === found.token) return false;
-    current.current = found;
-    setDaemon(found);
-    return true;
-  }, []);
-  const refresh = useCallback<Refresh>(
-    async () => (adopt(await bridge.daemon()) ? "changed" : "same"),
-    [bridge, adopt],
-  );
-  const found = useCallback(async () => {
-    const next = await bridge.daemon();
-    if (!(await answers(open(next).api))) return false;
-    adopt(next);
-    return true;
-  }, [bridge, adopt, open]);
-  const app = useMemo(() => {
-    if (daemon === null) return null;
-    const url = new URL(daemon.base);
-    return { ...open(daemon), location: { protocol: url.protocol, host: url.host } };
-  }, [daemon, open]);
-  if (daemon === null || app === null) {
+  const { app, refresh, found } = useDaemon(bridge, open);
+  if (app === null) {
     return (
       <BridgeContext value={bridge}>
-        <Launch pill={pill || transcript !== null} found={found} />
+        <Launch pill={pill} found={found} />
       </BridgeContext>
     );
   }
   return (
     <DesktopApp
-      key={`${daemon.base} ${daemon.token ?? ""}`}
+      key={app.key}
       bridge={bridge}
       api={app.api}
       connect={app.connect}
       location={app.location}
       pill={pill}
-      transcript={transcript}
       refresh={refresh}
       {...(storage === undefined ? {} : { storage })}
     />
-  );
-}
-
-// systemctl returns before the daemon listens; it gets a moment, as Try again's start.
-const SETTLE_MS = 1500;
-// How often the update's screen looks again, so it moves on as soon as the daemon is back.
-const UPDATE_TICK_MS = 1000;
-
-const wait = (ms: number) =>
-  new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-
-/**
- * Before the daemon first answers: the frame and Connecting, then what to do about it (B130,
- * screens Z). While an update has the daemon down, its progress instead, never the repair
- * line: `update.json` is read before the first try, so it shows at once (fix 30a), and the
- * screen stays a while after it clears, until the daemon answers (fix 30b). Otherwise the
- * app first starts the service once by itself, and only if the daemon is still down shows
- * the line, or what stops it when the Tauri side can tell. A small window stays empty.
- */
-function Launch({ pill, found }: { pill: boolean; found: () => Promise<boolean> }) {
-  const bridge = useBridge();
-  const [problem, setProblem] = useState<string | null>(null);
-  const [install, setInstall] = useState<InstallState | null>(null);
-  const [hold, setHold] = useState<UpdateHold | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const [started, setStarted] = useState(false);
-  const startedOnce = useRef(false);
-  const readOnce = useRef(false);
-  const lastInstall = useRef<InstallState | null>(null);
-  const held = useRef<UpdateHold | null>(null);
-  // Whether the Updating screen shows after this read of `update.json`.
-  const readInstall = useCallback(async () => {
-    // A read that failed tells nothing: the last answer stands. Taken for "no update", it
-    // would have the update's screen flicker out and start the service mid-update.
-    const state = await bridge.installState().catch(() => lastInstall.current);
-    lastInstall.current = state;
-    const at = Date.now();
-    held.current = holdUpdate(held.current, state?.updating ?? null, at);
-    setInstall(state);
-    setHold(held.current);
-    setNow(at);
-    return held.current !== null;
-  }, [bridge]);
-  const tried = useCallback(async () => {
-    if (!readOnce.current) {
-      readOnce.current = true;
-      await readInstall();
-    }
-    if (await found().catch(() => false)) return true;
-    const [why, updating] = await Promise.all([
-      bridge.daemonProblem().catch(() => null),
-      readInstall(),
-    ]);
-    setProblem(why);
-    // The watcher is at work during an update; starting the service would get in its way.
-    if (updating || startedOnce.current) return false;
-    startedOnce.current = true;
-    const running = await bridge.startService().then(
-      (answer) => answer === "started",
-      () => false,
-    );
-    if (running) await wait(SETTLE_MS);
-    setStarted(true);
-    return running && (await found().catch(() => false));
-  }, [bridge, found, readInstall]);
-  const reconnect = useReconnect(true, tried);
-  const update = heldView(hold, now);
-  const updating = update !== null;
-  const { retry } = reconnect;
-  useEffect(() => {
-    if (!updating) return;
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-      retry();
-    }, UPDATE_TICK_MS);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [updating, retry]);
-  // Kept once shown, as Try again starts the retries over.
-  const [down, setDown] = useState(false);
-  if (!down && started && update === null && daemonDown(reconnect.connection)) setDown(true);
-  if (pill) return null;
-  return (
-    <div className="dk">
-      <WindowFrame>
-        {update !== null ? (
-          <UpdatingNest version={update.version} slow={update.slow} />
-        ) : down ? (
-          <DaemonDown
-            problem={problem}
-            line={installLine(install?.releaseUrl ?? DEFAULT_RELEASE_URL)}
-            starting={reconnect.service.kind === "starting"}
-            onTryAgain={() => {
-              reconnect.startService();
-              reconnect.retry();
-            }}
-          />
-        ) : (
-          <Connecting />
-        )}
-      </WindowFrame>
-    </div>
   );
 }
 
@@ -241,9 +82,6 @@ interface Props {
   storage?: () => Storage;
   // The pixie pill's window instead of the main one.
   pill?: boolean;
-  // One chat's transcript instead of the main window.
-  transcript?: TranscriptTarget | null;
-  // Asks the platform for the daemon's token again; "changed" builds the app again.
   refresh?: Refresh;
 }
 
@@ -257,7 +95,6 @@ export function DesktopApp({
   location,
   storage,
   pill = false,
-  transcript = null,
   refresh = same,
 }: Props) {
   return (
@@ -269,11 +106,8 @@ export function DesktopApp({
             connect={connect}
             location={location}
             {...(storage === undefined ? {} : { storage })}
-            {...(transcript !== null ? { pane: paneChat(transcript) } : {})}
           >
-            {transcript !== null ? (
-              <PaneRoot target={transcript} api={api} refresh={refresh} />
-            ) : pill ? (
+            {pill ? (
               <PillRoot />
             ) : (
               <>
@@ -291,37 +125,6 @@ export function DesktopApp({
       </ApiContext>
     </BridgeContext>
   );
-}
-
-const paneChat = (target: TranscriptTarget) => {
-  if ("chat" in target) return target.chat;
-  return "claude" in target ? target.claude : target.work.session;
-};
-
-// How often a pane asks the app for a token again after the daemon refused one.
-const TOKEN_RETRY_MS = 3000;
-
-/** A transcript pane: nothing of the window around it, and it finds the daemon by itself. */
-function PaneRoot({
-  target,
-  api,
-  refresh,
-}: {
-  target: TranscriptTarget;
-  api: Api;
-  refresh: Refresh;
-}) {
-  const { state } = useStore();
-  useDaemonReconnect(api, refresh);
-  const refused = state.auth === "unpaired";
-  useEffect(() => {
-    if (!refused) return;
-    const timer = window.setInterval(() => void refresh(), TOKEN_RETRY_MS);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [refused, refresh]);
-  return <TranscriptPage target={target} />;
 }
 
 function Root({ refresh }: { refresh: Refresh }) {
@@ -398,26 +201,7 @@ function Notice({
   );
 }
 
-/**
- * The Mac's ConnectionBanner over the window while the daemon cannot be reached: after a
- * failed first load, or once the event socket dropped. When the daemon answers again the
- * app loads again (with a new token, if the daemon gives one), or the socket reconnects
- * at once rather than after its own wait.
- */
+/** The Mac's ConnectionBanner over the window while the daemon cannot be reached. */
 function DaemonBanner({ api, refresh }: { api: Api; refresh: Refresh }) {
   return <ConnectionBanner reconnect={useDaemonReconnect(api, refresh)} />;
-}
-
-function useDaemonReconnect(api: Api, refresh: Refresh) {
-  const { state, actions } = useStore();
-  const offline = state.auth === "offline";
-  const lost = state.auth === "ready" && connectionLost(state);
-  return useReconnect(offline || lost, async () => {
-    if ((await refresh()) === "changed") return true;
-    if (!(await answers(api))) return false;
-    if (offline) await actions.retry();
-    // The event socket's wake (StoreProvider): it reconnects now, not after its back-off.
-    else window.dispatchEvent(new Event("online"));
-    return true;
-  });
 }

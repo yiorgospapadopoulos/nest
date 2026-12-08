@@ -13,9 +13,11 @@ from nestd.clock import Clock
 from nestd.providers.base import (
     SCOPED_PREFIX,
     BankedResets,
+    ScopedWindow,
     TokenUsage,
     UsageInfo,
     UsageWindow,
+    scope_of,
     window_label,
 )
 from nestd.storage.db import Database, Transaction
@@ -156,7 +158,10 @@ class UsageStore:
         """
         account = account_id or self._active(info.provider)
         now = self._clock.now().isoformat()
-        named = [(name, window, None) for name, window in _claude_windows(info)]
+        named = [
+            (name, window, window.minutes if isinstance(window, ScopedWindow) else None)
+            for name, window in _claude_windows(info)
+        ]
         sized = [(_sized_name(w.minutes), w, w.minutes) for w in info.windows]
         async with self._db.transaction() as tx:
             if sized:
@@ -254,12 +259,12 @@ class UsageStore:
         self, provider: UsageProvider, account_id: str | None = None
     ) -> EngineLimits:
         """Another engine's windows by length, shortest first (B91), of the account (None:
-        the active one).
+        the active one); its per-model ones are the account's alone (B177.0.2).
         """
         rows = await self._db.fetch_all(
             "SELECT utilization, resets_at, updated_at, minutes FROM usage_limits"
-            " WHERE account_id = ? ORDER BY minutes IS NULL, minutes",
-            (account_id or self._active(provider),),
+            " WHERE account_id = ? AND name NOT LIKE ? ORDER BY minutes IS NULL, minutes",
+            (account_id or self._active(provider), f"{SCOPED_PREFIX}%"),
         )
         return EngineLimits(windows=[EngineLimitWindow.model_validate(dict(row)) for row in rows])
 
@@ -327,7 +332,7 @@ async def _gone_windows(tx: Transaction, account: str, info: UsageInfo) -> list[
 
 def _account_window(row: Row, now: datetime) -> AccountWindow:
     name: str = row["name"]
-    scope = name.removeprefix(SCOPED_PREFIX) if name.startswith(SCOPED_PREFIX) else None
+    scope = scope_of(name)
     minutes: int | None = row["minutes"]
     if minutes is None:
         minutes = _SCOPED_MINUTES if scope is not None else _CLAUDE_MINUTES.get(name)

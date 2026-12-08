@@ -37,7 +37,7 @@ import Testing
     }
 
     @Test func thePageStaysOnTheDaemonAndLinksGoOutside() {
-        let page = URL(string: "http://127.0.0.1:8765/desktop.html?view=transcript&chat=a")!
+        let page = URL(string: "http://127.0.0.1:8765/transcript.html?chat=a")!
         #expect(WebPaneBridge.navigation(to: page, base: base, linkClick: false) == .stay)
         // A link in a message to the daemon's own address is still only a link.
         #expect(
@@ -102,18 +102,20 @@ import Testing
         func query(_ target: WebPaneBridge.Target) throws -> String? {
             try #require(WebPaneBridge.address(base: base, target: target)).query
         }
-        #expect(try query(.pane("abc")) == "view=transcript&chat=abc")
         #expect(
-            try query(.pane(ClaudeChat.panePrefix + "xyz")) == "view=transcript&claude=xyz")
+            WebPaneBridge.address(base: base, target: .pane("abc"))?.path == "/transcript.html")
+        #expect(try query(.pane("abc")) == "chat=abc")
+        #expect(
+            try query(.pane(ClaudeChat.panePrefix + "xyz")) == "claude=xyz")
         #expect(
             try query(.work(.pixie(session: "c1", pixieID: "p1")))
-                == "view=transcript&session=c1&pixie=p1")
+                == "session=c1&pixie=p1")
         #expect(
             try query(.work(.subagent(session: "c1", toolUseID: "t1")))
-                == "view=transcript&session=c1&call=t1")
+                == "session=c1&call=t1")
         #expect(
             try query(.work(.team(session: "c1", teamID: "t1", members: ["m"])))
-                == "view=transcript&session=c1&team=t1")
+                == "session=c1&team=t1")
     }
 
     @Test func aCommandsTextCannotBecomeCode() throws {

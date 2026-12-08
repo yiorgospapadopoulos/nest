@@ -103,7 +103,9 @@ class Env:
             local=local,
             ports=ports,
             names_dir=self.paths.data_dir / "names",
-            name_waits=(0,),
+            # A few short looks: the run stores the engine's session id from its own task,
+            # and a read no longer queues behind that write (B177.0.2).
+            name_waits=(0, 0.01, 0.02, 0.05),
             can_push=lambda: self.can_push,
         )
 

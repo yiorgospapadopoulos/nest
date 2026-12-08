@@ -68,6 +68,7 @@ class Rig:
         self.visibility = ClientVisibility(clock)
         self.setting = Setting()
         self.codex = FakeCodex()
+        self.antigravity = FakeCodex()
         self.refresher = UsageRefresher(
             store=self.store,
             bus=self.bus,
@@ -77,6 +78,7 @@ class Rig:
             interval=self.setting,
             codex=self.codex,
             tick=timedelta(milliseconds=10),
+            engines={"antigravity": self.antigravity},
         )
 
     async def usage_events(self, kind: str = types.USAGE_UPDATED) -> int:
@@ -381,6 +383,23 @@ async def test_a_forced_codex_refresh_is_spaced_apart_from_claudes(h: Rig) -> No
 async def test_a_failed_codex_refresh_names_codex(h: Rig) -> None:
     with pytest.raises(ProbeFailedError, match=r"^Codex did not report"):
         await h.refresher.refresh_engine("codex")
+
+
+async def test_antigravity_is_read_with_codex_and_refreshed_apart_from_it(h: Rig) -> None:
+    weekly = EngineWindow(utilization=0.6, resets_at=None, minutes=10080)
+    info = UsageInfo(five_hour=None, seven_day=None, provider="antigravity", windows=[weekly])
+    h.factory.replies.append(answer())
+    h.codex.replies.extend([codex_info(), codex_info()])
+    h.antigravity.replies.extend([info, info])
+    h.visibility.report("mac", visible=True)
+
+    await h.refresher.tick()
+    h.clock.advance(FORCED_SPACING)
+    await h.refresher.refresh_engine("codex")
+
+    assert codex_used(await h.refresher.refresh_engine("antigravity")) == [0.6]
+    assert h.antigravity.calls == 2
+    assert await h.usage_events(types.USAGE_PROVIDER_UPDATED) == 4
 
 
 WORK = RunAccount("0123456789ab", {"CLAUDE_CONFIG_DIR": "/profiles/work"})

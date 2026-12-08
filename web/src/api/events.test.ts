@@ -44,6 +44,12 @@ describe("eventsUrl", () => {
       "ws://127.0.0.1:8765/api/events",
     );
   });
+
+  it("names a pane's chat", () => {
+    expect(eventsUrl({ protocol: "http:", host: "127.0.0.1:8765" }, 3, "s1")).toBe(
+      "ws://127.0.0.1:8765/api/events?after=3&session_id=s1",
+    );
+  });
 });
 
 describe("EventStream", () => {

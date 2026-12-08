@@ -1,3 +1,4 @@
+import asyncio
 import sqlite3
 from pathlib import Path
 
@@ -156,3 +157,33 @@ async def test_execute_reports_affected_rows(tmp_path: Path) -> None:
 
     assert changed == 1
     assert unchanged == 0
+
+
+async def test_reads_do_not_wait_behind_an_open_write(tmp_path: Path) -> None:
+    db = await Database.open(tmp_path / "h.db")
+    try:
+        await db.execute("INSERT INTO events (type, ts, payload) VALUES ('kept', 't', '{}')")
+        async with db.transaction() as tx:
+            await tx.execute("INSERT INTO events (type, ts, payload) VALUES ('open', 't', '{}')")
+            # The write lock is held: a read still answers, from the last commit only.
+            rows = await asyncio.wait_for(db.fetch_all("SELECT type FROM events"), 2)
+        after = await db.fetch_all("SELECT type FROM events ORDER BY id")
+    finally:
+        await db.close()
+
+    assert [row["type"] for row in rows] == ["kept"]
+    assert [row["type"] for row in after] == ["kept", "open"]
+
+
+async def test_writes_through_fetch_still_write(tmp_path: Path) -> None:
+    db = await Database.open(tmp_path / "h.db")
+    try:
+        await db.execute("INSERT INTO events (type, ts, payload) VALUES ('x', 't', '{}')")
+        returned = await db.fetch_all("UPDATE events SET type = 'y' RETURNING type")
+        stored = await db.fetch_one("SELECT type FROM events")
+    finally:
+        await db.close()
+
+    assert [row["type"] for row in returned] == ["y"]
+    assert stored is not None
+    assert stored["type"] == "y"

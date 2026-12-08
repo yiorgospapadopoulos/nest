@@ -23,6 +23,7 @@ import { useStore } from "../../store/context.ts";
 import { pendingFor, supportsFeature } from "../../store/selectors.ts";
 import { downBody, downTitle, startLabel } from "../../store/local.ts";
 import { draftKey, type BashRun, type HistoryStatus } from "../../store/state.ts";
+import { useChatStream } from "../../store/streams.ts";
 import { elapsed } from "../../transcript/activity.ts";
 import { buildTranscript, turnStart, type TranscriptItem } from "../../transcript/build.ts";
 import { usePageVisible } from "../../ui/visible.ts";
@@ -42,7 +43,6 @@ import { ChangeModelMenu } from "./Composer.tsx";
 const WORKING = new Set<Session["state"]>(["starting", "running"]);
 // A message can be edited, rewound to or forked from when no turn runs (BUG-104, B59).
 const AT_REST = new Set<Session["state"]>(["idle", "interrupted", "failed"]);
-const NO_STREAMS: Readonly<Record<string, string>> = {};
 const NO_RUNS: BashRun[] = [];
 
 export interface TranscriptNav {
@@ -99,9 +99,7 @@ export function Transcript({
   const { state, actions } = useStore();
   const id = session.id;
   const events = state.transcripts[id];
-  const live = state.live[id] ?? "";
-  const thought = state.thoughts[id] ?? "";
-  const agentLive = state.agentLive[id] ?? NO_STREAMS;
+  const { live, thought, agents: agentLive, thinkingSince } = useChatStream(actions.streams, id);
   const runs = bash ?? state.bash[id] ?? NO_RUNS;
   const stopper = useStopTask(id);
   const runningKey = background.items
@@ -130,7 +128,7 @@ export function Transcript({
   const [jumps, setJumps] = useState(0);
   const working = WORKING.has(session.state);
   const start = useMemo(() => turnStart(events ?? []), [events]);
-  const thinking = id in state.thinking;
+  const thinking = thinkingSince !== null;
   const focused = useRef<number | null>(null);
   const [windowed, setWindowed] = useState(false);
   const virtual = windowed || (items.length >= VIRTUAL_FROM && !away);
