@@ -33,8 +33,6 @@ def _load() -> ModuleType:
         ("Nest-macos-arm64.zip", ("latest-app", "macos-arm64")),
         ("Nest-0.1.1-linux-x86_64.AppImage", ("app", "linux-x86_64")),
         ("Nest-linux-arm64.AppImage", ("latest-app", "linux-arm64")),
-        ("Nest-0.1.1-linux-arm64.deb", ("deb", "linux-arm64")),
-        ("Nest-linux-x86_64.deb", ("latest-deb", "linux-x86_64")),
     ],
 )
 def test_the_fixed_name_copies_are_never_taken_for_the_app(

@@ -86,7 +86,7 @@ The links below always give the newest release, so a page that uses them never n
 </script>
 ```
 
-The Copy buttons need the page served over HTTPS, as browsers only allow copying from secure pages. The Linux files have fixed links too, for a page that wants them: `Nest-linux-x86_64.AppImage`, `Nest-linux-arm64.AppImage`, `Nest-linux-x86_64.deb` and `Nest-linux-arm64.deb` under the same `releases/latest/download/` address. The install line sets up more than the app, so it stays the way to install on Linux.
+The Copy buttons need the page served over HTTPS, as browsers only allow copying from secure pages. The Linux files have fixed links too, for a page that wants them: `Nest-linux-x86_64.AppImage` and `Nest-linux-arm64.AppImage` under the same `releases/latest/download/` address. The install line sets up more than the app, so it stays the way to install on Linux.
 
 ## Phone access
 
