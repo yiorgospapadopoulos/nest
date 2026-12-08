@@ -1,4 +1,6 @@
-from collections.abc import AsyncGenerator
+import inspect
+import logging
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -67,6 +69,61 @@ from nestd.perf.build import ready_ms
 from nestd.perf.timing import TimingMiddleware
 from nestd.service.restart import Restarter
 
+logger = logging.getLogger(__name__)
+
+type Stop = tuple[str, Callable[[], Awaitable[object] | None]]
+
+
+def _stops(ctx: AppContext) -> list[Stop]:
+    """What the daemon stops on its way out, in order."""
+    token_socket, outside_socket = ctx.token_socket, ctx.outside_socket
+    return [
+        # First, so nothing asks for the token from a daemon that is going away.
+        ("token socket", lambda: None if token_socket is None else token_socket.stop()),
+        ("outside socket", lambda: None if outside_socket is None else outside_socket.stop()),
+        ("perf", ctx.perf.stop),
+        ("updates", ctx.updates.stop),
+        ("configuration watcher", ctx.configuration_watcher.stop),
+        ("archiver", ctx.archiver.stop),
+        ("database upkeep", ctx.db_upkeep.stop),
+        ("usage warnings", ctx.usage_warnings.stop),
+        # Before the agents stop: the runs they cut off count as restarted (B42).
+        ("GitHub triggers", ctx.github_triggers.stop),
+        ("habit triggers", ctx.habit_triggers.stop),
+        ("habit scheduler", ctx.habit_scheduler.stop),
+        ("report back", ctx.report_back.stop),
+        ("engine", ctx.engine.stop),
+        ("stuck watcher", ctx.stuck.stop),
+        ("search", ctx.search.stop),
+        ("pull request monitor", ctx.prs.monitor.stop),
+        ("usage refresher", ctx.usage_refresher.stop),
+        ("review recheck", ctx.review_recheck.stop),
+        ("merged worktrees", ctx.merged_worktrees.stop),
+        ("branch watch", ctx.branch_watch.stop),
+        ("Claude Code chats", ctx.claude_chats.stop),
+        ("sessions", ctx.sessions.shutdown),
+        ("guides", ctx.guides.shutdown),
+        ("reactions", ctx.reactions.shutdown),
+        ("pixie call runs", ctx.pixie_call_runs.shutdown),
+        # After the agents, which may use the dev servers until they stop.
+        ("dev servers", ctx.runs.shutdown),
+        ("pull request adopter", ctx.pr_adopter.settled),
+        ("notifications", ctx.notifications.stop),
+        ("modules", ctx.modules.stop_all),
+    ]
+
+
+async def stop_each(stops: Sequence[Stop]) -> None:
+    """Runs every stop in order; one that fails is logged and never skips the rest, so no
+    agent, dev server or socket outlives the daemon (B177.0.2)."""
+    for name, stop in stops:
+        try:
+            result = stop()
+            if inspect.isawaitable(result):
+                await result
+        except Exception:
+            logger.exception("stopping %s failed", name)
+
 
 def create_app(ctx: AppContext, *, restart: Restarter, loops: bool = True) -> FastAPI:
     """`restart` ends the daemon process for `POST /api/service/restart`. Without `loops`,
@@ -110,6 +167,7 @@ def create_app(ctx: AppContext, *, restart: Restarter, loops: bool = True) -> Fa
                 await ctx.github_triggers.start()
                 await ctx.sessions.start()
                 await ctx.archiver.start()
+                await ctx.db_upkeep.start()
             await ctx.usage_warnings.start()
             if loops:
                 await ctx.configuration_watcher.start()
@@ -118,39 +176,7 @@ def create_app(ctx: AppContext, *, restart: Restarter, loops: bool = True) -> Fa
             await ctx.perf.started(ready_ms())
             yield
         finally:
-            # First, so nothing asks for the token from a daemon that is going away.
-            if ctx.token_socket is not None:
-                await ctx.token_socket.stop()
-            if ctx.outside_socket is not None:
-                await ctx.outside_socket.stop()
-            await ctx.perf.stop()
-            await ctx.updates.stop()
-            await ctx.configuration_watcher.stop()
-            await ctx.archiver.stop()
-            await ctx.usage_warnings.stop()
-            # Before the agents stop: the runs they cut off count as restarted (B42).
-            await ctx.github_triggers.stop()
-            await ctx.habit_triggers.stop()
-            await ctx.habit_scheduler.stop()
-            await ctx.report_back.stop()
-            await ctx.engine.stop()
-            await ctx.stuck.stop()
-            await ctx.search.stop()
-            await ctx.prs.monitor.stop()
-            await ctx.usage_refresher.stop()
-            await ctx.review_recheck.stop()
-            await ctx.merged_worktrees.stop()
-            await ctx.branch_watch.stop()
-            await ctx.claude_chats.stop()
-            await ctx.sessions.shutdown()
-            await ctx.guides.shutdown()
-            ctx.reactions.shutdown()
-            await ctx.pixie_call_runs.shutdown()
-            # After the agents, which may use the dev servers until they stop.
-            await ctx.runs.shutdown()
-            await ctx.pr_adopter.settled()
-            await ctx.notifications.stop()
-            await ctx.modules.stop_all()
+            await stop_each(_stops(ctx))
 
     app = FastAPI(
         title="Nest",

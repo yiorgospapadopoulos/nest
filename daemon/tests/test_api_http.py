@@ -1,7 +1,7 @@
 import asyncio
 import shutil
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 from pathlib import Path
 
@@ -88,6 +88,43 @@ async def test_lifespan_starts_and_stops_enabled_modules(
         assert log == ["start 8765", "stop"]
     finally:
         await ctx.close()
+
+
+async def test_a_stop_that_fails_never_skips_the_agents_or_dev_servers(
+    tmp_path: Path,
+    clock: FakeClock,
+    secrets: FakeSecretStore,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    log: list[str] = []
+    ctx = await build_context(tmp_path, clock, secrets, log)
+    app = create_app(ctx, restart=RecordingRestart())
+    stopped: list[str] = []
+
+    async def fails() -> None:
+        raise RuntimeError("archiver broke")
+
+    def recorded(name: str, real: Callable[[], Awaitable[None]]) -> Callable[[], Awaitable[None]]:
+        async def stop() -> None:
+            stopped.append(name)
+            await real()
+
+        return stop
+
+    monkeypatch.setattr(ctx.archiver, "stop", fails)
+    monkeypatch.setattr(ctx.sessions, "shutdown", recorded("sessions", ctx.sessions.shutdown))
+    monkeypatch.setattr(ctx.runs, "shutdown", recorded("dev servers", ctx.runs.shutdown))
+    try:
+        async with app.router.lifespan_context(app):
+            pass
+    finally:
+        await ctx.close()
+
+    assert stopped == ["sessions", "dev servers"]
+    # The modules, stopped last, stopped too.
+    assert log[-1] == "stop"
+    assert "stopping archiver failed" in caplog.text
 
 
 async def ask_socket(path: Path) -> bytes:
