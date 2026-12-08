@@ -88,11 +88,32 @@ class ApprovalQueue:
             await on_waiting(self.waiting(session_id))
 
     async def add(
-        self, session_id: str, kind: ApprovalKind, payload: dict[str, JsonValue], notice: str
+        self,
+        session_id: str,
+        kind: ApprovalKind,
+        payload: dict[str, JsonValue],
+        notice: str,
+        *,
+        notify: bool = True,
     ) -> Approval:
-        """Create an item nothing waits on, replacing the session's pending one of its kind."""
+        """Create an item nothing waits on, replacing the session's pending one of its kind;
+        `notify` false creates it without a notification.
+        """
         await self.supersede(session_id, kind)
-        return await self._create(session_id, kind, payload, notice)
+        return await self._create(session_id, kind, payload, notice, notify=notify)
+
+    async def update(self, approval_id: str, payload: dict[str, JsonValue]) -> Approval | None:
+        """Change a pending item in place, without a notification (B177.3.1); None when it
+        is no longer pending. Clients take the item by its id, as when it was created.
+        """
+        approval = await self._store.update_payload(approval_id, payload)
+        if approval is not None:
+            await self._bus.publish_ephemeral(
+                types.APPROVAL_CREATED,
+                {"approval": approval.model_dump(mode="json")},
+                approval.session_id,
+            )
+        return approval
 
     async def resolve(self, approval_id: str, resolution: dict[str, JsonValue]) -> Approval:
         approval = await self._close(approval_id, ApprovalStatus.RESOLVED, resolution)
@@ -127,15 +148,22 @@ class ApprovalQueue:
             )
 
     async def _create(
-        self, session_id: str, kind: ApprovalKind, payload: dict[str, JsonValue], notice: str
+        self,
+        session_id: str,
+        kind: ApprovalKind,
+        payload: dict[str, JsonValue],
+        notice: str,
+        *,
+        notify: bool = True,
     ) -> Approval:
         approval = await self._store.create(session_id, kind, payload)
         await self._bus.publish(
             types.APPROVAL_CREATED, {"approval": approval.model_dump(mode="json")}, session_id
         )
-        await self._notifier.notify(
-            _NOTICE[kind], session_id, approval.repo, approval.title, notice
-        )
+        if notify:
+            await self._notifier.notify(
+                _NOTICE[kind], session_id, approval.repo, approval.title, notice
+            )
         return approval
 
     async def _close(

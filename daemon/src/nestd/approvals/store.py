@@ -68,6 +68,16 @@ class ApprovalStore:
         )
         return [_approval(row) for row in rows]
 
+    async def update_payload(
+        self, approval_id: str, payload: dict[str, JsonValue]
+    ) -> Approval | None:
+        """Give a pending item a new payload; None if it is not pending (or unknown)."""
+        changed = await self._db.execute(
+            "UPDATE approvals SET payload = ? WHERE id = ? AND status = ?",
+            (json.dumps(payload), approval_id, ApprovalStatus.PENDING),
+        )
+        return await self.get(approval_id) if changed else None
+
     async def close(
         self,
         approval_id: str,

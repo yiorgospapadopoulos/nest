@@ -62,13 +62,14 @@ class ReviewActions:
         prs: PrMonitor,
         scope: ReviewScope,
         shared: SharedFiles,
-        recheck_repo: Callable[[str], Awaitable[None]] | None = None,
-        refresh_review: Callable[[Session], Awaitable[None]] | None = None,
+        shared_changed: Callable[[Session], Awaitable[None]] | None = None,
     ) -> None:
+        """`shared_changed` updates a chat's review in place once who takes one of its
+        shared files changed (B177.3.1).
+        """
         self._scope = scope
         self._shared = shared
-        self._recheck_repo = recheck_repo
-        self._refresh_review = refresh_review
+        self._shared_changed = shared_changed
         self._sessions = sessions
         self._repos = repos
         self._approvals = approvals
@@ -119,17 +120,13 @@ class ReviewActions:
             target.shared.content_oid,
             diff.head.commit or "",
         )
-        if owner is not None and owner != session.id and self._refresh_review is not None:
-            peer = await self._sessions.get(owner)
-            if (
-                peer.archived_at is None
-                and peer.state not in IN_FLIGHT
-                and not self._sessions.busy(peer.id)
-                and await self._approvals.pending(peer.id, ApprovalKind.REVIEW) is None
-            ):
-                await self._refresh_review(peer)
-        if self._recheck_repo is not None:
-            await self._recheck_repo(session.repo)
+        if self._shared_changed is not None:
+            # The open reviews of every chat sharing the file say who takes it now.
+            peers = [p.session_id for p in target.shared.others if p.session_id is not None]
+            for sharing in (session.id, *peers):
+                other = session if sharing == session.id else await self._sessions.get(sharing)
+                if not self._sessions.busy(other.id):
+                    await self._shared_changed(other)
         return await self._annotated_diff(session, cwd)
 
     async def _annotated_diff(self, session: Session, cwd: Path) -> SessionDiff:
@@ -190,16 +187,11 @@ class ReviewActions:
                     "pr_url": session.pr_url,
                 },
             )
-            if session.mode == "in_place":
+            if session.mode == "in_place" and self._shared_changed is not None:
                 committed = set(plan.paths or ())
-                unassigned_left = any(
-                    f.path not in committed and f.shared is not None and f.shared.taken_by is None
-                    for f in diff.files
-                )
-                if unassigned_left and self._refresh_review is not None:
-                    await self._refresh_review(session)
-                if self._recheck_repo is not None:
-                    await self._recheck_repo(session.repo)
+                if any(f.path not in committed and f.shared is not None for f in diff.files):
+                    # Its held-back shared files wait in a review of their own, quietly.
+                    await self._shared_changed(session)
             return session
 
     async def feedback(self, session_id: str, text: str) -> Session:

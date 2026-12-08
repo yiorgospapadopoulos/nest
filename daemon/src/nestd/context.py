@@ -884,8 +884,7 @@ class AppContext:
             prs=monitor,
             scope=review_scope,
             shared=shared_files,
-            recheck_repo=reactions.refs_moved,
-            refresh_review=reactions.refresh_review,
+            shared_changed=reactions.shared_changed,
         )
         prs = PullRequests(
             sessions=sessions,

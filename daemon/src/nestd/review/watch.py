@@ -90,14 +90,38 @@ class ReviewWatcher:
             await self._approvals.supersede(session.id, ApprovalKind.REVIEW)
         elif _counts(pending.payload) != _counts(_payload(diff)):
             await self._review(session, diff)
+        elif _shared(pending.payload) != _shared(_payload(diff)):
+            # Only who takes a shared file changed: the same review, said again (B177.3.1).
+            await self._approvals.update(pending.id, _updated(pending, diff))
 
-    async def _review(self, session: Session, diff: SessionDiff) -> Approval:
+    async def shared_changed(self, session: Session) -> None:
+        """Who takes a shared file changed, by the user's pick or an Approve of the chat's
+        other files: the pending review is updated in place, with no notification, and a
+        chat with none gets one quietly (B177.3.1).
+        """
+        diff = await self._diff(session)
+        if diff is None:
+            return
+        pending = await self._approvals.pending(session.id, ApprovalKind.REVIEW)
+        if not diff.files:
+            await self._approvals.supersede(session.id, ApprovalKind.REVIEW)
+        elif pending is None:
+            await self._review(session, diff, notify=False)
+        elif _counts(pending.payload) != _counts(_payload(diff)) or _shared(
+            pending.payload
+        ) != _shared(_payload(diff)):
+            await self._approvals.update(pending.id, _updated(pending, diff))
+
+    async def _review(
+        self, session: Session, diff: SessionDiff, *, notify: bool = True
+    ) -> Approval:
         stats = diff.stats
         return await self._approvals.add(
             session.id,
             ApprovalKind.REVIEW,
             {**_payload(diff), "summary": await self._tracking.summary(session.id)},
             f"{stats.files} files changed, +{stats.additions} -{stats.deletions}",
+            notify=notify,
         )
 
     async def held(self, session: Session) -> None:
@@ -140,10 +164,9 @@ class ReviewWatcher:
 
 
 def _payload(diff: SessionDiff) -> dict[str, JsonValue]:
-    shared_paths: list[JsonValue] = [f.path for f in diff.files if f.shared is not None]
-    held_back_paths: list[JsonValue] = [
-        f.path for f in diff.files if f.shared is not None and f.shared.held_back
-    ]
+    """The review card's payload, with the shared files that wait for the user to pick a
+    chat when there are any (B177.3, B177.3.1).
+    """
     payload: dict[str, JsonValue] = {
         "base": diff.base,
         "files": diff.stats.files,
@@ -151,15 +174,24 @@ def _payload(diff: SessionDiff) -> dict[str, JsonValue]:
         "deletions": diff.stats.deletions,
         "paths": [f.path for f in diff.files],
     }
-    if shared_paths:
-        payload["shared_paths"] = shared_paths
-        payload["held_back_paths"] = held_back_paths
+    held_back: list[JsonValue] = [
+        f.path for f in diff.files if f.shared and f.shared.held_back and f.shared.taken_by is None
+    ]
+    if held_back:
+        payload["held_back_paths"] = held_back
     return payload
 
 
+def _updated(pending: Approval, diff: SessionDiff) -> dict[str, JsonValue]:
+    """The pending review's payload with the work as it is now; its summary stays."""
+    kept = {k: v for k, v in pending.payload.items() if k != "held_back_paths"}
+    return {**kept, **_payload(diff)}
+
+
 def _counts(payload: dict[str, JsonValue]) -> tuple[JsonValue, ...]:
-    """What the review card shows of the work, its base aside."""
-    return tuple(
-        payload.get(key)
-        for key in ("files", "additions", "deletions", "paths", "shared_paths", "held_back_paths")
-    )
+    """What the review card shows of the work, its base and shared files aside."""
+    return tuple(payload.get(key) for key in ("files", "additions", "deletions", "paths"))
+
+
+def _shared(payload: dict[str, JsonValue]) -> JsonValue:
+    return payload.get("held_back_paths") or []
