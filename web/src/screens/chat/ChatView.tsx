@@ -22,6 +22,7 @@ import { PlaceChip } from "./PlaceMarks.tsx";
 import { IssueChip, PrChip } from "./PrChip.tsx";
 import { ReviewBar } from "./ReviewBar.tsx";
 import { RunButton, RunLine, RunSheet } from "./RunControl.tsx";
+import { SideChatSheet } from "./SideChatSheet.tsx";
 import { Transcript } from "./Transcript.tsx";
 import { useStopTask } from "./useStopTask.ts";
 import { PixieView, type PixieTab } from "../pixies/PixieView.tsx";
@@ -147,6 +148,7 @@ function SessionChat({
   const [menu, setMenu] = useState(false);
   // The dev server's output sheet (B108).
   const [output, setOutput] = useState(false);
+  const [sideChat, setSideChat] = useState(false);
   const history = state.history[id];
   const stopper = useStopTask(id);
   // Whether the first fetch is over: the history itself goes when the chat is deleted.
@@ -176,6 +178,9 @@ function SessionChat({
   const showOutput = () => {
     setOutput(true);
   };
+  const sideView = state.sideChats[id];
+  const sideActive =
+    sideView !== undefined && (sideView.state === "running" || sideView.messages.length > 0);
 
   return (
     <Frame
@@ -211,6 +216,18 @@ function SessionChat({
             }}
           />
           {run !== null && <RunButton sessionId={id} status={run} onOpen={showOutput} />}
+          {session.habit_run_id == null && (
+            <button
+              className={sideActive ? "ib sc-ib active" : "ib sc-ib"}
+              aria-haspopup="dialog"
+              aria-label="Side chat"
+              onClick={() => {
+                setSideChat(true);
+              }}
+            >
+              <Icon name="chat" />
+            </button>
+          )}
           <ArtifactsButton
             scopes={chatScopes(session)}
             repo={session.pixie_id == null ? session.repo : null}
@@ -276,6 +293,14 @@ function SessionChat({
           status={run}
           onClose={() => {
             setOutput(false);
+          }}
+        />
+      )}
+      {sideChat && session.habit_run_id == null && (
+        <SideChatSheet
+          sessionId={id}
+          onClose={() => {
+            setSideChat(false);
           }}
         />
       )}
