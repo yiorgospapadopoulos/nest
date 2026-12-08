@@ -674,6 +674,19 @@ async def test_stop_cancels_the_turn(tmp_path: Path) -> None:
     await run.close()
 
 
+async def test_stop_cancels_the_session_with_no_prompt_open(tmp_path: Path) -> None:
+    """Seen live: an engine went on with a task of its own after answering its prompt,
+    and a Stop then sent it nothing.
+    """
+    agent = FakeAgent(load("opencode-text", tmp_path))
+    run, _, _ = await open_run(agent, tmp_path)
+
+    await run.interrupt()
+
+    assert agent.requests("session/cancel") == [{"sessionId": run.session_id}]
+    await run.close()
+
+
 async def test_a_prompt_error_ends_the_turn_and_the_run_goes_on(tmp_path: Path) -> None:
     agent = FakeAgent(load("gemini-fake-key-prompt", tmp_path))
     run, sink, _ = await open_run(agent, tmp_path, engine=GEMINI, model="gemini-3.5-flash-lite")

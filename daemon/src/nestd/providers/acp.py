@@ -409,7 +409,6 @@ class AcpRun:
         self._lead_pending = self._new_session
         # A cut's new session is the chat's only once it has the kept part (D174).
         self._unreported = spec.resume_at is not None
-        self._prompting = False
         self._turns: set[asyncio.Task[None]] = set()
 
     def rules(self) -> AcpRules:
@@ -514,7 +513,6 @@ class AcpRun:
         await self._sink.checkpoint(HISTORY_CUT)
         await self._sync_mode()
         prompt = self._prompt(user_input)
-        self._prompting = True
         task = asyncio.create_task(self._turn(prompt))
         self._turns.add(task)
         task.add_done_callback(self._turns.discard)
@@ -528,9 +526,12 @@ class AcpRun:
         return True
 
     async def interrupt(self) -> None:
-        if self._prompting:
-            self._permissions.cancel_pending()
-            await self.rpc.notify("session/cancel", {"sessionId": self.session_id})
+        """Cancel the session's work even with no prompt open: an engine can go on with
+        a task of its own after its prompt was answered.
+        """
+        self._permissions.cancel_pending()
+        if self._session_id is not None:
+            await self.rpc.notify("session/cancel", {"sessionId": self._session_id})
 
     async def set_model(self, model: str | None) -> None:
         self._model = model
@@ -713,15 +714,11 @@ class AcpRun:
             except AcpClosedError:
                 return  # the run stopped, which the sink hears from `closed`
             except AcpRpcError as error:
-                self._prompting = False
                 await self.stream.failed(engine_message(error), _since(started))
                 return
-            self._prompting = False
             await self.stream.finished(result, _since(started))
         except Exception:
             logger.exception("%s's turn could not be reported", self._engine.name)
-        finally:
-            self._prompting = False
 
     async def _prompt_reviewed(self, prompt: list[JsonValue]) -> JsonObject:
         """The prompt's answer; in the engine's plan mode its plan goes to the user first
