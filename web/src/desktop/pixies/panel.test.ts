@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { backOf, DETAILS, shownPage, type PixiePage } from "./panel.ts";
 

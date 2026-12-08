@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests/WorkspaceLayoutTests.swift and the drop zone rules: the rules a
 // user relies on when opening, dragging, closing and focusing panes.
 import { describe, expect, it } from "vitest";

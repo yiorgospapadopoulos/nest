@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests' PublishTests: what the approve sheet offers per chat and what
 // each choice sends, and each git step's progress.
 import { describe, expect, it } from "vitest";

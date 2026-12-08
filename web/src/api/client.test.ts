@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { agentDefaults, notificationSettings, pixieDefaults } from "../test/fixtures.ts";
 import { ApiError, HttpApi, OPEN_ELSEWHERE, type Api } from "./client.ts";

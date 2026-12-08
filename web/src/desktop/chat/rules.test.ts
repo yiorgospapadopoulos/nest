@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests: the composer's keys (ComposerKeys) and what a rewind can do
 // (RewindTests), as the Mac decides them.
 import { describe, expect, it } from "vitest";

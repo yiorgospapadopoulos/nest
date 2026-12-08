@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests' PlacePickerTests (B96): the new chat's "Work on" picker, built
 // from the project's branch map, and what each choice asks the daemon for.
 import { describe, expect, it } from "vitest";

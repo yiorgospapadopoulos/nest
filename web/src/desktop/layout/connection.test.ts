@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Regression (production check, 2026-11-03): with no daemon at launch the window was a dead
 // end, and a lost daemon showed only "Reconnecting...". As the Mac's ConnectionBanner and
 // ServiceStarter (NestKitTests RemoteModelTests, ServiceStarterTests), the app keeps

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests/ToolPaneTests.swift: tool panes follow the chat rules, a
 // project's terminal is reused by folder, and commands reach a shell only as one line.
 import { describe, expect, it } from "vitest";

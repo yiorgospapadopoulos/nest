@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests (ArtifactsTests, ArtifactPageDataTests, ArtifactAskTests).
 import { describe, expect, it } from "vitest";
 import { artifact, artifactContent } from "../../test/fixtures.ts";

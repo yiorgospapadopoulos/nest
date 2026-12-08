@@ -1,4 +1,5 @@
 /// <reference types="node" />
+// @vitest-environment node
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { codeTokens, MAX_COLOURED, type CodeKind } from "./codeColors.ts";

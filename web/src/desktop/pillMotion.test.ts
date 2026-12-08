@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The pill eases open and closed as the Mac's IslandScene (B114): open approaches its
 // target at 9 times its distance a second, drawn through a quadratic ease, and the list
 // fades in from 45% open (B117: ours used its own 280 ms curve and 150 ms fade).

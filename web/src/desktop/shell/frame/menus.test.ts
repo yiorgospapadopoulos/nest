@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The frame's menus list what the Mac's do, in each state (ProjectHeader.swift, ChatRow.swift,
 // ClaudeChatRow.swift, TabStrip.swift).
 import { describe, expect, it, vi } from "vitest";

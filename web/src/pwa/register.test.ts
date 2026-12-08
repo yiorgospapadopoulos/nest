@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NAVIGATE } from "./navigate.ts";
 import { registerServiceWorker } from "./register.ts";

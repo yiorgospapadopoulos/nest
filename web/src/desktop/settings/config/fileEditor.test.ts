@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../api/client.ts";
 import type { FileText } from "../../../api/types.ts";

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Regression (VM, 2026-11-03): with four tabs and the pill's gap in a 1280 px window the
 // strip overflowed, cutting search and pushing the window buttons out of view. As the
 // Mac's TabStrip, the right cluster always shows and the tabs shrink to make room.

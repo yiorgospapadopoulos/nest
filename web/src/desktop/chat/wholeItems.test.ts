@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Wave 7: two panes at the smallest window cut the composer's labels to "Hai…" and "A…".
 // A selector without room now leaves the row whole: the context first, then thinking, then
 // the permission mode; the model stays.

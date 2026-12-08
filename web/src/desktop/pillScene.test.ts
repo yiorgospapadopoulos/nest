@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The pill's moving parts follow the Mac's IslandScene (B114): flights under the strip,
 // the drop-in, the fade and the pop as pixies leave, places and widths easing, and none of
 // it under Reduce Motion (B117: the Linux pill jumped between states).

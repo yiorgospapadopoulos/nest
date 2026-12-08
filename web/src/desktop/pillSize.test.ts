@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Regression (B117 audit): the pill flickered as it opened and closed, the window and the
 // list changing size out of step. The window grows before the pill eases open in it, and
 // shrinks only after the pill eased closed; what takes clicks follows the pill at once.

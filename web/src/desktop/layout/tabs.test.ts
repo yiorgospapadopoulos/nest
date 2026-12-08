@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Project tabs, as the Mac's AppStore keeps them: General first, the repos' order, the
 // last tab never closes, Ctrl 9 is the last tab, and a dragged tab lands by whole steps.
 import { describe, expect, it } from "vitest";

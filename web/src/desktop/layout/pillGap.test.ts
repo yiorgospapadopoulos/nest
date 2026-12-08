@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The tab strip keeps clear of the pill only where the pill covers it.
 import { describe, expect, it } from "vitest";
 import { pillRect, stripGap } from "./pillGap.ts";

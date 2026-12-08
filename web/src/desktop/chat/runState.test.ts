@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests' RunControlTests (B108): what the header's Run control shows.
 import { describe, expect, it } from "vitest";
 import type { RunStatus } from "../../api/types.ts";

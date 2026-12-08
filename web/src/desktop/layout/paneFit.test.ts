@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Ported from NestKitTests/PaneFitTests.swift: a narrow pane gives way in order, and a
 // selector takes a short whole-word label rather than a cut one ("H." for Haiku).
 import { describe, expect, it } from "vitest";
