@@ -25,7 +25,13 @@ import {
   pickedCompactAt,
   PERMISSIONS,
 } from "../chat/options.ts";
-import { Loading, Section, SegRow, type Choice } from "./rows.tsx";
+import {
+  STARTED_CHATS_CHOICES,
+  STARTED_CHATS_TITLE,
+  startedChatsLabel,
+  withCurrent,
+} from "./choices.ts";
+import { Loading, Section, SegRow, SelectRow, type Choice } from "./rows.tsx";
 import { StuckChats } from "./StuckChats.tsx";
 import { WorktreeDefaults } from "./WorktreeDefaults.tsx";
 
@@ -201,7 +207,31 @@ function Choices({ defaults }: { defaults: AgentDefaults }) {
           save({ mode });
         }}
       />
+      <StartedChatsRow />
     </Section>
+  );
+}
+
+/** How many chats one chat may have working at once (B177.8.1); 0 is off. */
+function StartedChatsRow() {
+  const { state, actions } = useStore();
+  const limits = state.settings.limits;
+  const value = limits?.max_spawned_chats ?? 0;
+  return (
+    <SelectRow
+      label={STARTED_CHATS_TITLE}
+      value={value}
+      disabled={limits === null}
+      choices={withCurrent(STARTED_CHATS_CHOICES, value).map((count) => ({
+        value: count,
+        label: startedChatsLabel(count),
+      }))}
+      onChange={(count) => {
+        if (limits !== null) {
+          void actions.saveSection("limits", { ...limits, max_spawned_chats: count }, limits);
+        }
+      }}
+    />
   );
 }
 

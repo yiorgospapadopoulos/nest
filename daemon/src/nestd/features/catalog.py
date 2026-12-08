@@ -55,7 +55,8 @@ class Feature(_Strict):
     text: Text
     where: Text
     added: date
-    block: Annotated[str, StringConstraints(pattern=r"^B[0-9]+$")]
+    # Sub-blocks have dotted numbers, such as B177.8.1.
+    block: Annotated[str, StringConstraints(pattern=r"^B[0-9]+(\.[0-9]+)*$")]
     # Shows the feature as new again from this day.
     changed: date | None = None
     # A `[features.linux]` table: the copy on Linux (B117).

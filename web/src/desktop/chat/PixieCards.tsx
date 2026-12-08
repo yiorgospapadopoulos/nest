@@ -1,11 +1,18 @@
 // The cards a pixie posts in its own chat (B41, B42), as the Mac's PixieCards.swift: a
 // chat it started, that chat's pull request, a report, reply choices, a suggested habit.
+// Any chat that starts chats (B177.8.1) gets the first of them.
 import { useState } from "react";
 import type { PixieReport, Session } from "../../api/types.ts";
 import { SEVERITIES, scheduleText, triggersText } from "../../screens/pixies/habits.ts";
 import { prView } from "../../screens/chat/prView.ts";
 import { useStore } from "../../store/context.ts";
-import { chatStatus, pendingFor } from "../../store/selectors.ts";
+import {
+  pendingFor,
+  STARTED_TONES,
+  STARTED_WORDS,
+  startedState,
+  type StartedState,
+} from "../../store/selectors.ts";
 import type { CardItem, SuggestedHabit } from "../../transcript/build.ts";
 import { Dot } from "../../ui/bits.tsx";
 import { Button } from "../ui/controls.tsx";
@@ -18,11 +25,15 @@ const REVIEWS: Record<string, string> = {
   REVIEW_REQUIRED: "review required",
 };
 
-/** A card in a pixie's chat; nothing in a project chat, which holds none. */
+/** A card in a pixie's chat; a project chat holds only the chats it started. */
 export function PixieCard({ item, ev }: { item: CardItem; ev: string }) {
   const { session } = useRows();
   const pixie = session?.pixie_id ?? null;
-  if (pixie === null) return null;
+  if (pixie === null) {
+    return item.card === "session" || item.card === "pr" ? (
+      <ChatCard card={item.card} sessionId={item.sessionId} ev={ev} />
+    ) : null;
+  }
   switch (item.card) {
     case "report":
       return <ReportCard reportId={item.reportId} ev={ev} />;
@@ -35,7 +46,7 @@ export function PixieCard({ item, ev }: { item: CardItem; ev: string }) {
   }
 }
 
-/** A chat the pixie started with its live state, or its pull request, and Open. */
+/** A chat it started with its live state, or its pull request; Open, and Stop while it works. */
 function ChatCard({
   card,
   sessionId,
@@ -45,9 +56,10 @@ function ChatCard({
   sessionId: string;
   ev: string;
 }) {
-  const { state } = useStore();
+  const { state, actions } = useStore();
   const { openChat } = useRows();
   const session = state.sessions[sessionId];
+  const at = session === undefined ? null : startedState(session, pendingFor(state, session.id));
   if (session === undefined)
     return (
       <p className="dc-sys" data-ev={ev}>
@@ -62,7 +74,11 @@ function ChatCard({
       data-ev={ev}
     >
       <div className="dc-cardb">
-        {card === "session" ? <SessionBody session={session} /> : <PrBody session={session} />}
+        {card === "session" && at !== null ? (
+          <SessionBody session={session} at={at} />
+        ) : (
+          <PrBody session={session} />
+        )}
       </div>
       {card === "pr" && session.pr_url !== null && (
         <a
@@ -76,6 +92,11 @@ function ChatCard({
           <Glyph name="open" size={11} />
         </a>
       )}
+      {card === "session" && at === "working" && (
+        <Button title={`Stop ${session.title}`} onClick={() => void actions.interrupt(session.id)}>
+          Stop
+        </Button>
+      )}
       <Button
         title={`Open ${session.title}`}
         onClick={() => {
@@ -88,17 +109,21 @@ function ChatCard({
   );
 }
 
-function SessionBody({ session }: { session: Session }) {
-  const { state } = useStore();
-  const status = chatStatus(session, pendingFor(state, session.id));
+function SessionBody({ session, at }: { session: Session; at: StartedState }) {
   return (
     <>
       <span className="dc-cardt">{session.title}</span>
       <span className="dc-cardm">
         {session.repo}
+        {session.branch !== null && (
+          <span className="dc-cardbr">
+            <Glyph name="branch" size={9} />
+            <span>{session.branch}</span>
+          </span>
+        )}
         <span className="dc-status">
-          <Dot tone={status.tone} />
-          {status.label}
+          <Dot tone={STARTED_TONES[at]} />
+          {STARTED_WORDS[at]}
         </span>
       </span>
     </>

@@ -2200,6 +2200,14 @@ html.desk .md td {
   gap: 6px;
   color: var(--t3);
 }
+/* A started chat's branch (B177.8.1). */
+.pxcbr {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .pxca {
   display: flex;
   gap: 8px;
@@ -2993,6 +3001,48 @@ button.sf-file {
   font-size: var(--fs-body);
   font-weight: 500;
   color: var(--t1);
+}
+
+/* The chats a chat asks to start (B177.8.1): each one's title, what it runs with, and its
+   prompt cut to two lines until tapped. */
+.starts {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.starts li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  margin-top: 6px;
+  border-radius: var(--r-item);
+  background: var(--raised);
+}
+.starts b {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.start-prompt {
+  display: -webkit-box;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.start-prompt.whole {
+  display: block;
+  max-height: 16em;
+  overflow-y: auto;
 }
 
 /* Autopilot (B120): its red, on the composer's button and mode, the bar and the report. */

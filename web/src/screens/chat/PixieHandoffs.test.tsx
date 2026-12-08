@@ -107,7 +107,7 @@ describe("cards in a pixie's chat (B41)", () => {
 
     const shown = await screen.findByRole("group", { name: "Chat: Check the form" });
     expect(shown).toHaveTextContent("todo-ui");
-    expect(shown).toHaveTextContent("Running");
+    expect(shown).toHaveTextContent("Working");
     expect(shown.querySelector(".sp.s-run > .ff")).not.toBeNull();
     push({ id: 9, session_id: "s1", type: "session.state", payload: { state: "failed" } });
     expect(shown).toHaveTextContent("Failed");
@@ -172,5 +172,54 @@ describe("cards in a pixie's chat (B41)", () => {
 
     await user.click(within(first).getByRole("button", { name: "Open" }));
     expect(await screen.findByRole("region", { name: "Check the form" })).toBeInTheDocument();
+  });
+});
+
+describe("a chat that started chats (B177.8.1)", () => {
+  const lead = session({ id: "lead", title: "Plan the work" });
+  const child = session({
+    id: "c1",
+    title: "Header colours",
+    state: "running",
+    branch: "header-colours",
+    started_by_session: "lead",
+  });
+  const leadCard = event({
+    id: 1,
+    session_id: "lead",
+    type: "pixie.card",
+    payload: { kind: "session", session_id: "c1" },
+  });
+  const sent = event({
+    id: 2,
+    session_id: "c1",
+    type: "session.user_message",
+    payload: { text: "Fix the header colours", from_chat: "lead" },
+  });
+
+  it("lists them under it, shows their cards in its transcript and stops one", async () => {
+    const api = withChats([lead, child], { lead: [leadCard], c1: [sent] });
+    const { user } = await renderApp({ api });
+    await user.click(screen.getByRole("tab", { name: "Chats" }));
+
+    expect(screen.queryByRole("button", { name: /^Header colours, Running/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Header colours, working" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Plan the work,/ }));
+    const shown = await screen.findByRole("group", { name: "Chat: Header colours" });
+    expect(shown).toHaveTextContent("header-colours");
+    expect(shown).toHaveTextContent("Working");
+    await user.click(within(shown).getByRole("button", { name: "Stop" }));
+    expect(api.interrupt).toHaveBeenCalledWith("c1");
+  });
+
+  it("names the chat that sent a message", async () => {
+    const api = withChats([lead, child], { c1: [sent] });
+    const { user } = await renderApp({ api });
+    await user.click(screen.getByRole("tab", { name: "Chats" }));
+    await user.click(screen.getByRole("button", { name: "Header colours, working" }));
+
+    const from = await screen.findByText("from Plan the work");
+    expect(from.parentElement?.nextElementSibling).toHaveTextContent("Fix the header colours");
   });
 });

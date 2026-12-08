@@ -1,6 +1,6 @@
 import type { Session } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
-import { chatStatus, pendingFor } from "../../store/selectors.ts";
+import { pendingFor, STARTED_TONES, STARTED_WORDS, startedState } from "../../store/selectors.ts";
 import type { CardItem } from "../../transcript/build.ts";
 import { ChoicesCard, ReportCard, SuggestionCard } from "./HabitCards.tsx";
 import { Dot, Pill } from "../../ui/bits.tsx";
@@ -47,12 +47,16 @@ interface ChatCardProps {
 }
 
 /**
- * A chat the pixie started with that chat's state, or that chat's pull request with its
- * checks and review (B41).
+ * A chat the pixie (or another chat, B177.8.1) started with that chat's state and branch,
+ * and Stop while it works; or that chat's pull request with its checks and review (B41).
  */
-function ChatCard({ card, sessionId, ev, onOpenChat }: ChatCardProps) {
-  const { state } = useStore();
+export function ChatCard({ card, sessionId, ev, onOpenChat }: ChatCardProps) {
+  const { state, actions } = useStore();
   const session = state.sessions[sessionId];
+  const working =
+    card === "session" &&
+    session !== undefined &&
+    startedState(session, pendingFor(state, session.id)) === "working";
   const title = session?.title ?? "A chat";
   const label = card === "session" ? `Chat: ${title}` : `Pull request: ${title}`;
   return (
@@ -65,6 +69,11 @@ function ChatCard({ card, sessionId, ev, onOpenChat }: ChatCardProps) {
         )}
       </div>
       <div className="pxca">
+        {working && (
+          <button className="b qb2" onClick={() => void actions.interrupt(sessionId)}>
+            Stop
+          </button>
+        )}
         <button
           className="b qb2"
           onClick={() => {
@@ -91,13 +100,14 @@ function ChatCard({ card, sessionId, ev, onOpenChat }: ChatCardProps) {
 function SessionBody({ session, title }: { session: Session | undefined; title: string }) {
   const { state } = useStore();
   if (session === undefined) return <b>{title}</b>;
-  const status = chatStatus(session, pendingFor(state, session.id));
+  const at = startedState(session, pendingFor(state, session.id));
   return (
     <>
       <b>{title}</b>
       <span className="pxcm">
         {session.repo}
-        <Pill tone={status.tone} label={status.label} />
+        {session.branch !== null && <span className="pxcbr">{session.branch}</span>}
+        <Pill tone={STARTED_TONES[at]} label={STARTED_WORDS[at]} />
       </span>
     </>
   );

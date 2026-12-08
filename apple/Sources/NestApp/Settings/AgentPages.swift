@@ -175,11 +175,52 @@ private struct NewChatsSection: View {
                     selection: defaults.mode
                 ) { mode in change { try await agents.setDefaultMode(mode) } }
             }
+            SpawnedChatsRow()
         }
     }
 
     private func change(_ action: @escaping @MainActor () async throws -> Void) {
         shell.settingsChange("Could not change the agent defaults", action)
+    }
+}
+
+/// How many chats one chat may have working at once (B177.8.1). The limits are saved
+/// together, so the change keeps the push setting.
+private struct SpawnedChatsRow: View {
+    @Environment(Shell.self) private var shell
+
+    var body: some View {
+        let store = shell.model.limitSettings
+        let value = store.settings?.maxSpawnedChats
+        let range = LimitSettings.maxSpawnedChatsRange
+        SettingsRow(
+            label: "Chats a chat can start",
+            help:
+                "How many chats one chat can have working at once. Off stops chats from starting chats."
+        ) {
+            Text(value.map { $0 == 0 ? "Off" : String($0) } ?? "-")
+                .font(.ui(TypeSize.ui))
+                .monospacedDigit()
+                .foregroundStyle(Palette.t2)
+            Stepper(
+                "Chats a chat can start",
+                value: Binding(
+                    get: { value ?? 0 },
+                    set: { new in
+                        shell.settingsChange("Could not change the limit") {
+                            try await store.update {
+                                $0.maxSpawnedChats = min(
+                                    max(new, range.lowerBound), range.upperBound)
+                            }
+                        }
+                    }),
+                in: range
+            )
+            .labelsHidden()
+            .controlSize(.small)
+        }
+        .disabled(store.settings == nil)
+        .task { try? await store.load() }
     }
 }
 

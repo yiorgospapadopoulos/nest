@@ -255,6 +255,8 @@ private func agent(
                 case .member(let pixie, let leader, let state, _):
                     "\(pixie.name)\(leader ? " leader" : "") \(ChatTree.label(of: state))"
                 case .subagent(let agent): agent.name
+                case .chats(let title, _): title
+                case .chat(let chat): chat.session.id
                 }
             return "\(guides)\(elbow) \(label)"
         }
@@ -319,6 +321,35 @@ private func agent(
             group: J.entries(J.team("t1", members: [("zed", false, nil)])), agents: [],
             pixies: list, teams: [team("t1", leader: nil)])
         #expect(shape(leaderless) == ["` Pixies", " ` T1 -"])
+    }
+
+    /// B177.8.1: the chats a chat started sit between its pixies and its subagents; folded,
+    /// the branch is one line counting them by state.
+    @Test func startedChatsFoldToOneCountingLine() {
+        let chats = [
+            SpawnedChat(session: Fixture.session("c1"), tone: .running),
+            SpawnedChat(session: Fixture.session("c2"), tone: .done),
+            SpawnedChat(session: Fixture.session("c3"), tone: .running),
+        ]
+        let open = ChatTree.rows(
+            group: J.entries(J.pixie("cy")), agents: [agent("tu1")], pixies: list, teams: teams,
+            chats: chats)
+        #expect(
+            shape(open) == [
+                "+ Pixies", "|` Cy done", "+ Chats", "|+ c1", "|+ c2", "|` c3", "` Subagents",
+                " ` Explore",
+            ])
+        #expect(open.map(\.id).contains("chat:c1"))
+        let folded = ChatTree.rows(
+            group: [], agents: [], pixies: list, teams: teams, chats: chats, chatsOpen: false)
+        #expect(shape(folded) == ["` Chats · 2 working, 1 done"])
+    }
+
+    @Test func theCountNamesEachStateAndLeavesOutNone() {
+        #expect(
+            ChatTree.summary([.interrupted, .failed, .done, .review, .waiting, .running, .done])
+                == "1 working, 1 needs you, 1 to review, 2 done, 1 failed, 1 stopped")
+        #expect(ChatTree.summary([.review]) == "1 to review")
     }
 
     @Test func membersNotCalledYetSaySo() {

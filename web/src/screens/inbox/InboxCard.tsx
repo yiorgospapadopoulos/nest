@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { commentPlace, computerAskOf, reviewCommentsOf } from "../../api/payloads.ts";
+import { commentPlace, computerAskOf, reviewCommentsOf, startChatsOf } from "../../api/payloads.ts";
 import type { Approval, Session } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 import { DiffStats } from "../../ui/bits.tsx";
@@ -10,6 +10,7 @@ import { PlanForm } from "../approvals/PlanForm.tsx";
 import { QuestionForm } from "../approvals/QuestionForm.tsx";
 import { RemoteConfirmation } from "../approvals/ReviewGuards.tsx";
 import { ComputerAskBody } from "../chat/Computer.tsx";
+import { StartChatsBody } from "../chat/StartChats.tsx";
 import { FoldRow } from "./FoldRow.tsx";
 import { approvalLine, approvalPixie, lineText } from "./needsLine.ts";
 import { Sprite } from "../pixies/Sprite.tsx";
@@ -74,10 +75,13 @@ function ApprovalDetail({ approval, session }: DetailProps): ReactNode {
   switch (approval.kind) {
     case "permission": {
       const computer = computerAskOf(approval);
-      return computer === null ? (
-        <PermissionDetail approval={approval} session={session} />
-      ) : (
+      const starts = startChatsOf(approval);
+      return computer !== null ? (
         <ComputerAskBody approval={approval} ask={computer} />
+      ) : starts !== null ? (
+        <StartChatsBody approval={approval} ask={starts} />
+      ) : (
+        <PermissionDetail approval={approval} session={session} />
       );
     }
     case "question":
