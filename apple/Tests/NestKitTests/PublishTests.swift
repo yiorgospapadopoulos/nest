@@ -326,157 +326,169 @@ import Testing
     }
 }
 
+/// Several in-place chats in one folder: which shared files Approve commits and how a
+/// pick updates the open review (B177.3, B177.3.1).
 @MainActor
 @Suite struct SharedFileTests {
-    @Test func decodesSharedFilesAndExcludesHeldBackPaths() {
-        let diff = Fixture.decode(
-            SessionDiff.self,
-            json: #"""
-                {
-                  "base": "abc123",
-                  "head": {"commit": "abc123", "branch": "main"},
-                  "fingerprint": "fp-1",
-                  "files": [
-                    {
-                      "path": "own.swift",
-                      "status": "modified",
-                      "additions": 2,
-                      "deletions": 0,
-                      "binary": false,
-                      "truncated": false,
-                      "hunks": []
-                    },
-                    {
-                      "path": "shared.swift",
-                      "status": "modified",
-                      "additions": 3,
-                      "deletions": 1,
-                      "binary": false,
-                      "truncated": false,
-                      "hunks": [],
-                      "shared": {
-                        "others": [{"session_id": "s2", "title": "Chat B"}, {"session_id": null, "title": "You"}],
-                        "taken_by": null,
-                        "taken_by_title": null,
-                        "held_back": true,
-                        "content_oid": "oid-1"
-                      }
-                    }
-                  ],
-                  "stats": {"files": 2, "additions": 5, "deletions": 1}
-                }
-                """#)
-        #expect(diff.sharedFiles.map(\.path) == ["shared.swift"])
-        #expect(diff.heldBackFiles.map(\.path) == ["shared.swift"])
-        #expect(diff.committablePaths(fallback: ["own.swift", "shared.swift"]) == ["own.swift"])
-        #expect(
-            SharedFilePeer.formatNames(diff.sharedFiles[0].shared?.others ?? []) == "Chat B and You"
-        )
-    }
+    let api = FakeAPI()
+    let store: ApprovalsStore
+    let session: Session
 
-    @Test func inPlacePublishExcludesHeldBackSharedFilesAndClaimUpdatesDiff() async throws {
-        let api = FakeAPI()
-        let heldDiff = Fixture.decode(
-            SessionDiff.self,
-            json: #"""
-                {
-                  "base": "abc123",
-                  "head": {"commit": "abc123", "branch": "main"},
-                  "fingerprint": "fp-1",
-                  "files": [
-                    {
-                      "path": "shared.swift",
-                      "status": "modified",
-                      "additions": 1,
-                      "deletions": 0,
-                      "binary": false,
-                      "truncated": false,
-                      "hunks": [],
-                      "shared": {
-                        "others": [{"session_id": "s2", "title": "Chat B"}],
-                        "taken_by": null,
-                        "taken_by_title": null,
-                        "held_back": true,
-                        "content_oid": "oid-1"
-                      }
-                    }
-                  ],
-                  "stats": {"files": 1, "additions": 1, "deletions": 0}
-                }
-                """#)
-        let claimedDiff = Fixture.decode(
-            SessionDiff.self,
-            json: #"""
-                {
-                  "base": "abc123",
-                  "head": {"commit": "abc123", "branch": "main"},
-                  "fingerprint": "fp-2",
-                  "files": [
-                    {
-                      "path": "shared.swift",
-                      "status": "modified",
-                      "additions": 1,
-                      "deletions": 0,
-                      "binary": false,
-                      "truncated": false,
-                      "hunks": [],
-                      "shared": {
-                        "others": [{"session_id": "s2", "title": "Chat B"}],
-                        "taken_by": "s1",
-                        "taken_by_title": "Chat A",
-                        "held_back": false,
-                        "content_oid": "oid-1"
-                      }
-                    }
-                  ],
-                  "stats": {"files": 1, "additions": 1, "deletions": 0}
-                }
-                """#)
-        let approval = Fixture.decode(
-            Approval.self,
-            json: #"""
-                {
-                  "id": "ap-1",
-                  "session_id": "s1",
-                  "repo": "demo",
-                  "title": "Chat A",
-                  "kind": "review",
-                  "status": "pending",
-                  "created_at": "2026-12-08T10:00:00Z",
-                  "payload": {
-                    "summary": "Edited shared",
-                    "files": 1,
-                    "additions": 1,
-                    "deletions": 0,
-                    "paths": ["shared.swift"],
-                    "shared_paths": ["shared.swift"],
-                    "held_back_paths": ["shared.swift"]
-                  }
-                }
-                """#)
+    init() {
+        store = ApprovalsStore(api: api)
         var session = Fixture.session("s1")
         session.mode = .inPlace
-        api.set {
-            $0.diff = heldDiff
-            $0.sessions = [session]
-        }
-        let store = ApprovalsStore(api: api)
-        _ = try await store.loadDiff(for: approval)
-        #expect(!store.hasCommittableFiles(approval, session: session))
-        #expect(approval.review?.heldBackPaths == ["shared.swift"])
+        self.session = session
+        api.set { $0.sessions = [session] }
+    }
 
-        api.set { $0.diff = claimedDiff }
-        let updated = try await store.claimSharedFile(
-            for: approval, path: "shared.swift", ownerSessionID: "s1", expectedOID: "oid-1")
-        #expect(updated.heldBackFiles.isEmpty)
-        #expect(store.hasCommittableFiles(approval, session: session))
-        #expect(api.calls.contains("claimSharedFile s1 shared.swift owner=s1"))
+    /// A review of "own.swift" and "notes.md", which another chat also edited.
+    func review(waiting: Bool) -> Approval {
+        let held = waiting ? #", "held_back_paths": ["notes.md"]"# : ""
+        return Fixture.decode(
+            Approval.self,
+            json: """
+                {"id": "ap-1", "session_id": "s1", "repo": "demo", "title": "Dark mode",
+                 "kind": "review", "status": "pending", "created_at": "2026-12-08T10:00:00Z",
+                 "payload": {"files": 2, "additions": 3, "deletions": 0,
+                             "paths": ["own.swift", "notes.md"]\(held)}}
+                """)
+    }
 
-        let form = store.publishForm(for: approval, session: session)
-        _ = try await store.publish(approval, form)
+    /// The diff with notes.md waiting for a pick, taken by this chat, or taken by Fix login.
+    func diff(notes takenBy: String?, heldBack: Bool, fingerprint: String = "fp-1")
+        -> SessionDiff
+    {
+        let taken = takenBy.map { #""\#($0)""# } ?? "null"
+        let title = takenBy == "s2" ? #""Fix login""# : takenBy == "s1" ? #""Dark mode""# : "null"
+        return Fixture.decode(
+            SessionDiff.self,
+            json: """
+                {"base": "abc", "head": {"commit": "abc", "branch": "main"},
+                 "fingerprint": "\(fingerprint)",
+                 "files": [
+                   {"path": "own.swift", "status": "modified", "additions": 2, "deletions": 0,
+                    "binary": false, "truncated": false, "hunks": []},
+                   {"path": "notes.md", "status": "modified", "additions": 1, "deletions": 0,
+                    "binary": false, "truncated": false, "hunks": [],
+                    "shared": {"others": [
+                                 {"kind": "chat", "session_id": "s2", "title": "Fix login"},
+                                 {"kind": "you", "session_id": null, "title": "You"}],
+                               "taken_by": \(taken), "taken_by_title": \(title),
+                               "held_back": \(heldBack), "content_oid": "oid-1"}}],
+                 "stats": {"files": 2, "additions": 3, "deletions": 0}}
+                """)
+    }
+
+    /// Approve never commits a shared file that waits for a pick or another chat took.
+    @Test func approveCommitsOnlyWhatThisChatTakes() async throws {
+        let review = review(waiting: true)
+        api.set { $0.diff = diff(notes: nil, heldBack: true) }
+        try await store.loadDiff(for: review)
+        #expect(store.diffs["s1"]?.waitingNote == "1 shared file held back until you pick a chat")
+        try await store.publish(review, store.publishForm(for: review, session: session))
         #expect(
             api.calls.contains {
-                $0.hasPrefix("approve s1 ") && $0.contains("files=[\"shared.swift\"]")
+                $0.hasPrefix("approve s1 ") && $0.contains(#"files=["own.swift"]"#)
             })
+
+        api.set { $0.diff = diff(notes: "s2", heldBack: true) }
+        try await store.loadDiff(for: review)
+        let taken = try #require(store.diffs["s1"])
+        #expect(taken.waitingNote == nil)
+        #expect(taken.committablePaths() == ["own.swift"])
+        #expect(taken.files[1].shared?.takenNote(in: "s1") == "Fix login takes this file.")
+        #expect(taken.files[1].shared?.badge == "Shared · Fix login")
+    }
+
+    /// Nothing to commit once the only file went to another chat: Approve stays off.
+    @Test func approveIsOffWhenEveryFileIsAnotherChats() async throws {
+        let review = Fixture.decode(
+            Approval.self,
+            json: """
+                {"id": "ap-1", "session_id": "s1", "repo": "demo", "title": "Dark mode",
+                 "kind": "review", "status": "pending", "created_at": "2026-12-08T10:00:00Z",
+                 "payload": {"files": 1, "additions": 1, "deletions": 0, "paths": ["notes.md"]}}
+                """)
+        var only = diff(notes: "s2", heldBack: true)
+        only.files.removeFirst()
+        api.set { $0.diff = only }
+        try await store.loadDiff(for: review)
+        #expect(!store.canApprove(review, session: session))
+    }
+
+    /// A pick updates the review in place: the same approval id comes again with the new
+    /// payload, the diff stays loaded, and Approve waits while the pick is saved.
+    @Test func aPickUpdatesTheReviewInPlace() async throws {
+        let review = review(waiting: true)
+        api.set {
+            $0.approvals = [review]
+            $0.diff = diff(notes: nil, heldBack: true)
+        }
+        try await store.load()
+        try await store.loadDiff(for: review)
+        #expect(store.canApprove(review, session: session))
+
+        let gate = AsyncStream<Void>.makeStream()
+        api.set {
+            $0.gates["claimSharedFile"] = gate.stream
+            $0.diff = diff(notes: "s1", heldBack: false, fingerprint: "fp-2")
+        }
+        let picking = Task {
+            await store.claimSharedFile(
+                for: review, path: "notes.md", ownerSessionID: "s1", expectedOID: "oid-1")
+        }
+        await api.reached("claimSharedFile")
+        #expect(!store.canApprove(review, session: session))
+        let updated = self.review(waiting: false)
+        store.apply(.approvalCreated(updated))
+        #expect(store.pending == [updated])
+        #expect(store.diffs["s1"] != nil)
+        gate.continuation.finish()
+        await picking.value
+
+        #expect(api.calls.contains("claimSharedFile s1 notes.md owner=s1"))
+        #expect(store.diffs["s1"]?.fingerprint == "fp-2")
+        #expect(store.diffs["s1"]?.files[1].shared?.badge == "Shared · This chat")
+        #expect(store.pickFailures["s1"] == nil)
+        #expect(store.canApprove(updated, session: session))
+    }
+
+    /// A refused pick says why and reads the changes again, so the next pick sends what
+    /// the file holds now.
+    @Test func aRefusedPickSaysWhyAndReloads() async throws {
+        let review = review(waiting: true)
+        api.set { $0.diff = diff(notes: nil, heldBack: true) }
+        try await store.loadDiff(for: review)
+        api.set {
+            $0.failNext["claimSharedFile"] = APIError.approveRefused(
+                "notes.md changed since you looked.", reason: .reviewChanged)
+            $0.diff = diff(notes: nil, heldBack: true, fingerprint: "fp-3")
+        }
+        await store.claimSharedFile(
+            for: review, path: "notes.md", ownerSessionID: "s2", expectedOID: "oid-1")
+        #expect(store.pickFailures["s1"] == "notes.md changed since you looked.")
+        #expect(store.diffs["s1"]?.fingerprint == "fp-3")
+        #expect(store.isReviewLoaded(review))
+    }
+
+    /// Older daemons send no kind: such a peer is another chat. "you" and "someone else"
+    /// are never offered as the chat that commits.
+    @Test func peerKindsNameAndOfferOnlyChats() throws {
+        let shared = try #require(diff(notes: nil, heldBack: true).files[1].shared)
+        #expect(shared.alsoEdited == "Also edited by Fix login and you.")
+        #expect(shared.badge == "Shared · Held back")
+        #expect(shared.owners(in: "s1").map(\.title) == ["Hold back", "This chat", "Fix login"])
+        #expect(shared.owners(in: "s1").map(\.id) == [nil, "s1", "s2"])
+
+        let old = Fixture.decode(
+            SharedFilePeer.self, json: #"{"session_id": "s3", "title": "Docs"}"#)
+        #expect(old.kind == .chat)
+        let odd = Fixture.decode(
+            SharedFilePeer.self, json: #"{"kind": "robot", "session_id": null, "title": "?"}"#)
+        #expect(odd.name == "someone else")
+        #expect(
+            SharedFilePeer.names([old, SharedFilePeer(sessionID: "s2", title: "Fix login"), odd])
+                == "Docs, Fix login and someone else")
     }
 }

@@ -20,6 +20,10 @@ public final class ApprovalsStore {
     public private(set) var busy: Set<String> = []
     /// Review comments sent on their own, while that send is in flight (B101).
     public private(set) var sendingComments: Set<String> = []
+    /// Sessions whose shared-file pick is being saved; Approve waits for it (B177.3).
+    public private(set) var savingPicks: Set<String> = []
+    /// Why the last shared-file pick of each session was refused.
+    public private(set) var pickFailures: [String: String] = [:]
     /// The latest approve call per session.
     public private(set) var publishing: [String: PublishProgress] = [:]
     /// Chosen labels by approval id and question text; starts with the recommended options.
@@ -229,25 +233,45 @@ public final class ApprovalsStore {
             && !loadingDiffs.contains(approval.sessionID)
     }
 
-    /// True when this review has at least one file Approve can commit (not all held back, B177.3).
+    /// The review has a file Approve can commit: none of an in-place chat's is held back
+    /// for a pick or taken by another chat (B177.3).
     public func hasCommittableFiles(_ approval: Approval, session: Session?) -> Bool {
         guard session?.mode == .inPlace, let diff = diffs[approval.sessionID] else { return true }
         return !diff.committablePaths(fallback: approval.review?.paths).isEmpty
     }
 
-    /// Assigns a held-back shared file in an in-place review to a chat, or holds it back (B177.3).
-    @discardableResult
+    /// Approve's buttons work: the diff is read, no pick is being saved and something
+    /// can be committed.
+    public func canApprove(_ approval: Approval, session: Session?) -> Bool {
+        isReviewLoaded(approval) && !savingPicks.contains(approval.sessionID)
+            && hasCommittableFiles(approval, session: session)
+    }
+
+    /// Picks the chat that commits a shared file, or holds it back (B177.3). The daemon
+    /// answers with the changes read again and updates every review sharing the file in
+    /// place. A refused pick says why in `pickFailures` and reads the changes again, so the
+    /// next pick sends what the file holds now.
     public func claimSharedFile(
-        for approval: Approval, path: String, ownerSessionID: String?, expectedOID: String? = nil
-    ) async throws -> SessionDiff {
+        for approval: Approval, path: String, ownerSessionID: String?, expectedOID: String?
+    ) async {
         let session = approval.sessionID
-        let updated = try await api.claimSharedFile(
-            session,
-            ClaimSharedFileRequest(
-                path: path, ownerSessionID: ownerSessionID, expectedOID: expectedOID))
-        diffs[session] = updated
-        loadedReviews[session] = approval.id
-        return updated
+        savingPicks.insert(session)
+        pickFailures[session] = nil
+        defer { savingPicks.remove(session) }
+        do {
+            let updated = try await api.claimSharedFile(
+                session,
+                ClaimSharedFileRequest(
+                    path: path, ownerSessionID: ownerSessionID, expectedOID: expectedOID))
+            // A read started before the pick would bring the old state back.
+            diffReads[session, default: 0] += 1
+            loadingDiffs.remove(session)
+            diffs[session] = updated
+            loadedReviews[session] = approval.id
+        } catch {
+            pickFailures[session] = (error as? APIError)?.message ?? error.localizedDescription
+            _ = try? await loadDiff(for: approval)
+        }
     }
 
     /// The approve sheet's starting point for a review of this session.
@@ -265,7 +289,9 @@ public final class ApprovalsStore {
     /// refuses if either changed since; without that diff nothing is sent.
     @discardableResult
     public func publish(_ approval: Approval, _ form: PublishForm) async throws -> Session {
-        guard isReviewLoaded(approval), let diff = diffs[approval.sessionID] else {
+        guard isReviewLoaded(approval), !savingPicks.contains(approval.sessionID),
+            let diff = diffs[approval.sessionID]
+        else {
             throw APIError.invalidInput("The changes are still loading. Approve once they show.")
         }
         let progress = PublishProgress(steps: form.steps)
@@ -364,8 +390,12 @@ public final class ApprovalsStore {
     public func apply(_ body: EventBody) {
         switch body {
         case .approvalCreated(let approval) where approval.status == .pending:
-            remove(approval.id)
-            pending.append(approval)
+            // The same id again is the review updated in place, as a shared-file pick does.
+            if let index = pending.firstIndex(where: { $0.id == approval.id }) {
+                pending[index] = approval
+            } else {
+                pending.append(approval)
+            }
             // A new review of the chat makes the diff read for the old one stale.
             if approval.kind == .review && loadedReviews[approval.sessionID] != approval.id {
                 forgetDiff(of: approval.sessionID)
@@ -400,6 +430,7 @@ public final class ApprovalsStore {
     private func forgetDiff(of session: String) {
         diffs[session] = nil
         loadedReviews[session] = nil
+        pickFailures[session] = nil
         loadingDiffs.remove(session)
         diffReads[session, default: 0] += 1
     }

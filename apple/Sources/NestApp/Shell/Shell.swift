@@ -2319,12 +2319,13 @@ final class Shell {
         }
     }
 
-    /// Assigns a held-back shared file in an in-place review to a chat, or holds it back (B177.3).
+    /// Picks the chat that commits a shared file, or holds it back (B177.3); the sheets
+    /// show a refusal.
     func claimSharedFile(
         _ approval: Approval, path: String, ownerSessionID: String?, expectedOID: String?
     ) {
-        run("Could not update shared file") {
-            try await self.approvals.claimSharedFile(
+        Task {
+            await approvals.claimSharedFile(
                 for: approval, path: path, ownerSessionID: ownerSessionID,
                 expectedOID: expectedOID)
         }
