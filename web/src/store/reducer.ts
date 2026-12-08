@@ -479,7 +479,7 @@ export function applyEvent(state: State, event: NestEvent): State {
       return { ...next, sideChats: { ...next.sideChats, [view.session_id]: view } };
     }
     case SIDE_CHAT_DELTA: {
-      const chunk = text(p);
+      const chunk = str(p.text) ?? "";
       if (id === null || chunk === "") return next;
       const current: SideChatView = next.sideChats[id] ?? {
         session_id: id,
