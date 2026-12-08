@@ -76,7 +76,10 @@ describe("Pixie details", () => {
     await user.click(screen.getByRole("button", { name: "brook" }));
 
     expect(api.updatePixie).toHaveBeenCalledWith("p1", { mascot: "brook" });
-    expect(screen.getByRole("button", { name: "brook" })).toHaveAttribute("aria-pressed", "true");
+    // Pressed once the saved pixie is drawn again, which a busy machine does after the click.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "brook" })).toHaveAttribute("aria-pressed", "true");
+    });
   });
 
   it("saves a preset and a custom colour, and offers no background", async () => {
@@ -119,7 +122,7 @@ describe("Pixie details", () => {
     await user.type(name, "Checker{Enter}");
     expect(api.updatePixie).toHaveBeenCalledWith("p1", { name: "Checker" });
     expect(api.updatePixie).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "Edit name, Checker" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit name, Checker" })).toBeInTheDocument();
 
     api.updatePixie.mockRejectedValueOnce(new ApiError(409, "That slug is taken", null));
     await user.click(screen.getByRole("button", { name: "Edit slug, @tester" }));
