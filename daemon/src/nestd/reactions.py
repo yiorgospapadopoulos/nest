@@ -150,13 +150,22 @@ class SessionReactions:
             await self._tracking.sync(session.id)
         if files and session.habit_run_id is None and await self._reviewable(session):
             await self._reviews.refresh(session)
+            if session.mode == "in_place":
+                await self.refs_moved(session.repo, exclude=session.id)
 
-    async def refs_moved(self, repo: str) -> None:
-        """The project's branches moved, say a commit from a terminal: its idle chats'
-        pending reviews are checked again (B160). A chat in a turn, or waiting for its
-        helpers, is reviewed when that ends.
+    async def refresh_review(self, session: Session) -> None:
+        """Refresh a session's review (e.g. after approving own files while shared files wait)."""
+        if session.habit_run_id is None and await self._reviewable(session):
+            await self._reviews.refresh(session)
+
+    async def refs_moved(self, repo: str, *, exclude: str | None = None) -> None:
+        """The project's branches moved, or an in-place chat finished/claimed a shared file:
+        its idle chats' pending reviews are checked again (B160, B177.3). A chat in a turn,
+        or waiting for its helpers, is reviewed when that ends.
         """
         for session_id in await self._reviews.reviewed_in(repo):
+            if session_id == exclude:
+                continue
             try:
                 session = await self._session(session_id)
             except SessionNotFoundError:
@@ -194,6 +203,8 @@ class SessionReactions:
             and await self._reviewable(session)
             and await self._reviews.turn_ended(session) is not None
         )
+        if not helpers and session.mode == "in_place" and await self._reviewable(session):
+            await self.refs_moved(session.repo, exclude=session.id)
         if session.limit_pause is not None:
             # The usage limit cut the turn off: the chat goes on by itself (B78).
             await self._notify(session, "usage_limit", _limit_text(session.limit_pause))

@@ -225,3 +225,22 @@ class UnreviewedCommitsError(ConflictError):
 
     def payload(self) -> dict[str, JsonValue]:
         return {"detail": str(self), "code": self.code, "commits": list(self.commits)}
+
+
+class SharedFilesHeldBackError(ConflictError):
+    """An in-place Approve tried to commit shared files that are held back until the user
+    picks which chat takes each one (B177.3).
+    """
+
+    code = "shared_files_held_back"
+
+    def __init__(self, paths: list[str]) -> None:
+        self.paths = paths
+        joined = ", ".join(paths)
+        super().__init__(
+            f"{joined} {'was' if len(paths) == 1 else 'were'} also changed outside this chat "
+            "and held back. Pick which chat takes each shared file before committing it."
+        )
+
+    def payload(self) -> dict[str, JsonValue]:
+        return {"detail": str(self), "code": self.code, "paths": list(self.paths)}

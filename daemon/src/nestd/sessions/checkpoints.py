@@ -21,7 +21,7 @@ from nestd.gitops import snapshots
 from nestd.gitops.runner import GitError
 from nestd.providers.base import RewindResult
 from nestd.sessions.bookkeeping import isolated
-from nestd.sessions.models import TurnMark
+from nestd.sessions.models import TurnFileChange, TurnMark
 from nestd.sessions.store import SessionStore
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,14 @@ class FileCheckpoints:
             return
         await self._store.save_snapshot(session_id, event_id, commit, folder)
         await self._store.set_turn_mark(
-            session_id, TurnMark(event_id=event_id, commit=commit, folder=folder, first=True)
+            session_id,
+            TurnMark(
+                event_id=event_id,
+                commit=commit,
+                folder=folder,
+                first=True,
+                started_at=self._store.now(),
+            ),
         )
 
     async def turn_started(self, session_id: str, folder: Path) -> None:
@@ -69,21 +76,49 @@ class FileCheckpoints:
             logger.warning("session %s's own turn goes unmeasured: %s", session_id, error)
             await self._store.forget_snapshot_paths(session_id, event_id)
             return
-        mark = TurnMark(event_id=event_id, commit=commit, folder=folder, first=False)
+        mark = TurnMark(
+            event_id=event_id,
+            commit=commit,
+            folder=folder,
+            first=False,
+            started_at=self._store.now(),
+        )
         await self._store.set_turn_mark(session_id, mark)
 
     async def turn_ended(self, session_id: str) -> None:
-        """Record the paths the turn changed since its mark."""
+        """Record the paths the turn changed since its mark, with timestamps and blob
+        OIDs for in-place shared-file detection (B177.3).
+        """
         mark = await self._store.take_turn_mark(session_id)
         if mark is None:
             return
         try:
-            paths = await snapshots.changed_since(mark.folder, mark.commit)
+            changes = await snapshots.changed_details_since(mark.folder, mark.commit)
+            head = await snapshots.head_commit(mark.folder)
         except (GitError, OSError) as error:
             logger.warning("session %s's turn goes unmeasured: %s", session_id, error)
             await self._store.forget_snapshot_paths(session_id, mark.event_id)
             return
+        ended_at = self._store.now()
+        started_at = ended_at if mark.started_at is None else mark.started_at
+        paths = [change.path for change in changes]
         await self._store.add_snapshot_paths(session_id, mark.event_id, paths, first=mark.first)
+        await self._store.add_turn_file_changes(
+            [
+                TurnFileChange(
+                    session_id=session_id,
+                    event_id=mark.event_id,
+                    folder=mark.folder,
+                    path=change.path,
+                    started_at=started_at,
+                    ended_at=ended_at,
+                    before_oid=change.old_oid,
+                    after_oid=change.new_oid,
+                    head_commit=head,
+                )
+                for change in changes
+            ]
+        )
 
     async def turns_cut_off(self) -> None:
         """On start: record the paths of the turns a previous process left running."""

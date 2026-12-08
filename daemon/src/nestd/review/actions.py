@@ -13,6 +13,7 @@ it is, so it names no API field.
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
 from weakref import WeakValueDictionary
@@ -28,7 +29,7 @@ from nestd.prs.monitor import PrMonitor
 from nestd.prs.summary import pr_summary
 from nestd.repos.service import FALLBACK_BRANCH, RepoService
 from nestd.review.checks import index_flagged, uses_lfs
-from nestd.review.diffs import ReviewedWork, reviewed_work, session_diff
+from nestd.review.diffs import ReviewedWork, reviewed_work, session_diff_work
 from nestd.review.errors import (
     BackgroundRunningError,
     HeadChangedError,
@@ -36,10 +37,12 @@ from nestd.review.errors import (
     LfsUnsupportedError,
     NestedRepositoryError,
     ReviewChangedError,
+    SharedFilesHeldBackError,
 )
-from nestd.review.models import ApproveRequest, SessionDiff
+from nestd.review.models import ApproveRequest, ClaimSharedFileRequest, SessionDiff
 from nestd.review.publish import GitPublisher, PublishPlan, PullRequest
 from nestd.review.scope import ReviewScope
+from nestd.review.shared import SharedFiles
 from nestd.sessions.errors import SessionBusyError
 from nestd.sessions.manager import SessionManager
 from nestd.sessions.models import IN_FLIGHT, Session
@@ -58,8 +61,14 @@ class ReviewActions:
         publisher: GitPublisher,
         prs: PrMonitor,
         scope: ReviewScope,
+        shared: SharedFiles,
+        recheck_repo: Callable[[str], Awaitable[None]] | None = None,
+        refresh_review: Callable[[Session], Awaitable[None]] | None = None,
     ) -> None:
         self._scope = scope
+        self._shared = shared
+        self._recheck_repo = recheck_repo
+        self._refresh_review = refresh_review
         self._sessions = sessions
         self._repos = repos
         self._approvals = approvals
@@ -73,7 +82,64 @@ class ReviewActions:
         session = await self._sessions.get(session_id)
         await self._repos.require_git(session.repo)
         cwd = require_workspace(session)
-        return await session_diff(cwd, only=await self._scope.paths(session, cwd))
+        return await self._annotated_diff(session, cwd)
+
+    async def claim_shared_file(
+        self, session_id: str, request: ClaimSharedFileRequest
+    ) -> SessionDiff:
+        """Assign a held-back shared file in an in-place review to a chat, or hold it back
+        again (B177.3). Returns the refreshed diff for `session_id`.
+        """
+        session = await self._sessions.get(session_id)
+        require_open(session)
+        if session.mode != "in_place":
+            msg = "shared file ownership applies only to in-place chats"
+            raise InvalidInputError(msg)
+        await self._repos.require_git(session.repo)
+        cwd = require_workspace(session)
+        diff = await self._annotated_diff(session, cwd)
+        target = next((f for f in diff.files if f.path == request.path), None)
+        if target is None or target.shared is None:
+            msg = f"not a shared file in this review: {request.path}"
+            raise InvalidInputError(msg)
+        if request.expected_oid is not None and target.shared.content_oid != request.expected_oid:
+            raise ReviewChangedError
+        owner = request.owner_session_id
+        if owner is not None:
+            allowed = {session.id} | {
+                peer.session_id for peer in target.shared.others if peer.session_id is not None
+            }
+            if owner not in allowed:
+                msg = f"chat {owner!r} is not among the chats sharing {request.path}"
+                raise InvalidInputError(msg)
+        await self._shared.set_claim(
+            cwd,
+            request.path,
+            owner,
+            target.shared.content_oid,
+            diff.head.commit or "",
+        )
+        if owner is not None and owner != session.id and self._refresh_review is not None:
+            peer = await self._sessions.get(owner)
+            if (
+                peer.archived_at is None
+                and peer.state not in IN_FLIGHT
+                and not self._sessions.busy(peer.id)
+                and await self._approvals.pending(peer.id, ApprovalKind.REVIEW) is None
+            ):
+                await self._refresh_review(peer)
+        if self._recheck_repo is not None:
+            await self._recheck_repo(session.repo)
+        return await self._annotated_diff(session, cwd)
+
+    async def _annotated_diff(self, session: Session, cwd: Path) -> SessionDiff:
+        include_oids = session.mode == "in_place"
+        work = await session_diff_work(
+            cwd, only=await self._scope.paths(session, cwd), include_oids=include_oids
+        )
+        if not include_oids:
+            return work.diff
+        return await self._shared.annotate(session, cwd, work.diff, work.work_oids, work.head_oids)
 
     async def approve(self, session_id: str, request: ApproveRequest) -> Session:
         # Refused, in this order (409 unless noted): a turn still running; background tasks
@@ -89,7 +155,11 @@ class ReviewActions:
             cwd = require_workspace(session)
             await self._repos.require_git(session.repo)
             work = await reviewed_work(cwd, only=await self._scope.paths(session, cwd))
-            diff = work.diff
+            diff = (
+                await self._shared.annotate(session, cwd, work.diff, work.work_oids, work.head_oids)
+                if session.mode == "in_place"
+                else work.diff
+            )
             if request.expected_head is not None and diff.head.commit != request.expected_head:
                 raise HeadChangedError
             if diff.fingerprint != request.expected_fingerprint:
@@ -109,6 +179,8 @@ class ReviewActions:
             if plan.push and session.pr_url is not None:
                 # A new pull request, or new commits on one: read it without waiting.
                 self._prs.check_soon(session_id)
+            if session.mode == "in_place" and plan.paths:
+                await self._shared.clear_committed(cwd, plan.paths)
             await self._resolve_review(
                 session_id,
                 {
@@ -118,6 +190,16 @@ class ReviewActions:
                     "pr_url": session.pr_url,
                 },
             )
+            if session.mode == "in_place":
+                committed = set(plan.paths or ())
+                unassigned_left = any(
+                    f.path not in committed and f.shared is not None and f.shared.taken_by is None
+                    for f in diff.files
+                )
+                if unassigned_left and self._refresh_review is not None:
+                    await self._refresh_review(session)
+                if self._recheck_repo is not None:
+                    await self._recheck_repo(session.repo)
             return session
 
     async def feedback(self, session_id: str, text: str) -> Session:
@@ -209,7 +291,9 @@ class ReviewActions:
         return stack.parent_branch
 
     async def _require_committable(self, cwd: Path, diff: SessionDiff, plan: PublishPlan) -> None:
-        """Refuse a nested repository or index flags among the files to commit."""
+        """Refuse a nested repository, index flags, or a held-back shared file among the
+        files to commit.
+        """
         if plan.paths is None:
             paths = {path for f in diff.files for path in (f.path, f.old_path) if path}
         else:
@@ -220,6 +304,13 @@ class ReviewActions:
         flagged = await index_flagged(cwd, paths)
         if flagged:
             raise IndexFlagsError(flagged)
+        held_back = sorted(
+            f.path
+            for f in diff.files
+            if f.shared is not None and f.shared.held_back and f.path in paths
+        )
+        if held_back:
+            raise SharedFilesHeldBackError(held_back)
 
     async def _remote_url(self, session: Session, request: ApproveRequest) -> str | None:
         """The URL origin may push to; one the user confirms now is checked and kept."""

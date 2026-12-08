@@ -1065,7 +1065,13 @@ class SessionManager:
         )
 
     async def rewind(
-        self, session_id: str, event_id: int, dry_run: bool, restore: Restore = "code"
+        self,
+        session_id: str,
+        event_id: int,
+        dry_run: bool,
+        restore: Restore = "code",
+        *,
+        confirm_shared: bool = False,
     ) -> RewindReply:
         """Rewind the chat to before the user message of event `event_id`, as Claude Code
         does: the files the agent changed since (`code`, IMP-02), the conversation (that
@@ -1100,7 +1106,9 @@ class SessionManager:
                 raise SessionBusyError(problem)
             if dry_run:
                 return await self._rewinds.preview(live, session, message, checkpoint, restore)
-            return await self._rewinds.rewind(live, session, message, checkpoint, restore)
+            return await self._rewinds.rewind(
+                live, session, message, checkpoint, restore, confirm_shared=confirm_shared
+            )
 
     async def fork(self, session_id: str, event_id: int) -> ForkReply:
         """A new chat whose conversation is this one's up to before the user message of

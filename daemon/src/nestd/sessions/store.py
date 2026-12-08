@@ -19,6 +19,8 @@ from nestd.sessions.models import (
     NewSession,
     Session,
     SessionState,
+    SharedFileClaim,
+    TurnFileChange,
     TurnMark,
 )
 from nestd.storage.db import Database
@@ -29,6 +31,10 @@ class SessionStore:
     def __init__(self, db: Database, clock: Clock) -> None:
         self._db = db
         self._clock = clock
+
+    def now(self) -> float:
+        """Current UTC epoch seconds from the store's clock."""
+        return self._clock.now().timestamp()
 
     async def create(
         self, new: NewSession, branch: str | None = None, worktree_path: Path | None = None
@@ -358,6 +364,7 @@ class SessionStore:
             for table in (
                 *("approvals", "attachments", "checkpoints", "file_snapshots", "events"),
                 *("queued_messages", "earlier_provider_sessions"),
+                *("turn_file_changes", "shared_file_claims"),
             ):
                 await tx.execute(f"DELETE FROM {table} WHERE session_id = ?", (session_id,))  # noqa: S608
             await tx.execute(
@@ -396,7 +403,8 @@ class SessionStore:
         """
         await self._db.execute(
             "INSERT OR REPLACE INTO file_snapshots"
-            " (event_id, session_id, commit_sha, folder, paths) VALUES (?, ?, ?, ?, ?)",
+            " (event_id, session_id, commit_sha, folder, paths, after_change_id)"
+            " VALUES (?, ?, ?, ?, ?, COALESCE((SELECT MAX(id) FROM turn_file_changes), 0))",
             (event_id, session_id, commit, str(folder), _paths_json(paths)),
         )
 
@@ -530,12 +538,191 @@ class SessionStore:
         )
         return None if row is None else (row["commit_sha"], Path(row["folder"]))
 
+    async def add_turn_file_changes(self, changes: Collection[TurnFileChange]) -> None:
+        """Record each file changed during a turn in an in-place folder (B177.3)."""
+        if not changes:
+            return
+        async with self._db.transaction() as tx:
+            for change in changes:
+                await tx.execute(
+                    "INSERT INTO turn_file_changes"
+                    " (session_id, event_id, folder, path, started_at, ended_at,"
+                    " before_oid, after_oid, head_commit)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        change.session_id,
+                        change.event_id,
+                        str(change.folder),
+                        change.path,
+                        change.started_at,
+                        change.ended_at,
+                        change.before_oid,
+                        change.after_oid,
+                        change.head_commit,
+                    ),
+                )
+
+    async def turn_file_changes_in(
+        self, folder: Path, paths: Collection[str] | None = None
+    ) -> list[TurnFileChange]:
+        """Recorded turn file changes in `folder`, optionally limited to `paths` (B177.3)."""
+        if paths is not None:
+            unique = sorted(set(paths))
+            if not unique:
+                return []
+            placeholders = ", ".join("?" for _ in unique)
+            rows = await self._db.fetch_all(
+                f"SELECT id, session_id, event_id, folder, path, started_at, ended_at,"  # noqa: S608
+                f" before_oid, after_oid, head_commit FROM turn_file_changes"
+                f" WHERE folder = ? AND path IN ({placeholders})"
+                f" ORDER BY started_at ASC, id ASC",
+                (str(folder), *unique),
+            )
+        else:
+            rows = await self._db.fetch_all(
+                "SELECT id, session_id, event_id, folder, path, started_at, ended_at,"
+                " before_oid, after_oid, head_commit FROM turn_file_changes"
+                " WHERE folder = ? ORDER BY started_at ASC, id ASC",
+                (str(folder),),
+            )
+        return [
+            TurnFileChange(
+                id=row["id"],
+                session_id=row["session_id"],
+                event_id=row["event_id"],
+                folder=Path(row["folder"]),
+                path=row["path"],
+                started_at=row["started_at"],
+                ended_at=row["ended_at"],
+                before_oid=row["before_oid"],
+                after_oid=row["after_oid"],
+                head_commit=row["head_commit"],
+            )
+            for row in rows
+        ]
+
+    async def running_turn_marks_in(
+        self, folder: Path, *, exclude_session: str | None = None
+    ) -> list[tuple[str, TurnMark]]:
+        """Open turn marks in `folder`, excluding `exclude_session` when given (B177.3)."""
+        if exclude_session is None:
+            rows = await self._db.fetch_all(
+                "SELECT session_id, turn_mark FROM file_snapshots"
+                " WHERE folder = ? AND turn_mark IS NOT NULL",
+                (str(folder),),
+            )
+        else:
+            rows = await self._db.fetch_all(
+                "SELECT session_id, turn_mark FROM file_snapshots"
+                " WHERE folder = ? AND session_id != ? AND turn_mark IS NOT NULL",
+                (str(folder), exclude_session),
+            )
+        return [(row["session_id"], TurnMark.model_validate_json(row["turn_mark"])) for row in rows]
+
+    async def open_session_titles(self, session_ids: Collection[str]) -> dict[str, str]:
+        """Titles of the open (not closed) sessions among `session_ids` (B177.3)."""
+        unique = sorted(set(session_ids))
+        if not unique:
+            return {}
+        placeholders = ", ".join("?" for _ in unique)
+        rows = await self._db.fetch_all(
+            f"SELECT id, title FROM sessions"  # noqa: S608
+            f" WHERE state != ? AND id IN ({placeholders})",
+            (SessionState.CLOSED.value, *unique),
+        )
+        return {row["id"]: row["title"] for row in rows}
+
+    async def snapshot_started_at(self, session_id: str, event_id: int) -> float | None:
+        """Earliest recorded turn start for `(session_id, event_id)` (B177.3)."""
+        row = await self._db.fetch_one(
+            "SELECT MIN(started_at) AS ts FROM turn_file_changes"
+            " WHERE session_id = ? AND event_id = ?",
+            (session_id, event_id),
+        )
+        return None if row is None or row["ts"] is None else float(row["ts"])
+
+    async def snapshot_after_change_id(self, session_id: str, event_id: int) -> int | None:
+        """High-water `turn_file_changes.id` at the time snapshot `(session_id, event_id)`
+        was recorded (B177.3). None when no snapshot exists for that message.
+        """
+        row = await self._db.fetch_one(
+            "SELECT after_change_id FROM file_snapshots WHERE session_id = ? AND event_id = ?",
+            (session_id, event_id),
+        )
+        return None if row is None else int(row["after_change_id"])
+
+    async def drop_turn_file_changes_from(
+        self, session_id: str, event_id: int, paths: Collection[str] | None = None
+    ) -> None:
+        """Forget turn file changes from `event_id` onward after restoring code (B177.3)."""
+        if paths is None:
+            await self._db.execute(
+                "DELETE FROM turn_file_changes WHERE session_id = ? AND event_id >= ?",
+                (session_id, event_id),
+            )
+            return
+        unique = sorted(set(paths))
+        if not unique:
+            return
+        placeholders = ", ".join("?" for _ in unique)
+        await self._db.execute(
+            f"DELETE FROM turn_file_changes"  # noqa: S608
+            f" WHERE session_id = ? AND event_id >= ? AND path IN ({placeholders})",
+            (session_id, event_id, *unique),
+        )
+
+    async def shared_file_claims_in(self, folder: Path) -> dict[str, SharedFileClaim]:
+        """Saved per-file chat ownership choices in `folder` (B177.3)."""
+        rows = await self._db.fetch_all(
+            "SELECT folder, path, session_id, content_oid, head_commit, claimed_at"
+            " FROM shared_file_claims WHERE folder = ?",
+            (str(folder),),
+        )
+        return {
+            row["path"]: SharedFileClaim(
+                folder=Path(row["folder"]),
+                path=row["path"],
+                session_id=row["session_id"],
+                content_oid=row["content_oid"],
+                head_commit=row["head_commit"],
+                claimed_at=row["claimed_at"],
+            )
+            for row in rows
+        }
+
+    async def set_shared_file_claim(
+        self,
+        folder: Path,
+        path: str,
+        session_id: str,
+        content_oid: str,
+        head_commit: str,
+    ) -> None:
+        """Record that `session_id` takes the shared file `path` in `folder` (B177.3)."""
+        await self._db.execute(
+            "INSERT OR REPLACE INTO shared_file_claims"
+            " (folder, path, session_id, content_oid, head_commit, claimed_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (str(folder), path, session_id, content_oid, head_commit, self.now()),
+        )
+
+    async def clear_shared_file_claims(self, folder: Path, paths: Collection[str]) -> None:
+        """Remove saved shared-file ownership choices for `paths` in `folder` (B177.3)."""
+        unique = sorted(set(paths))
+        if not unique:
+            return
+        placeholders = ", ".join("?" for _ in unique)
+        await self._db.execute(
+            f"DELETE FROM shared_file_claims WHERE folder = ? AND path IN ({placeholders})",  # noqa: S608
+            (str(folder), *unique),
+        )
+
     async def drop_events(self, session_id: str, first: int, last: int) -> None:
         """Forget the session's events `first` to `last`, with their checkpoints and search
         entries (a rewound conversation, B59).
         """
         async with self._db.transaction() as tx:
-            for table in ("checkpoints", "file_snapshots", "search_index"):
+            for table in ("checkpoints", "file_snapshots", "turn_file_changes", "search_index"):
                 await tx.execute(
                     f"DELETE FROM {table} WHERE session_id = ? AND event_id BETWEEN ? AND ?",  # noqa: S608
                     (session_id, first, last),

@@ -44,6 +44,9 @@ class RawEntry(NamedTuple):
     # Git's octal modes, such as `100644`, `160000` for a gitlink, `000000` for none.
     old_mode: str
     new_mode: str
+    # Full blob OIDs from `--raw --no-abbrev` (B177.3).
+    old_oid: str = ""
+    new_oid: str = ""
 
 
 def parse_raw(output: str) -> list[RawEntry]:
@@ -53,10 +56,12 @@ def parse_raw(output: str) -> list[RawEntry]:
     for meta in tokens:
         if not meta:
             continue
-        old_mode, new_mode, _, _, code = meta.removeprefix(":").split(" ")
+        old_mode, new_mode, old_oid, new_oid, code = meta.removeprefix(":").split(" ")
         old_path = next(tokens) if code[0] in "RC" else None
         status = _STATUSES.get(code[0], "modified")
-        entries.append(RawEntry(status, old_path, next(tokens), old_mode, new_mode))
+        entries.append(
+            RawEntry(status, old_path, next(tokens), old_mode, new_mode, old_oid, new_oid)
+        )
     return entries
 
 

@@ -24,12 +24,13 @@ untracked files from one read each, and approving commits those same objects (B1
 import asyncio
 import json
 from collections.abc import Collection, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 
 from nestd.gitops.runner import GitError, run_git
 from nestd.gitops.safety import GIT_CONFIG_LIST, HARDENED, filter_overrides, repo_settings
+from nestd.gitops.snapshots import ABSENT_OID
 from nestd.review.diff_parser import PatchFile, RawEntry, by_path, parse_patch, parse_raw
 from nestd.review.head import read_head
 from nestd.review.models import DiffStats, FileDiff, ReviewHead, SessionDiff
@@ -48,6 +49,9 @@ class ReviewedWork:
     diff: SessionDiff
     # Every path the work changes, as approving commits it, its objects written.
     entries: list[IndexEntry]
+    # Current work-tree and HEAD blob OIDs per changed path, for shared-file detection (B177.3).
+    work_oids: dict[str, str] = field(default_factory=dict[str, str])
+    head_oids: dict[str, str] = field(default_factory=dict[str, str])
 
 
 async def session_diff(cwd: Path, only: Collection[str] | None = None) -> SessionDiff:
@@ -57,15 +61,39 @@ async def session_diff(cwd: Path, only: Collection[str] | None = None) -> Sessio
     return (await _review(cwd, only, keep=False)).diff
 
 
+async def session_diff_work(
+    cwd: Path, only: Collection[str] | None = None, *, include_oids: bool = False
+) -> ReviewedWork:
+    """`session_diff` with optional work-tree and HEAD blob OIDs without writing new blobs."""
+    return await _review(cwd, only, keep=False, include_oids=include_oids)
+
+
 async def reviewed_work(cwd: Path, only: Collection[str] | None = None) -> ReviewedWork:
     """The review as `session_diff` makes it, with each change as the object approving
     commits: the tracked ones staged for the review, the untracked ones written from the
     very bytes the review read (B159 P-1).
     """
-    return await _review(cwd, only, keep=True)
+    return await _review(cwd, only, keep=True, include_oids=True)
 
 
-async def _review(cwd: Path, only: Collection[str] | None, *, keep: bool) -> ReviewedWork:
+def with_shared_fingerprint(diff: SessionDiff) -> SessionDiff:
+    """Mix shared-file overlap and ownership state into the review fingerprint when any file
+    is shared, so Approve refuses if overlap or ownership changed since the review (B177.3).
+    """
+    shared = [(f.path, f.shared.model_dump()) for f in diff.files if f.shared is not None]
+    if not shared:
+        return diff
+    digest = sha256()
+    for part in (diff.fingerprint, json.dumps(shared, sort_keys=True)):
+        data = part.encode()
+        digest.update(len(data).to_bytes(8, "big"))
+        digest.update(data)
+    return diff.model_copy(update={"fingerprint": digest.hexdigest()})
+
+
+async def _review(
+    cwd: Path, only: Collection[str] | None, *, keep: bool, include_oids: bool = False
+) -> ReviewedWork:
     safe = await _safe_options(cwd)
     # HEAD's commit, read once, so both diffs and the review name the same one.
     head = await read_head(cwd, safe)
@@ -97,15 +125,37 @@ async def _review(cwd: Path, only: Collection[str] | None, *, keep: bool) -> Rev
             changes = [*safe, "diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames"]
             committed = parse_entries(await index.git([*changes, ref, "--"]))
         trusts_mode = keep and await _trusts_executable_bit(cwd, safe)
+        work_oids: dict[str, str] = {}
+        head_oids: dict[str, str] = {}
+        if include_oids:
+            for entry in entries:
+                if entry.status == "renamed" and entry.old_path is not None:
+                    head_oids[entry.old_path] = entry.old_oid or ABSENT_OID
+                    work_oids[entry.old_path] = ABSENT_OID
+                    head_oids[entry.path] = ABSENT_OID
+                    work_oids[entry.path] = entry.new_oid or ABSENT_OID
+                else:
+                    head_oids[entry.path] = entry.old_oid or ABSENT_OID
+                    work_oids[entry.path] = entry.new_oid or ABSENT_OID
         digests: list[tuple[str, str]] = []
+        hash_untracked = keep or include_oids
         for number, path in enumerate(untracked):
-            copy = index.folder / f"untracked-{number}" if keep and not path.endswith("/") else None
+            copy = (
+                index.folder / f"untracked-{number}"
+                if hash_untracked and not path.endswith("/")
+                else None
+            )
             found = await untracked_diff(cwd, path, MAX_LINES_PER_FILE, copy)
             files.append(found.diff)
             digests.append((path, found.digest))
             if copy is not None:
                 mode = found.mode if trusts_mode or found.mode == SYMLINK else REGULAR
-                committed.append(IndexEntry(mode, await _blob(cwd, safe, path, mode, copy), path))
+                oid = await _blob(cwd, safe, path, mode, copy, write=keep)
+                if keep:
+                    committed.append(IndexEntry(mode, oid, path))
+                if include_oids:
+                    head_oids[path] = ABSENT_OID
+                    work_oids[path] = oid
     files.sort(key=lambda f: f.path)
     return ReviewedWork(
         diff=SessionDiff(
@@ -120,6 +170,8 @@ async def _review(cwd: Path, only: Collection[str] | None, *, keep: bool) -> Rev
             fingerprint=_fingerprint(head, files, statuses, patch, text_patch, digests),
         ),
         entries=committed,
+        work_oids=work_oids,
+        head_oids=head_oids,
     )
 
 
@@ -148,10 +200,15 @@ async def _trusts_executable_bit(cwd: Path, safe: Sequence[str]) -> bool:
     return (await run_git(setting, cwd)).strip() == "true"
 
 
-async def _blob(cwd: Path, safe: Sequence[str], path: str, mode: str, copy: Path) -> str:
-    """Write `copy`, read from the untracked file at `path`, as `git add` would store it."""
+async def _blob(
+    cwd: Path, safe: Sequence[str], path: str, mode: str, copy: Path, *, write: bool = True
+) -> str:
+    """Hash (and with `write`, store) `copy`, read from the untracked file at `path`, as
+    `git add` would store it.
+    """
     how = "--no-filters" if mode == SYMLINK else f"--path={path}"
-    return (await run_git([*safe, "hash-object", "-w", how, "--", str(copy)], cwd)).strip()
+    flags = ["-w", how] if write else [how]
+    return (await run_git([*safe, "hash-object", *flags, "--", str(copy)], cwd)).strip()
 
 
 def _file(entry: RawEntry, part: PatchFile, declared: set[str]) -> FileDiff:

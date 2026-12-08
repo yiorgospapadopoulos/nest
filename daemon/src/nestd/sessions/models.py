@@ -58,6 +58,48 @@ class TurnMark(BaseModel):
     commit: str
     folder: Path
     first: bool
+    # UTC epoch seconds when this turn started, for overlap detection (B177.3).
+    started_at: float | None = None
+
+
+class TurnFileChange(BaseModel):
+    """One file changed by a chat's turn in an in-place folder (B177.3)."""
+
+    id: int = 0
+    session_id: str
+    event_id: int
+    folder: Path
+    path: str
+    started_at: float
+    ended_at: float
+    before_oid: str
+    after_oid: str
+    head_commit: str = ""
+
+
+class SharedFileClaim(BaseModel):
+    """The user's per-file choice of which chat takes a shared file (B177.3)."""
+
+    folder: Path
+    path: str
+    session_id: str
+    content_oid: str
+    head_commit: str = ""
+    claimed_at: float
+
+
+class SharedFilePeer(BaseModel):
+    """Another chat (or the user, when `session_id` is None) that also changed a file."""
+
+    session_id: str | None = None
+    title: str
+
+
+class SharedRewindFile(BaseModel):
+    """A file a rewind would restore that another chat or the user also edited (B177.3)."""
+
+    path: str
+    others: list[SharedFilePeer]
 
 
 class LimitPause(BaseModel):
@@ -296,6 +338,8 @@ class RewindRequest(BaseModel):
     # The id of the `session.user_message` event to restore to before (IMP-02).
     message: int = Field(ge=1)
     restore: Restore = "code"
+    # True once the user confirmed restoring shared files another chat or the user edited (B177.3).
+    confirm_shared: bool = False
 
 
 class ForkRequest(BaseModel):
@@ -321,6 +365,8 @@ class RewindReply(RewindResult):
     # The rewound message, for the composer when the conversation is restored ("edit").
     text: str | None = None
     attachments: list[AttachmentSummary] = Field(default_factory=list[AttachmentSummary])
+    # Shared files restoring code would overwrite, naming the other chat(s) or You (B177.3).
+    shared_files: list[SharedRewindFile] = Field(default_factory=list[SharedRewindFile])
 
 
 class QueuedMessage(BaseModel):

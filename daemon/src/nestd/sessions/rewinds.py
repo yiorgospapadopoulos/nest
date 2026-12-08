@@ -24,10 +24,11 @@ from nestd.events.bus import EventBus
 from nestd.events.models import Event
 from nestd.providers.base import ForkPoint, RewindResult
 from nestd.repos.service import RepoService
+from nestd.review.shared import SharedFiles
 from nestd.sessions.bookkeeping import isolated
 from nestd.sessions.checkpoints import FileCheckpoints
 from nestd.sessions.engines import Engines
-from nestd.sessions.errors import CannotRewindError
+from nestd.sessions.errors import CannotRewindError, SharedRewindError
 from nestd.sessions.hooks import SessionHooks
 from nestd.sessions.live import LiveSession
 from nestd.sessions.models import (
@@ -38,6 +39,7 @@ from nestd.sessions.models import (
     RewindReply,
     Session,
     SessionState,
+    SharedRewindFile,
 )
 from nestd.sessions.rules import require_cwd
 from nestd.sessions.store import SessionStore
@@ -99,6 +101,7 @@ class Rewinds:
         self._attachments = attachments
         self._store = store
         self._checkpoints = FileCheckpoints(store)
+        self._shared = SharedFiles(store)
         self._bus = bus
         self._engines = engines
         self._turns = turns
@@ -132,7 +135,10 @@ class Rewinds:
         if _before_the_move(session, message):
             return RewindReply(can_rewind=False, error=NO_FILES_ACROSS_MOVE, restore=restore)
         files = await self._files(live, session, message, checkpoint, dry_run=True)
-        return _reply(files, restore, message) if files.can_rewind else _refused(files, restore)
+        if not files.can_rewind:
+            return _refused(files, restore)
+        shared_files = await self._shared_conflicts(session, message, files)
+        return _reply(files, restore, message, shared_files=shared_files)
 
     async def rewind(
         self,
@@ -141,9 +147,13 @@ class Rewinds:
         message: Event,
         checkpoint: str | None,
         restore: Restore,
+        *,
+        confirm_shared: bool = False,
     ) -> RewindReply:
         """Rewind; CannotRewindError when the engine cannot, with nothing changed (unless
         the files were restored and only the conversation then failed, which it says).
+        Raises SharedRewindError when restoring files would undo another chat's or the
+        user's edit in a shared file unless `confirm_shared` is true (B177.3).
         """
         if restore != "conversation" and _before_the_move(session, message):
             raise CannotRewindError(NO_FILES_ACROSS_MOVE)
@@ -157,9 +167,27 @@ class Rewinds:
             # A message sent meanwhile waits, so no new turn lands among what is dropped.
             async with live.hold():
                 if restore != "conversation":
+                    if (
+                        not confirm_shared
+                        and session.mode == "in_place"
+                        and message.id is not None
+                        and await self._store.snapshot_started_at(session.id, message.id)
+                        is not None
+                    ):
+                        preview = await self._files(
+                            live, session, message, checkpoint, dry_run=True
+                        )
+                        if preview.can_rewind:
+                            conflicts = await self._shared_conflicts(session, message, preview)
+                            if conflicts:
+                                raise SharedRewindError(conflicts)
                     files = await self._files(live, session, message, checkpoint, dry_run=False)
                     if not files.can_rewind:
                         raise CannotRewindError(files.error or "the files could not be restored")
+                    assert message.id is not None  # noqa: S101 (a stored event)
+                    await self._store.drop_turn_file_changes_from(
+                        session.id, message.id, files.files_changed
+                    )
                 if point is not None and checkpoint is not None:
                     await self._cut(live, session, message, checkpoint, point, files is not None)
                 if files is not None:
@@ -303,6 +331,19 @@ class Rewinds:
         run = await self._turns.open_run(live)
         return _named_from(await run.rewind_files(checkpoint, False), session)
 
+    async def _shared_conflicts(
+        self, session: Session, message: Event, files: RewindResult
+    ) -> list[SharedRewindFile]:
+        if session.mode != "in_place" or not files.files_changed or message.id is None:
+            return []
+        return await self._shared.rewind_conflicts(
+            session,
+            require_cwd(session),
+            message.id,
+            message.ts.timestamp(),
+            files.files_changed,
+        )
+
     async def _point(self, session: Session, checkpoint: str) -> ForkPoint | None:
         if session.provider_session_id is None:
             return None
@@ -395,10 +436,22 @@ def _message(message: Event) -> tuple[str, list[AttachmentSummary]]:
     return (text if isinstance(text, str) else ""), attachments
 
 
-def _reply(files: RewindResult, restore: Restore, message: Event) -> RewindReply:
+def _reply(
+    files: RewindResult,
+    restore: Restore,
+    message: Event,
+    *,
+    shared_files: list[SharedRewindFile] | None = None,
+) -> RewindReply:
     """The files' part, and the message for the composer when the conversation goes."""
     text, attachments = _message(message) if restore != "code" else (None, [])
-    return RewindReply(**files.model_dump(), restore=restore, text=text, attachments=attachments)
+    return RewindReply(
+        **files.model_dump(),
+        restore=restore,
+        text=text,
+        attachments=attachments,
+        shared_files=list(shared_files or ()),
+    )
 
 
 def _named_from(files: RewindResult, session: Session) -> RewindResult:
