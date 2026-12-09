@@ -15,6 +15,7 @@ from pydantic import JsonValue
 from nestd.events import types
 from nestd.events.bus import EventBus
 from nestd.paths import AppPaths
+from nestd.repos import branch_watch as module
 from nestd.repos.branch_watch import BranchWatch
 from nestd.repos.service import RepoService
 from nestd.storage.db import Database
@@ -169,3 +170,60 @@ async def test_polling_runs_until_stopped(
     assert setup.names() == ["alpha"]
     assert "watching the branches of the projects failed" in caplog.text
     assert len(calls) == stopped
+
+
+async def test_an_idle_project_runs_no_git_until_its_metadata_moves(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B177.8.3: the 2-second poll stats the git folder and forks git only on a change."""
+    calls: list[Path] = []
+    real = module.run_hardened_git
+
+    async def counted(args: list[str], cwd: Path) -> str:
+        calls.append(cwd)
+        return await real(args, cwd)
+
+    monkeypatch.setattr(module, "run_hardened_git", counted)
+    alpha = setup.tmp_path / "alpha"
+    await setup.watch.scan()
+    first = len(calls)
+    for _ in range(3):
+        await setup.watch.scan()
+    idle = len(calls) - first
+
+    worktree = alpha / ".claude" / "worktrees" / "cozy"
+    git(alpha, "worktree", "add", "-q", "-b", "cozy", str(worktree))
+    await setup.watch.scan()
+    git(worktree, "checkout", "-q", "-b", "cozy-2")
+    await setup.watch.scan()
+    shutil.rmtree(worktree)
+    await setup.watch.scan()
+
+    assert first > 0
+    assert idle == 0
+    assert setup.names() == ["alpha", "alpha", "alpha"]
+    assert set(calls[first:]) == {alpha}
+
+
+async def test_a_worktree_with_a_relative_path_deleted_by_hand_is_announced(
+    setup: Setup,
+) -> None:
+    alpha = setup.tmp_path / "alpha"
+    worktree = setup.tmp_path / "cozy"
+    git(
+        alpha,
+        "-c",
+        "worktree.useRelativePaths=true",
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "cozy",
+        str(worktree),
+    )
+    await setup.watch.scan()
+
+    shutil.rmtree(worktree)
+    await setup.watch.scan()
+
+    assert setup.names() == ["alpha"]

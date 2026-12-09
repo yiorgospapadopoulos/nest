@@ -6,6 +6,9 @@ adopted (by session id) and those in its own worktrees (`nest-*`, `harness-*` be
 even once deleted. Archived chats stay in the list, marked; the archive is Nest's own state (D040).
 The list also holds the Codex chats of the repos (`codex_chats`, B113), whose archive is
 Codex's own.
+
+Reads are served from the last scan's list (B177.8.3), which the poller keeps current;
+only a change made here or an unknown id scans again.
 """
 
 import asyncio
@@ -104,27 +107,35 @@ class ClaudeChats:
         self._cache: dict[Path, _Cached] = {}
         self._files: dict[str, Path] = {}
         self._signatures: dict[str, _Signature] = {}
+        # The last scan's list, None until the first scan.
+        self._chats: list[ClaudeChat] | None = None
         self._lock = asyncio.Lock()
         self._task: asyncio.Task[None] | None = None
 
     async def list_chats(
         self, repo: str | None = None, include_automated: bool = False
     ) -> list[ClaudeChat]:
-        """Newest activity first; all registered repos, or one. Automated chats only on request."""
+        """Newest activity first; all registered repos, or one. Automated chats only on request.
+        From the last scan.
+        """
         if repo is not None:
             self._repos.get(repo)
         return [
             chat
-            for chat in await self.refresh()
+            for chat in await self._snapshot()
             if (repo is None or chat.repo == repo) and (include_automated or not chat.automated)
         ]
 
-    async def get(self, chat_id: str) -> ClaudeChat:
-        for chat in await self.refresh():
-            if chat.id == chat_id:
-                return chat
-        msg = f"unknown Claude Code chat {chat_id!r}"
-        raise ClaudeChatNotFoundError(msg)
+    async def get(self, chat_id: str, *, fresh: bool = False) -> ClaudeChat:
+        """From the last scan; a chat it does not have yet is looked for in a new one."""
+        chats = await self.refresh() if fresh else await self._snapshot()
+        found = _find(chats, chat_id)
+        if found is None and not fresh:
+            found = _find(await self.refresh(), chat_id)
+        if found is None:
+            msg = f"unknown Claude Code chat {chat_id!r}"
+            raise ClaudeChatNotFoundError(msg)
+        return found
 
     async def set_archived(self, chat_id: str, *, archived: bool) -> ClaudeChat:
         """Archive or restore the chat in Nest, or a Codex chat in Codex; a change is
@@ -135,7 +146,7 @@ class ClaudeChats:
             await self._codex.set_archived(chat_id, archived=archived)
         else:
             await self._archive.set(chat_id, archived=archived)
-        return await self.get(chat_id)
+        return await self.get(chat_id, fresh=True)
 
     async def history(self, chat_id: str) -> list[Event]:
         """The transcript as Nest session events, numbered from 1."""
@@ -201,12 +212,16 @@ class ClaudeChats:
                 reverse=True,
             )
             changed = self._note_changes(repos, chats)
+            self._chats = chats
             if self._on_refresh is not None:
                 await self._on_refresh(chats)
         if changed:
             names: list[JsonValue] = [*changed]
             await self._bus.publish_ephemeral(types.CLAUDE_CHATS_UPDATED, {"repos": names})
         return chats
+
+    async def _snapshot(self) -> list[ClaudeChat]:
+        return self._chats if self._chats is not None else await self.refresh()
 
     async def start(self) -> None:
         self._task = asyncio.create_task(self._poll())
@@ -305,6 +320,10 @@ class ClaudeChats:
         if cached.info is None:
             return None
         return cached.info, datetime.fromtimestamp(stat.st_mtime, UTC)
+
+
+def _find(chats: list[ClaudeChat], chat_id: str) -> ClaudeChat | None:
+    return next((chat for chat in chats if chat.id == chat_id), None)
 
 
 def _summary(transcript: Transcript) -> _Info | None:

@@ -208,14 +208,14 @@ async def test_codex_is_asked_again_only_when_its_files_change(
     setup: Setup, clock: FakeClock
 ) -> None:
     setup.threads.add(THREAD_A, setup.root)
-    await setup.chats.list_chats()
-    await setup.chats.list_chats()
+    await setup.chats.refresh()
+    await setup.chats.refresh()
     assert setup.lists() == 2  # one pass: the active list and the archived one
     assert len(setup.server.requests("thread/turns/list")) == 1
 
     setup.threads.add(THREAD_B, setup.root, updatedAt=1790009000)
     setup.rollout.write_text("{}\n{}\n", encoding="utf-8")
-    chats = await setup.chats.list_chats()
+    chats = await setup.chats.refresh()
 
     assert [chat.id for chat in chats] == [THREAD_B, THREAD_A]
     assert setup.lists() == 5
@@ -226,7 +226,7 @@ async def test_codex_is_asked_again_only_when_its_files_change(
     ]
 
     clock.advance(timedelta(minutes=5))
-    await setup.chats.list_chats()
+    await setup.chats.refresh()
     assert setup.lists() == 8
 
 
@@ -234,13 +234,13 @@ async def test_a_failing_codex_keeps_the_last_list_and_warns_once(
     setup: Setup, clock: FakeClock, caplog: pytest.LogCaptureFixture
 ) -> None:
     setup.threads.add(THREAD_A, setup.root)
-    await setup.chats.list_chats()
+    await setup.chats.refresh()
     setup.server.errors["thread/list"] = (-32603, "secret output")
     caplog.set_level(logging.WARNING)
 
     for _ in range(2):
         clock.advance(timedelta(minutes=5))
-        assert [chat.id for chat in await setup.chats.list_chats()] == [THREAD_A]
+        assert [chat.id for chat in await setup.chats.refresh()] == [THREAD_A]
 
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert warnings == ["reading Codex chats failed (Codex could not be asked (CodexRpcError))"]
