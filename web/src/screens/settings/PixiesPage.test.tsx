@@ -69,7 +69,7 @@ describe("Pixies and subagents can push", () => {
 
   it("shows the saved value and saves a change", async () => {
     const api = fakeApi();
-    api.limitSettings.mockResolvedValue({ can_push: true, max_spawned_chats: 4 });
+    api.limitSettings.mockResolvedValue({ can_push: true, max_spawned_chats: 4, keep_awake: true });
     const { user } = await openPixies(api);
 
     await waitFor(async () => {
@@ -80,6 +80,7 @@ describe("Pixies and subagents can push", () => {
     expect(api.saveLimitSettings).toHaveBeenLastCalledWith({
       can_push: false,
       max_spawned_chats: 4,
+      keep_awake: true,
     });
     expect(await toggle()).not.toBeChecked();
   });

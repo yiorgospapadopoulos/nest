@@ -124,7 +124,7 @@ function NestSection() {
       {phase === "confirm" && (
         <Confirm
           title="Restart Nest?"
-          about="Running turns are interrupted. They can be resumed after the restart."
+          about="Running turns stop and carry on by themselves after the restart."
           action="Restart"
           onConfirm={() => void restart()}
           onClose={() => {

@@ -2,6 +2,7 @@
 // SettingsCatalog.swift (B81).
 import { CHATS_SWITCH, PIXIES_SWITCH } from "../../screens/chat/useComputer.ts";
 import { HABIT_USAGE_LABEL } from "../../screens/pixies/options.ts";
+import { KEEP_AWAKE_TITLE } from "../../screens/settings/choices.ts";
 import { NOTIFY_TOGGLES } from "../notifications.ts";
 import { SHORTCUT_GROUPS, SHORTCUTS } from "../layout/shortcuts.ts";
 
@@ -69,7 +70,7 @@ export function placeTitle(place: SettingsPlace): string {
   return "project" in place ? place.project : TITLES[place.page];
 }
 
-const STUCK = ["Waiting on a prompt", "No new output", "Same call repeated", "One turn running"];
+const STUCK = ["Waiting on a prompt", "No new output", "Same call repeated"];
 const USAGE_UNITS = ["Day", "Week", "Month", "Year"];
 const WORKTREES = [
   "Worktrees folder",
@@ -144,6 +145,7 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Thinking",
     "Permissions",
     "Work in",
+    KEEP_AWAKE_TITLE,
     ...WORKTREES,
     "Stuck chats",
     ...STUCK,
