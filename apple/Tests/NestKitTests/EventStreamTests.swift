@@ -24,6 +24,10 @@ extension EventStreamUpdate {
 }
 
 @Suite struct EventStreamTests {
+    /// What only the transcripts show, which have their own sockets (B177.8.4).
+    static let exclude =
+        "exclude=session.delta,session.thinking_delta,session.subagent_delta,"
+        + "session.message,session.user_message"
     let sleeper = FakeSleeper()
 
     func stream(_ connector: FakeConnector, after: Int? = nil, base: String? = nil) -> EventStream {
@@ -54,7 +58,8 @@ extension EventStreamUpdate {
         let requests = connector.requests.withLock { $0 }
         #expect(
             requests.map { $0.url?.absoluteString } == [
-                "ws://127.0.0.1:8765/api/events", "ws://127.0.0.1:8765/api/events?after=6",
+                "ws://127.0.0.1:8765/api/events?\(Self.exclude)",
+                "ws://127.0.0.1:8765/api/events?after=6&\(Self.exclude)",
             ])
         #expect(requests[0].value(forHTTPHeaderField: "Authorization") == "Bearer tok")
         #expect(first.isClosed)
@@ -70,7 +75,7 @@ extension EventStreamUpdate {
         #expect(events.lastEventID == 41)
         #expect(
             connector.requests.withLock { $0 }.first?.url?.absoluteString
-                == "wss://mac.tailnet.ts.net/api/events?after=41")
+                == "wss://mac.tailnet.ts.net/api/events?after=41&\(Self.exclude)")
     }
 
     @Test func theCursorNeverMovesBackwards() async throws {
