@@ -23,7 +23,7 @@ from nestd.sessions.errors import (
     SessionNotFoundError,
     UnsupportedFeatureError,
 )
-from nestd.sessions.models import SessionState, UpdateSession
+from nestd.sessions.models import CreateSession, SessionState, UpdateSession
 from nestd.storage.db import Database
 from tests.async_support import until
 from tests.fake_provider import (
@@ -274,6 +274,71 @@ async def test_an_engine_without_a_size_to_compact_at_keeps_its_own(env: Env) ->
     assert created.compact_at is None
     with pytest.raises(UnsupportedFeatureError):
         await env.manager.update(created.id, UpdateSession(compact_at=700_000))
+
+
+async def test_by_default_only_chats_working_alone_run_in_the_sandbox(env: Env) -> None:
+    """B177.2: with the setting on "alone", a chat the user started runs as before and a
+    chat an outside client started runs in the engine's sandbox; "every" sandboxes both,
+    "off" neither, and a chat's own choice wins over the setting.
+    """
+    env.provider.script(*(reply(str(n)) for n in range(6)))
+    by_hand = await env.create()
+    by_client = await env.manager.create(
+        CreateSession(repo="repo", prompt="Check it", title="Check it"),
+        started_by_client="claude_code",
+    )
+    env.defaults = env.defaults.model_copy(update={"sandbox": "every"})
+    every = await env.create()
+    env.defaults = env.defaults.model_copy(update={"sandbox": "off"})
+    off = await env.manager.create(
+        CreateSession(repo="repo", prompt="Check it", title="Check it"),
+        started_by_client="claude_code",
+    )
+    chosen = await env.create(sandbox=True)
+    for session in (by_hand, by_client, every, off, chosen):
+        await env.reach(session.id, SessionState.IDLE)
+
+    assert [s.sandbox for s in (by_hand, by_client, every, off, chosen)] == [
+        False,
+        True,
+        True,
+        False,
+        True,
+    ]
+    assert [run.spec.sandbox for run in env.provider.runs] == [False, True, True, False, True]
+
+
+async def test_switching_a_chats_sandbox_reopens_its_run_in_it(env: Env) -> None:
+    """B177.2: the engine reads its sandbox only when a run opens, so the next message
+    opens a new run, which resumes the conversation.
+    """
+    env.provider.script(reply("one"), reply("two"))
+    created = await env.create()
+    await env.reach(created.id, SessionState.IDLE)
+
+    updated = await env.manager.update(created.id, UpdateSession(sandbox=True))
+    await env.manager.send(created.id, "go on", [])
+    await until_results(env, created.id, 2)
+
+    assert updated.sandbox is True
+    assert env.provider.runs[0].closed is True
+    assert env.provider.runs[1].spec.sandbox is True
+    assert env.provider.runs[1].spec.resume_id == "sdk-1"
+
+
+async def test_an_engine_without_a_sandbox_never_gets_one(env: Env) -> None:
+    """B177.2: Nest makes no sandbox of its own, so an ACP engine's chats run without one
+    whatever the setting, and switching one on is refused.
+    """
+    env.provider.unsupported = frozenset({"sandbox"})  # type: ignore[misc]
+    env.defaults = env.defaults.model_copy(update={"sandbox": "every"})
+    env.provider.script(reply("one"))
+    created = await env.create()
+    await env.reach(created.id, SessionState.IDLE)
+
+    assert created.sandbox is False
+    with pytest.raises(UnsupportedFeatureError):
+        await env.manager.update(created.id, UpdateSession(sandbox=True))
 
 
 async def test_switching_to_bypass_reopens_the_run_in_bypass(env: Env) -> None:

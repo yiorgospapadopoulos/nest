@@ -125,6 +125,55 @@ async def test_a_pixies_size_to_compact_at_is_its_chats_own(
     assert provider.runs[1].spec.compact_at is None
 
 
+async def test_a_pixie_follows_the_sandbox_setting_until_switched(
+    ctx: AppContext, provider: FakeProvider
+) -> None:
+    """B177.2: a pixie always works alone, so by default its chat runs in the engine's
+    sandbox; its own switch applies from the chat's next run, and Default follows the
+    setting again.
+    """
+    provider.script(reply("hi"), reply("again"), reply("more"))
+    pixie = await ctx.pixies.create(CreatePixie(name="Tester"))
+    chat = await ctx.pixies.send(pixie.id, "hello", [])
+    await until(lambda: not ctx.sessions.busy(chat.id))
+
+    off = await ctx.pixies.update(pixie.id, UpdatePixie(sandbox=False))
+    await ctx.pixies.send(pixie.id, "next", [])
+    await until(lambda: len(provider.runs) == 2 and not ctx.sessions.busy(chat.id))
+    back = await ctx.pixies.update(pixie.id, UpdatePixie(sandbox="default"))
+    session = await ctx.sessions.get(chat.id)
+
+    assert pixie.sandbox is None
+    assert chat.sandbox is True
+    assert provider.runs[0].spec.sandbox is True
+    assert off.sandbox is False
+    assert provider.runs[1].spec.sandbox is False
+    assert back.sandbox is None
+    assert session.sandbox is True
+
+
+async def test_a_pixies_open_chat_follows_a_changed_sandbox_setting(
+    ctx: AppContext, provider: FakeProvider
+) -> None:
+    """B177.2 review: a pixie on Default follows the setting as it is when messaged, not as
+    it was when its chat began (or before the upgrade).
+    """
+    provider.script(reply("hi"), reply("again"))
+    pixie = await ctx.pixies.create(CreatePixie(name="Tester"))
+    chat = await ctx.pixies.send(pixie.id, "hello", [])
+    await until(lambda: not ctx.sessions.busy(chat.id))
+
+    ctx.settings = ctx.settings.model_copy(
+        update={"agents": ctx.settings.agents.model_copy(update={"sandbox": "off"})}
+    )
+    await ctx.pixies.send(pixie.id, "next", [])
+    await until(lambda: len(provider.runs) == 2)
+
+    assert provider.runs[0].spec.sandbox is True
+    assert provider.runs[1].spec.sandbox is False
+    assert (await ctx.sessions.get(chat.id)).sandbox is False
+
+
 async def test_reset_archives_the_chat_and_keeps_soul_and_memory(
     ctx: AppContext, provider: FakeProvider
 ) -> None:

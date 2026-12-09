@@ -968,6 +968,8 @@ class TurnRunner:
                 account=account,
                 local=local,
                 env=ports.env,
+                sandbox=session.sandbox,
+                alone=_guarded(session),
             )
             sink = SessionSink(
                 live,
@@ -990,6 +992,7 @@ class TurnRunner:
             live.run_dirs = dirs
             live.run_effort = session.effort
             live.run_compact_at = session.compact_at
+            live.run_sandbox = session.sandbox
             live.run_bypass = mode == BYPASS
             live.run_autopilot = session.autopilot is not None
             live.run_can_push = can_push
@@ -1175,12 +1178,12 @@ def _fits(
     nest_tools: frozenset[str],
 ) -> bool:
     """Whether the live run can take the session's next message as it is."""
-    # A new attachment folder, a new effort or size to compact at (B146), another set of
-    # subagents (B40), another active account (B98), a change to whether agents may push
-    # (D160) or to the Nest tools it gets, as computer use going on or off (B150), or
-    # bypass for a run that did not open in it needs a new run (D046), but waits while
-    # background tasks run: closing would stop them. Until then the agent asks before
-    # reading a new folder's files. A run without the git guard the chat now needs
+    # A new attachment folder, a new effort, size to compact at (B146) or sandbox switch
+    # (B177.2), another set of subagents (B40), another active account (B98), a change to
+    # whether agents may push (D160) or to the Nest tools it gets, as computer use going on
+    # or off (B150), or bypass for a run that did not open in it needs a new run (D046),
+    # but waits while background tasks run: closing would stop them. Until then the agent
+    # asks before reading a new folder's files. A run without the git guard the chat now needs
     # (Autopilot on, or pushing switched off) never waits: its tasks stop (B159 R17).
     needs_bypass = session.permission_mode == BYPASS and not live.run_bypass
     weaker = (session.autopilot is not None and not live.run_autopilot) or (
@@ -1192,6 +1195,7 @@ def _fits(
         and set(dirs) <= set(live.run_dirs)
         and live.run_effort == session.effort
         and live.run_compact_at == session.compact_at
+        and live.run_sandbox == session.sandbox
         and live.run_agents.fingerprint == agents.fingerprint
         and live.run_account == account
         and live.run_autopilot == (session.autopilot is not None)

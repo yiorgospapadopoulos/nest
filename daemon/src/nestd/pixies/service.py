@@ -30,7 +30,7 @@ from nestd.pixies.store import PixieStore
 from nestd.pixies.teams import TeamService
 from nestd.sessions.engines import Engine
 from nestd.sessions.errors import SessionNotFoundError
-from nestd.sessions.manager import SessionManager
+from nestd.sessions.manager import SessionManager, pixie_sandbox
 from nestd.sessions.models import (
     USER,
     Sender,
@@ -123,6 +123,8 @@ class PixieService:
         changes = request.model_dump(exclude_none=True, exclude={"team_id"})
         if request.compact_at == "auto":
             changes["compact_at"] = None
+        if request.sandbox == "default":
+            changes["sandbox"] = None
         cleared = {
             name
             for name in _CLEARABLE
@@ -172,6 +174,9 @@ class PixieService:
             controls["model"] = pixie.model or default_model
         if "name" in changes:
             controls["title"] = changes["name"]
+        if "sandbox" in changes:
+            # Its chat's next run opens in or out of the sandbox (B177.2).
+            controls["sandbox"] = self._sandbox(pixie)
         if controls and chat is not None:
             # A chat that is gone has nothing to change; the pixie's row already did.
             with suppress(SessionNotFoundError):
@@ -243,6 +248,8 @@ class PixieService:
             pixie = await self.settle(await self._store.get(pixie_id))
             chat = await self._open_chat(pixie)
             if chat is not None:
+                # It follows the sandbox setting as it is now, changed or not (B177.2).
+                await self._sessions.set_pixie_controls(chat.id, {"sandbox": self._sandbox(pixie)})
                 return await self._sessions.send(chat.id, text, attachment_ids, sender=sender)
             session = await self._sessions.create_pixie_chat(
                 pixie_id=pixie.id,
@@ -252,6 +259,7 @@ class PixieService:
                 model=run_model(pixie, self._defaults().model),
                 effort=pixie.effort,
                 compact_at=pixie.compact_at,
+                sandbox=pixie.sandbox,
                 permission_mode=pixie.permission_mode,
                 attachment_ids=attachment_ids,
                 sender=sender,
@@ -297,6 +305,9 @@ class PixieService:
     async def search(self, pixie_id: str, query: str) -> list[SearchHit]:
         await self._store.get(pixie_id)
         return self._files.search(pixie_id, query)
+
+    def _sandbox(self, pixie: Pixie) -> bool:
+        return pixie_sandbox(self._engine(pixie.provider), pixie.sandbox, self._defaults().sandbox)
 
     def _engine(self, provider: str) -> Engine:
         """The pixie's engine: Claude's name is the default engine; any other must be one
