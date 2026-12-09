@@ -118,12 +118,15 @@ async def test_a_started_chat_works_apart_reports_back_and_cannot_start_chats(
         }
     ]
     assert f"Started chat {child.id}" in text
-    # Its own worktree, which it keeps (it cannot move), apart from the chat's.
+    # Its own worktree, apart from the chat's. It moves like the user's own chats, so it
+    # and the pixies it calls, such as a closer, can remove that worktree (D234).
     assert child.worktree_path is not None
     assert child.cwd != chat.cwd
-    assert not child.movable
+    assert child.movable
     child_run = run_of(provider, child)
-    assert not set(ORCHESTRATOR_TOOL_NAMES) & {t.name for t in child_run.spec.nest_tools}
+    child_tools = {t.name for t in child_run.spec.nest_tools}
+    assert not set(ORCHESTRATOR_TOOL_NAMES) & child_tools
+    assert "worktree" in child_tools
     assert child_run.spec.guard_git is not can_push
     first = next(
         e for e in await ctx.bus.session_events(child.id) if e.type == types.SESSION_USER_MESSAGE

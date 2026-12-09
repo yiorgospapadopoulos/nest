@@ -101,7 +101,9 @@ async def test_each_level_allows_only_its_actions(api: Api) -> None:
     assert started.json()["started_by"] == "nest command"
 
 
-async def test_a_chat_a_client_starts_cannot_push_and_says_where_it_came_from(api: Api) -> None:
+async def test_a_chat_a_client_starts_cannot_push_moves_and_says_where_it_came_from(
+    api: Api,
+) -> None:
     token = await turn_on(api, "other", "full")
 
     started = await api.http.post(
@@ -114,7 +116,7 @@ async def test_a_chat_a_client_starts_cannot_push_and_says_where_it_came_from(ap
     session = await api.ctx.sessions.get(started.json()["id"])
     assert session.started_by_client == "other"
     assert session.mode == "worktree"
-    assert not session.movable
+    assert session.movable
     await until(lambda: bool(api.provider.runs))
     assert api.provider.runs[-1].spec.guard_git is True
     events = await api.ctx.bus.session_events(session.id)

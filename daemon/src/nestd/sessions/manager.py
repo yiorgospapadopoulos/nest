@@ -537,8 +537,10 @@ class SessionManager:
             started_by_trigger=started_by_trigger,
             started_by_client=started_by_client,
             started_by_session=started_by_session,
-            # A chat no one started by hand stays in its worktree (B148).
-            movable=not unattended and not by_agent,
+            # A chat a pixie or a trigger starts stays in its worktree (B148). One another
+            # chat or an outside client starts moves, so its called closer can remove its
+            # worktree (D234).
+            movable=not unattended,
         )
         await self._refuse_member_calls(new, request.prompt)
         attachments = await self._attachments.for_session(request.attachment_ids, None)
