@@ -1,5 +1,6 @@
 import asyncio
 
+import pytest
 from pydantic import JsonValue
 
 from nestd.events import types
@@ -232,3 +233,30 @@ async def test_a_restarted_daemon_rebuilds_the_same_visible_list(
 
     assert [(t.id, t.subject) for t in live] == [("1", "New 1")]
     assert rebuilt == live
+
+
+async def test_one_sessions_slow_replay_does_not_hold_up_another(
+    db: Database, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B177.8.3: the locks are per session, so a long first replay blocks only its own."""
+    bus = EventBus(db, clock)
+    tracking = Tracking(bus)
+    await bus.publish(types.SESSION_CREATED, {"session": {"cwd": None}}, "slow")
+    await bus.publish(types.SESSION_CREATED, {"session": {"cwd": None}}, "fast")
+    release = asyncio.Event()
+    real = bus.session_events
+
+    async def held(session_id: str, after_id: int = 0) -> list[Event]:
+        if session_id == "slow":
+            await release.wait()
+        return await real(session_id, after_id)
+
+    monkeypatch.setattr(bus, "session_events", held)
+    slow = asyncio.create_task(tracking.sync("slow"))
+    await asyncio.sleep(0)
+
+    fast = await asyncio.wait_for(tracking.sync("fast"), timeout=2)
+    release.set()
+
+    assert fast.last_event_id == 2
+    assert (await slow).last_event_id == 1
