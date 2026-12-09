@@ -240,7 +240,7 @@ describe("screen reader announcements", () => {
     expect(liveRegion(screen.getByText("Earlier answer"))).toBeNull();
 
     push({ id: null, session_id: "s1", type: "session.delta", payload: { text: "Strea" } });
-    expect(liveRegion(screen.getByText("Strea"))).toBeNull();
+    expect(liveRegion(await screen.findByText("Strea"))).toBeNull();
     act(() => {
       vi.advanceTimersByTime(5_000);
     });
