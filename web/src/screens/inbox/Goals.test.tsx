@@ -132,6 +132,8 @@ describe("the project's goals under Needs you (B47, B102 item 11)", () => {
   it("loads no goals after a reconnect while they were never shown", async () => {
     window.history.replaceState(null, "", "/projects");
     const api = withGoals([], [], []);
+    // Only a daemon without a resume point reloads on reconnect (B177.8.2).
+    api.lastEventId.mockRejectedValue(new Error("Request failed (404)"));
     const { sockets } = await renderApp({ api });
     const loads = api.approvals.mock.calls.length;
 
@@ -145,6 +147,8 @@ describe("the project's goals under Needs you (B47, B102 item 11)", () => {
 
   it("loads General's goals again after a reconnect that cannot resume (B110)", async () => {
     const api = withGoals([], [], []);
+    // Only a daemon without a resume point reloads on reconnect (B177.8.2).
+    api.lastEventId.mockRejectedValue(new Error("Request failed (404)"));
     const { sockets } = await openNeedsYou(api);
     await waitFor(() => {
       expect(api.goals).toHaveBeenCalled();
@@ -201,6 +205,8 @@ describe("the project's goals under Needs you (B47, B102 item 11)", () => {
   it("follows the project chosen on Chats, and loads again after a reconnect", async () => {
     const other = session({ id: "n", repo: "narwhal", title: "Write intro" });
     const api = withGoals([FINISHED, other], [], ["todo-ui", "narwhal"]);
+    // Only a daemon without a resume point reloads on reconnect (B177.8.2).
+    api.lastEventId.mockRejectedValue(new Error("Request failed (404)"));
     const { user, sockets } = await openNeedsYou(api);
     await waitFor(() => {
       expect(api.goals).toHaveBeenCalledWith("todo-ui");
