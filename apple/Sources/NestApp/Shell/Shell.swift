@@ -202,6 +202,8 @@ final class Shell {
     @ObservationIgnored var startQuestions = StartQuestionRotation()
     @ObservationIgnored private var sidebarOutline:
         (key: String, derived: Derived<[SidebarOutline]>)?
+    @ObservationIgnored private var tabStatuses: [String: Derived<ProjectStatus>] = [:]
+    @ObservationIgnored private var allAttention: Derived<Int>?
     @ObservationIgnored private let drafts = DraftBook { ComposerDraft() }
     @ObservationIgnored private var draftCount = 0
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -843,6 +845,30 @@ final class Shell {
         isClaudeChatPane(id)
             ? claudeChat(inPane: id).map(SidebarEntry.claudeChat)
             : sessions.session(id).map(SidebarEntry.session)
+    }
+
+    /// What the project's tab shows, waking it only when that changes. While the tab is
+    /// closed it follows nothing but the tab coming back.
+    func tabStatus(of project: String) -> ProjectStatus {
+        if let status = tabStatuses[project] {
+            return status.value
+        }
+        let status = Derived { [app, sessions] in
+            app.openProjects.contains(project) ? sessions.status(of: project) : ProjectStatus()
+        }
+        tabStatuses[project] = status
+        return status.value
+    }
+
+    /// What needs the user in every project, for the Dock badge, waking it only when that
+    /// changes.
+    var totalAttention: Int {
+        if let allAttention {
+            return allAttention.value
+        }
+        let attention = Derived { [sessions] in sessions.attention() }
+        allAttention = attention
+        return attention.value
     }
 
     /// The Claude Code chat a pane shows, if it is one.

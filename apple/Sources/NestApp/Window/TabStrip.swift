@@ -232,10 +232,8 @@ private struct ProjectTab: View {
 
     var body: some View {
         let isCurrent = shell.project == name && !shell.pixiesOpen
-        let attention = shell.sessions.attention(of: name)
-        let running = shell.sessions.sessions(in: name).contains {
-            $0.state == .running || $0.state == .starting
-        }
+        let status = shell.tabStatus(of: name)
+        let attention = status.attention
         let canClose = shell.app.openProjects.count > 1
         let closesOnHover = canClose && (hovering || focus != nil) && !isCurrent
         let title = shell.app.repo(name)?.title ?? name
@@ -248,7 +246,7 @@ private struct ProjectTab: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            TabStatus(tone: shell.sessions.attentionTone(of: name), running: running)
+            TabStatus(tone: status.tone, running: status.running)
                 .fixedSize()
                 .opacity(closesOnHover ? 0 : 1)
             if canClose && isCurrent {
@@ -276,7 +274,7 @@ private struct ProjectTab: View {
         // Ignored, not combined: a combined tab passed its press on to the close button.
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
-        .accessibilityLabel(TabStatus.label(title, running: running, attention: attention))
+        .accessibilityLabel(TabStatus.label(title, running: status.running, attention: attention))
         .accessibilityAction { shell.selectProject(name) }
         .accessibilityAction(named: "Close") {
             if canClose { shell.app.closeProject(name) }
