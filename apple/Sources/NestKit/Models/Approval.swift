@@ -143,6 +143,15 @@ public struct PermissionRequest: Decodable, Sendable, Hashable {
     /// A chat asking to start chats (B177.8.1): allowed or denied once, never always.
     public var isStartChat: Bool { tool == "start_chat" }
 
+    /// The call on one line: the tool and its main argument, or the site a sandboxed command
+    /// asks to reach (B177.2).
+    public var call: String {
+        if tool == "SandboxNetworkAccess" {
+            return "network access to \(input["host"]?.stringValue ?? "a site")"
+        }
+        return "\(tool) \(ToolSummary.argument(tool: tool, input: input))"
+    }
+
     /// The suggested rule, unless blank.
     public var suggestedRule: String? {
         alwaysRule.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }

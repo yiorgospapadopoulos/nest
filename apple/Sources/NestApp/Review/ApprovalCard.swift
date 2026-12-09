@@ -81,12 +81,9 @@ private struct PermissionBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let permission = approval.permission, !isQuestion {
-                CommandBox(
-                    text:
-                        "\(permission.tool) \(ToolSummary.argument(tool: permission.tool, input: permission.input))"
-                )
-                .padding(.top, 7)
-                .padding(.bottom, 5)
+                CommandBox(text: permission.call)
+                    .padding(.top, 7)
+                    .padding(.bottom, 5)
             }
             if let permission = approval.permission {
                 if let computer = permission.computer {
