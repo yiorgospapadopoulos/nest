@@ -27,6 +27,8 @@ interface Props {
   onClose: () => void;
   side?: Side;
   align?: Align;
+  // Between the anchor and the popover, when not the usual one.
+  gap?: number;
   className?: string;
   children: ReactNode;
 }
@@ -48,6 +50,7 @@ export function Popover({
   onClose,
   side = "below",
   align = "center",
+  gap,
   className,
   children,
 }: Props) {
@@ -67,7 +70,7 @@ export function Popover({
     swallow: false,
   });
   const style = usePlaced(box, (size, view) =>
-    anchored(rect(anchor.current), size, view, side, align),
+    anchored(rect(anchor.current), size, view, side, align, gap),
   );
 
   useLayoutEffect(() => {
