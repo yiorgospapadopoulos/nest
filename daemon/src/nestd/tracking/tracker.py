@@ -40,8 +40,9 @@ class SessionTracker:
             case types.SESSION_WORKSPACE:
                 self.agents.root = str(payload["path"])
             case types.SESSION_USER_MESSAGE:
-                # Autopilot's keep-going messages are not the user's: the list stays.
-                if payload.get("origin") == "autopilot":
+                # Messages to keep going on the same work, from Autopilot or after a restart
+                # (B177.1), are not the user's: the list stays.
+                if payload.get("origin") in ("autopilot", "restart_resume"):
                     return False, Change.NONE
                 return self.tasks.clear(), Change.NONE
             case types.SESSION_AGENT_TASK:

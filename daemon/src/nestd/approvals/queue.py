@@ -5,7 +5,7 @@ completes. Reviews have no waiter; the review actions resolve them.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 
 from pydantic import JsonValue
 
@@ -41,6 +41,38 @@ class ApprovalQueue:
         # agent run is waiting on. A called pixie's items are its caller's, as a subagent's
         # are, while its own run waits on them (B112).
         self._waiters: dict[str, tuple[str, str, asyncio.Future[Approval]]] = {}
+        # Set while the daemon stops: what its runs wait on stays pending for the next
+        # start, which shows it again or expires it (B177.1).
+        self._keeping = False
+        # Told of every item resolved, whoever answered it.
+        self._on_resolved: list[Callable[[Approval], Awaitable[None]]] = []
+        # Session id to the permissions the user allowed on a card a restart left, each
+        # (tool, input, resolution): the agent's same request next is answered so (B177.1).
+        self._grants: dict[str, list[tuple[str, JsonValue, dict[str, JsonValue]]]] = {}
+
+    def on_resolved(self, callback: Callable[[Approval], Awaitable[None]]) -> None:
+        self._on_resolved.append(callback)
+
+    def grant(self, approval: Approval) -> None:
+        """The permission the user allowed on `approval` is given to the agent's same
+        request next, once.
+        """
+        tool = approval.payload.get("tool")
+        if isinstance(tool, str) and approval.resolution is not None:
+            self._grants.setdefault(approval.session_id, []).append(
+                (tool, approval.payload.get("input"), approval.resolution)
+            )
+
+    def take_grant(
+        self, session_id: str, tool: str, tool_input: JsonValue
+    ) -> dict[str, JsonValue] | None:
+        """The resolution granted for exactly this request, used up; None when none was."""
+        grants = self._grants.get(session_id, [])
+        for index, (granted_tool, granted_input, resolution) in enumerate(grants):
+            if granted_tool == tool and granted_input == tool_input:
+                del grants[index]
+                return resolution
+        return None
 
     async def get(self, approval_id: str) -> Approval:
         return await self._store.get(approval_id)
@@ -57,6 +89,14 @@ class ApprovalQueue:
     async def pending_all(self, session_id: str, kind: ApprovalKind) -> list[Approval]:
         """Every pending item of the kind for the session, oldest first."""
         return await self._store.pending((kind,), session_id)
+
+    async def blocking(self, session_id: str) -> list[Approval]:
+        """The session's pending permissions, questions and plans, oldest first."""
+        return await self._store.pending(BLOCKING, session_id)
+
+    def keep_for_restart(self) -> None:
+        """The daemon stops: what runs wait on is left pending, not expired (B177.1)."""
+        self._keeping = True
 
     def waiting(self, session_id: str) -> bool:
         """Whether an agent run of the session, or of a pixie it called, waits on an item."""
@@ -83,7 +123,7 @@ class ApprovalQueue:
         finally:
             del self._waiters[approval.id]
             # A resolution that came just before the waiting task was cancelled still counts.
-            if not (future.done() and not future.cancelled()):
+            if not self._keeping and not (future.done() and not future.cancelled()):
                 await self._close(approval.id, ApprovalStatus.EXPIRED, {"reason": "cancelled"})
             await on_waiting(self.waiting(session_id))
 
@@ -121,6 +161,8 @@ class ApprovalQueue:
             current = await self._store.get(approval_id)
             msg = f"approval {approval_id!r} is {current.status}"
             raise ApprovalNotPendingError(msg)
+        for callback in self._on_resolved:
+            await callback(approval)
         return approval
 
     async def supersede(self, session_id: str, kind: ApprovalKind) -> bool:
@@ -140,9 +182,14 @@ class ApprovalQueue:
             if run == run_session_id and owner != run:
                 await self._close(approval_id, ApprovalStatus.EXPIRED, {"reason": reason})
 
-    async def expire_stale(self) -> None:
-        """On startup, nothing waits on permissions or questions any more; reviews stay."""
+    async def expire_stale(self, keep: Collection[str] = ()) -> None:
+        """On startup, nothing from before waits on permissions or questions any more;
+        reviews stay, and so do the items in `keep`, shown again, and what a run of this
+        process already waits on (B177.1).
+        """
         for approval in await self._store.pending(BLOCKING):
+            if approval.id in keep or approval.id in self._waiters:
+                continue
             await self._close(
                 approval.id, ApprovalStatus.EXPIRED, {"reason": "the daemon restarted"}
             )

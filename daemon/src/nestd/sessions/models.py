@@ -35,7 +35,10 @@ def pixie_repo(pixie_id: str) -> str:
 # with nothing queued, the message that lets Claude continue (`limit_resume`, B78); to a
 # chat, the report of a pixie it called in the background (`pixie_result`, B112); to a
 # chat on Autopilot, the message that keeps it going (`autopilot`).
-type MessageOrigin = Literal["report_back", "report", "limit_resume", "pixie_result", "autopilot"]
+# restart_resume: what Nest sends a chat to go on after a restart cut it off (B177.1).
+type MessageOrigin = Literal[
+    "report_back", "report", "limit_resume", "pixie_result", "autopilot", "restart_resume"
+]
 
 
 @dataclass(frozen=True)
