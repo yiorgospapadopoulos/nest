@@ -202,6 +202,7 @@ final class Shell {
     @ObservationIgnored var startQuestions = StartQuestionRotation()
     @ObservationIgnored private var sidebarOutline:
         (key: String, derived: Derived<[SidebarOutline]>)?
+    @ObservationIgnored private var panelSummary: (key: String, derived: Derived<PanelSummary>)?
     @ObservationIgnored private var tabStatuses: [String: Derived<ProjectStatus>] = [:]
     @ObservationIgnored private var allAttention: Derived<Int>?
     @ObservationIgnored private let drafts = DraftBook { ComposerDraft() }
@@ -845,6 +846,17 @@ final class Shell {
         isClaudeChatPane(id)
             ? claudeChat(inPane: id).map(SidebarEntry.claudeChat)
             : sessions.session(id).map(SidebarEntry.session)
+    }
+
+    /// The activity panel's numbers and watched chats, waking it only when they change.
+    /// Kept for the project shown last.
+    func panelSummary(of project: String) -> PanelSummary {
+        if let summary = panelSummary, summary.key == project {
+            return summary.derived.value
+        }
+        let summary = Derived { [weak self] in PanelSummary(project: project, shell: self) }
+        panelSummary = (project, summary)
+        return summary.value
     }
 
     /// What the project's tab shows, waking it only when that changes. While the tab is
