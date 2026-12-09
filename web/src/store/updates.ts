@@ -54,6 +54,22 @@ export function appChange({ version }: AppUpdate): string {
   return `Nest ${version}`;
 }
 
+// What the offer's panel lists of a new Nest; the rest is on its release page.
+const FIRST_NOTES = 4;
+
+/** The first changes of a new Nest's notes, one a line, and whether it has more. */
+export function firstNotes({ notes }: AppUpdate): { notes: string[]; more: boolean } {
+  const lines = notes
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  return { notes: lines.slice(0, FIRST_NOTES), more: lines.length > FIRST_NOTES };
+}
+
+export function releasePage({ version }: AppUpdate): string {
+  return `https://github.com/yiorgospapadopoulos/nest/releases/tag/v${version}`;
+}
+
 /** One line for Nest and for each engine, for a Settings value. */
 export function updateChanges({ app, engines }: ReadyUpdate): string {
   return [...(app === null ? [] : [appChange(app)]), ...engines.map(engineChange)].join("\n");
