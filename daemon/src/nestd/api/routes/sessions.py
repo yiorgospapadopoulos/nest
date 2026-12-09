@@ -26,6 +26,8 @@ from nestd.sessions.named_files import named_file
 from nestd.sessions.side_chat import SideChatBringBack, SideChatSend, SideChatView
 
 router = APIRouter(prefix="/api/sessions", dependencies=[RequireDevice])
+# Higher than any event id, so a page "before" it is the newest.
+_AFTER_EVERY_EVENT = 2**62
 
 
 @router.get("")
@@ -61,13 +63,25 @@ async def session_events(
     after: Annotated[int, Query(ge=0)] = 0,
     before: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int | None, Query(ge=1, le=1000)] = None,
+    newest: bool = False,
 ) -> list[Event]:
     """The persisted transcript, oldest first; live updates (including text deltas) come
     over /api/events. Events with after < id < before; with `limit`, the ones nearest
     `before` when it is given, else nearest `after`, so a client can page both ways.
+
+    `newest` with a `limit` and no `before`: the chat's newest `limit` events, as a chat
+    opens (B177.8.2). When older ones are left out, the few it needs however old come
+    first: what its computer holds, its last messages and where its turn started.
     """
     await ctx.sessions.get(session_id)
-    return await ctx.bus.session_events(session_id, after, before, limit)
+    if not (newest and limit is not None and before is None):
+        return await ctx.bus.session_events(session_id, after, before, limit)
+    page = await ctx.bus.session_events(session_id, after, _AFTER_EVERY_EVENT, limit)
+    if len(page) < limit or page[0].id is None:
+        return page
+    start = page[0].id
+    kept = sorted(i for i in await ctx.bus.anchors(session_id) if after < i < start)
+    return (await ctx.bus.events_by_id(session_id, kept) if kept else []) + page
 
 
 @router.post("/{session_id}/messages", status_code=status.HTTP_202_ACCEPTED)
