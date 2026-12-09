@@ -132,6 +132,9 @@ function currentFile({ text, hash }: Record<string, unknown>): FileState {
 
 export type Actions = ReturnType<typeof createActions>;
 
+// How many of a chat's newest events it opens with, and how many more each scroll up
+// to its top loads (B177.8.2).
+export const PAGE = 200;
 const WORKING = new Set<Session["state"]>(["starting", "running"]);
 // States in which a chat's subagents may be at work.
 const BUSY = new Set<Session["state"]>(["starting", "running", "waiting"]);
@@ -222,6 +225,11 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
   let otherEngines: ProviderInfo[] = [];
   // Until the first load succeeds, a failure means the Mac cannot be reached at all.
   let loaded = false;
+  // Where the first socket starts: the newest event before the first snapshot.
+  let startCursor: number | null = null;
+  // Whether the daemon pages a chat from its newest events; one before B177.8.2 answers
+  // `newest` with the oldest page, so its chats load whole, as they did.
+  let paged = false;
   // The chats on screen, kept complete across a reconnect that cannot resume.
   const onScreen = new Set<string>();
   // The chats on screen whose last load failed, tried again after a reconnect.
@@ -452,18 +460,60 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
 
   function loadChat(id: string, stale: boolean): Promise<void> {
     return snapshot(
-      () => Promise.all([api.session(id), api.sessionEvents(id)]),
+      () =>
+        Promise.all([
+          api.session(id),
+          api.sessionEvents(id, paged ? { limit: PAGE, newest: true } : undefined),
+        ]),
       ([found, events]) => {
         // The detail is a session too; its task list and agents go to tracking.
         dispatch({ type: "session", session: found });
         const { tasks, agents, background } = found;
         dispatch({ type: "tracking", id, tracking: { tasks, agents, background } });
         dispatch({ type: "queued", id, queued: found.queued });
-        // A chat closed meanwhile keeps no transcript.
-        if (onScreen.has(id)) dispatch({ type: "transcriptLoaded", id, events });
+        // A chat closed meanwhile keeps no transcript. A full page may have left earlier
+        // events out; its last PAGE events are the newest in a row.
+        const first = paged && events.length >= PAGE ? events[events.length - PAGE]?.id : null;
+        const older = first ?? null;
+        if (onScreen.has(id)) dispatch({ type: "transcriptLoaded", id, events, older });
         if (stale && !WORKING.has(found.state)) streams.clear(id);
       },
     );
+  }
+
+  // Older pages being loaded, by chat, so a scroll asks once at a time.
+  const paging = new Set<string>();
+
+  /**
+   * A chat's earlier events (B177.8.2): with `through`, every one back to that event, as
+   * a search hit needs; else the page before the earliest loaded. Quiet: the chat shows
+   * what it has, and scrolling up asks again.
+   */
+  async function loadEarlier(id: string, before: number, through?: number): Promise<void> {
+    if (paging.has(id)) return;
+    paging.add(id);
+    try {
+      const page =
+        through === undefined
+          ? { before, limit: PAGE }
+          : { before, after: Math.max(0, through - 1) };
+      const events = await quietly(() => api.sessionEvents(id, page));
+      if (events === null || !onScreen.has(id)) return;
+      // A loop, not a spread: a page back to a search hit can be too long for one call.
+      const earliest = events.reduce((least, e) => Math.min(least, Number(e.id)), before);
+      // Back to an event, earlier ones may remain: the next scroll up finds out.
+      const older =
+        through === undefined
+          ? events.length >= PAGE && earliest < before
+            ? earliest
+            : null
+          : through > 1
+            ? Math.min(earliest, through)
+            : null;
+      dispatch({ type: "olderLoaded", id, events, older });
+    } finally {
+      paging.delete(id);
+    }
   }
 
   function sessionRemoved(id: string): void {
@@ -488,6 +538,13 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
 
   async function load(): Promise<void> {
     let sessions: Session[] = [];
+    // Read before the first snapshot, so the socket starts after it and nothing from the
+    // snapshot on is missed or loaded twice (B177.8.2). An older daemon has none.
+    if (!loaded && startCursor === null) {
+      const last = await quietly(() => api.lastEventId());
+      startCursor = last?.id ?? null;
+      paged ||= last !== null;
+    }
     try {
       await snapshot(
         () =>
@@ -568,6 +625,13 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     ...voiceActions(api, { attempt, quietly }),
     /** What each chat streams now; read with `useChatStream`. */
     streams,
+
+    /** The first socket's cursor, once: null when it must load everything again. */
+    takeStartCursor(): number | null {
+      const cursor = loaded ? startCursor : null;
+      startCursor = null;
+      return cursor;
+    },
     /** This device's id, when it was paired since B81. */
     toast,
     dismissToast: () => {
@@ -857,6 +921,16 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
 
     /** Loads again an open chat whose history could not be loaded. */
     reloadChat: (id: string) => fetchChat(id),
+
+    /** The page before an open chat's earliest loaded event, if it has one (B177.8.2). */
+    async loadOlder(id: string, before: number): Promise<void> {
+      await loadEarlier(id, before);
+    },
+
+    /** Every event of an open chat back to `event`, such as a search hit (B177.8.2). */
+    async loadThrough(id: string, before: number, event: number): Promise<void> {
+      await loadEarlier(id, before, event);
+    },
 
     /** After a resumed reconnect: the chats on screen whose history failed to load. */
     async reloadFailed(): Promise<void> {

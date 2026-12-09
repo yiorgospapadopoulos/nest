@@ -186,13 +186,17 @@ export function reduce(state: State, action: Action): State {
         history: { ...state.history, [action.id]: state.history[action.id] ?? "loading" },
       };
     case "transcriptLoaded":
+      return transcriptLoaded(state, action.id, action.events, action.older ?? null);
+    case "olderLoaded":
+      // A chat closed meanwhile keeps nothing.
+      if (state.transcripts[action.id] === undefined) return state;
       return {
         ...state,
         transcripts: {
           ...state.transcripts,
           [action.id]: merge(state.transcripts[action.id] ?? [], action.events),
         },
-        history: { ...state.history, [action.id]: "loaded" },
+        older: withOlder(state.older, action.id, action.older),
       };
     case "historyFailed":
       // A later refresh that fails keeps the history already shown.
@@ -204,6 +208,7 @@ export function reduce(state: State, action: Action): State {
         ...state,
         transcripts: omit(state.transcripts, action.id),
         history: omit(state.history, action.id),
+        older: omit(state.older, action.id),
       };
     case "queued":
       return { ...state, queued: { ...state.queued, [action.id]: action.queued } };
@@ -679,6 +684,39 @@ function rewound(state: State, id: string | null, p: JsonObject): State {
   }
   const kept = events.filter((e) => Number(e.id) < message || Number(e.id) > through);
   return { ...state, transcripts: { ...state.transcripts, [String(id)]: kept } };
+}
+
+/**
+ * A chat's newest page merged in (B177.8.2). The earlier events already shown stay, unless
+ * the page starts after the last of them: events in between were missed, so the page
+ * replaces them and the rest load again as the reader scrolls up.
+ */
+function transcriptLoaded(
+  state: State,
+  id: string,
+  events: NestEvent[],
+  older: number | null,
+): State {
+  const current = state.transcripts[id] ?? [];
+  // Live events may have come before the first page; they are all newer than it.
+  const first = state.history[id] !== "loaded";
+  const gap = !first && older !== null && (current.at(-1)?.id ?? 0) < older;
+  const held = state.older[id];
+  return {
+    ...state,
+    transcripts: { ...state.transcripts, [id]: gap ? events : merge(current, events) },
+    history: { ...state.history, [id]: "loaded" },
+    older: withOlder(state.older, id, first || gap ? older : (held ?? null)),
+  };
+}
+
+function withOlder(
+  older: Record<string, number>,
+  id: string,
+  before: number | null,
+): Record<string, number> {
+  if (before === null) return id in older ? omit(older, id) : older;
+  return older[id] === before ? older : { ...older, [id]: before };
 }
 
 function merge(current: NestEvent[], loaded: NestEvent[]): NestEvent[] {

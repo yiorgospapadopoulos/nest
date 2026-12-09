@@ -933,3 +933,58 @@ describe("configuration (B102 item 31)", () => {
     expect(state.settings.projectConfiguration).toEqual({ "todo-ui": projectConfiguration() });
   });
 });
+
+describe("a chat's history in pages (B177.8.2)", () => {
+  const said = (id: number) =>
+    event({ id, session_id: "s1", type: "session.user_message", payload: { text: "x" } });
+  const ids = (state: ReturnType<typeof loaded>) => state.transcripts.s1?.map((e) => e.id);
+
+  it("opens on its newest page, then adds the earlier ones before it", () => {
+    let state = reduce(loaded(), { type: "transcriptOpened", id: "s1" });
+    // A live event can land before the first page; it is newer than all of it.
+    state = apply(state, said(9));
+    state = reduce(state, {
+      type: "transcriptLoaded",
+      id: "s1",
+      events: [said(5), said(6)],
+      older: 5,
+    });
+    expect(ids(state)).toEqual([5, 6, 9]);
+    expect(state.older.s1).toBe(5);
+
+    state = reduce(state, { type: "olderLoaded", id: "s1", events: [said(3), said(4)], older: 3 });
+    expect(ids(state)).toEqual([3, 4, 5, 6, 9]);
+    expect(state.older.s1).toBe(3);
+    state = reduce(state, { type: "olderLoaded", id: "s1", events: [said(1)], older: null });
+    expect(state.older.s1).toBeUndefined();
+
+    // Loaded again after a reconnect: what is shown stays, and it is still complete.
+    state = reduce(state, { type: "transcriptLoaded", id: "s1", events: [said(9)], older: 9 });
+    expect(ids(state)).toEqual([1, 3, 4, 5, 6, 9]);
+    expect(state.older.s1).toBeUndefined();
+  });
+
+  it("starts again from the newest page when events were missed in between", () => {
+    let state = reduce(loaded(), { type: "transcriptOpened", id: "s1" });
+    state = reduce(state, { type: "transcriptLoaded", id: "s1", events: [said(1), said(2)] });
+    state = reduce(state, {
+      type: "transcriptLoaded",
+      id: "s1",
+      events: [said(50), said(51)],
+      older: 50,
+    });
+
+    expect(ids(state)).toEqual([50, 51]);
+    expect(state.older.s1).toBe(50);
+  });
+
+  it("keeps nothing for a chat closed while its older page loaded", () => {
+    const state = reduce(loaded(), {
+      type: "olderLoaded",
+      id: "s1",
+      events: [said(1)],
+      older: null,
+    });
+    expect(state.transcripts.s1).toBeUndefined();
+  });
+});

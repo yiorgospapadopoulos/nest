@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { NestEvent, Session } from "../api/types.ts";
 import { fakeApi } from "../test/fakeApi.ts";
@@ -14,6 +14,8 @@ async function openChat(chat: Session, events: NestEvent[]) {
   api.sessions.mockImplementation((archived) => Promise.resolve(archived ? [] : [chat]));
   api.session.mockResolvedValue(detail(chat));
   api.sessionEvents.mockResolvedValue(events);
+  // A daemon from before B177.8.2 names no event to start from.
+  api.lastEventId.mockRejectedValue(new Error("Request failed (404)"));
   const rendered = await renderApp({ api });
   await rendered.user.click(screen.getByRole("tab", { name: "Chats" }));
   await rendered.user.click(screen.getByRole("button", { name: new RegExp(`^${chat.title},`) }));
@@ -28,7 +30,7 @@ describe("a reconnect that cannot resume", () => {
     ]);
     expect(await screen.findByText("First")).toBeInTheDocument();
     push({ id: null, session_id: "s1", type: "session.delta", payload: { text: "Seco" } });
-    expect(screen.getByText("Seco")).toBeInTheDocument();
+    expect(await screen.findByText("Seco")).toBeInTheDocument();
 
     // No stored event arrived before the drop, so there is no cursor to resume from, and
     // the daemon replays nothing; meanwhile the turn went on and ended.
@@ -118,5 +120,41 @@ describe("a chat whose history failed to load", () => {
 
     expect(await screen.findByText("First", { selector: ".tx *" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the first connect (B177.8.2)", () => {
+  it("starts after the event read before the snapshot, so nothing loads twice", async () => {
+    const api = fakeApi();
+    api.repos.mockResolvedValue([repo("todo-ui")]);
+    api.sessions.mockImplementation((archived) => Promise.resolve(archived ? [] : [session()]));
+    api.lastEventId.mockResolvedValue({ id: 7 });
+    const { sockets } = await renderApp({ api });
+
+    expect(sockets.last().url).toBe("wss://mac.ts.net/api/events?after=7");
+    act(() => {
+      sockets.last().open();
+    });
+    await waitFor(() => {
+      expect(api.updates).toHaveBeenCalled();
+    });
+    expect(api.repos).toHaveBeenCalledTimes(1);
+    expect(api.sessions).toHaveBeenCalledTimes(2);
+    // The chats shown are the ones whose streaming comes over the socket: none yet.
+    expect(sockets.last().sent).toEqual([{ subscribe: [] }]);
+  });
+
+  it("loads chats whole from a daemon that cannot page from the newest", async () => {
+    const api = fakeApi();
+    api.sessions.mockImplementation((archived) => Promise.resolve(archived ? [] : [session()]));
+    api.lastEventId.mockRejectedValue(new Error("Request failed (404)"));
+    api.sessionEvents.mockResolvedValue([said(1, "First")]);
+    const { user } = await renderApp({ api });
+    await user.click(screen.getByRole("tab", { name: "Chats" }));
+    await user.click(screen.getByRole("button", { name: /^Validate contact form,/ }));
+
+    expect(await screen.findByText("First", { selector: ".tx *" })).toBeInTheDocument();
+    // Asked for its newest page, such a daemon would send its oldest.
+    expect(api.sessionEvents).toHaveBeenCalledWith(session().id, undefined);
   });
 });
