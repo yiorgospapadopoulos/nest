@@ -460,6 +460,7 @@ class CodexProvider:
                     skills,
                     own,
                     guard_pixies=spec.guard_subagents or spec.nest_decides,
+                    sandboxed=_sandboxed(spec),
                 )
                 config |= roles.config(spec.permission_mode)
             thread_id, last_turn, model = await self._open_thread(rpc, spec, config)
@@ -528,7 +529,13 @@ class CodexProvider:
 
 
 def _permissions(spec: SessionSpec, mode: PermissionMode | None) -> CodexPermissions:
-    return codex_permissions(mode, spec.nest_decides, spec.write_root)
+    return codex_permissions(mode, spec.nest_decides, spec.write_root, _sandboxed(spec))
+
+
+def _sandboxed(spec: SessionSpec) -> bool:
+    """Codex's sandbox refuses every git write, so a chat working alone, which must commit
+    its work, runs without it (B177.2, the user's choice)."""
+    return spec.sandbox and not spec.alone
 
 
 def _served(spec: SessionSpec) -> dict[str, tuple[AgentTool, ...]]:

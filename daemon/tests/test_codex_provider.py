@@ -606,3 +606,20 @@ async def test_a_plan_kept_without_words_ends_the_turn(tmp_path: Path) -> None:
 
     assert len(server.requests("turn/start")) == 1
     await run.close()
+
+
+async def test_a_chat_working_alone_stays_out_of_codexs_sandbox_when_agents_may_push(
+    tmp_path: Path,
+) -> None:
+    """B177.2 review: with pushing allowed a pixie's run is not guarded, yet Codex's sandbox
+    would still refuse its commits, so the switch leaves it out; a normal chat takes it.
+    """
+    alone, _, _, _ = await opened(
+        tmp_path, permission_mode="bypassPermissions", sandbox=True, alone=True
+    )
+    normal, _, _, _ = await opened(tmp_path, permission_mode="bypassPermissions", sandbox=True)
+
+    [alone_start] = alone.requests("thread/start")
+    [normal_start] = normal.requests("thread/start")
+    assert alone_start["sandbox"] == "danger-full-access"
+    assert normal_start["sandbox"] == "workspace-write"

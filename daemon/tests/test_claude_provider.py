@@ -217,6 +217,19 @@ def test_a_chosen_size_to_compact_at_reaches_claude_codes_own_setting(tmp_path: 
     assert options.env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "400000"
 
 
+def test_the_sandbox_switch_turns_on_claude_codes_own_sandbox(tmp_path: Path) -> None:
+    """B177.2: Claude Code's own sandbox, auto-allowing what runs in it (since 2.1.325 it
+    asks first otherwise, so an unattended run would wait); off passes nothing, so the
+    user's own settings decide.
+    """
+    handler = ScriptedHandler(PermissionDecision("allow"))
+    on = build_options(SessionSpec(cwd=tmp_path, permission_mode="default", sandbox=True), handler)
+    off = build_options(SessionSpec(cwd=tmp_path, permission_mode="default"), handler)
+
+    assert on.sandbox == {"enabled": True, "autoAllowBashIfSandboxed": True}
+    assert off.sandbox is None
+
+
 def test_a_bare_run_has_no_tools_and_none_of_the_users_setup(tmp_path: Path) -> None:
     """B149: a review guide reads a diff an agent wrote; with no tools, settings, MCP
     servers or plugins, nothing written in it can act, whatever the user's allow rules.

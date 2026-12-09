@@ -74,7 +74,13 @@ async def test_the_engines_are_listed_in_order_with_their_install_and_sign_in(ap
         "sign_in": "terminal",
     }
     # B145: ACP chats rewind, fork, review plans and save memories too.
-    assert opencode["unsupported"] == ["compact_window", "review_guide", "side_chat", "withdraw"]
+    assert opencode["unsupported"] == [
+        "compact_window",
+        "review_guide",
+        "sandbox",
+        "side_chat",
+        "withdraw",
+    ]
     cursor = listed["cursor"]
     assert (cursor["git_guard"], cursor["sign_in"]) == (True, "terminal")
     assert "pixies" not in cursor["unsupported"]

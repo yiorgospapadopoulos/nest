@@ -26,7 +26,7 @@ from claude_agent_sdk import (
     PermissionUpdate,
     ToolPermissionContext,
 )
-from claude_agent_sdk.types import HookCallback, SystemPromptPreset
+from claude_agent_sdk.types import HookCallback, SandboxSettings, SystemPromptPreset
 from claude_agent_sdk.types import PermissionMode as SdkPermissionMode
 from pydantic import JsonValue
 
@@ -153,6 +153,22 @@ CLAUDE_APP_ENV = {
 }
 
 
+# Claude Code's own sandbox (B177.2). Since 2.1.325 a sandboxed command still asks first
+# unless auto-allowed, so unattended runs would wait on every command; the user's own sandbox
+# settings (network, excluded commands) still apply beside these.
+SANDBOX: SandboxSettings = {"enabled": True, "autoAllowBashIfSandboxed": True}
+# What a sandboxed command asks when it reaches a host the sandbox does not allow yet; it
+# comes without a title of its own.
+SANDBOX_NETWORK = "SandboxNetworkAccess"
+
+
+def _title(tool_name: str, tool_input: dict[str, JsonValue], title: str | None) -> str | None:
+    host = tool_input.get("host")
+    if title is None and tool_name == SANDBOX_NETWORK and isinstance(host, str):
+        return f"Allow network access to {host}"
+    return title
+
+
 # Claude Code's own size to compact at, which wins over its settings and is capped at the
 # model's window by Claude Code itself (B146).
 AUTO_COMPACT_WINDOW = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
@@ -262,7 +278,14 @@ def _options(
         reason = context.decision_reason or context.blocked_path
         updates, rule = always_updates(tool_name, tool_input, context.suggestions)
         decision = await handler.decide(
-            PermissionRequest(tool_name, tool_input, context.title, reason, rule, context.agent_id)
+            PermissionRequest(
+                tool_name,
+                tool_input,
+                _title(tool_name, tool_input, context.title),
+                reason,
+                rule,
+                context.agent_id,
+            )
         )
         if decision.behavior == "allow":
             if decision.always:
@@ -352,6 +375,7 @@ def _options(
             **(claude_env(local) if local is not None else {}),
         },
         settings=None if local is None else claude_settings(local),
+        sandbox=SANDBOX if spec.sandbox else None,
         stderr=stderr,
         max_buffer_size=MAX_MESSAGE_BYTES,
         # Files can be restored to before a user message; the echo of each message the

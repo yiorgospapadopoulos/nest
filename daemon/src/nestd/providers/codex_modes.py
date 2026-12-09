@@ -20,6 +20,11 @@ such command and file change comes to Nest, which declines git writes; in bypass
 accepts the rest itself. Autopilot stays so either way, for removing worktrees. A run with
 a write root (a pixie's, D072) is also `untrusted`, so each file change comes to Nest, which
 declines one outside the root (`codex_approvals`), as Claude's write guard denies it.
+
+Nest's sandbox switch (B177.2) keeps Codex's own sandbox in every mode: Bypass then runs
+`never` in workspace-write instead of full access, and the other modes are already
+sandboxed. A guarded run keeps full access even with the switch on (user, 2026-12-08), as
+Codex's workspace-write sandbox refuses every git write, a pixie's local commits included.
 """
 
 from collections.abc import Sequence
@@ -70,15 +75,21 @@ _MODES: dict[PermissionMode, CodexPermissions] = {
 
 
 def codex_permissions(
-    mode: PermissionMode | None, guarded: bool, write_root: Path | None = None
+    mode: PermissionMode | None,
+    guarded: bool,
+    write_root: Path | None = None,
+    sandboxed: bool = False,
 ) -> CodexPermissions:
     """A guarded run or one with a `write_root` asks Nest about every command Codex does
-    not know to be read-only and every file change.
+    not know to be read-only and every file change. `sandboxed` is Nest's sandbox switch,
+    which a guarded run does not take.
     """
     if guarded:
         sandbox: SandboxMode = "read-only" if mode == "plan" else "danger-full-access"
         return CodexPermissions("untrusted", sandbox, "user", network=True)
     permissions = _MODES[mode or "default"]
+    if sandboxed and permissions.sandbox == "danger-full-access":
+        permissions = replace(permissions, sandbox="workspace-write")
     if write_root is None:
         return permissions
     return replace(permissions, approval_policy="untrusted", reviewer="user")
