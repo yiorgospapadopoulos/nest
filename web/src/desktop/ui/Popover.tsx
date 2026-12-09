@@ -73,14 +73,17 @@ export function Popover({
     anchored(rect(anchor.current), size, view, side, align, gap),
   );
 
+  // Once it has its place: until then it is hidden, and nothing hidden takes the focus.
+  const hidden = style.visibility === "hidden";
   useLayoutEffect(() => {
+    if (hidden) return;
     const element = box.current;
     const target =
       element?.querySelector<HTMLElement>("[data-autofocus]") ??
       element?.querySelector<HTMLElement>(FOCUSABLE) ??
       element;
     target?.focus({ preventScroll: true });
-  }, []);
+  }, [hidden]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
