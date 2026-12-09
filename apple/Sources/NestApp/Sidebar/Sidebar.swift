@@ -114,7 +114,7 @@ private struct SidebarFull: View {
 }
 
 private struct GroupSection: View {
-    let group: SidebarGroup
+    let group: SidebarOutline
     let project: String
     @Environment(Shell.self) private var shell
     @Environment(\.reducedMotion) private var reduceMotion
@@ -140,7 +140,7 @@ private struct GroupSection: View {
             }
             .buttonStyle(.plain)
             .pointerStyle(.link)
-            .accessibilityLabel("Archived, \(group.entries.count)")
+            .accessibilityLabel("Archived, \(group.rows.count)")
             .accessibilityValue(open ? "Open" : "Closed")
             ArchivedRows(open: open) { rows }
         } else if group.showsTitle {
@@ -156,16 +156,8 @@ private struct GroupSection: View {
     }
 
     private var rows: some View {
-        ForEach(group.entries) { entry in
-            switch entry {
-            case .session(let session):
-                ChatRow(session: session, finished: session.state == .closed)
-                // Its pixies and running subagents, joined to it by tree lines (B46).
-                if group.kind != .archived {
-                    ChatTreeView(chat: session)
-                }
-            case .claudeChat(let chat): ClaudeChatRow(chat: chat)
-            }
+        ForEach(group.rows, id: \.self) { id in
+            EntryRow(id: id, archived: group.kind == .archived)
         }
     }
 
@@ -173,7 +165,7 @@ private struct GroupSection: View {
     private func header<Marker: View>(@ViewBuilder marker: () -> Marker) -> some View {
         HStack(spacing: 6) {
             marker()
-            SectionLabel(text: group.kind.title, count: group.entries.count)
+            SectionLabel(text: group.kind.title, count: group.rows.count)
         }
         .padding(
             EdgeInsets(
@@ -181,6 +173,26 @@ private struct GroupSection: View {
                 trailing: SidebarRowMetrics.inset)
         )
         .contentShape(Rectangle())
+    }
+}
+
+/// A chat's row, which reads the chat itself, so only its own changes draw it again.
+private struct EntryRow: View {
+    let id: String
+    let archived: Bool
+    @Environment(Shell.self) private var shell
+
+    var body: some View {
+        switch shell.sidebarEntry(id) {
+        case .session(let session):
+            ChatRow(session: session, finished: session.state == .closed)
+            // Its pixies and running subagents, joined to it by tree lines (B46).
+            if !archived {
+                ChatTreeView(chat: session)
+            }
+        case .claudeChat(let chat): ClaudeChatRow(chat: chat)
+        case nil: EmptyView()
+        }
     }
 }
 
@@ -239,13 +251,13 @@ private struct SidebarRail: View {
     var body: some View {
         let project = shell.project ?? ""
         let state = shell.projectState
-        let entries = shell.sidebarGroups(in: project)
+        let rows = shell.sidebarGroups(in: project)
             .filter { $0.kind != .archived }
-            .flatMap(\.entries)
+            .flatMap(\.rows)
         ScrollView {
             VStack(spacing: 0) {
-                ForEach(entries) { entry in
-                    RailChat(entry: entry, isOpen: state.layout.contains(entry.id))
+                ForEach(rows, id: \.self) { id in
+                    RailEntry(id: id, isOpen: state.layout.contains(id))
                 }
             }
             .frame(maxWidth: .infinity)
@@ -262,6 +274,18 @@ private struct SidebarRail: View {
         .accessibilityLabel("Open sidebar")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { shell.update { $0.leftCollapsed = false } }
+    }
+}
+
+private struct RailEntry: View {
+    let id: String
+    let isOpen: Bool
+    @Environment(Shell.self) private var shell
+
+    var body: some View {
+        if let entry = shell.sidebarEntry(id) {
+            RailChat(entry: entry, isOpen: isOpen)
+        }
     }
 }
 

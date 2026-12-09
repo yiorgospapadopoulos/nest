@@ -200,6 +200,8 @@ final class Shell {
     /// The start screen's question, the next one each time it appears again (B90); the
     /// screen keeps the one it took while it stays.
     @ObservationIgnored var startQuestions = StartQuestionRotation()
+    @ObservationIgnored private var sidebarOutline:
+        (key: String, derived: Derived<[SidebarOutline]>)?
     @ObservationIgnored private let drafts = DraftBook { ComposerDraft() }
     @ObservationIgnored private var draftCount = 0
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -823,10 +825,24 @@ final class Shell {
     var adopting: Set<String> = []
 
     /// The sidebar's groups: pinned chats, then the project's sessions and Claude Code
-    /// chats by latest activity, then Archived (B77).
-    func sidebarGroups(in project: String) -> [SidebarGroup] {
-        SidebarGroup.list(
-            sessions: sessions.sessions(in: project), chats: claudeChats.chats(in: project))
+    /// chats by latest activity, then Archived (B77). Kept for the project shown last.
+    func sidebarGroups(in project: String) -> [SidebarOutline] {
+        if let outline = sidebarOutline, outline.key == project {
+            return outline.derived.value
+        }
+        let outline = Derived { [sessions, claudeChats] in
+            SidebarOutline.list(
+                sessions: sessions.sessions(in: project), chats: claudeChats.chats(in: project))
+        }
+        sidebarOutline = (project, outline)
+        return outline.value
+    }
+
+    /// What a sidebar row shows, by its id (`SidebarEntry.id`); nil once the chat is gone.
+    func sidebarEntry(_ id: String) -> SidebarEntry? {
+        isClaudeChatPane(id)
+            ? claudeChat(inPane: id).map(SidebarEntry.claudeChat)
+            : sessions.session(id).map(SidebarEntry.session)
     }
 
     /// The Claude Code chat a pane shows, if it is one.
