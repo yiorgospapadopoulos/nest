@@ -58,6 +58,24 @@ public struct AppUpdate: Codable, Sendable, Hashable {
 
     /// Such as "Nest 1.2.0".
     public var change: String { "Nest \(version)" }
+
+    /// What the offer's panel lists of the notes, one change a line; the rest is on the
+    /// release page.
+    private static let shownNotes = 4
+
+    private var changes: [String] {
+        notes.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
+    public var firstNotes: [String] { Array(changes.prefix(Self.shownNotes)) }
+
+    public var hasMoreNotes: Bool { changes.count > Self.shownNotes }
+
+    public var releasePage: URL? {
+        URL(string: "https://github.com/yiorgospapadopoulos/nest/releases/tag/v\(version)")
+    }
 }
 
 /// A release's app on this machine: the zip the release made with `ditto`.

@@ -66,6 +66,19 @@ import Testing
         #expect(store.strip == .ready(app: app, engines: [], relaunching: false))
     }
 
+    @Test func aNewNestListsItsFirstNotesAndLinksTheRest() {
+        let long = AppUpdate(version: "1.2.0", notes: "One.\nTwo.\n\n Three.\nFour.\nFive.\n")
+        #expect(long.firstNotes == ["One.", "Two.", "Three.", "Four."])
+        #expect(long.hasMoreNotes)
+        #expect(
+            long.releasePage?.absoluteString
+                == "https://github.com/yiorgospapadopoulos/nest/releases/tag/v1.2.0")
+
+        let short = AppUpdate(version: "1.2.0", notes: "One.\nTwo.\nThree.\nFour.")
+        #expect(short.firstNotes.count == 4)
+        #expect(!short.hasMoreNotes)
+    }
+
     @Test func everyConnectFollowsTheDaemonsApp() async throws {
         let file = AppFile(version: "1.1.0", path: "/d/1.1.0/app-file")
         api.set { $0.updates = EngineUpdates(appFile: file) }

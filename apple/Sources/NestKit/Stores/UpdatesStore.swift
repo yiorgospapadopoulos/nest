@@ -6,7 +6,7 @@ public enum UpdateRestart: Sendable {
     case relaunch, undo
 }
 
-/// What the update strip shows.
+/// What the update offer shows.
 public enum UpdateStrip: Sendable, Equatable {
     case notice(String)
     case ready(app: AppUpdate?, engines: [EngineUpdate], relaunching: Bool)
@@ -63,7 +63,7 @@ public final class UpdatesStore {
     /// The restart this app asked for, until the app quits for it or the socket connects
     /// again: the daemon reports no update as soon as it accepts a relaunch.
     public private(set) var restarting: UpdateRestart?
-    /// The strip's x, for as long as this store lives: in memory only.
+    /// The offer's Not now, for as long as this store lives: in memory only.
     public private(set) var hidden = false
     /// The confirmation on screen.
     public private(set) var asking: RestartQuestion?
