@@ -106,3 +106,33 @@ async def test_events_page_before_and_after_an_event(api: Api) -> None:
     for bad in ({"limit": 0}, {"limit": 1001}, {"before": 0}):
         response = await api.http.get(f"/api/sessions/{session_id}/events", params=bad)
         assert response.status_code == 422
+
+
+async def test_a_chat_opens_on_its_newest_page_with_what_it_needs(api: Api) -> None:
+    """B177.8.2: a long chat opens on its newest events. What it needs however old comes
+    first: the computer it holds, its last message and where its turn started."""
+    api.provider.script(reply("one"))
+    session = await create(api)
+    session_id = str(session["id"])
+    await reach(api, session_id, "idle", results=1)
+    held = await api.ctx.bus.publish(types.COMPUTER_STATE, {"targets": []}, session_id)
+    for n in range(4):
+        await api.ctx.bus.publish(types.SESSION_NOTICE, {"kind": "x", "text": str(n)}, session_id)
+    stored = (await api.http.get(f"/api/sessions/{session_id}/events")).json()
+    every = [e["id"] for e in stored]
+    message = next(e["id"] for e in stored if e["type"] == types.SESSION_USER_MESSAGE)
+    turn = next(e["id"] for e in stored if e["payload"].get("turn_start") is True)
+    held_id = held.id
+    assert held_id is not None
+
+    assert await events(api, session_id, limit=3, newest=True) == [
+        *sorted({message, turn, held_id}),
+        *every[-3:],
+    ]
+    assert await events(api, session_id, limit=5, newest=True) == [
+        *sorted({message, turn}),
+        *every[-5:],
+    ]
+    assert await events(api, session_id, limit=1000, newest=True) == every
+    # Older pages go back from the page's first event, as before.
+    assert await events(api, session_id, before=every[-3], limit=2) == every[-5:-3]

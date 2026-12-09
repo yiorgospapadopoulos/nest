@@ -393,7 +393,7 @@ function RestartRow() {
       {confirming && (
         <Alert
           title="Restart Nest?"
-          message="Running turns are interrupted and can be resumed afterwards."
+          message="Running turns stop and carry on by themselves after the restart."
           actions={[{ title: "Restart", onSelect: () => void restart() }]}
           onClose={() => {
             setConfirming(false);

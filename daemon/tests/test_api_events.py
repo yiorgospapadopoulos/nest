@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -12,20 +12,33 @@ from nestd.api.app import create_app
 from nestd.api.routes.events import origin_allowed
 from nestd.context import AppContext
 from nestd.events import types
-from nestd.events.bus import EventBus, SubscriptionOverflowError
+from nestd.events.bus import (
+    CatchUp,
+    EventBus,
+    EventFilter,
+    Subscription,
+    SubscriptionOverflowError,
+)
 from nestd.events.models import Event
 from tests.api_support import build_context, local_token
 from tests.fakes import FakeClock, FakeSecretStore, RecordingRestart
 
 
 class OverflowingBus(EventBus):
-    async def subscribe(self, after_id: int | None = None) -> AsyncGenerator[Event]:
+    async def subscribe(
+        self,
+        after_id: int | None = None,
+        accepts: EventFilter | None = None,
+        joined: Callable[[Subscription], None] | None = None,
+        catch_up: CatchUp | None = None,
+    ) -> AsyncGenerator[Event]:
         raise SubscriptionOverflowError("reconnect with after")
         yield  # unreachable; makes this method an async generator like the original
 
 
 # The iPhone reaches the daemon by its tailnet name through `tailscale serve`.
 BASE_URL = "https://mac.tailnet.ts.net"
+WS_URL = "wss://mac.tailnet.ts.net"
 
 
 @pytest.fixture
@@ -361,3 +374,108 @@ def test_a_foreign_origin_with_a_valid_subprotocol_token_closes_with_4403(
 
     assert expect_protocol_close(client, protocols, 4403, "https://evil.example") == "nest"
     assert expect_protocol_close(client, protocols, 4403, "tauri://evil") == "nest"
+
+
+def test_exclude_leaves_out_those_types_but_never_a_revoked_device(
+    client: TestClient, ctx: AppContext, secrets: FakeSecretStore
+) -> None:
+    auth = {"Authorization": f"Bearer {local_token(secrets)}"}
+    assert client.portal is not None
+    portal = client.portal
+    excluded = f"{types.SESSION_DELTA},{types.SESSION_MESSAGE},{types.DEVICE_REVOKED}"
+    with client.websocket_connect(f"{WS_URL}/api/events?exclude={excluded}", headers=auth) as ws:
+        portal.call(ctx.bus.publish_ephemeral, types.SESSION_DELTA, {"text": "x"}, "a")
+        message: dict[str, JsonValue] = {"blocks": []}
+        portal.call(ctx.bus.publish, types.SESSION_MESSAGE, message, "a")
+        state = portal.call(ctx.bus.publish, types.SESSION_STATE, {"state": "idle"}, "a")
+        revoked = portal.call(ctx.bus.publish, types.DEVICE_REVOKED, {"device_id": "phone"})
+        received = [ws.receive_json() for _ in range(2)]
+
+    assert received == [e.model_dump(mode="json") for e in (state, revoked)]
+
+
+def test_a_subscribe_message_keeps_only_those_chats_streaming(
+    client: TestClient,
+    ctx: AppContext,
+    secrets: FakeSecretStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """B177.8.2: background chats' text stays home; a chat that comes on screen first
+    gets what it streamed so far, whole, then the rest as it comes."""
+    so_far = {"shown": "Hello so far", "later": "Already written"}
+
+    def streamed(session_id: str) -> list[tuple[str, dict[str, JsonValue]]]:
+        text = so_far.get(session_id, "")
+        thought: list[tuple[str, dict[str, JsonValue]]] = (
+            [(types.SESSION_THINKING_DELTA, {"text": "Weighing it", "replace": True})]
+            if session_id == "shown"
+            else []
+        )
+        return [(types.SESSION_DELTA, {"text": text, "replace": True}), *thought]
+
+    monkeypatch.setattr(ctx.sessions, "streamed", streamed)
+    auth = {"Authorization": f"Bearer {local_token(secrets)}"}
+    assert client.portal is not None
+    portal = client.portal
+
+    def delta(session_id: str, text: str) -> None:
+        portal.call(ctx.bus.publish_ephemeral, types.SESSION_DELTA, {"text": text}, session_id)
+
+    with client.websocket_connect(f"{WS_URL}/api/events", headers=auth) as ws:
+        ws.send_json({"subscribe": ["shown"]})
+        caught_up = ws.receive_json()
+        thought = ws.receive_json()
+        delta("hidden", "never sent")
+        delta("shown", " and more")
+        stored = portal.call(ctx.bus.publish, types.SESSION_STATE, {"state": "idle"}, "hidden")
+        first = [ws.receive_json() for _ in range(2)]
+        ws.send_json({"subscribe": ["shown", "later"]})
+        later = ws.receive_json()
+        delta("later", "!")
+        last = ws.receive_json()
+
+    assert (caught_up["session_id"], caught_up["payload"]) == (
+        "shown",
+        {"text": "Hello so far", "replace": True},
+    )
+    assert (thought["type"], thought["payload"]) == (
+        types.SESSION_THINKING_DELTA,
+        {"text": "Weighing it", "replace": True},
+    )
+    assert [(e["session_id"], e["payload"]) for e in first] == [
+        ("shown", {"text": " and more"}),
+        ("hidden", {"state": "idle"}),
+    ]
+    assert first[1]["id"] == stored.id
+    # Only the newly named chat is caught up; one already shown streams on.
+    assert (later["session_id"], later["payload"]) == (
+        "later",
+        {"text": "Already written", "replace": True},
+    )
+    assert (last["session_id"], last["payload"]) == ("later", {"text": "!"})
+
+
+def test_other_messages_change_nothing(
+    client: TestClient, ctx: AppContext, secrets: FakeSecretStore
+) -> None:
+    auth = {"Authorization": f"Bearer {local_token(secrets)}"}
+    assert client.portal is not None
+    portal = client.portal
+    with client.websocket_connect(f"{WS_URL}/api/events", headers=auth) as ws:
+        for text in ("not json", "[1]", '{"subscribe": "a"}', '{"other": []}'):
+            ws.send_text(text)
+        portal.call(ctx.bus.publish_ephemeral, types.SESSION_DELTA, {"text": "x"}, "a")
+        assert ws.receive_json()["payload"] == {"text": "x"}
+
+
+def test_last_event_names_the_newest_stored_event(
+    client: TestClient, ctx: AppContext, secrets: FakeSecretStore
+) -> None:
+    auth = {"Authorization": f"Bearer {local_token(secrets)}"}
+    assert client.get("/api/events/last").status_code == 401
+    before = client.get("/api/events/last", headers=auth).json()["id"]
+    stored = publish(client, ctx, "stored.event")
+
+    assert client.get("/api/events/last", headers=auth).json() == {"id": stored.id}
+    assert stored.id is not None
+    assert stored.id > before

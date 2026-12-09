@@ -807,7 +807,6 @@ export function stuckSettings(overrides: Partial<StuckSettings> = {}): StuckSett
     waiting_minutes: 15,
     silent_minutes: 10,
     repeated_calls: 4,
-    turn_minutes: 60,
     ...overrides,
   };
 }

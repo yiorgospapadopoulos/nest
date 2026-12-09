@@ -224,6 +224,9 @@ export interface State {
   // Stored events of the chats that were opened, oldest first.
   transcripts: Record<string, NestEvent[]>;
   history: Record<string, HistoryStatus>;
+  // An open chat whose earlier events are not loaded yet (B177.8.2): they are the ones
+  // before this id. Absent once its transcript starts at its first event.
+  older: Record<string, number>;
   // Messages sent while a turn runs that Claude has not read yet, oldest first (B59).
   queued: Record<string, QueuedMessage[]>;
   // Ephemeral side chats by main session id (B177.8).
@@ -294,6 +297,7 @@ export const initialState: State = {
   pixieGroups: {},
   transcripts: {},
   history: {},
+  older: {},
   queued: {},
   sideChats: {},
   sideChatsOpen: {},
@@ -359,7 +363,9 @@ export type Action =
   | { type: "pixieGroups"; groups: Record<string, GroupEntry[]> }
   | { type: "pixieGroup"; id: string; group: GroupEntry[] }
   | { type: "transcriptOpened"; id: string }
-  | { type: "transcriptLoaded"; id: string; events: NestEvent[] }
+  // `older`: the first id of a page that left earlier events out; null when none were.
+  | { type: "transcriptLoaded"; id: string; events: NestEvent[]; older?: number | null }
+  | { type: "olderLoaded"; id: string; events: NestEvent[]; older: number | null }
   | { type: "transcriptClosed"; id: string }
   | { type: "historyFailed"; id: string }
   | { type: "queued"; id: string; queued: QueuedMessage[] }

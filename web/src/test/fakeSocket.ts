@@ -9,6 +9,8 @@ export class FakeSocket implements SocketLike {
   onmessage: ((message: { data: unknown }) => void) | null = null;
   onclose: ((close: { code: number }) => void) | null = null;
   closed = false;
+  // What the app sent, such as which chats it shows (B177.8.2).
+  readonly sent: unknown[] = [];
   readonly url: string;
 
   constructor(url: string) {
@@ -36,6 +38,10 @@ export class FakeSocket implements SocketLike {
 
   drop(code: number): void {
     this.onclose?.({ code });
+  }
+
+  send(data: string): void {
+    this.sent.push(JSON.parse(data));
   }
 
   close(): void {

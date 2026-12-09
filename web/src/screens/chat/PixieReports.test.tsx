@@ -88,7 +88,7 @@ describe("report cards in a pixie's chat (B42)", () => {
     const api = withChat();
     const { push } = await openPixie(api, tester);
     await waitFor(() => {
-      expect(api.sessionEvents).toHaveBeenCalledWith("pc");
+      expect(api.sessionEvents).toHaveBeenCalledWith("pc", { limit: 200, newest: true });
     });
 
     push({ type: "pixie.report", payload: { report: report({ title: "Fresh news" }) } as never });

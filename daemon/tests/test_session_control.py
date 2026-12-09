@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
 
@@ -592,19 +592,19 @@ async def test_one_sessions_failure_does_not_stop_shutdown_of_the_others(
     first = await env.create()
     second = await env.create()
     await until(lambda: len(env.provider.runs) == 2 and all(r.inputs for r in env.provider.runs))
-    expire = env.approvals.expire
+    unsend_all = env.queue.unsend_all
 
-    async def failing(session_id: str, kinds: Sequence[ApprovalKind], reason: str) -> None:
+    async def failing(session_id: str | None = None) -> None:
         if session_id == first.id:
             raise RuntimeError("database is locked")
-        await expire(session_id, kinds, reason)
+        await unsend_all(session_id)
 
-    monkeypatch.setattr(env.approvals, "expire", failing)
+    monkeypatch.setattr(env.queue, "unsend_all", failing)
 
     await env.manager.shutdown()
 
     assert (await env.store.get(second.id)).state is SessionState.INTERRUPTED
-    assert [run.closed for run in env.provider.runs].count(True) == 1
+    assert all(run.closed for run in env.provider.runs)
     assert f"stopping session {first.id} failed" in caplog.text
     assert "database is locked" in caplog.text
 

@@ -129,6 +129,9 @@ class SessionSink:
             self._live.worked = True
         if parent_tool_use_id is None:
             self._live.streamed = ""
+            self._live.thought = ""
+        else:
+            self._live.agents_streamed.pop(parent_tool_use_id, None)
         if self._attachments is not None:
             await self._isolated(
                 "the tool result images",
@@ -161,15 +164,17 @@ class SessionSink:
 
     async def text_delta(self, text: str) -> None:
         await self._isolated("starting a turn", self._turns.agent_active(self._live))
+        # Kept before it goes out, so a client's catch-up never lacks it (B177.8.2).
+        self._live.streamed += text
         await self._isolated(
             "the text event",
             self._bus.publish_ephemeral(types.SESSION_DELTA, {"text": text}, self._session_id),
         )
-        self._live.streamed += text
         await self._relay(types.SESSION_DELTA, {"text": text})
 
     async def thinking(self, active: bool) -> None:
         await self._isolated("starting a turn", self._turns.agent_active(self._live))
+        self._live.thought = ""
         await self._isolated(
             "the thinking event",
             self._bus.publish_ephemeral(
@@ -185,6 +190,13 @@ class SessionSink:
 
     async def _delta(self, event_type: str, text: str, parent_tool_use_id: str | None) -> None:
         await self._isolated("starting a turn", self._turns.agent_active(self._live))
+        # Kept before it goes out, as the reply's text is.
+        if parent_tool_use_id is None:
+            if event_type == types.SESSION_THINKING_DELTA:
+                self._live.thought += text
+        elif event_type == types.SESSION_SUBAGENT_DELTA:
+            streamed = self._live.agents_streamed
+            streamed[parent_tool_use_id] = streamed.get(parent_tool_use_id, "") + text
         payload: dict[str, JsonValue] = {"text": text, "parent_tool_use_id": parent_tool_use_id}
         await self._isolated(
             "the text event",
@@ -202,6 +214,8 @@ class SessionSink:
     async def result(self, info: ResultInfo) -> None:
         self._retry_noted = False
         self._live.streamed = ""
+        self._live.thought = ""
+        self._live.agents_streamed = {}
         end: TurnEnd | None = await isolated_or(
             "how the turn ended", self._session_id, self._turns.how_ended(self._live, info), None
         )

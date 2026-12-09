@@ -89,8 +89,8 @@ export function restartQuestion(
         ? undoes(undoVersion)
         : ""
       : busy === 1
-        ? "1 chat is mid-turn. It will stop and can be resumed."
-        : `${String(busy)} chats are mid-turn. They will stop and can be resumed.`;
+        ? "1 chat is mid-turn. It will stop, then carry on."
+        : `${String(busy)} chats are mid-turn. They will stop, then carry on.`;
   return { title, action, about };
 }
 

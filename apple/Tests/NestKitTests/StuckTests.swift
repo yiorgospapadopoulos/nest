@@ -33,8 +33,8 @@ enum StuckFixture {
 
         let stuck = Fixture.event(EventType.sessionStuck, StuckFixture.flagJSON)
         #expect(stuck.body == .stuck(flag))
-        let unstuck = Fixture.event(EventType.sessionUnstuck, #"{"reason": "long_turn"}"#)
-        #expect(unstuck.body == .unstuck(reason: .longTurn))
+        let unstuck = Fixture.event(EventType.sessionUnstuck, #"{"reason": "silent"}"#)
+        #expect(unstuck.body == .unstuck(reason: .silent))
         let notice = Fixture.event(
             EventType.notify,
             #"{"kind": "stuck", "session_id": "s1", "repo": "todo-ui", "title": "T", "text": "x"}"#)
@@ -43,13 +43,25 @@ enum StuckFixture {
     }
 
     @Test func reasonsHaveLabels() {
-        let reasons: [StuckReason] = [.waiting, .silent, .repeating, .longTurn, .unknown]
+        let reasons: [StuckReason] = [.waiting, .silent, .repeating, .unknown]
         #expect(
             reasons.map(\.label) == [
-                "Waiting too long", "No new output", "Repeating a call", "Very long turn",
-                "Looks stuck",
+                "Waiting too long", "No new output", "Repeating a call", "Looks stuck",
             ])
-        #expect(StuckReason(rawValue: "long_turn") == .longTurn)
+    }
+
+    /// An older daemon still sends the long-turn reason and threshold, both removed (B177.1).
+    @Test func anOlderDaemonsLongTurnStillDecodes() {
+        let flag = Fixture.decode(
+            StuckFlag.self,
+            json: #"{"reason": "long_turn", "since": "2026-10-06T09:00:00Z", "details": "x"}"#)
+        #expect(flag.reason == .unknown)
+        let settings = Fixture.decode(
+            StuckSettings.self,
+            json:
+                #"{"waiting_minutes": 15, "silent_minutes": 10, "repeated_calls": 4, "turn_minutes": 60}"#
+        )
+        #expect(settings == StuckSettings(waitingMinutes: 15, silentMinutes: 10, repeatedCalls: 4))
     }
 
     @Test func theNudgeQuotesTheDetailsInTheSentence() {
@@ -68,15 +80,13 @@ enum StuckFixture {
     }
 
     @Test func thresholdsReadAndWriteTheirSetting() {
-        var settings = StuckSettings(
-            waitingMinutes: 15, silentMinutes: 10, repeatedCalls: 4, turnMinutes: 60)
-        #expect(
-            StuckThreshold.allCases.map { settings[keyPath: $0.keyPath] } == [15, 10, 4, 60])
-        settings[keyPath: StuckThreshold.turn.keyPath] = 90
-        #expect(settings.turnMinutes == 90)
+        var settings = StuckSettings(waitingMinutes: 15, silentMinutes: 10, repeatedCalls: 4)
+        #expect(StuckThreshold.allCases.map { settings[keyPath: $0.keyPath] } == [15, 10, 4])
+        settings[keyPath: StuckThreshold.silent.keyPath] = 30
+        #expect(settings.silentMinutes == 30)
         #expect(
             StuckThreshold.allCases.map(\.title) == [
-                "Waiting on a prompt", "No new output", "Same call repeated", "One turn running",
+                "Waiting on a prompt", "No new output", "Same call repeated",
             ])
     }
 
@@ -84,19 +94,18 @@ enum StuckFixture {
         #expect(StuckThreshold.waiting.choices(including: 15) == [0, 5, 10, 15, 20, 30, 45, 60])
         #expect(StuckThreshold.silent.choices(including: 7) == [0, 5, 7, 10, 15, 20, 30, 45, 60])
         #expect(StuckThreshold.repeated.choices(including: 4) == [0, 3, 4, 5, 6, 8, 10])
-        #expect(StuckThreshold.turn.choices(including: 240).last == 240)
-        #expect(StuckThreshold.turn.choices(including: 60).first == 0)
+        #expect(StuckThreshold.waiting.choices(including: 240).last == 240)
     }
 
     @Test func labelsReadAsDurationsOrCounts() {
-        let turn = StuckThreshold.turn
-        #expect(turn.label(0) == "Off")
-        #expect(turn.label(1) == "1 minute")
-        #expect(turn.label(45) == "45 minutes")
-        #expect(turn.label(60) == "1 hour")
-        #expect(turn.label(61) == "1 hour 1 minute")
-        #expect(turn.label(90) == "1 hour 30 minutes")
-        #expect(turn.label(180) == "3 hours")
+        let waiting = StuckThreshold.waiting
+        #expect(waiting.label(0) == "Off")
+        #expect(waiting.label(1) == "1 minute")
+        #expect(waiting.label(45) == "45 minutes")
+        #expect(waiting.label(60) == "1 hour")
+        #expect(waiting.label(61) == "1 hour 1 minute")
+        #expect(waiting.label(90) == "1 hour 30 minutes")
+        #expect(waiting.label(180) == "3 hours")
         #expect(StuckThreshold.repeated.label(4) == "More than 4 times")
         #expect(StuckThreshold.repeated.label(0) == "Off")
     }

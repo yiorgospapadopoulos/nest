@@ -310,3 +310,163 @@ async def test_latest_id_of_one_type_in_one_session(db: Database, clock: FakeClo
 
 def test_the_pixie_card_event_name() -> None:
     assert types.PIXIE_CARD == "pixie.card"
+
+
+async def test_quick_deltas_arrive_joined_and_before_what_follows(
+    db: Database, clock: FakeClock
+) -> None:
+    """B177.8.2: a burst of tokens is one event per chat and kind, still in order."""
+    bus = EventBus(db, clock, delta_window=60.0)
+    async with aclosing(bus.subscribe()) as events:
+        start = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0)
+        for text in ("Hel", "lo"):
+            await bus.publish_ephemeral(types.SESSION_DELTA, {"text": text}, "a")
+        await bus.publish_ephemeral(types.SESSION_DELTA, {"text": "other"}, "b")
+        await bus.publish_ephemeral(
+            types.SESSION_THINKING_DELTA, {"text": "hm", "parent_tool_use_id": None}, "a"
+        )
+        await bus.publish_ephemeral(types.SESSION_DELTA, {"text": "!"}, "a")
+        # Anything else sends what waits first, so the long window never holds it back.
+        message = await bus.publish(types.SESSION_MESSAGE, {"blocks": []}, "a")
+        received = [await start, *await take(events, 4)]
+
+    assert [(e.type, e.session_id, e.payload.get("text")) for e in received] == [
+        (types.SESSION_DELTA, "a", "Hello"),
+        (types.SESSION_DELTA, "b", "other"),
+        (types.SESSION_THINKING_DELTA, "a", "hm"),
+        (types.SESSION_DELTA, "a", "!"),
+        (types.SESSION_MESSAGE, "a", None),
+    ]
+    assert received[-1] == message
+
+
+async def test_waiting_deltas_go_out_once_their_window_passes(
+    db: Database, clock: FakeClock
+) -> None:
+    bus = EventBus(db, clock, delta_window=0.001)
+    async with aclosing(bus.subscribe()) as events:
+        start = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0)
+        await bus.publish_ephemeral(types.SESSION_DELTA, {"text": "x"}, "a")
+        delta = await asyncio.wait_for(start, 5)
+
+    assert delta.payload == {"text": "x"}
+
+
+async def test_every_subscriber_gets_one_event_serialized_once(
+    db: Database, clock: FakeClock
+) -> None:
+    bus = EventBus(db, clock)
+    streams = [bus.subscribe() for _ in range(3)]
+    waiting = [asyncio.ensure_future(anext(s)) for s in streams]
+    await asyncio.sleep(0)
+    published = await bus.publish("a.b", {"n": 1})
+    received = [await w for w in waiting]
+    for stream in streams:
+        await stream.aclose()
+
+    assert all(event is published for event in received)
+    assert published.wire_json == published.model_dump_json()
+    assert "wire_json" in published.__dict__  # made once, then reused by every socket
+
+
+async def test_a_slow_subscriber_has_its_deltas_joined_instead_of_being_dropped(
+    db: Database, clock: FakeClock
+) -> None:
+    bus = EventBus(db, clock, queue_size=4, delta_window=0)
+    async with aclosing(bus.subscribe()) as events:
+        start = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0)
+        first = await bus.publish("first", {})
+        assert await start == first
+        for n in range(50):
+            await bus.publish_ephemeral(types.SESSION_DELTA, {"text": str(n % 10)}, "a")
+        stored = await bus.publish(types.SESSION_MESSAGE, {"blocks": []}, "a")
+        received: list[Event] = []
+        while not received or received[-1] != stored:
+            received.append(await anext(events))
+
+    *deltas, last = received
+    assert len(deltas) <= 4
+    assert "".join(str(d.payload["text"]) for d in deltas) == "0123456789" * 5
+    assert last == stored
+    assert bus.subscriber_count == 0  # closed by the test, not dropped
+
+
+async def test_a_slow_subscriber_that_missed_text_gets_it_whole_after(
+    db: Database, clock: FakeClock
+) -> None:
+    """B177.8.2: deltas left out to make room never leave a hole in the streamed text."""
+    bus = EventBus(db, clock, queue_size=10, delta_window=0)
+    so_far = ""
+
+    def catch_up(session_id: str) -> list[Event]:
+        payload: dict[str, JsonValue] = {"text": so_far, "replace": True}
+        return [
+            Event(
+                id=None,
+                type=types.SESSION_DELTA,
+                ts=clock.now(),
+                session_id=session_id,
+                payload=payload,
+            )
+        ]
+
+    async with aclosing(bus.subscribe(catch_up=catch_up)) as events:
+        start = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0)
+        await bus.publish("first", {})
+        await start
+        for n in range(6):
+            so_far += str(n)
+            await bus.publish_ephemeral(types.SESSION_DELTA, {"text": str(n)}, "a")
+            await bus.publish(types.SESSION_NOTICE, {}, "a")
+        last = await bus.publish("last", {})
+        received: list[Event] = []
+        while not received or received[-1] != last:
+            received.append(await anext(events))
+
+    shown = ""
+    for event in received:
+        if event.type == types.SESSION_DELTA:
+            text = str(event.payload["text"])
+            shown = text if event.payload.get("replace") is True else shown + text
+    assert shown == "012345"
+    assert any(e.payload.get("replace") is True for e in received)
+
+
+async def test_a_slow_subscriber_full_of_stored_events_still_overflows(
+    db: Database, clock: FakeClock
+) -> None:
+    bus = EventBus(db, clock, queue_size=3, delta_window=0)
+    async with aclosing(bus.subscribe()) as events:
+        start = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0)
+        await bus.publish("first", {})
+        await start
+        for _ in range(5):
+            await bus.publish(types.SESSION_STATE, {}, "a")
+        with pytest.raises(SubscriptionOverflowError):
+            await take(events, 4)
+
+
+async def test_events_a_subscriber_does_not_accept_never_fill_its_queue(
+    db: Database, clock: FakeClock
+) -> None:
+    bus = EventBus(db, clock, queue_size=2, delta_window=0)
+    stored_before = await bus.publish("skipped.stored", {})
+    wanted = await bus.publish("wanted", {})
+
+    def accepts(event: Event) -> bool:
+        return event.type == "wanted"
+
+    async with aclosing(bus.subscribe(0, accepts)) as events:
+        assert await anext(events) == wanted
+        waiting = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0)
+        for _ in range(10):
+            await bus.publish_ephemeral("skipped", {})
+        last = await bus.publish("wanted", {})
+        assert await waiting == last
+    assert stored_before.id is not None

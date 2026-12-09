@@ -599,13 +599,18 @@ import Testing
                 == LimitSettings(canPush: true, maxSpawnedChats: 0))
     }
 
-    @Test func limitsFromAnOlderDaemonStartSevenChats() throws {
+    @Test func limitsFromAnOlderDaemonStartSevenChatsAndKeepTheComputerAwake() throws {
         let old = Fixture.decode(LimitSettings.self, json: #"{"can_push": true}"#)
-        #expect(old == LimitSettings(canPush: true, maxSpawnedChats: 7))
+        #expect(old == LimitSettings(canPush: true, maxSpawnedChats: 7, keepAwake: true))
         let new = Fixture.decode(
             LimitSettings.self, json: #"{"can_push": false, "max_spawned_chats": 2}"#)
         #expect(new.maxSpawnedChats == 2)
         #expect(Fixture.json(new).contains(#""max_spawned_chats":2"#))
+        let asleep = Fixture.decode(
+            LimitSettings.self,
+            json: #"{"can_push": false, "max_spawned_chats": 2, "keep_awake": false}"#)
+        #expect(!asleep.keepAwake)
+        #expect(Fixture.json(asleep).contains(#""keep_awake":false"#))
     }
 
     @Test func thePixieReportLevelSavesTheWholeRulesAndRestoresARefusal() async throws {

@@ -1,6 +1,9 @@
 import { createContext, use } from "react";
 import type { Session } from "../../api/types.ts";
 import type { Stopper } from "../../screens/chat/useStopTask.ts";
+import { StoreContext } from "../../store/context.ts";
+import type { State } from "../../store/state.ts";
+import type { FolderData } from "../shell/frame/terminal.ts";
 
 /** What a row leaves to the Mac app around it, in a pane there (B124). */
 export interface RowsHost {
@@ -60,4 +63,47 @@ export const RowsContext = createContext<ChatRows>(NONE);
 
 export function useRows(): ChatRows {
   return use(RowsContext);
+}
+
+/**
+ * What rows show from the rest of the app, given by a transcript so its rows draw again only
+ * when this changes, not on every event of every chat (B177.8.2). Without it, from the store.
+ */
+export interface RowsData {
+  pixies: State["pixies"];
+  teams: State["teams"];
+  pixieGroups: State["pixieGroups"];
+  // Read when a command runs, never while drawing.
+  folders: () => FolderData;
+  toast: (text: string) => void;
+}
+
+export const RowsDataContext = createContext<RowsData | null>(null);
+
+export function useRowsData(): RowsData {
+  const given = use(RowsDataContext);
+  if (given !== null) return given;
+  const store = use(StoreContext);
+  if (store === null) throw new Error("rows need a StoreProvider");
+  const { state, actions } = store;
+  return {
+    pixies: state.pixies,
+    teams: state.teams,
+    pixieGroups: state.pixieGroups,
+    folders: () => ({
+      sessions: state.sessions,
+      claudeChats: state.claudeChats,
+      repos: state.repos,
+    }),
+    toast: (text) => {
+      actions.toast(text, "error");
+    },
+  };
+}
+
+/** Subagents' streaming text apart from the rest, as it changes every frame (B177.8.2). */
+export const AgentLiveContext = createContext<Readonly<Record<string, string>> | null>(null);
+
+export function useAgentLive(): Readonly<Record<string, string>> {
+  return use(AgentLiveContext) ?? use(RowsContext).agentLive;
 }

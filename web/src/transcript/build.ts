@@ -143,6 +143,8 @@ export interface PixieResultItem {
 
 /** The title of the line that says a called pixie stopped for the user's decision (B133). */
 export const WAITING_TITLE = "Waiting on you";
+/** Nest's message that lets a chat go on after a restart cut it off (B177.1). */
+export const RESTART_TITLE = "Resumed after a restart";
 
 /** Something Autopilot settled for the user, where it happened (B120). */
 export interface DecisionItem {
@@ -521,6 +523,7 @@ function userItems(key: string, p: JsonObject): TranscriptItem[] {
   if (p.origin === "report_back") return [{ kind: "report", key, text: reportLines(text) }];
   // What Nest sends to go on after a usage limit reset (B78).
   if (p.origin === "limit_resume") return [{ kind: "report", key, title: "Nest", text }];
+  if (p.origin === "restart_resume") return [{ kind: "report", key, title: RESTART_TITLE, text }];
   // What Autopilot sends to keep the chat going (B120).
   if (p.origin === "autopilot") return [{ kind: "report", key, title: "Autopilot", text }];
   // Its first line names the habit and the report; the report card shows the details.

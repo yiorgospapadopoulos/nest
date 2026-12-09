@@ -29,7 +29,7 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
     static let repoJSON = Fixture.json(Fixture.repos[0])
     static let updatesJSON = Fixture.json(EngineUpdates())
     static let stuckJSON = """
-        {"waiting_minutes": 15, "silent_minutes": 0, "repeated_calls": 4, "turn_minutes": 60}
+        {"waiting_minutes": 15, "silent_minutes": 0, "repeated_calls": 4}
         """
     static let runStatusJSON = """
         {"available": true, "command": "npm run dev", "folder": "/repo", "block": null,
@@ -253,13 +253,11 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
         },
         RouteCase(
             "PUT", "/api/stuck/settings",
-            body:
-                #"{"repeated_calls":4,"silent_minutes":0,"turn_minutes":60,"waiting_minutes":15}"#,
+            body: #"{"repeated_calls":4,"silent_minutes":0,"waiting_minutes":15}"#,
             response: stuckJSON
         ) {
             _ = try await $0.updateStuckSettings(
-                StuckSettings(
-                    waitingMinutes: 15, silentMinutes: 0, repeatedCalls: 4, turnMinutes: 60))
+                StuckSettings(waitingMinutes: 15, silentMinutes: 0, repeatedCalls: 4))
         },
         RouteCase("POST", "/api/sessions/s1/interrupt", response: "") {
             try await $0.interrupt("s1")
@@ -621,7 +619,8 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
             #expect(settings.canPush)
         },
         RouteCase(
-            "PUT", "/api/limits/settings", body: #"{"can_push":true,"max_spawned_chats":7}"#,
+            "PUT", "/api/limits/settings",
+            body: #"{"can_push":true,"keep_awake":true,"max_spawned_chats":7}"#,
             response: #"{"can_push": true}"#
         ) { _ = try await $0.updateLimitSettings(LimitSettings(canPush: true)) },
         RouteCase(

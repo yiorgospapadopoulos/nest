@@ -8,7 +8,8 @@ while the Claude usage is high (`[pixies] habit_usage_percent`) or all habits ar
 (`[pixies] habits_paused`, D104), is recorded as skipped instead; Run now always runs.
 
 A run is a fresh session of the pixie, never resumed, marked with the run; it ends with its
-first turn. Runs left running by a daemon that stopped count as failed.
+first turn. A run left running by a daemon that stopped goes on when its chat carries on
+by itself, with its minutes counted again from the new start; the others count as failed.
 """
 
 import asyncio
@@ -155,10 +156,31 @@ class HabitScheduler:
         self._wake.set()
 
     async def recover(self) -> None:
-        """Runs a stopped daemon left running have failed; queued ones stay queued."""
+        """A run a stopped daemon left running goes on when its chat carries on by itself,
+        or goes on under Autopilot (B177.1); the others have failed. Queued ones stay
+        queued.
+        """
         for run_id, session_id in await self._store.running():
+            if self._current is None and await self._goes_on(session_id):
+                run = await self._store.run(run_id)
+                if run is not None:
+                    habit = await self._store.get(run.habit_id)
+                    # The time the daemon was down does not count against the run.
+                    self._current = _Current(
+                        run_id, habit.id, session_id, self._clock.now(), habit.max_minutes
+                    )
+                    continue
             await self._record(run_id, "failed", RESTARTED_REASON)
             await self._close(session_id)
+
+    async def _goes_on(self, session_id: str) -> bool:
+        try:
+            session = await self._sessions.get(session_id)
+        except SessionNotFoundError:
+            return False
+        if session.autopilot is not None:
+            return session.state is not SessionState.CLOSED
+        return self._sessions.carry_on.carried_on(session_id)
 
     async def tick(self) -> None:
         async with self._lock:
@@ -244,7 +266,8 @@ class HabitScheduler:
             await self._end(current, "timed_out", f"ran past {current.max_minutes} minutes")
             return
         waiting = [
-            approval.created_at
+            # A card shown again after a restart waits from the run's new start.
+            max(approval.created_at, current.started_at)
             for approval in await self._approvals.list_approvals(ApprovalStatus.PENDING)
             if approval.session_id == current.session_id
         ]

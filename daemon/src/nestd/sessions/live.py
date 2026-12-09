@@ -86,6 +86,10 @@ class LiveSession:
     # The agent's text streamed since its last message, kept when Nest has to end a
     # stopped turn the engine never ended.
     streamed: str = ""
+    # The main agent's thinking and each subagent's text (by its tool call) streamed so
+    # far, so a screen that starts showing the chat gets them whole (B177.8.2).
+    thought: str = ""
+    agents_streamed: dict[str, str] = field(default_factory=dict[str, str])
     interrupted: bool = False
     # The turn was interrupted to deliver a queued message (a nudge) right after it.
     resume_queue: bool = False
@@ -210,6 +214,8 @@ class LiveSession:
         self.turn_active = False
         self.turn_started = None
         self.streamed = ""
+        self.thought = ""
+        self.agents_streamed = {}
         self.interrupted = False
         self.resume_queue = False
         self.engine_next = False

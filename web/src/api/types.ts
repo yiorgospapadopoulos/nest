@@ -102,11 +102,11 @@ export interface PrGuide {
   written_at: string | null;
 }
 
-export type StuckReason = "waiting" | "silent" | "repeating" | "long_turn";
+export type StuckReason = "waiting" | "silent" | "repeating";
 
 /** Why a running chat looks stuck (D036). */
 export interface StuckFlag {
-  // waiting: on a prompt; silent: no output; repeating: the same tool call; long_turn.
+  // waiting: on a prompt; silent: no output; repeating: the same tool call.
   reason: StuckReason;
   // When the condition began.
   since: string;
@@ -1573,7 +1573,6 @@ export interface StuckSettings {
   waiting_minutes: number;
   silent_minutes: number;
   repeated_calls: number;
-  turn_minutes: number;
 }
 
 /** What Nest lets agents do on their own (`/api/limits/settings`, D160). */
@@ -1581,6 +1580,8 @@ export interface LimitSettings {
   can_push: boolean;
   // How many chats one chat may have working at once; 0: chats cannot start chats.
   max_spawned_chats: number;
+  // Whether the computer stays awake while any chat works; a closed laptop still sleeps.
+  keep_awake: boolean;
 }
 
 /** Whether chats may see and use apps (`/api/computer/settings`, B150). */
@@ -2459,7 +2460,9 @@ export type NoticeKind =
   | "worktree_failed"
   // A pixie a chat called shows a short line, or that it waits for the user (B133).
   | "pixie_update"
-  | "pixie_waiting";
+  | "pixie_waiting"
+  // A chat cut off by a restart waits for the user; `text` says why (B177.1).
+  | "carry_on";
 
 /** `GET /api/setup`: whether the guide shows (B130). */
 export interface SetupState {

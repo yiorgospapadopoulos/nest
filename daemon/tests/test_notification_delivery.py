@@ -9,7 +9,7 @@ from pydantic import JsonValue
 from nestd.config.models import NotificationKinds, NotificationSettings, NtfySettings, QuietHours
 from nestd.errors import ConflictError
 from nestd.events import types
-from nestd.events.bus import EventBus, SubscriptionOverflowError
+from nestd.events.bus import CatchUp, EventBus, EventFilter, Subscription, SubscriptionOverflowError
 from nestd.events.models import Event
 from nestd.notifications.delivery import NotificationDelivery
 from nestd.notifications.messages import TEST_NOTICE, usage_warning_notice
@@ -42,11 +42,17 @@ class FlakyBus(EventBus):
         super().__init__(db, clock)
         self.afters: list[int | None] = []
 
-    async def subscribe(self, after_id: int | None = None) -> AsyncGenerator[Event]:
+    async def subscribe(
+        self,
+        after_id: int | None = None,
+        accepts: EventFilter | None = None,
+        joined: Callable[[Subscription], None] | None = None,
+        catch_up: CatchUp | None = None,
+    ) -> AsyncGenerator[Event]:
         self.afters.append(after_id)
         if len(self.afters) == 1:
             raise SubscriptionOverflowError("fell behind")
-        async for event in super().subscribe(after_id):
+        async for event in super().subscribe(after_id, accepts, joined, catch_up):
             yield event
 
 

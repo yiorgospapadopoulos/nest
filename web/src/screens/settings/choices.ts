@@ -11,5 +11,8 @@ export const STARTED_CHATS_TITLE = "Chats a chat can start";
 export const STARTED_CHATS_HELP =
   "How many chats one chat can have working at once. Off stops chats from starting chats.";
 
+// Whether the computer stays awake while any chat works (B177.1).
+export const KEEP_AWAKE_TITLE = "Keep the computer awake while chats work";
+
 /** "Off", or the number. */
 export const startedChatsLabel = (count: number): string => (count === 0 ? "Off" : String(count));

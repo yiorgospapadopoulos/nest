@@ -2,7 +2,7 @@
 // rows it switches to): the user's accent bubble with its actions on hover, the reply as
 // text with Copy on hover, quiet lines for thinking, tools, hooks and notes that open in
 // place, pixie calls, and the approvals answered where they ask.
-import { use, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, use, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { GroupEntry, Pixie, PixieTeam, TeamMember } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 import { senderChat } from "../../store/selectors.ts";
@@ -25,7 +25,7 @@ import type {
   ToolItem,
   TranscriptItem,
 } from "../../transcript/build.ts";
-import { WAITING_TITLE } from "../../transcript/build.ts";
+import { RESTART_TITLE, WAITING_TITLE } from "../../transcript/build.ts";
 import type { EditDiff } from "../../transcript/edits.ts";
 import type { GitHubPart } from "../../transcript/github.ts";
 import { mentionLabels, mentionParts } from "../../transcript/mentions.ts";
@@ -47,7 +47,7 @@ import { Disclosure, Glyph, type GlyphName } from "./glyphs.tsx";
 import { useImage } from "./images.ts";
 import { PixieCard } from "./PixieCards.tsx";
 import { collapsedOutput, diffHunks, latestLine } from "./rowText.ts";
-import { useRows, type MessageActions } from "./rowsContext.ts";
+import { useAgentLive, useRows, useRowsData, type MessageActions } from "./rowsContext.ts";
 import { segments } from "./segments.ts";
 import { ImageSheet, Sent } from "./ImageSheet.tsx";
 import "./chat.css";
@@ -74,7 +74,8 @@ function toolName(name: string): string {
 }
 
 /** One transcript item; the event key (`data-ev`) lets a search hit find it. */
-export function TranscriptRow({ item }: { item: TranscriptItem }) {
+/** One item's row; drawn again only when its item or what the rows share changes. */
+export const TranscriptRow = memo(function TranscriptRow({ item }: { item: TranscriptItem }) {
   const ev = item.key.replace(/\..*$/, "");
   switch (item.kind) {
     case "user":
@@ -145,7 +146,7 @@ export function TranscriptRow({ item }: { item: TranscriptItem }) {
     case "card":
       return <PixieCard item={item} ev={ev} />;
   }
-}
+});
 
 /** A quiet centred line: a note, a failure, a resolved approval. */
 export function SystemLine({ text, ev }: { text: string; ev?: string }) {
@@ -206,8 +207,8 @@ function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) 
 
 /** "from Scout" with its mascot, above a message the pixie sent. */
 function FromPixie({ id }: { id: string }) {
-  const { state } = useStore();
-  const pixie = state.pixies[id];
+  const { pixies } = useRowsData();
+  const pixie = pixies[id];
   return (
     <div className="dc-from">
       {pixie !== undefined && <Sprite mascot={pixie.mascot} color={pixie.color} size={11} />}
@@ -235,12 +236,9 @@ interface BubbleProps {
 
 /** The solid accent bubble (B80), its mentions named in colour, with its actions on hover. */
 function UserBubble({ text, attachments, github, event }: BubbleProps) {
-  const { state } = useStore();
+  const { pixies, teams } = useRowsData();
   const rows = useRows();
-  const labels = useMemo(
-    () => mentionLabels(state.pixies, state.teams),
-    [state.pixies, state.teams],
-  );
+  const labels = useMemo(() => mentionLabels(pixies, teams), [pixies, teams]);
   const actions =
     event === null || Number.isNaN(event) ? null : (rows.messageActions?.(event) ?? null);
   const hasText = text !== "" || github !== undefined;
@@ -357,7 +355,7 @@ export function AssistantText({ text, copyable = true }: { text: string; copyabl
 
 /** A shell command from a reply in mono, with Copy and, for one line, Run in terminal. */
 function CommandBlock({ command }: { command: string }) {
-  const { state, actions } = useStore();
+  const { folders, toast } = useRowsData();
   const { terminalPane, host } = useRows();
   const shell = use(ShellContext);
   // A command of several lines would run line by line; Copy still offers it.
@@ -377,15 +375,7 @@ function CommandBlock({ command }: { command: string }) {
               return;
             }
             if (shell === null || terminalPane === null) return;
-            runInTerminal(
-              shell,
-              { sessions: state.sessions, claudeChats: state.claudeChats, repos: state.repos },
-              command,
-              terminalPane,
-              (text) => {
-                actions.toast(text, "error");
-              },
-            );
+            runInTerminal(shell, folders(), command, terminalPane, toast);
           }}
         >
           <Glyph name="terminal" size={11} />
@@ -472,7 +462,8 @@ function ToolGroupRow({
  * an agent call to what its subagent did and is doing. An edit shows its diff.
  */
 function ToolRow({ item, ev }: { item: ToolItem; ev: string }) {
-  const { chat, agentLive, running, stopper } = useRows();
+  const { chat, running, stopper } = useRows();
+  const agentLive = useAgentLive();
   const [open, toggle] = useOpen(chat, item.key);
   const kind = toolKind(item.name);
   const agent = kind === "agent";
@@ -717,7 +708,7 @@ function NoteRow({ title, text, ev }: { title: string | undefined; text: string;
   const habit = title === "Habit report";
   const autopilot = title === "Autopilot";
   const glyph = habit ? "bell" : autopilot ? "infinity" : "playCircle";
-  const heading = habit || autopilot ? title : "Resumed after the limit";
+  const heading = habit || autopilot || title === RESTART_TITLE ? title : "Resumed after the limit";
   return (
     <div className="dc-note" data-ev={ev}>
       <Glyph name={glyph} size={10} />
@@ -742,9 +733,9 @@ const RESULT_GLYPHS: Record<PixieResultItem["status"], GlyphName> = {
 
 /** "@tester finished": a background pixie call's end (B112), opening its work. */
 function PixieResultRow({ item, ev }: { item: PixieResultItem; ev: string }) {
-  const { state } = useStore();
+  const { pixies } = useRowsData();
   const { openPixieWork } = useRows();
-  const slug = state.pixies[item.pixieId]?.slug;
+  const slug = pixies[item.pixieId]?.slug;
   const text = `${slug === undefined ? "A pixie" : `@${slug}`} ${RESULT_WORDS[item.status]}`;
   const body = (
     <>
@@ -801,12 +792,13 @@ function teamFaces(
  * team leader's call is the team's (B70): its grid and name open the team's work.
  */
 function PixieCallRow({ item, ev }: { item: PixieCallItem; ev: string }) {
-  const { state } = useStore();
-  const { chat, running, agentLive, openPixie, openTeamWork } = useRows();
+  const { pixies, teams, pixieGroups } = useRowsData();
+  const { chat, running, openPixie, openTeamWork } = useRows();
+  const agentLive = useAgentLive();
   const [open, toggle] = useOpen(chat, item.key);
   const { pixie, call, steps } = item;
   const busy = call.result === null || running.has(call.id);
-  const team = openTeamWork === null ? null : teamOf(state.teams, pixie);
+  const team = openTeamWork === null ? null : teamOf(teams, pixie);
   const name = team?.name ?? pixie.name;
   const live = agentLive[call.id] ?? "";
   const preview = open ? null : latestLine(live);
@@ -836,8 +828,8 @@ function PixieCallRow({ item, ev }: { item: PixieCallItem; ev: string }) {
           ) : (
             <>
               <TeamFace
-                members={teamFaces(team, state.pixies, state.pixieGroups[chat], busy)}
-                pixies={state.pixies}
+                members={teamFaces(team, pixies, pixieGroups[chat], busy)}
+                pixies={pixies}
                 className="dc-team"
                 size={6}
               />

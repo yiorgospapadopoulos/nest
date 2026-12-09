@@ -354,8 +354,15 @@ class StuckSettings(_Strict):
     silent_minutes: int = Field(default=10, ge=0, le=1440)
     # The same tool call (same tool, same input) made more than this many times in a row.
     repeated_calls: int = Field(default=4, ge=0, le=1000)
-    # One turn running for this many minutes.
-    turn_minutes: int = Field(default=60, ge=0, le=1440)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ignore_turn_minutes(cls, data: object) -> object:
+        """`turn_minutes`, removed in B177.1, from an older settings.toml or client."""
+        if not isinstance(data, dict):
+            return data
+        items = cast("dict[str, object]", data).items()
+        return {key: value for key, value in items if key != "turn_minutes"}
 
 
 class LimitSettings(_Strict):
@@ -366,6 +373,9 @@ class LimitSettings(_Strict):
     # How many chats one chat may have working at once with its start_chat tool; 0: none
     # (B177.8.1).
     max_spawned_chats: int = Field(default=7, ge=0, le=20)
+    # Whether the computer stays awake while any chat works; Autopilot holds it either way
+    # (B177.1). A closed laptop still sleeps.
+    keep_awake: bool = True
 
 
 class ComputerUseSettings(_Strict):

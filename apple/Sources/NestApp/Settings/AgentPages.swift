@@ -186,6 +186,7 @@ private struct NewChatsSection: View {
                 ) { mode in change { try await agents.setDefaultMode(mode) } }
             }
             SpawnedChatsRow()
+            KeepAwakeRow()
         }
     }
 
@@ -228,6 +229,25 @@ private struct SpawnedChatsRow: View {
             )
             .labelsHidden()
             .controlSize(.small)
+        }
+        .disabled(store.settings == nil)
+        .task { try? await store.load() }
+    }
+}
+
+/// Whether the computer stays awake while any chat works (B177.1).
+private struct KeepAwakeRow: View {
+    @Environment(Shell.self) private var shell
+
+    var body: some View {
+        let store = shell.model.limitSettings
+        SettingsRow(label: "Keep the computer awake while chats work") {
+            Switch(isOn: store.settings?.keepAwake ?? true) {
+                shell.settingsChange("Could not change the setting") {
+                    try await store.update { $0.keepAwake.toggle() }
+                }
+            }
+            .accessibilityLabel("Keep the computer awake while chats work")
         }
         .disabled(store.settings == nil)
         .task { try? await store.load() }

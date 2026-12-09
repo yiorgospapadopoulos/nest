@@ -111,23 +111,30 @@ public struct LimitSettings: Codable, Sendable, Hashable {
     /// How many chats one chat may have working at once; 0 stops chats starting chats
     /// (B177.8.1).
     public var maxSpawnedChats: Int
+    /// Whether the computer stays awake while any chat works; a closed laptop still sleeps
+    /// (B177.1).
+    public var keepAwake: Bool
 
-    public init(canPush: Bool = false, maxSpawnedChats: Int = 7) {
+    public init(canPush: Bool = false, maxSpawnedChats: Int = 7, keepAwake: Bool = true) {
         self.canPush = canPush
         self.maxSpawnedChats = maxSpawnedChats
+        self.keepAwake = keepAwake
     }
 
     enum CodingKeys: String, CodingKey {
         case canPush = "can_push"
         case maxSpawnedChats = "max_spawned_chats"
+        case keepAwake = "keep_awake"
     }
 
-    /// Daemons before B177.8.1 send no `max_spawned_chats`.
+    /// Daemons before B177.8.1 send no `max_spawned_chats`, and before B177.1 no
+    /// `keep_awake`.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         canPush = try container.decode(Bool.self, forKey: .canPush)
         maxSpawnedChats =
             try container.decodeIfPresent(Int.self, forKey: .maxSpawnedChats) ?? 7
+        keepAwake = try container.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? true
     }
 }
 

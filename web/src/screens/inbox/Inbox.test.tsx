@@ -1461,6 +1461,12 @@ describe("stuck cards", () => {
       session_id: "s1",
       payload: { reason: "long_turn", since: "2026-10-06T09:00:00Z" },
     });
+    expect(screen.getByText("Nothing needs you.")).toBeInTheDocument();
+    push({
+      type: "session.stuck",
+      session_id: "s1",
+      payload: { reason: "silent", since: "2026-10-06T09:00:00Z" },
+    });
 
     expect(card(/Stuck/)).toBeInTheDocument();
   });

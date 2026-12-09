@@ -11,7 +11,7 @@ from uuid import uuid4
 from pydantic import BaseModel
 
 from nestd.clock import Clock
-from nestd.events.types import SESSION_MESSAGE
+from nestd.events.types import SESSION_MESSAGE, SESSION_STATE, SESSION_USER_MESSAGE
 from nestd.providers.base import FILE_EDIT_TOOLS
 from nestd.prs.models import PrReview, PrStatus
 from nestd.sessions.errors import SessionNotFoundError
@@ -828,6 +828,34 @@ class SessionStore:
             (SessionState.INTERRUPTED, self._clock.now().isoformat(), *IN_FLIGHT),
         )
         return [row["id"] for row in rows]
+
+    async def last_event_at(self, session_id: str) -> datetime | None:
+        """When the session's latest stored event happened: where a hard kill cut it off."""
+        row = await self._db.fetch_one(
+            "SELECT MAX(ts) AS ts FROM events WHERE session_id = ?", (session_id,)
+        )
+        return None if row is None or row["ts"] is None else datetime.fromisoformat(row["ts"])
+
+    async def restart_resumes(self, session_id: str) -> int:
+        """How many times in a row the chat carried on by itself after a restart: the
+        messages Nest sent for it since its last turn ended normally or the user wrote
+        (B177.1).
+        """
+        row = await self._db.fetch_one(
+            "SELECT COUNT(*) AS n FROM events WHERE session_id = ? AND type = ?"
+            " AND json_extract(payload, '$.origin') = 'restart_resume'"
+            " AND id > (SELECT COALESCE(MAX(id), 0) FROM events WHERE session_id = ? AND"
+            " ((type = ? AND json_extract(payload, '$.state') = 'idle')"
+            " OR (type = ? AND json_extract(payload, '$.origin') IS NULL)))",
+            (
+                session_id,
+                SESSION_USER_MESSAGE,
+                session_id,
+                SESSION_STATE,
+                SESSION_USER_MESSAGE,
+            ),
+        )
+        return 0 if row is None else int(row["n"])
 
 
 def _at(target: Path, paths: list[str]) -> list[bool]:

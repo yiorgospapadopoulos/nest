@@ -25,6 +25,7 @@ import {
   sandboxDefaultLabel,
 } from "../../../screens/chat/options.ts";
 import {
+  KEEP_AWAKE_TITLE,
   STARTED_CHATS_CHOICES,
   STARTED_CHATS_HELP,
   STARTED_CHATS_TITLE,
@@ -36,7 +37,7 @@ import type { MenuEntry } from "../../ui/menuItems.ts";
 import { choiceItems } from "../parts1/choices.ts";
 import { Dropdown } from "../rows.tsx";
 import { STUCK_THRESHOLDS, stuckChoices, stuckLabel } from "../parts1/words.ts";
-import { SettingsRow, SettingsSection } from "../rows.tsx";
+import { SettingsRow, SettingsSection, SwitchRow } from "../rows.tsx";
 import { WorktreesSection } from "./WorktreesSection.tsx";
 
 const MODES: { value: SessionMode; label: string }[] = [
@@ -214,6 +215,7 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
         />
       </SettingsRow>
       <StartedChatsRow limits={state.settings.limits} />
+      <KeepAwakeRow limits={state.settings.limits} />
     </SettingsSection>
   );
 }
@@ -243,6 +245,21 @@ function StartedChatsRow({ limits }: { limits: LimitSettings | null }) {
         }
       />
     </SettingsRow>
+  );
+}
+
+/** Whether the computer stays awake while any chat works (B177.1). */
+function KeepAwakeRow({ limits }: { limits: LimitSettings | null }) {
+  const { actions } = useStore();
+  return (
+    <SwitchRow
+      label={KEEP_AWAKE_TITLE}
+      on={limits?.keep_awake ?? true}
+      disabled={limits === null}
+      onChange={(keep_awake) => {
+        if (limits !== null) void actions.saveSection("limits", { ...limits, keep_awake }, limits);
+      }}
+    />
   );
 }
 

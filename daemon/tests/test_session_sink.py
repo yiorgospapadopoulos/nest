@@ -256,6 +256,43 @@ async def test_thinking_and_subagent_text_stream_live_and_are_never_stored(
     assert await bus.session_events(session.id) == []
 
 
+async def test_what_streamed_so_far_is_kept_until_its_message(
+    db: Database, clock: FakeClock, bus: EventBus
+) -> None:
+    """B177.8.2: a screen that starts showing the chat is given this, so it must match
+    what a screen that watched all along shows."""
+    store = SessionStore(db, clock)
+    session = await store.create(new_session())
+    live = LiveSession(session.id)
+    sink = SessionSink(live, bus, store, RecordingTurns(), RecordingHooks(), None)
+
+    await sink.thinking(True)
+    await sink.thinking_delta("Let me ", None)
+    await sink.thinking_delta("see", None)
+    await sink.thinking_delta("not shown", "toolu_1")
+    await sink.subagent_delta("Found ", "toolu_1")
+    await sink.subagent_delta("it", "toolu_1")
+    await sink.subagent_delta("Other", "toolu_2")
+    await sink.text_delta("Hello")
+    assert (live.streamed, live.thought, live.agents_streamed) == (
+        "Hello",
+        "Let me see",
+        {"toolu_1": "Found it", "toolu_2": "Other"},
+    )
+
+    await sink.message([TextBlock(text="Found it")], "toolu_1")
+    assert live.agents_streamed == {"toolu_2": "Other"}
+    await sink.thinking(True)
+    assert live.thought == ""
+    await sink.thinking_delta("Again", None)
+    await sink.message([TextBlock(text="Hello")], None)
+    assert (live.streamed, live.thought) == ("", "")
+    await sink.subagent_delta("More", "toolu_3")
+    done = ResultInfo(is_error=False, subtype="success", duration_ms=5, num_turns=1, errors=[])
+    await sink.result(done)
+    assert live.agents_streamed == {}
+
+
 HOOK = HookOutput(
     hook_id="h1",
     hook_name="PostToolUse:Edit",

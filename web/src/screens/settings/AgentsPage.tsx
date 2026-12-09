@@ -29,12 +29,13 @@ import {
   SANDBOX_TITLE,
 } from "../chat/options.ts";
 import {
+  KEEP_AWAKE_TITLE,
   STARTED_CHATS_CHOICES,
   STARTED_CHATS_TITLE,
   startedChatsLabel,
   withCurrent,
 } from "./choices.ts";
-import { Loading, Section, SegRow, SelectRow, type Choice } from "./rows.tsx";
+import { Loading, Section, SegRow, SelectRow, SwitchRow, type Choice } from "./rows.tsx";
 import { StuckChats } from "./StuckChats.tsx";
 import { WorktreeDefaults } from "./WorktreeDefaults.tsx";
 
@@ -220,6 +221,7 @@ function Choices({ defaults }: { defaults: AgentDefaults }) {
         }}
       />
       <StartedChatsRow />
+      <KeepAwakeRow />
     </Section>
   );
 }
@@ -241,6 +243,24 @@ function StartedChatsRow() {
       onChange={(count) => {
         if (limits !== null) {
           void actions.saveSection("limits", { ...limits, max_spawned_chats: count }, limits);
+        }
+      }}
+    />
+  );
+}
+
+/** Whether the computer stays awake while any chat works (B177.1). */
+function KeepAwakeRow() {
+  const { state, actions } = useStore();
+  const limits = state.settings.limits;
+  return (
+    <SwitchRow
+      label={KEEP_AWAKE_TITLE}
+      on={limits?.keep_awake ?? true}
+      disabled={limits === null}
+      onToggle={() => {
+        if (limits !== null) {
+          void actions.saveSection("limits", { ...limits, keep_awake: !limits.keep_awake }, limits);
         }
       }}
     />

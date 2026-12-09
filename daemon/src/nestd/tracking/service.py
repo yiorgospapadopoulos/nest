@@ -28,11 +28,19 @@ class Tracking:
     def __init__(self, bus: EventBus) -> None:
         self._bus = bus
         self._trackers: dict[str, SessionTracker] = {}
-        # Serializes catching up, so no event is applied twice.
-        self._lock = asyncio.Lock()
+        # One lock per session serializes its catching up, so no event is applied twice,
+        # while one chat's first replay never holds up another's live updates (B177.8.3).
+        # A lock outlives `forget`, as a waiter may still be about to take it.
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    def _lock(self, session_id: str) -> asyncio.Lock:
+        lock = self._locks.get(session_id)
+        if lock is None:
+            lock = self._locks[session_id] = asyncio.Lock()
+        return lock
 
     async def sync(self, session_id: str) -> SessionTracker:
-        async with self._lock:
+        async with self._lock(session_id):
             tracker = self._trackers.get(session_id)
             if tracker is None:
                 tracker = self._trackers[session_id] = SessionTracker()
@@ -83,7 +91,7 @@ class Tracking:
             await self._bus.publish(
                 types.SESSION_AGENT_TASK, update.model_dump(mode="json"), session_id
             )
-        async with self._lock:
+        async with self._lock(session_id):
             for event in await self._bus.session_events(session_id, tracker.last_event_id):
                 tracker.apply(event)
             await self._publish(session_id, tracker, False, Change.LIFECYCLE)

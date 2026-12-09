@@ -17,7 +17,6 @@ from pydantic import JsonValue, TypeAdapter
 from nestd.approvals.models import BLOCKING, USER_ONLY, ApprovalKind
 from nestd.approvals.queue import ApprovalQueue
 from nestd.attachments.store import Attachment, AttachmentStore
-from nestd.autopilot.keep_awake import KeepAwake
 from nestd.autopilot.models import Autopilot, AutopilotBudget, SetAutopilot
 from nestd.autopilot.runner import AutopilotRunner
 from nestd.claude_sessions.errors import ChatOpenElsewhereError
@@ -40,11 +39,13 @@ from nestd.gitops.runner import GitError
 from nestd.issues.message import issue_message, issue_meta
 from nestd.issues.models import Issue
 from nestd.local.models import is_local
+from nestd.platform.keep_awake import KeepAwake
 from nestd.providers.base import AgentProvider, AgentTask, ApprovalHandler, MessageBlock
 from nestd.prs.models import Stack
 from nestd.prs.untrusted import one_line
 from nestd.repos.service import RepoNotFoundError, RepoService, require_folder
 from nestd.sessions.bookkeeping import isolated
+from nestd.sessions.carry_on import CUT_OFF_AT, RESTART_RESUME, CarryOn
 from nestd.sessions.checkpoints import FileCheckpoints
 from nestd.sessions.engines import AccountSource, DefaultModel, Engine, Engines, ModelLookup
 from nestd.sessions.errors import (
@@ -278,6 +279,17 @@ class SessionManager:
             worktrees=worktrees,
             attachments=attachments,
         )
+        self.carry_on = CarryOn(
+            store,
+            bus,
+            approvals,
+            self._states,
+            clock,
+            send=lambda session_id, text, sender: self.send(session_id, text, [], sender=sender),
+            set_mode=lambda session_id, mode: self.update(
+                session_id, UpdateSession(permission_mode=mode)
+            ),
+        )
         self._live: dict[str, LiveSession] = {}
         # Set when the daemon stops its agents: no message starts a turn after that.
         self._stopping = False
@@ -375,6 +387,32 @@ class SessionManager:
         """Whether a turn or the session's start is in progress in this process."""
         live = self._live.get(session_id)
         return live is not None and live.busy
+
+    def streamed(self, session_id: str) -> list[tuple[str, dict[str, JsonValue]]]:
+        """What the chat streams now, in this process, as deltas that replace a screen's
+        own (B177.8.2): the main agent's text, its thinking, and each subagent's text."""
+        live = self._live.get(session_id)
+        if live is None:
+            return []
+        kept: list[tuple[str, dict[str, JsonValue]]] = []
+        if live.streamed:
+            kept.append((types.SESSION_DELTA, {"text": live.streamed, "replace": True}))
+        if live.thought:
+            thought: dict[str, JsonValue] = {
+                "text": live.thought,
+                "parent_tool_use_id": None,
+                "replace": True,
+            }
+            kept.append((types.SESSION_THINKING_DELTA, thought))
+        for parent, text in live.agents_streamed.items():
+            if text:
+                payload: dict[str, JsonValue] = {
+                    "text": text,
+                    "parent_tool_use_id": parent,
+                    "replace": True,
+                }
+                kept.append((types.SESSION_SUBAGENT_DELTA, payload))
+        return kept
 
     def busy_count(self) -> int:
         """How many chats have a turn or a start in progress in this process."""
@@ -802,6 +840,10 @@ class SessionManager:
         await self._require_not_open_elsewhere(session)
         attachments = await self._attachments.for_session(attachment_ids, session_id)
         await require_features(self._local, session.model, attachments)
+        answers = sender.origin != RESTART_RESUME.origin
+        if session.state is SessionState.WAITING and answers and not self.has_run(session_id):
+            # What a restart left waiting is answered by this message instead (B177.1).
+            await self._approvals.expire(session_id, BLOCKING, "a message came instead")
         if session.archived_at is not None and sender.from_pixie is None and sender.origin is None:
             # The user writing to an archived chat brings it back to the active list.
             await self._save_changes(session_id, {"archived_at": None})
@@ -942,9 +984,19 @@ class SessionManager:
                 stopped = await self._turns.stop(live)
         if await self._end_pause(session_id, "stopped", turn_stopped=stopped):
             return
+        if not stopped and await self._stop_restored(session_id):
+            return
         if not stopped:
             msg = f"session {session_id!r} has no turn in progress"
             raise NoTurnInProgressError(msg)
+
+    async def _stop_restored(self, session_id: str) -> bool:
+        """A chat a restart left waiting on the user, with no run, stops waiting (B177.1)."""
+        session = await self._store.get(session_id)
+        if session.state is not SessionState.WAITING or self.has_run(session_id):
+            return False
+        await self._states.set(session_id, SessionState.INTERRUPTED)
+        return True
 
     async def stop_task(self, session_id: str, task_id: str) -> None:
         """Stop one running task of the session's agent, a background command or a
@@ -1306,17 +1358,21 @@ class SessionManager:
         return live is not None and live.background_tasks > 0
 
     async def recover(self) -> None:
-        """On startup, turns cut off by the previous process can only be resumed, and
-        messages written into them wait for a turn again (B59). Worktree changes they
-        recorded are applied now, before any message can start (B119), and the files they
-        changed are recorded for their checkpoints (B159 R10).
+        """On startup, turns cut off by the previous process are marked, for `carry_on` to
+        resume (B177.1), and messages written into them wait for a turn again (B59).
+        Worktree changes they recorded are applied now, before any message can start
+        (B119), and the files they changed are recorded for their checkpoints (B159 R10).
         """
         await self._queue.unsend_all()
         await self._store.end_all_naming()
         await FileCheckpoints(self._store).turns_cut_off()
         for session_id in await self._store.interrupt_in_flight():
+            # A hard kill cut it off at its last event (B177.1).
+            cut_off = await self._store.last_event_at(session_id) or self._clock.now()
             await self._bus.publish(
-                types.SESSION_STATE, {"state": SessionState.INTERRUPTED, "error": None}, session_id
+                types.SESSION_STATE,
+                {"state": SessionState.INTERRUPTED, "error": None, CUT_OFF_AT: cut_off.isoformat()},
+                session_id,
             )
         await self._limits.load()
         await self.autopilot.load()
@@ -1407,10 +1463,12 @@ class SessionManager:
             await asyncio.gather(task, return_exceptions=True)
         lives = list(self._live.values())
         self._live.clear()
+        # What the runs wait on is shown again at the next start (B177.1).
+        self._approvals.keep_for_restart()
         # One session's failure must not leave the others running or skip the rest of
         # the daemon's shutdown.
         results = await asyncio.gather(
-            *(self._shut_down(live, "the daemon stopped") for live in lives),
+            *(self._shut_down(live, "the daemon stopped", restart=True) for live in lives),
             return_exceptions=True,
         )
         for live, result in zip(lives, results, strict=True):
@@ -1471,17 +1529,25 @@ class SessionManager:
         if self._live.get(live.session_id) is live:
             del self._live[live.session_id]
 
-    async def _shut_down(self, live: LiveSession, reason: str) -> None:
-        await self._approvals.expire(live.session_id, BLOCKING, reason)
-        await self._approvals.expire_run(live.session_id, reason)
+    async def _shut_down(self, live: LiveSession, reason: str, *, restart: bool = False) -> None:
+        """With `restart` the daemon stops: what the run waits on stays for the next start,
+        and a turn cut off is marked for it to carry on (B177.1).
+        """
+        if not restart:
+            await self._approvals.expire(live.session_id, BLOCKING, reason)
+            await self._approvals.expire_run(live.session_id, reason)
         await live.stop()
         # The agent is gone; what was written into its turn waits for a turn again (B59).
         await self._queue.unsend_all(live.session_id)
         if live.turn_active:
             live.turn_active = False
             duration = live.turn_ms(self._clock.now())
+            now = self._clock.now().isoformat()
             await self._states.set(
-                live.session_id, SessionState.INTERRUPTED, turn={"duration_ms": duration}
+                live.session_id,
+                SessionState.INTERRUPTED,
+                turn={"duration_ms": duration},
+                details={CUT_OFF_AT: now} if restart else None,
             )
 
     async def _save_changes(self, session_id: str, changes: dict[str, object]) -> Session:

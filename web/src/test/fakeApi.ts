@@ -86,6 +86,7 @@ export function fakeApi(): FakeApi {
     sessions: vi.fn<Api["sessions"]>().mockResolvedValue([]),
     session: vi.fn<Api["session"]>().mockResolvedValue(detail()),
     sessionEvents: vi.fn<Api["sessionEvents"]>().mockResolvedValue([]),
+    lastEventId: vi.fn<Api["lastEventId"]>().mockResolvedValue({ id: 0 }),
     createSession: vi.fn<Api["createSession"]>().mockResolvedValue(session({ id: "new" })),
     sendMessage: vi
       .fn<Api["sendMessage"]>()
@@ -376,7 +377,7 @@ export function fakeApi(): FakeApi {
     pixieDefaults: vi.fn<Api["pixieDefaults"]>().mockResolvedValue(pixieDefaults()),
     limitSettings: vi
       .fn<Api["limitSettings"]>()
-      .mockResolvedValue({ can_push: false, max_spawned_chats: 7 }),
+      .mockResolvedValue({ can_push: false, max_spawned_chats: 7, keep_awake: true }),
     saveLimitSettings: vi
       .fn<Api["saveLimitSettings"]>()
       .mockImplementation((settings) => Promise.resolve(settings)),
