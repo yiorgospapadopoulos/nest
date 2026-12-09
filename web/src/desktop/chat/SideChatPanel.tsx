@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { useSideChatDraft } from "../../screens/chat/sideChatDraft.ts";
 import { useStore } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
-import { Markdown } from "../../ui/Markdown.tsx";
+import { Markdown, StreamingMarkdown } from "../../ui/Markdown.tsx";
 import { Confirm } from "../sheets/Alert.tsx";
 import { Glyph } from "./glyphs.tsx";
 
@@ -168,7 +168,7 @@ export function SideChatPanel({ sessionId, whole = false, shown = true, onClose 
           <div className="dc-side-a">
             {streaming !== "" ? (
               <div className="dc-md">
-                <Markdown text={streaming} />
+                <StreamingMarkdown text={streaming} />
               </div>
             ) : (
               <div className="dc-wline static">

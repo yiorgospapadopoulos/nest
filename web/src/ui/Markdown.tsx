@@ -7,6 +7,7 @@ import { remarkChatText } from "./chatText.ts";
 import { codeTokens } from "./codeColors.ts";
 import { codeRef, lineIn, linkRef } from "./fileRefs.ts";
 import { hasMath, useMath } from "./math.ts";
+import { splitSettled } from "./settledBlocks.ts";
 import {
   CopyTextContext,
   OpenFileContext,
@@ -253,7 +254,8 @@ function components(open: OpenFile | null, read: ReadFile | null): Components {
   };
 }
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+/** One piece of Markdown's elements, without the wrapper around them. */
+const Blocks = memo(function Blocks({ text }: { text: string }) {
   const open = use(OpenFileContext);
   const read = use(ReadFileContext);
   const katex = useMath(hasMath(text));
@@ -263,14 +265,36 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
     [open],
   );
   return (
+    <ReactMarkdown
+      remarkPlugins={remark}
+      rehypePlugins={katex === null ? [] : [katex]}
+      components={shown}
+    >
+      {text}
+    </ReactMarkdown>
+  );
+});
+
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  return (
     <div className="md">
-      <ReactMarkdown
-        remarkPlugins={remark}
-        rehypePlugins={katex === null ? [] : [katex]}
-        components={shown}
-      >
-        {text}
-      </ReactMarkdown>
+      <Blocks text={text} />
+    </div>
+  );
+});
+
+/**
+ * Text still streaming in (B177.8.2): each block a blank line closed is parsed once, and
+ * only the one being written is parsed again as tokens come.
+ */
+export const StreamingMarkdown = memo(function StreamingMarkdown({ text }: { text: string }) {
+  const { settled, open } = splitSettled(text);
+  return (
+    <div className="md">
+      {settled.map((block, index) => (
+        <Blocks key={index} text={block} />
+      ))}
+      <Blocks key={settled.length} text={open} />
     </div>
   );
 });
