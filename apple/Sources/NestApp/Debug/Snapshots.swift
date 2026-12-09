@@ -627,9 +627,10 @@
                 controller, .performance, "b115-never-run", folder, height: 1_000)
         }
 
-        /// B121: the update strip over the chat list, closed and open and at the list's end;
+        /// B121: the update offer over the chat list, closed and open and at the list's end;
         /// relaunching; in the narrowest bar; a notice; the rail's dot; the Pixies list's
-        /// strip; and Undo update in Settings.
+        /// offer; and Undo update in Settings. B177.8.8: a new Nest, with more notes than the
+        /// panel lists.
         private static func renderEngineUpdates(
             _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
         ) async throws {
@@ -652,18 +653,20 @@
                 state.openChat("c1", in: CGSize(width: 828, height: 790))
             }
             let short = CGSize(width: 1_000, height: 460)
-            let openStrip: (NSView) async -> Void = { host in
-                let more = CGPoint(x: 134, y: host.bounds.height - StatusBar.height - 18)
+            let openPanel: (NSView) async -> Void = { host in
+                let more = CGPoint(
+                    x: SidebarWidth.standard - 20, y: host.bounds.height - StatusBar.height - 24)
                 host.window?.makeKeyAndOrderFront(nil)
                 send(host, .mouseMoved, at: more)
                 try? await Task.sleep(for: .milliseconds(100))
                 send(host, .leftMouseDown, at: more)
                 try? await Task.sleep(for: .milliseconds(100))
                 send(host, .leftMouseUp, at: more)
-                try? await Task.sleep(for: .milliseconds(200))
+                try? await Task.sleep(for: .milliseconds(400))
             }
             try await pair(controller, "b121-ready", folder)
-            try await pair(controller, "b121-ready-open", folder, prepare: openStrip)
+            try await pair(controller, "b121-ready-open", folder, prepare: openPanel)
+            shell.close()
             try await pair(controller, "b121-list-end", folder, size: short) { host in
                 scrollToBottom(in: host)
                 try? await Task.sleep(for: .milliseconds(200))
@@ -672,8 +675,21 @@
             try await pair(controller, "b121-relaunching", folder)
             await updates.connected()
 
-            sample.setUpdates(ready)
+            var nest = ready
+            nest.app = AppUpdate(
+                version: "0.3.0",
+                notes: """
+                    Chats carry on by themselves after Nest restarts.
+                    Open a side chat next to any chat to ask about it without adding to it.
+                    Split the workspace into as many as nine panes.
+                    Scrolling stays smooth in very long chats.
+                    Pixies can work in a sandbox.
+                    """)
+            sample.setUpdates(nest)
             await updates.load()
+            try await pair(controller, "b177-nest", folder)
+            try await pair(controller, "b177-nest-open", folder, prepare: openPanel)
+            shell.close()
             let width = shell.settings.sidebarWidth
             shell.settings.sidebarWidth = SidebarWidth.minimum
             try await pair(controller, "b121-narrow", folder)

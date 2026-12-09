@@ -2,7 +2,7 @@ import NestKit
 import SwiftUI
 
 /// The window's sheets and popovers, drawn over its content: a scrim and a sheet,
-/// or the usage popover under its button. Esc or a click outside closes them.
+/// or the usage popover or the update panel by its button. Esc or a click outside closes them.
 struct OverlayLayer: View {
     @Environment(Shell.self) private var shell
     @Environment(\.reducedMotion) private var reduceMotion
@@ -20,6 +20,8 @@ struct OverlayLayer: View {
                         .padding(.top, Metrics.stripHeight + 8)
                         .modal(Self.name(of: overlay))
                         .transition(slide(-6))
+                } else if overlay == .update {
+                    UpdatePanel().transition(slide(6))
                 } else {
                     Palette.scrim
                         .ignoresSafeArea()
@@ -57,6 +59,7 @@ struct OverlayLayer: View {
         case .work: "Work"
         case .branchTree: "Branch map"
         case .releaseNote: "Release notes"
+        case .update: "What's updating"
         }
     }
 
@@ -84,7 +87,7 @@ struct OverlayLayer: View {
             ReleaseNoteSheet()
                 .padding(.vertical, 40)
                 .frame(maxHeight: .infinity)
-        case .usage:
+        case .usage, .update:
             EmptyView()
         }
     }
