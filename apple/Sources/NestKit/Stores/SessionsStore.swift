@@ -30,10 +30,29 @@ public enum NeedsYouSection: String, Sendable, CaseIterable {
     case stuck
 }
 
+/// What a project's tab shows: how much needs the user and whether a chat runs.
+public struct ProjectStatus: Sendable, Equatable {
+    public var attention = 0
+    /// The color of what needs the user; nil when nothing does.
+    public var tone: StatusTone?
+    public var running = false
+
+    public init() {}
+
+    init(attention: Int, tone: StatusTone?, running: Bool) {
+        self.attention = attention
+        self.tone = tone
+        self.running = running
+    }
+}
+
 /// All sessions (chats) by id, with the actions of the sidebar and composer.
 @MainActor @Observable
 public final class SessionsStore {
-    public private(set) var sessions: [String: Session] = [:]
+    /// Each chat on its own, so a change to one wakes only what shows it.
+    @ObservationIgnored private let chats = PerChat<Session>()
+    /// The chats each chat started, as its tree lists them.
+    @ObservationIgnored private let startedChats = PerChat<[String]>()
     /// Sessions whose pull request is being read from GitHub now.
     public private(set) var refreshingPR: Set<String> = []
     /// Paused sessions whose Resume now is on its way to the daemon (B78).
@@ -64,18 +83,26 @@ public final class SessionsStore {
             try await self.api.sessions(repo: nil, archived: false)
                 + self.api.sessions(repo: nil, archived: true)
         } store: { list in
-            var loaded = sessions.filter { $0.value.pixieID != nil }
-            for session in list {
-                loaded[session.id] = session
+            let listed = Set(list.map(\.id))
+            for (id, session) in sessions where session.pixieID == nil && !listed.contains(id) {
+                set(nil, for: id)
             }
-            sessions = loaded
+            list.forEach { store($0) }
         } replay: {
             apply($0)
         }
     }
 
+    /// Every chat. What shows only one reads `session(_:)`, which its changes alone wake.
+    public var sessions: [String: Session] { chats.all }
+
     public func session(_ id: String) -> Session? {
-        sessions[id]
+        chats[id]
+    }
+
+    /// The chats `parent` started that its tree lists (`SpawnedChats.children`).
+    public func started(by parent: String) -> [Session] {
+        (startedChats[parent] ?? []).compactMap(session)
     }
 
     /// The repo's sessions, most recently updated first. Pixie chats belong to no project
@@ -215,9 +242,9 @@ public final class SessionsStore {
     public func waitingApprovals(in repo: String? = nil) -> [Approval] {
         let pending = repo.map(approvals.pending(repo:)) ?? approvals.pending
         return pending.filter { approval in
-            if sessions[approval.sessionID]?.isArchived == true { return false }
+            if chats[approval.sessionID]?.isArchived == true { return false }
             guard approval.kind == .review || approval.kind == .merge else { return true }
-            return sessions[approval.sessionID]?.state.isInFlight != true
+            return chats[approval.sessionID]?.state.isInFlight != true
         }
     }
 
@@ -234,7 +261,7 @@ public final class SessionsStore {
     /// The bar of a chat's pending review; nil while the chat is at work, as the turn may
     /// replace the review.
     public func reviewBar(of id: String) -> ReviewBar? {
-        guard sessions[id]?.state.isInFlight != true else { return nil }
+        guard chats[id]?.state.isInFlight != true else { return nil }
         return ReviewBar.pending(session: id, in: approvals.pending)
     }
 
@@ -245,6 +272,15 @@ public final class SessionsStore {
     /// checks or stuck flags (D072).
     public func attention(of repo: String? = nil) -> Int {
         waitingApprovals(in: repo).count + checksFailed(in: repo).count + stuck(in: repo).count
+    }
+
+    public func status(of repo: String) -> ProjectStatus {
+        ProjectStatus(
+            attention: attention(of: repo), tone: attentionTone(of: repo),
+            running: sessions.values.contains {
+                $0.pixieID == nil && $0.repo == repo
+                    && ($0.state == .running || $0.state == .starting)
+            })
     }
 
     private func listed(in repo: String?) -> [Session] {
@@ -303,7 +339,7 @@ public final class SessionsStore {
     /// agents lack. Nothing is sent while no check failed; whether it was.
     @discardableResult
     public func sendChecksFailure(_ id: String) async throws -> Bool {
-        guard let names = sessions[id]?.pr?.failingChecks, !names.isEmpty else { return false }
+        guard let names = chats[id]?.pr?.failingChecks, !names.isEmpty else { return false }
         try await api.ciFeedback(id)
         return true
     }
@@ -372,7 +408,7 @@ public final class SessionsStore {
     /// approach; nothing is sent once the chat no longer looks stuck.
     @discardableResult
     public func nudge(_ id: String) async throws -> QueuedMessage? {
-        guard let flag = sessions[id]?.stuck else { return nil }
+        guard let flag = chats[id]?.stuck else { return nil }
         return try await sendFetched {
             try await self.api.sendMessage(id, text: flag.nudge, attachmentIDs: [], interrupt: true)
         }
@@ -403,7 +439,7 @@ public final class SessionsStore {
 
     public func rename(_ id: String, to title: String) async throws {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != sessions[id]?.title else { return }
+        guard !trimmed.isEmpty, trimmed != chats[id]?.title else { return }
         try await update(id, UpdateSessionRequest(title: trimmed))
     }
 
@@ -437,7 +473,7 @@ public final class SessionsStore {
     /// Deletes the session for good, with its worktree and history; its branch stays.
     public func delete(_ id: String) async throws {
         try await api.deleteSession(id)
-        sessions[id] = nil
+        set(nil, for: id)
     }
 
     public func openInClaudeCode(_ id: String) async throws -> ClaudeCodeLaunch {
@@ -452,31 +488,31 @@ public final class SessionsStore {
         case .sessionCreated(let session), .sessionUpdated(let session):
             store(session)
         case .sessionState(let state, let error, _):
-            guard let id = event.sessionID, var session = sessions[id] else { return }
+            guard let id = event.sessionID, var session = chats[id] else { return }
             session.state = state
             session.lastError = error ?? session.lastError
             session.updatedAt = max(session.updatedAt, event.ts)
-            sessions[id] = session
+            store(session)
         case .prOpened(let url):
             guard let id = event.sessionID else { return }
-            sessions[id]?.prURL = url
+            chats[id]?.prURL = url
         case .context(let context):
             guard let id = event.sessionID else { return }
-            sessions[id]?.context = context
+            chats[id]?.context = context
         case .pullRequest(let pr):
             guard let id = event.sessionID else { return }
-            sessions[id]?.pr = pr
+            chats[id]?.pr = pr
         case .prReview(let review):
             guard let id = event.sessionID else { return }
-            sessions[id]?.review = review
+            chats[id]?.review = review
         case .stuck(let flag):
             guard let id = event.sessionID else { return }
-            sessions[id]?.stuck = flag
+            chats[id]?.stuck = flag
         case .unstuck:
             guard let id = event.sessionID else { return }
-            sessions[id]?.stuck = nil
+            chats[id]?.stuck = nil
         case .workspace(let workspace):
-            guard let id = event.sessionID, var session = sessions[id] else { return }
+            guard let id = event.sessionID, var session = chats[id] else { return }
             if let mode = workspace.mode {
                 session.mode = mode
                 session.worktreePath = workspace.worktreePath
@@ -487,9 +523,9 @@ public final class SessionsStore {
             session.cwd = workspace.path
             session.branch = workspace.branch
             session.baseRef = workspace.baseRef
-            sessions[id] = session
+            store(session)
         case .sessionDeleted(let id):
-            sessions[id] = nil
+            set(nil, for: id)
         default:
             break
         }
@@ -504,7 +540,7 @@ public final class SessionsStore {
     @discardableResult
     private func fetch(_ call: () async throws -> Session) async throws -> Session {
         let session = try await live.read(call, store: { store($0) }, replay: apply)
-        return sessions[session.id] ?? session
+        return chats[session.id] ?? session
     }
 
     private func sendFetched(_ call: () async throws -> SentMessage) async throws
@@ -515,7 +551,20 @@ public final class SessionsStore {
 
     @discardableResult
     private func store(_ session: Session) -> Session {
-        sessions[session.id] = session
+        set(session, for: session.id)
         return session
+    }
+
+    private func set(_ session: Session?, for id: String) {
+        let old = chats[id]
+        chats[id] = session
+        guard
+            old?.startedBySession != session?.startedBySession
+                || old?.isArchived != session?.isArchived
+        else { return }
+        for case let parent? in Set([old?.startedBySession, session?.startedBySession]) {
+            let listed = Set(startedChats[parent] ?? []).union([id]).compactMap { chats[$0] }
+            startedChats[parent] = SpawnedChats.children(of: parent, in: listed).map(\.id)
+        }
     }
 }
