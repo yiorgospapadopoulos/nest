@@ -967,3 +967,12 @@ text = "Ask a chat to split a plan into parts and it proposes a chat for each, i
 where = "Any chat; the limit is in Settings > Agents"
 added = 2026-12-08
 block = "B177.8.1"
+
+[[features]]
+id = "sandbox-switch"
+group = "chats"
+name = "Commands in the engine's own sandbox"
+text = "Chats working alone, every chat or none run their shell commands in their engine's own sandbox, where those commands can only write in the chat's folder. Each chat and pixie has its own switch."
+where = "Settings > Agents > Sandbox; a chat's permission menu; a pixie's details"
+added = 2026-12-09
+block = "B177.2"
