@@ -381,6 +381,32 @@ class SessionManager:
         live = self._live.get(session_id)
         return live is not None and live.busy
 
+    def streamed(self, session_id: str) -> list[tuple[str, dict[str, JsonValue]]]:
+        """What the chat streams now, in this process, as deltas that replace a screen's
+        own (B177.8.2): the main agent's text, its thinking, and each subagent's text."""
+        live = self._live.get(session_id)
+        if live is None:
+            return []
+        kept: list[tuple[str, dict[str, JsonValue]]] = []
+        if live.streamed:
+            kept.append((types.SESSION_DELTA, {"text": live.streamed, "replace": True}))
+        if live.thought:
+            thought: dict[str, JsonValue] = {
+                "text": live.thought,
+                "parent_tool_use_id": None,
+                "replace": True,
+            }
+            kept.append((types.SESSION_THINKING_DELTA, thought))
+        for parent, text in live.agents_streamed.items():
+            if text:
+                payload: dict[str, JsonValue] = {
+                    "text": text,
+                    "parent_tool_use_id": parent,
+                    "replace": True,
+                }
+                kept.append((types.SESSION_SUBAGENT_DELTA, payload))
+        return kept
+
     def busy_count(self) -> int:
         """How many chats have a turn or a start in progress in this process."""
         return sum(1 for live in self._live.values() if live.busy)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { isLocalModel } from "../../api/payloads.ts";
 import type { Pixie, Session } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
@@ -180,6 +180,14 @@ function SessionChat({
     if (sideCapable) void actions.loadSideChat(id);
   }, [actions, id, sideCapable]);
 
+  // Kept the same across renders, so the transcript's rows stay drawn (B177.8.2).
+  const openWork = useCallback(
+    (who: WorkOf) => {
+      onOpenWork(id, who);
+    },
+    [onOpenWork, id],
+  );
+
   if (session === undefined) return null;
   const tracking = state.tracking[id] ?? { tasks: [], agents: [], background: NO_BACKGROUND };
   const status = chatStatus(session, pendingFor(state, id));
@@ -271,13 +279,7 @@ function SessionChat({
         onRetry={() => void actions.reloadChat(id)}
         onOpenPixie={onOpenPixie}
         // A team's call shows as the team's only in a project chat, not a pixie's (B70).
-        onOpenWork={
-          session.pixie_id == null
-            ? (who) => {
-                onOpenWork(id, who);
-              }
-            : undefined
-        }
+        onOpenWork={session.pixie_id == null ? openWork : undefined}
         onOpenChat={onOpenChat}
       />
       {/* Until the history is in, the latest exchange and so its tasks are unknown. */}

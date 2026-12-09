@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import {
+  memo,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -62,9 +63,12 @@ import { changesFiles, type RestoreOutcome } from "./rewind.ts";
 import { EditSheet, RewindSheet } from "./RewindSheet.tsx";
 import { usePrefill } from "./usePrefill.tsx";
 import { StopTask } from "./StopTask.tsx";
+import { useChatApprovals } from "./useChatApprovals.ts";
+import { useFrameScroll } from "./useFrameScroll.ts";
+import { useOlderHistory } from "./useOlderHistory.ts";
 import { CallContext, useStopTask, type CallControls } from "./useStopTask.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
-import { Markdown } from "../../ui/Markdown.tsx";
+import { Markdown, StreamingMarkdown } from "../../ui/Markdown.tsx";
 import { ScrollFollow } from "./scrollFollow.ts";
 import { useJumpOnSend } from "./useJumpOnSend.ts";
 import { VirtualItems } from "./VirtualItems.tsx";
@@ -135,10 +139,11 @@ export function Transcript({
     () => new Map(Object.values(state.pixies).map((p) => [p.slug, p])),
     [state.pixies],
   );
+  const approvals = useChatApprovals(state.approvals, session.id);
   // Built again only when the events, approvals, running tasks or pixies change (IMP-11).
   const items = useMemo(
-    () => buildTranscript(events ?? [], state.approvals, root, running, pixies),
-    [events, state.approvals, root, running, pixies],
+    () => buildTranscript(events ?? [], approvals, root, running, pixies),
+    [events, approvals, root, running, pixies],
   );
   // A report can take the row of the message it hides, so the count stays.
   const lastItem = items.at(-1)?.key;
@@ -157,6 +162,7 @@ export function Transcript({
   const [windowed, setWindowed] = useState(false);
   const virtual = windowed || (items.length >= VIRTUAL_FROM && !away);
   if (virtual && !windowed) setWindowed(true);
+  const nearTop = useOlderHistory(session.id, box, items[0]?.key, focus, virtual);
   const spoken = useAnnouncement(items, loaded);
   // The user message whose actions are open, being rewound to, or edited after files changed.
   const [sheet, setSheet] = useState<
@@ -169,15 +175,21 @@ export function Transcript({
   // Editing rewinds, so an engine that cannot rewind (B91) offers only what it can do.
   const canRewind = supportsFeature(state, "rewind", session.provider);
   const canFork = supportsFeature(state, "fork", session.provider);
-  const onActions =
+  const offersActions =
     AT_REST.has(session.state) &&
     session.archived_at === null &&
     session.pixie_id == null &&
-    (canRewind || canFork)
-      ? (event: number) => {
-          setSheet({ kind: "actions", event });
-        }
-      : undefined;
+    (canRewind || canFork);
+  // The same function while it applies, so streaming draws no item again (B177.8.2).
+  const onActions = useMemo(
+    () =>
+      offersActions
+        ? (event: number) => {
+            setSheet({ kind: "actions", event });
+          }
+        : undefined,
+    [offersActions],
+  );
   const close = () => {
     setSheet(null);
   };
@@ -211,10 +223,9 @@ export function Transcript({
     if (forked !== null) onOpenChat(forked.session.id);
   };
 
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (el !== null && follow.current.contentArrived()) el.scrollTop = el.scrollHeight;
-  }, [items.length, lastItem, live, agentLive, working, jumps, runs]);
+  // Once a frame at most, however fast the reply streams (B177.8.2).
+  const toEnd = useFrameScroll(box, follow);
+  useLayoutEffect(toEnd, [toEnd, items.length, lastItem, live, agentLive, working, jumps, runs]);
 
   // Once the focused event is on screen, stop following and show it highlighted.
   useLayoutEffect(() => {
@@ -228,7 +239,10 @@ export function Transcript({
   }, [focus, items.length, virtual]);
 
   const [opened] = useState(() => new Set<string>());
-  const calls: CallControls = { agentLive, running, stopper, opened };
+  const calls = useMemo<CallControls>(
+    () => ({ agentLive, running, stopper, opened }),
+    [agentLive, running, stopper, opened],
+  );
 
   const jump = () => {
     follow.current.jumpToLatest();
@@ -264,6 +278,7 @@ export function Transcript({
               content: el.scrollHeight,
             };
             if (follow.current.update(metrics)) el.scrollTop = el.scrollHeight;
+            nearTop(el);
             setAway(follow.current.showsJump);
           }}
         >
@@ -300,7 +315,7 @@ export function Transcript({
             </CallContext>
             {live && (
               <div className="m-a">
-                <Markdown text={live} />
+                <StreamingMarkdown text={live} />
               </div>
             )}
             {runs.map((run) => (
@@ -480,7 +495,7 @@ interface ItemProps {
   onOpenChat: (sessionId: string) => void;
 }
 
-function Item({
+const Item = memo(function Item({
   item,
   session,
   running,
@@ -532,7 +547,7 @@ function Item({
     default:
       return <MessageItem item={item} ev={ev} running={running} onActions={onActions} />;
   }
-}
+});
 
 interface MessageActionsProps {
   onClose: () => void;

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useStore } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Markdown } from "../../ui/Markdown.tsx";
+import { Markdown, StreamingMarkdown } from "../../ui/Markdown.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { returnAddsLine } from "./returnKey.ts";
@@ -163,7 +163,7 @@ export function SideChatSheet({ sessionId, onClose }: Props) {
         {running && (
           <div className="sc-a">
             {streaming !== "" ? (
-              <Markdown text={streaming} />
+              <StreamingMarkdown text={streaming} />
             ) : (
               <div className="sc-wait">
                 <Fireflies size={12} />

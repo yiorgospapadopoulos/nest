@@ -20,7 +20,8 @@ describe("App", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Needs you" })).toBeInTheDocument();
     expect(screen.getByText("Nothing needs you.")).toBeInTheDocument();
-    expect(sockets.last().url).toBe("wss://mac.ts.net/api/events");
+    // It resumes from the event read before the first snapshot (B177.8.2).
+    expect(sockets.last().url).toBe("wss://mac.ts.net/api/events?after=0");
   });
 
   it("tells the daemon while it is on screen, and not before it is paired", async () => {
@@ -123,7 +124,7 @@ describe("App", () => {
     await waitFor(() => {
       expect(sockets.sockets).toHaveLength(1);
     });
-    expect(sockets.last().url).toBe(`ws://${window.location.host}/api/events`);
+    expect(sockets.last().url).toBe(`ws://${window.location.host}/api/events?after=0`);
   });
 
   it("pairs again when an action finds the device revoked", async () => {
@@ -208,7 +209,10 @@ describe("App", () => {
   });
 
   it("reloads snapshots when the socket opens without a cursor, not when it resumes", async () => {
-    const { api, sockets, push } = await renderApp();
+    const api = fakeApi();
+    // A daemon from before B177.8.2 names no event to start from.
+    api.lastEventId.mockRejectedValue(new Error("Request failed (404)"));
+    const { sockets, push } = await renderApp({ api });
     expect(api.repos).toHaveBeenCalledTimes(1);
 
     act(() => {
@@ -276,6 +280,8 @@ describe("App", () => {
 
   it("toasts when a refresh fails and pairs again on 401", async () => {
     const api = fakeApi();
+    // Refreshed on open only by a daemon that names no event to resume from (B177.8.2).
+    api.lastEventId.mockRejectedValue(new Error("Request failed (404)"));
     const { sockets } = await renderApp({ api });
     api.repos.mockRejectedValueOnce(new TypeError("down"));
 

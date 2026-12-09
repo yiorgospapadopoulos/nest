@@ -86,6 +86,7 @@ export function fakeApi(): FakeApi {
     sessions: vi.fn<Api["sessions"]>().mockResolvedValue([]),
     session: vi.fn<Api["session"]>().mockResolvedValue(detail()),
     sessionEvents: vi.fn<Api["sessionEvents"]>().mockResolvedValue([]),
+    lastEventId: vi.fn<Api["lastEventId"]>().mockResolvedValue({ id: 0 }),
     createSession: vi.fn<Api["createSession"]>().mockResolvedValue(session({ id: "new" })),
     sendMessage: vi
       .fn<Api["sendMessage"]>()

@@ -183,6 +183,15 @@ export class ApiError extends Error {
   }
 }
 
+/** Which of a chat's stored events to read: after < id < before, `limit` of them nearest
+ * `before` (or, with `newest`, the newest), else nearest `after`. */
+export interface EventPage {
+  after?: number;
+  before?: number;
+  limit?: number;
+  newest?: boolean;
+}
+
 export interface Api {
   redeem(code: string, deviceName: string): Promise<RedeemResponse>;
   repos(): Promise<RepoConfig[]>;
@@ -208,7 +217,10 @@ export interface Api {
   triggerActivity(repo: string): Promise<TriggerActivity[]>;
   sessions(archived: boolean): Promise<Session[]>;
   session(id: string): Promise<SessionDetail>;
-  sessionEvents(id: string): Promise<NestEvent[]>;
+  // A page of the chat's stored events (B177.8.2): without one, all of them.
+  sessionEvents(id: string, page?: EventPage): Promise<NestEvent[]>;
+  // The newest stored event's id, read before a snapshot so the socket starts after it.
+  lastEventId(): Promise<{ id: number }>;
   createSession(body: CreateSessionBody): Promise<Session>;
   // While a turn runs the message is queued (`queued_message`) instead of refused; with
   // `interrupt` the turn is stopped and the message starts right after it.
@@ -709,8 +721,21 @@ export class HttpApi implements Api {
     return this.json<SessionDetail>("GET", session(id));
   }
 
-  sessionEvents(id: string) {
-    return this.json<NestEvent[]>("GET", `${session(id)}/events`);
+  sessionEvents(id: string, page?: EventPage) {
+    const query = new URLSearchParams();
+    if (page?.after !== undefined) query.set("after", String(page.after));
+    if (page?.before !== undefined) query.set("before", String(page.before));
+    if (page?.limit !== undefined) query.set("limit", String(page.limit));
+    if (page?.newest === true) query.set("newest", "true");
+    const search = query.toString();
+    return this.json<NestEvent[]>(
+      "GET",
+      `${session(id)}/events${search === "" ? "" : `?${search}`}`,
+    );
+  }
+
+  lastEventId() {
+    return this.json<{ id: number }>("GET", "/api/events/last");
   }
 
   createSession(body: CreateSessionBody) {

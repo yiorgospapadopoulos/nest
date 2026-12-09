@@ -63,12 +63,14 @@ describe("a chat's stream", () => {
   });
 
   it("goes with its chat, and only its own subscribers hear of it", () => {
-    const streams = new Streams();
+    const frames: (() => void)[] = [];
+    const streams = new Streams((draw) => frames.push(draw));
     const mine = vi.fn();
     const other = vi.fn();
     streams.subscribe("s1", mine);
     streams.subscribe("s2", other);
     streams.apply(delta("session.delta", "Hi"));
+    for (const draw of frames.splice(0)) draw();
     expect(mine).toHaveBeenCalledTimes(1);
     expect(other).not.toHaveBeenCalled();
 
@@ -95,5 +97,74 @@ describe("a streamed token", () => {
     actions.receive(event({ type: "session.message", payload: { blocks: [] } }));
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "event" }));
     expect(actions.streams.of("s1").live).toBe("");
+  });
+});
+
+describe("drawing streamed tokens (B177.8.2)", () => {
+  it("draws a chat once a frame however many tokens came, and at once when it ends", () => {
+    const frames: (() => void)[] = [];
+    const streams = new Streams((draw) => frames.push(draw));
+    const heard = vi.fn();
+    streams.subscribe("s1", heard);
+    for (const text of ["a", "b", "c"]) streams.apply(delta("session.delta", text));
+    expect(heard).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+    expect(streams.of("s1").live).toBe("abc");
+    for (const draw of frames.splice(0)) draw();
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    // The message drawing late would show its text twice, beside the reply.
+    streams.apply(delta("session.delta", "d"));
+    streams.apply(event({ type: "session.message", payload: { blocks: [] } }));
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(streams.of("s1").live).toBe("");
+    for (const draw of frames.splice(0)) draw();
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a chat's text so far whole when it comes on screen", () => {
+    const streams = new Streams((draw) => {
+      draw();
+    });
+    const whole = (type: string, text: string, parent: string | null = null) =>
+      event({ id: null, type, payload: { text, parent_tool_use_id: parent, replace: true } });
+    streams.apply(delta("session.delta", "stale bit"));
+    streams.apply(delta("session.subagent_delta", "old", "t1"));
+    streams.apply(whole("session.delta", "Hello so far"));
+    streams.apply(whole("session.thinking_delta", "Weighing it"));
+    streams.apply(whole("session.subagent_delta", "Reading files", "t1"));
+    streams.apply(delta("session.delta", "!"));
+    streams.apply(delta("session.subagent_delta", ".", "t1"));
+    expect(streams.of("s1")).toMatchObject({
+      live: "Hello so far!",
+      thought: "Weighing it",
+      agents: { t1: "Reading files." },
+    });
+  });
+
+  it("tells which chats are on screen once it settles, and forgets the ones that left", async () => {
+    const streams = new Streams((draw) => {
+      draw();
+    });
+    const told = vi.fn();
+    const leaveFirst = streams.subscribe("s1", vi.fn());
+    streams.watchOnScreen(told);
+    expect(told).toHaveBeenLastCalledWith(["s1"]);
+
+    streams.apply(delta("session.delta", "Hi", null, "s1"));
+    streams.apply(thinking(true));
+    // A view that moves leaves and comes back in one go: nothing to tell.
+    leaveFirst();
+    const leaveAgain = streams.subscribe("s1", vi.fn());
+    await Promise.resolve();
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(streams.of("s1").live).toBe("Hi");
+
+    streams.subscribe("s2", vi.fn());
+    leaveAgain();
+    await Promise.resolve();
+    expect(told).toHaveBeenLastCalledWith(["s2"]);
+    // Its text stops coming, so it goes; that it thinks still holds, with its timer.
+    expect(streams.of("s1")).toMatchObject({ live: "", thinkingSince: "2026-01-01T12:00:05Z" });
   });
 });

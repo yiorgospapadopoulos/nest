@@ -151,7 +151,7 @@ describe("chat view", () => {
 
     push({ id: null, session_id: "s1", type: "session.delta", payload: { text: "Hel" } });
     push({ id: null, session_id: "s1", type: "session.delta", payload: { text: "lo" } });
-    expect(screen.getByText("Hello")).toBeInTheDocument();
+    expect(await screen.findByText("Hello")).toBeInTheDocument();
     push({
       id: 5,
       session_id: "s1",
@@ -189,7 +189,7 @@ describe("chat view", () => {
     expect(done).not.toHaveTextContent("**");
 
     push({ id: null, session_id: "s1", type: "session.delta", payload: { text: "So *far*" } });
-    expect(screen.getByText("far").tagName).toBe("EM");
+    expect((await screen.findByText("far")).tagName).toBe("EM");
   });
 
   it("says it is loading until the chat's history arrives", async () => {
@@ -249,12 +249,23 @@ describe("chat view", () => {
       box.scrollTop = top;
       fireEvent.scroll(box);
     };
+    // A followed transcript scrolls on the next frame (B177.8.2).
+    const frame = () =>
+      act(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          }),
+      );
     scrollTo(700);
     expect(screen.queryByRole("button", { name: "Jump to latest" })).not.toBeInTheDocument();
 
     // 10 px up, still inside the bottom zone, is reading: nothing moves the view.
     scrollTo(690);
     said(2, "Second");
+    await frame();
     expect(box.scrollTop).toBe(690);
     expect(screen.getByRole("button", { name: "Jump to latest" })).toBeInTheDocument();
     // Sending goes to the latest, however far up the reader was (B122).
@@ -265,6 +276,7 @@ describe("chat view", () => {
       type: "session.user_message",
       payload: { text: "Go on", attachments: [] },
     });
+    await frame();
     expect(box.scrollTop).toBe(1000);
     expect(screen.queryByRole("button", { name: "Jump to latest" })).not.toBeInTheDocument();
 
@@ -275,18 +287,22 @@ describe("chat view", () => {
     scrollTo(695);
     expect(screen.queryByRole("button", { name: "Jump to latest" })).not.toBeInTheDocument();
     said(4, "Third");
+    await frame();
     expect(box.scrollTop).toBe(1000);
 
     // So does Jump to latest, from anywhere.
     scrollTo(1000);
     scrollTo(200);
     said(5, "Fourth");
+    await frame();
     expect(box.scrollTop).toBe(200);
     await user.click(screen.getByRole("button", { name: "Jump to latest" }));
+    await frame();
     expect(box.scrollTop).toBe(1000);
     fireEvent.scroll(box);
     expect(screen.queryByRole("button", { name: "Jump to latest" })).not.toBeInTheDocument();
     said(6, "Fifth");
+    await frame();
     expect(box.scrollTop).toBe(1000);
   });
 

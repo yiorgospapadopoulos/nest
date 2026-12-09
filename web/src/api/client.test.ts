@@ -27,6 +27,21 @@ const calls: Call[] = [
   ["session", (a) => a.session("s/1"), "GET", "/api/sessions/s%2F1", undefined],
   ["events", (a) => a.sessionEvents("s1"), "GET", "/api/sessions/s1/events", undefined],
   [
+    "newest events",
+    (a) => a.sessionEvents("s1", { limit: 200, newest: true }),
+    "GET",
+    "/api/sessions/s1/events?limit=200&newest=true",
+    undefined,
+  ],
+  [
+    "older events",
+    (a) => a.sessionEvents("s1", { after: 4, before: 90, limit: 200 }),
+    "GET",
+    "/api/sessions/s1/events?after=4&before=90&limit=200",
+    undefined,
+  ],
+  ["last event", (a) => a.lastEventId(), "GET", "/api/events/last", undefined],
+  [
     "create",
     (a) => a.createSession({ repo: "r", prompt: "p" }),
     "POST",

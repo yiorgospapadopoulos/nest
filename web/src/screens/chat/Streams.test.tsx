@@ -103,6 +103,7 @@ describe("streamed thinking (B59)", () => {
 
     push(live("session.thinking_delta", "Let me check "));
     push(live("session.thinking_delta", "the failing test"));
+    await screen.findByText("Let me check the failing test");
     const block = defined(screen.getByText(/^Thinking\.\.\./).closest("details"));
     expect(block).not.toHaveAttribute("open");
     expect(within(block).getByText("Let me check the failing test")).toBeInTheDocument();
@@ -135,7 +136,7 @@ describe("subagents in the chat (B59)", () => {
     push(live("session.subagent_delta", "Found 3 ", "a1"));
     push(live("session.subagent_delta", "call sites", "a1"));
     push(live("session.delta", "Main text"));
-    expect(within(row).getByText("Found 3 call sites")).toHaveClass("pxtext", "live");
+    expect(await within(row).findByText("Found 3 call sites")).toHaveClass("pxtext", "live");
     expect(within(row).queryByText("Main text")).not.toBeInTheDocument();
 
     push(message(6, "a1", { type: "text", text: "Found 3 call sites." }));
@@ -147,7 +148,9 @@ describe("subagents in the chat (B59)", () => {
     const { push } = await openChat([...started, message(3, null, agentCall("a1"))]);
     expect((await screen.findByText("Find call sites")).closest("details")).toBeNull();
     push(live("session.subagent_delta", "Looking", "a1"));
-    expect(screen.getByText("Find call sites").closest("details")).not.toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText("Find call sites").closest("details")).not.toBeNull();
+    });
   });
 
   it("stops one running subagent from its row", async () => {
@@ -199,7 +202,7 @@ describe("subagents in the chat (B59)", () => {
     const steps = screen.getByRole("group", { name: "Tester's steps" });
     expect(within(steps).getByText("Checking the form")).toHaveClass("pxthink");
     push(live("session.subagent_delta", "All fields", "a1"));
-    expect(within(steps).getByText("All fields")).toHaveClass("live");
+    expect(await within(steps).findByText("All fields")).toHaveClass("live");
 
     await user.click(screen.getByRole("button", { name: "Stop Tester" }));
     expect(api.stopTask).toHaveBeenCalledWith("s1", "a1");

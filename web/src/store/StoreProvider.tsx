@@ -105,6 +105,15 @@ export function StoreProvider({
     const wake = () => {
       if (document.visibilityState === "visible") stream.wake();
     };
+    // Opened after the first snapshot, the socket resumes from just before it instead of
+    // loading everything again (B177.8.2).
+    stream.cursor = actions.takeStartCursor();
+    // Only the chats on screen stream over the socket; a pane already asked for its one.
+    if (pane === undefined) {
+      actions.streams.watchOnScreen((ids) => {
+        stream.watch(ids);
+      });
+    }
     stream.start();
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
