@@ -1,4 +1,4 @@
-import { createContext, useState } from "react";
+import { createContext, useMemo, useState } from "react";
 import { useStore } from "../../store/context.ts";
 
 /** Stops one background task or subagent of a chat (B59), apart from the composer's Stop. */
@@ -15,24 +15,27 @@ type Mark = "stopping" | "hidden";
 export function useStopTask(sessionId: string): Stopper {
   const { actions } = useStore();
   const [marks, setMarks] = useState<Readonly<Record<string, Mark>>>({});
-  const mark = (id: string, value: Mark | null) => {
-    setMarks((current) => {
-      const rest = Object.fromEntries(Object.entries(current).filter(([key]) => key !== id));
-      return value === null ? rest : { ...rest, [id]: value };
-    });
-  };
-  return {
-    offered: (id) => marks[id] !== "hidden",
-    stopping: (id) => marks[id] === "stopping",
-    stop: (id) => {
-      mark(id, "stopping");
-      void actions.stopTask(sessionId, id).then((outcome) => {
-        // A finished task's row comes back from the refetch; a failed stop can be tried again.
-        if (outcome === "closed") mark(id, "hidden");
-        else if (outcome !== "sent") mark(id, null);
+  // The same object until a mark changes, so the rows given it are not drawn again.
+  return useMemo(() => {
+    const mark = (id: string, value: Mark | null) => {
+      setMarks((current) => {
+        const rest = Object.fromEntries(Object.entries(current).filter(([key]) => key !== id));
+        return value === null ? rest : { ...rest, [id]: value };
       });
-    },
-  };
+    };
+    return {
+      offered: (id) => marks[id] !== "hidden",
+      stopping: (id) => marks[id] === "stopping",
+      stop: (id) => {
+        mark(id, "stopping");
+        void actions.stopTask(sessionId, id).then((outcome) => {
+          // A finished task's row comes back from the refetch; a failed stop can be tried again.
+          if (outcome === "closed") mark(id, "hidden");
+          else if (outcome !== "sent") mark(id, null);
+        });
+      },
+    };
+  }, [marks, actions, sessionId]);
 }
 
 /** What the rows of a chat's calls need beyond their item (B59). */
