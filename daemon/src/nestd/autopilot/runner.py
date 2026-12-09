@@ -71,7 +71,7 @@ MAX_ERRORS = 5
 FIRST_RETRY = timedelta(seconds=30)
 LONGEST_RETRY = timedelta(minutes=10)
 
-# Stuck flags a nudge can help with: a long turn may be fine, and prompts are answered here.
+# Stuck flags a nudge can help with; prompts are answered here.
 _NUDGED = ("silent", "repeating")
 
 ENDED_TEXT: dict[AutopilotEnd, str] = {

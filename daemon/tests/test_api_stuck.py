@@ -39,6 +39,9 @@ async def test_stuck_settings_can_be_read_and_replaced(api: Api) -> None:
     defaults = (await api.http.get("/api/stuck/settings")).json()
     saved = await api.http.put("/api/stuck/settings", json={**defaults, "silent_minutes": 3})
     bad = await api.http.put("/api/stuck/settings", json={"silent_minutes": -1})
+    older_client = await api.http.put(
+        "/api/stuck/settings", json={**defaults, "silent_minutes": 4, "turn_minutes": 60}
+    )
     api.ctx.paths.settings_file.write_text("[stuck\n", encoding="utf-8")
     broken = await api.http.put("/api/stuck/settings", json=defaults)
 
@@ -46,10 +49,11 @@ async def test_stuck_settings_can_be_read_and_replaced(api: Api) -> None:
         "waiting_minutes": 15,
         "silent_minutes": 10,
         "repeated_calls": 4,
-        "turn_minutes": 60,
     }
     assert saved.status_code == 200
-    assert api.ctx.settings.stuck.silent_minutes == 3
+    assert older_client.json()["silent_minutes"] == 4
+    assert api.ctx.settings.stuck.silent_minutes == 4
+    assert "turn_minutes" not in older_client.json()
     assert bad.status_code == 422
     assert broken.status_code == 409
 

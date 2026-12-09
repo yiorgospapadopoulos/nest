@@ -2,9 +2,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from nestd.autopilot.models import Autopilot, SetAutopilot
 from nestd.config.models import CompactAt, Effort, ModelChoice, PermissionMode, SessionMode
@@ -287,6 +295,17 @@ class Session(NewSession):
     # failed (B119).
     pending_worktree: PendingWorktree | None = Field(default=None, exclude=True)
     worktree_note: str | None = Field(default=None, exclude=True)
+
+    @field_validator("stuck", mode="before")
+    @classmethod
+    def _without_long_turn(cls, value: object) -> object:
+        """A long-turn flag from before B177.1, a reason that is gone, is no flag."""
+        stored: object = value
+        if isinstance(stored, dict) and cast("dict[str, object]", stored).get("reason") == (
+            "long_turn"
+        ):
+            return None
+        return value
 
 
 type Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]

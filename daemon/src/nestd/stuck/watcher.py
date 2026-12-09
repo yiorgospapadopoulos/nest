@@ -1,14 +1,14 @@
 """Flags running sessions that look stuck (D036).
 
-The watcher follows every event live and keeps, for each turn in progress, when it began,
-when the agent last did anything, which prompts it waits on and how often it repeated its
-latest tool call. A session is stuck when, by the `[stuck]` settings, it waited on a prompt
-too long, ran without output too long, repeated the same tool call too often, or ran one
-turn too long. Several conditions can hold at once; the session shows the first of those,
-in that order. Raising or changing the shown flag stores it on the session and publishes
-`session.stuck`; the first time a reason shows in a turn it also notifies. When no
-condition holds any more, `session.unstuck` follows. The end of the turn clears everything,
-and a user message (a queued one, or a nudge) starts the count of a new turn.
+The watcher follows every event live and keeps, for each turn in progress, when the agent
+last did anything, which prompts it waits on and how often it repeated its latest tool
+call. A session is stuck when, by the `[stuck]` settings, it waited on a prompt too long,
+ran without output too long, or repeated the same tool call too often. Several conditions
+can hold at once; the session shows the first of those, in that order. Raising or
+changing the shown flag stores it on the session and publishes `session.stuck`; the first
+time a reason shows in a turn it also notifies. When no condition holds any more,
+`session.unstuck` follows. The end of the turn clears everything, and a user message (a
+queued one, or a nudge) starts the count of a new turn.
 """
 
 import asyncio
@@ -76,7 +76,6 @@ class _Repeat:
 
 @dataclass
 class _Turn:
-    started: datetime
     last_activity: datetime
     # Pending prompts the agent waits on: approval id to (created, kind).
     prompts: dict[str, tuple[datetime, str]] = field(
@@ -162,13 +161,12 @@ class StuckWatcher:
                 await self._end(session_id)
                 return
             if turn is None:
-                turn = self._turns[session_id] = _Turn(started=event.ts, last_activity=event.ts)
+                turn = self._turns[session_id] = _Turn(last_activity=event.ts)
         if turn is None:
             return
         turn.last_activity = event.ts
         if event.type == types.SESSION_USER_MESSAGE:
             # A queued message or a nudge starts the next turn without leaving `running`.
-            turn.started = event.ts
             turn.thinking = False
             turn.repeats.clear()
             turn.announced.clear()
@@ -277,7 +275,7 @@ def _note_calls(turn: _Turn, event: Event) -> None:
 
 
 def _condition(turn: _Turn, settings: StuckSettings, now: datetime) -> StuckFlag | None:
-    """The first condition that holds: waiting, repeating, silent, long turn."""
+    """The first condition that holds: waiting, repeating, silent."""
     if settings.waiting_minutes and turn.prompts:
         since, kind = min(turn.prompts.values())
         if now - since >= timedelta(minutes=settings.waiting_minutes):
@@ -297,10 +295,6 @@ def _condition(turn: _Turn, settings: StuckSettings, now: datetime) -> StuckFlag
     ):
         details = f"No new output for {_minutes(quiet)}"
         return StuckFlag(reason="silent", since=turn.last_activity, details=details)
-    running = now - turn.started
-    if settings.turn_minutes and running >= timedelta(minutes=settings.turn_minutes):
-        details = f"The turn has run for {_minutes(running)}"
-        return StuckFlag(reason="long_turn", since=turn.started, details=details)
     return None
 
 
