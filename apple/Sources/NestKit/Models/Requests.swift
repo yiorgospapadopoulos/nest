@@ -395,6 +395,7 @@ public struct UpdatePixieRequest: Encodable, Sendable, Hashable {
     public var model: String?
     public var effort: Effort?
     public var compactAt: CompactAt?
+    public var sandbox: PixieSandbox?
     public var permissionMode: PermissionMode?
     public var autonomy: Autonomy?
     public var projectAccess: ProjectAccess?
@@ -412,8 +413,8 @@ public struct UpdatePixieRequest: Encodable, Sendable, Hashable {
     public init(
         name: String? = nil, slug: String? = nil, mascot: Mascot? = nil, color: String? = nil,
         provider: String? = nil, model: String? = nil, effort: Effort? = nil,
-        compactAt: CompactAt? = nil, permissionMode: PermissionMode? = nil,
-        autonomy: Autonomy? = nil,
+        compactAt: CompactAt? = nil, sandbox: PixieSandbox? = nil,
+        permissionMode: PermissionMode? = nil, autonomy: Autonomy? = nil,
         projectAccess: ProjectAccess? = nil, skills: [String]? = nil, hidden: Bool? = nil,
         teamID: String? = nil,
         leavesTeam: Bool = false, maxRunning: Int? = nil, maxPerDay: Int? = nil
@@ -426,6 +427,7 @@ public struct UpdatePixieRequest: Encodable, Sendable, Hashable {
         self.model = model
         self.effort = effort
         self.compactAt = compactAt
+        self.sandbox = sandbox
         self.permissionMode = permissionMode
         self.autonomy = autonomy
         self.projectAccess = projectAccess
@@ -439,6 +441,7 @@ public struct UpdatePixieRequest: Encodable, Sendable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case name, slug, mascot, color, provider, model, effort, autonomy, skills, hidden
+        case sandbox
         case permissionMode = "permission_mode"
         case projectAccess = "project_access"
         case teamID = "team_id"
@@ -457,6 +460,7 @@ public struct UpdatePixieRequest: Encodable, Sendable, Hashable {
         try container.encodeIfPresent(model, forKey: .model)
         try container.encodeIfPresent(effort, forKey: .effort)
         try container.encodeIfPresent(compactAt, forKey: .compactAt)
+        try container.encodeIfPresent(sandbox, forKey: .sandbox)
         try container.encodeIfPresent(permissionMode, forKey: .permissionMode)
         try container.encodeIfPresent(autonomy, forKey: .autonomy)
         try container.encodeIfPresent(projectAccess, forKey: .projectAccess)

@@ -48,6 +48,8 @@ public struct Pixie: Codable, Sendable, Hashable, Identifiable {
     public var effort: Effort?
     /// Nil for Auto (`CompactAt`, B146).
     public var compactAt: Int?
+    /// Nil for Default (`PixieSandbox`, B177.2).
+    public var sandbox: Bool?
     public var permissionMode: PermissionMode
     public var autonomy: Autonomy
     public var projectAccess: ProjectAccess
@@ -69,7 +71,7 @@ public struct Pixie: Codable, Sendable, Hashable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case id, slug, name, mascot, color, provider, model, effort, autonomy, skills
-        case hidden, position
+        case hidden, position, sandbox
         case permissionMode = "permission_mode"
         case compactAt = "compact_at"
         case projectAccess = "project_access"
@@ -127,6 +129,7 @@ extension Pixie {
         pixie.model = change.model ?? (moved ? nil : model)
         pixie.effort = change.effort ?? (moved ? nil : effort)
         pixie.compactAt = change.compactAt.map(\.tokens) ?? compactAt
+        pixie.sandbox = change.sandbox.map(\.stored) ?? sandbox
         pixie.permissionMode = change.permissionMode ?? permissionMode
         pixie.autonomy = change.autonomy ?? autonomy
         pixie.projectAccess = change.projectAccess ?? projectAccess

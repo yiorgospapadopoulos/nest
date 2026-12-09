@@ -240,7 +240,7 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
         RouteCase(
             "PUT", "/api/agents/defaults",
             body:
-                #"{"compact_at":1000000,"effort":null,"mode":"worktree","model":"gpt-5.5","permission_mode":"plan","provider":"codex"}"#,
+                #"{"compact_at":1000000,"effort":null,"mode":"worktree","model":"gpt-5.5","permission_mode":"plan","provider":"codex","sandbox":"alone"}"#,
             response: defaultsJSON
         ) {
             _ = try await $0.updateAgentDefaults(

@@ -114,6 +114,8 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
     public var mode: SessionMode
     /// Nil for Auto (`CompactAt`, B146).
     public var compactAt: Int?
+    /// Which new chats run in their engine's sandbox (B177.2).
+    public var sandbox: SandboxDefault
 
     /// What applies before the daemon has answered: Claude, Medium and Ask.
     public static let standard = AgentDefaults(
@@ -121,7 +123,8 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
 
     public init(
         provider: String = ProviderInfo.claude, model: String?, effort: Effort?,
-        permissionMode: PermissionMode, mode: SessionMode, compactAt: Int? = nil
+        permissionMode: PermissionMode, mode: SessionMode, compactAt: Int? = nil,
+        sandbox: SandboxDefault = .alone
     ) {
         self.provider = provider
         self.model = model
@@ -129,6 +132,7 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
         self.permissionMode = permissionMode
         self.mode = mode
         self.compactAt = compactAt
+        self.sandbox = sandbox
     }
 
     /// Values a newer daemon may add read as the standard ones, so they are never sent
@@ -147,6 +151,8 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
         let mode = try container.decode(SessionMode.self, forKey: .mode)
         self.mode = mode == .unknown ? .inPlace : mode
         compactAt = try container.decodeIfPresent(Int.self, forKey: .compactAt)
+        // A daemon before B177.2 sends none, a newer one may send a choice not known here.
+        sandbox = (try? container.decodeIfPresent(SandboxDefault.self, forKey: .sandbox)) ?? .alone
     }
 
     /// The whole set: the daemon replaces it.
@@ -158,10 +164,11 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
         try container.encode(permissionMode, forKey: .permissionMode)
         try container.encode(mode, forKey: .mode)
         try container.encode(compactAt, forKey: .compactAt)
+        try container.encode(sandbox, forKey: .sandbox)
     }
 
     enum CodingKeys: String, CodingKey {
-        case provider, model, effort, mode
+        case provider, model, effort, mode, sandbox
         case permissionMode = "permission_mode"
         case compactAt = "compact_at"
     }

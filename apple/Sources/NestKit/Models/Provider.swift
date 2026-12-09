@@ -28,6 +28,8 @@ public enum ProviderFeature: String, UnknownSafeEnum {
     case reviewGuide = "review_guide"
     /// A side chat beside the chat, held to reading its folder (B177.8.5).
     case sideChat = "side_chat"
+    /// The engine's own sandbox for a chat's commands (B177.2).
+    case sandbox
     case unknown
 
     /// What a chat without it cannot do, for a refusal that came without words.
@@ -49,6 +51,7 @@ public enum ProviderFeature: String, UnknownSafeEnum {
         case .compactWindow: "choose when to compact"
         case .reviewGuide: "write a review guide"
         case .sideChat: "have a side chat"
+        case .sandbox: "run in a sandbox"
         case .unknown: "do that"
         }
     }
