@@ -35,39 +35,74 @@ const chatsOpen = new Map<string, boolean>();
 
 interface Props {
   session: Session;
-  onOpenAgent: (toolUseId: string) => void;
-  onOpenWork: (who: WorkOf) => void;
+  // Each opens in the chat named, the row's chat or one it started.
+  onOpenAgent: (sessionId: string, toolUseId: string) => void;
+  onOpenWork: (sessionId: string, who: WorkOf) => void;
   onOpenChat: (sessionId: string) => void;
+}
+
+/** A pixie's or team's menu, for the chat it was called in. */
+interface Acting {
+  owner: Session;
+  entry: GroupEntry;
 }
 
 /**
  * Under a chat's row, joined to it by tree lines (B46): the pixies and teams it called,
  * which stay once finished, its subagents while they run, each under the subagent that
- * started it, and the chats it started (B177.8.1), folding to a count of their states.
- * Nothing shows while the chat has none of them.
+ * started it, and the chats it started (B177.8.1), folding to a count of their states,
+ * each with its own pixies, teams and working subagents under it (D234). Nothing shows
+ * while the chat has none of them.
  */
 export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props) {
   const { state } = useStore();
-  const [menu, setMenu] = useState<GroupEntry | null>(null);
+  const [menu, setMenu] = useState<Acting | null>(null);
   const { pixies, subagents, chats } = chatTree(state, session.id);
   if (pixies.length === 0 && subagents.length === 0 && chats.length === 0) return null;
 
-  const agentRows = (nodes: AgentNode[]) =>
+  const agentRows = (owner: string, nodes: AgentNode[]): ReactNode =>
     nodes.map(({ agent, children }) => (
       <li key={agent.id}>
         <Row
           label={[agent.name, agent.description, "working"].filter(Boolean).join(", ")}
           onOpen={() => {
-            onOpenAgent(agent.id);
+            onOpenAgent(owner, agent.id);
           }}
         >
           <Fireflies size={9} />
           <span className="ctn">{agent.name}</span>
           {agent.description !== null && <span className="ctd">{agent.description}</span>}
         </Row>
-        {children.length > 0 && <ul>{agentRows(children)}</ul>}
+        {children.length > 0 && <ul>{agentRows(owner, children)}</ul>}
       </li>
     ));
+
+  const entryRows = (owner: Session, entries: GroupEntry[]) =>
+    entries.map((entry) => (
+      <EntryRow
+        key={entry.team_id ?? entry.pixie_id}
+        entry={entry}
+        chat={owner.title}
+        onOpen={(who) => {
+          onOpenWork(owner.id, who);
+        }}
+        onActions={() => {
+          setMenu({ owner, entry });
+        }}
+      />
+    ));
+
+  // What a started chat has working, one level down: a started chat starts none.
+  const nested = (chat: Session): ReactNode => {
+    const inner = chatTree(state, chat.id);
+    if (inner.pixies.length === 0 && inner.subagents.length === 0) return null;
+    return (
+      <ul aria-label={`Working in ${chat.title}`}>
+        {entryRows(chat, inner.pixies)}
+        {agentRows(chat.id, inner.subagents)}
+      </ul>
+    );
+  };
 
   return (
     <>
@@ -78,17 +113,7 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
               Pixies
             </span>
             <ul role="group" aria-labelledby={`ct-px-${session.id}`}>
-              {pixies.map((entry) => (
-                <EntryRow
-                  key={entry.team_id ?? entry.pixie_id}
-                  entry={entry}
-                  chat={session.title}
-                  onOpen={onOpenWork}
-                  onActions={() => {
-                    setMenu(entry);
-                  }}
-                />
-              ))}
+              {entryRows(session, pixies)}
             </ul>
           </li>
         )}
@@ -98,18 +123,18 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
               Subagents
             </span>
             <ul role="group" aria-labelledby={`ct-sa-${session.id}`}>
-              {agentRows(subagents)}
+              {agentRows(session.id, subagents)}
             </ul>
           </li>
         )}
         {chats.length > 0 && (
-          <StartedChats parent={session.id} chats={chats} onOpenChat={onOpenChat} />
+          <StartedChats parent={session.id} chats={chats} nested={nested} onOpenChat={onOpenChat} />
         )}
       </ul>
       {menu !== null && (
         <SendAway
-          sessionId={session.id}
-          entry={menu}
+          sessionId={menu.owner.id}
+          entry={menu.entry}
           onClose={() => {
             setMenu(null);
           }}
@@ -122,11 +147,13 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
 interface StartedProps {
   parent: string;
   chats: Session[];
+  // What each started chat has working, under its row.
+  nested: (chat: Session) => ReactNode;
   onOpenChat: (sessionId: string) => void;
 }
 
 /** The Chats group: its header folds it to "Chats · 2 working, 5 done"; a row opens its chat. */
-function StartedChats({ parent, chats, onOpenChat }: StartedProps) {
+function StartedChats({ parent, chats, nested, onOpenChat }: StartedProps) {
   const { state, actions } = useStore();
   const [open, setOpen] = useState(() => chatsOpen.get(parent) ?? chats.length <= OPEN_UP_TO);
   const started = chats.map((chat) => ({
@@ -180,6 +207,7 @@ function StartedChats({ parent, chats, onOpenChat }: StartedProps) {
                   <span className={at === "failed" ? "ctw bad" : "ctw"}>{STARTED_SHORT[at]}</span>
                 )}
               </Row>
+              {nested(chat)}
             </li>
           ))}
         </ul>

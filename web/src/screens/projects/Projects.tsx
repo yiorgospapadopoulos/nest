@@ -87,12 +87,8 @@ export function Projects({
         />
         <ChatTree
           session={session}
-          onOpenAgent={(call) => {
-            onOpenAgent(session.id, call);
-          }}
-          onOpenWork={(who) => {
-            onOpenWork(session.id, who);
-          }}
+          onOpenAgent={onOpenAgent}
+          onOpenWork={onOpenWork}
           onOpenChat={onOpenChat}
         />
       </Fragment>

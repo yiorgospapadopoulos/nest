@@ -250,6 +250,25 @@ describe("each chat's tree (B46)", () => {
     });
   });
 
+  it("shows a started chat's pixies under it, acting in that chat (D234)", async () => {
+    const started = session({ id: "c1", title: "Header colours", started_by_session: "s1" });
+    const api = withTree([session(), started], { c1: [SOLO] });
+    api.sendAway.mockResolvedValueOnce([]);
+    const { user } = await openList(api);
+
+    const lead = await waitFor(() => tree("Validate contact form"));
+    // The lead chat called none itself.
+    expect(within(lead).queryByRole("group", { name: "Pixies" })).not.toBeInTheDocument();
+    const inner = within(lead).getByRole("list", { name: "Working in Header colours" });
+    expect(within(inner).getByRole("button", { name: "Scribe, working" })).toBeInTheDocument();
+
+    await user.click(
+      within(inner).getByRole("button", { name: "Actions for Scribe in Header colours" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: /Send away/ }));
+    expect(api.sendAway).toHaveBeenCalledWith("c1", { pixie_id: "scribe" });
+  });
+
   it("keeps the menu open when sending away fails, and closes it on Cancel", async () => {
     const api = withTree([session()], { s1: [SOLO] });
     api.sendAway.mockRejectedValueOnce(new Error("down"));
