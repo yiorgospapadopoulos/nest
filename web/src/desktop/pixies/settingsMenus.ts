@@ -9,6 +9,11 @@ import {
   compactAtLabel,
   effortLabel,
   PERMISSIONS,
+  pixieSandboxChoice,
+  pixieSandboxLabel,
+  pixieSandboxOptions,
+  pixieSandboxPick,
+  SANDBOX_TITLE,
 } from "../../screens/chat/options.ts";
 import { isSelected, supportsAuto, thinkingLevels } from "../../store/catalog.ts";
 import {
@@ -110,6 +115,25 @@ export function settingsRows(state: State, pixie: Pixie, save: Save): PixieRow[]
         })),
       ],
     },
+    ...(supportsFeature(state, "sandbox", pixie.provider)
+      ? [
+          {
+            title: SANDBOX_TITLE,
+            value: pixieSandboxLabel(pixie.sandbox, state.agentDefaults?.sandbox),
+            enabled: true,
+            items: (): MenuEntry[] => [
+              { type: "section", title: SANDBOX_TITLE },
+              ...pixieSandboxOptions(state.agentDefaults?.sandbox).map((option) => ({
+                title: option.label,
+                checked: pixieSandboxPick(pixie.sandbox) === option.value,
+                onSelect: () => {
+                  save({ sandbox: pixieSandboxChoice(option.value) });
+                },
+              })),
+            ],
+          },
+        ]
+      : []),
     {
       title: "Project files",
       value: PROJECT_ACCESS.find((c) => c.value === pixie.project_access)?.label ?? "Unknown",

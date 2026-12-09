@@ -32,12 +32,14 @@ import {
   memoryFile,
   newChatDefaults,
   signInHint,
+  supportsFeature,
 } from "../../store/selectors.ts";
 import { draftKey, NO_DRAFT } from "../../store/state.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 import { AutopilotButton } from "./Autopilot.tsx";
 import { useAutopilot, type AutopilotControl } from "./useAutopilot.ts";
+import { sandboxByDefault, useSandbox } from "./useSandbox.ts";
 import { ComputerStrip } from "./Computer.tsx";
 import { ConnectorsSheet, ResumeSheet, type ChatNav } from "./CommandSheets.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
@@ -51,6 +53,7 @@ import {
   effortOptions,
   PERMISSIONS,
   PICKER_TITLES,
+  SANDBOX_TITLE,
   shortChoiceLabel,
 } from "./options.ts";
 import { Pending } from "./Pending.tsx";
@@ -181,6 +184,8 @@ export function Composer({
   const [attachMenu, setAttachMenu] = useState(false);
   // A new chat's choices once the user changed one; until then the agent defaults (B102).
   const [draft, setDraft] = useState<NewChatChoices | null>(null);
+  // A new chat's own sandbox choice; null: as the agent defaults say (B177.2).
+  const [draftSandbox, setDraftSandbox] = useState<boolean | null>(null);
   const [caret, setCaret] = useState(0);
   const [focused, setFocused] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -363,6 +368,7 @@ export function Composer({
               ...(choices.effort === null ? {} : { effort: choices.effort }),
               permission_mode: choices.permission,
             }),
+        ...(draftSandbox === null ? {} : { sandbox: draftSandbox }),
         ...pilot.create,
         ...workIn,
       });
@@ -442,6 +448,19 @@ export function Composer({
     if (session !== undefined) void actions.update(session.id, { permission_mode: permission });
     else setDraft({ ...current, permission });
   };
+
+  const chatSandbox = useSandbox(session);
+  const sandbox =
+    session !== undefined
+      ? chatSandbox
+      : pixie === undefined &&
+          choices !== null &&
+          supportsFeature(state, "sandbox", choices.provider)
+        ? {
+            on: draftSandbox ?? sandboxByDefault(state.agentDefaults?.sandbox, pilot.on),
+            pick: setDraftSandbox,
+          }
+        : null;
 
   // Auto only for the models that take it.
   const permissions = PERMISSIONS.filter(
@@ -802,6 +821,19 @@ export function Composer({
             onPick={(value) => {
               pickPermission(choices, value as PermissionMode);
             }}
+            toggle={
+              sandbox === null
+                ? null
+                : {
+                    label: SANDBOX_TITLE,
+                    hint:
+                      session === undefined
+                        ? "Commands run in the engine's own sandbox"
+                        : "From your next message",
+                    on: sandbox.on,
+                    onChange: sandbox.pick,
+                  }
+            }
             onClose={() => {
               setPicker(null);
             }}

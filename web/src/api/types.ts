@@ -213,6 +213,8 @@ export interface Session {
   effort: Effort | null;
   // Where the engine compacts the chat by itself; null: the engine's own (B146).
   compact_at: number | null;
+  // Its commands run in the engine's own sandbox (B177.2).
+  sandbox?: boolean;
   permission_mode: PermissionMode;
   provider: string;
   base_ref: string | null;
@@ -692,6 +694,8 @@ export interface CreateSessionBody {
   on_branch?: string;
   // Starts the chat on Autopilot, in a worktree unless `mode` says otherwise (B120).
   autopilot?: SetAutopilot;
+  // In the engine's sandbox; left out, as the agent defaults say (B177.2).
+  sandbox?: boolean;
 }
 
 /** A git project's branch map (B96): each branch under the branch it comes from. */
@@ -739,6 +743,8 @@ export interface UpdateSessionBody {
   // Applies when the agent next opens: from the next message of an idle chat.
   effort?: Effort;
   compact_at?: CompactAtChoice;
+  // Applies when the agent next opens, as the effort does (B177.2).
+  sandbox?: boolean;
   permission_mode?: PermissionMode;
   title?: string;
   pinned?: boolean;
@@ -1013,7 +1019,8 @@ export type ProviderFeature =
   | "pixie_skills"
   | "compact_window"
   | "review_guide"
-  | "side_chat";
+  | "side_chat"
+  | "sandbox";
 
 /** Whether an engine can run chats on this Mac (B107); only "ready" can. */
 export type EngineState = "ready" | "not_installed" | "installing" | "install_failed";
@@ -1080,7 +1087,12 @@ export interface AgentDefaults {
   mode: SessionMode;
   // Null: each engine's own (B146).
   compact_at?: number | null;
+  // Which new chats run in their engine's sandbox; daemons before B177.2 send none.
+  sandbox?: SandboxDefault;
 }
+
+/** Which new chats run in their engine's own sandbox (B177.2). */
+export type SandboxDefault = "alone" | "every" | "off";
 
 /** Codex's own login on the Mac (`GET /api/accounts/codex`, B94); never a token. */
 export interface CodexAccount {
@@ -1121,6 +1133,8 @@ export interface PixieSettings {
   effort: Effort | null;
   // Null: the engine's own (B146).
   compact_at: number | null;
+  // Null: as the agent defaults say for chats working alone (B177.2).
+  sandbox?: boolean | null;
   permission_mode: PermissionMode;
   autonomy: Autonomy;
   project_access: ProjectAccess;
@@ -1235,8 +1249,10 @@ export type CreatePixieBody = Partial<PixieSettings> & {
   soul?: string;
 };
 // Fields left out are unchanged; `team_id: null` leaves its team.
-export type UpdatePixieBody = Partial<Omit<PixieSettings, "compact_at">> & {
+export type UpdatePixieBody = Partial<Omit<PixieSettings, "compact_at" | "sandbox">> & {
   compact_at?: CompactAtChoice;
+  // "default" follows the agent defaults again (B177.2).
+  sandbox?: boolean | "default";
   slug?: string;
   team_id?: string | null;
 };

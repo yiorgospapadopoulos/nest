@@ -102,13 +102,21 @@ export function repo(name: string): RepoConfig {
 }
 
 /** A PATCH body as the Mac stores it, for fakes that answer with the changed item. */
-export function applied<B extends { compact_at?: CompactAtChoice }>(
+type Applied<B extends { sandbox?: boolean | "default" }> = Omit<B, "compact_at" | "sandbox"> & {
+  compact_at?: number | null;
+} & ("default" extends NonNullable<B["sandbox"]>
+    ? { sandbox?: boolean | null }
+    : { sandbox?: boolean });
+
+export function applied<B extends { compact_at?: CompactAtChoice; sandbox?: boolean | "default" }>(
   body: B,
-): Omit<B, "compact_at"> & { compact_at?: number | null } {
-  const { compact_at, ...rest } = body;
-  return compact_at === undefined
-    ? rest
-    : { ...rest, compact_at: compact_at === "auto" ? null : compact_at };
+): Applied<B> {
+  const { compact_at, sandbox, ...rest } = body;
+  return {
+    ...rest,
+    ...(compact_at === undefined ? {} : { compact_at: compact_at === "auto" ? null : compact_at }),
+    ...(sandbox === undefined ? {} : { sandbox: sandbox === "default" ? null : sandbox }),
+  };
 }
 
 export function session(overrides: Partial<Session> = {}): Session {
@@ -1181,7 +1189,7 @@ export function acpProvider(overrides: Partial<ProviderInfo> = {}): ProviderInfo
     signed_in: true,
     sign_in_hint: null,
     account: null,
-    unsupported: ["withdraw", "compact_window"],
+    unsupported: ["withdraw", "compact_window", "sandbox"],
     memory_file: "AGENTS.md",
     version: "1.19.4",
     git_guard: true,

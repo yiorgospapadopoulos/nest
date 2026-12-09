@@ -27,12 +27,14 @@ import { useAutopilot } from "../../screens/chat/useAutopilot.ts";
 import { prepareImage } from "../../screens/chat/images.ts";
 import { localCommand, namedModel, type LocalCommand } from "../../screens/chat/localCommands.ts";
 import { useCompactAt } from "../../screens/chat/useCompactAt.ts";
+import { sandboxByDefault, useSandbox } from "../../screens/chat/useSandbox.ts";
 import {
   COMPACT_AT,
   COMPACT_AT_TITLE,
   compactAtLabel,
   effortLabel,
   PERMISSIONS,
+  SANDBOX_TITLE,
 } from "../../screens/chat/options.ts";
 import { dropThumbnail, keepThumbnail, useThumbnail } from "../../screens/chat/thumbnails.ts";
 import { useSuggestions } from "../../screens/chat/useSuggestions.ts";
@@ -62,6 +64,7 @@ import {
   modelSections,
   openingChoices,
   signInHint,
+  supportsFeature,
 } from "../../store/selectors.ts";
 import { draftKey, NO_DRAFT } from "../../store/state.ts";
 import type { DraftModel } from "../layout/project.ts";
@@ -176,6 +179,8 @@ export function Composer({ target }: { target: ComposerTarget }) {
   const [memory, setMemory] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [draftChoices, setDraftChoices] = useState<NewChatChoices | null>(null);
+  // A new chat's own sandbox choice; null: as the agent defaults say (B177.2).
+  const [draftSandbox, setDraftSandbox] = useState<boolean | null>(null);
   // This chat's own pick; without one it follows the project's selected place, live.
   const [place, setPlace] = useState<NewChatChoice | null>(
     target.kind === "draft" ? target.place : null,
@@ -389,6 +394,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
               ...(choices.effort === null ? {} : { effort: choices.effort }),
               permission_mode: choices.permission,
             }),
+        ...(draftSandbox === null ? {} : { sandbox: draftSandbox }),
         ...pilot.create,
         ...(repo?.git === true ? placeBody(shownPlace, branch, repo) : {}),
       });
@@ -582,6 +588,18 @@ export function Composer({ target }: { target: ComposerTarget }) {
       : []),
   ];
 
+  const chatSandbox = useSandbox(session);
+  const sandbox =
+    session !== undefined
+      ? chatSandbox
+      : (target.kind === "start" || target.kind === "draft") &&
+          choices !== null &&
+          supportsFeature(state, "sandbox", choices.provider)
+        ? {
+            on: draftSandbox ?? sandboxByDefault(state.agentDefaults?.sandbox, pilot.on),
+            pick: setDraftSandbox,
+          }
+        : null;
   const permissionEntries = (): MenuEntry[] => [
     { type: "section", title: "Permission mode" },
     ...permissions.map((option) => ({
@@ -592,6 +610,22 @@ export function Composer({ target }: { target: ComposerTarget }) {
         pickPermission(option.value);
       },
     })),
+    ...(sandbox === null
+      ? []
+      : [
+          { type: "separator" as const },
+          {
+            title: SANDBOX_TITLE,
+            detail: "Commands run in the engine's own sandbox",
+            checked: sandbox.on,
+            onSelect: () => {
+              sandbox.pick(!sandbox.on);
+            },
+          },
+          ...(session === undefined
+            ? []
+            : [{ type: "note" as const, text: "Applies from your next message" }]),
+        ]),
   ];
 
   const context = session?.context ?? null;

@@ -33,6 +33,7 @@ const DESKTOP_SHARED = [
   "screens/chat/useAutopilot.ts",
   "screens/chat/useCompactAt.ts",
   "screens/chat/useComputer.ts",
+  "screens/chat/useSandbox.ts",
   "screens/chat/voice/recorder.ts",
   "screens/chat/voice/spoken.ts",
   "screens/chat/voice/useDictation.ts",

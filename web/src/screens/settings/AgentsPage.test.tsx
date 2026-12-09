@@ -226,6 +226,22 @@ describe("agent defaults", () => {
     ]);
   });
 
+  it("saves which new chats run in their engine's sandbox, alone by default", async () => {
+    const api = withEngines();
+    api.agentDefaults.mockResolvedValue(agentDefaults({ model: "opus", sandbox: "alone" }));
+    const { user } = await openAccount(api);
+    const card = await screen.findByRole("region", { name: "New chats" });
+    const sandbox = await within(card).findByLabelText("Sandbox");
+    expect(sandbox).toHaveDisplayValue("Chats working alone");
+    expect(options(sandbox)).toEqual(["Chats working alone", "Every chat", "Off"]);
+
+    await user.selectOptions(sandbox, "every");
+
+    expect(api.saveAgentDefaults.mock.calls.map(([body]) => body)).toEqual([
+      agentDefaults({ model: "opus", sandbox: "every" }),
+    ]);
+  });
+
   it("keeps a model, a level and a mode the list does not offer", async () => {
     const api = withEngines();
     api.agentDefaults.mockResolvedValue(
