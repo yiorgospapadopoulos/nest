@@ -147,7 +147,15 @@ def save_agent_defaults(paths: AppPaths, choices: AgentChoices) -> AgentDefaults
         key: value
         for key, value in data.get("agents", {}).items()
         if key
-        not in {"provider", "model", "effort", "permission_mode", "default_mode", "compact_at"}
+        not in {
+            "provider",
+            "model",
+            "effort",
+            "permission_mode",
+            "default_mode",
+            "compact_at",
+            "sandbox",
+        }
     }
     chosen = {
         "provider": choices.provider,
@@ -156,6 +164,7 @@ def save_agent_defaults(paths: AppPaths, choices: AgentChoices) -> AgentDefaults
         "permission_mode": choices.permission_mode,
         "default_mode": choices.mode,
         "compact_at": choices.compact_at,
+        "sandbox": choices.sandbox,
     }
     data["agents"] = {key: value for key, value in chosen.items() if value is not None} | agents
     settings = _validate(file, Settings, data)

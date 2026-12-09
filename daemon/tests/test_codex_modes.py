@@ -43,6 +43,35 @@ def test_a_guarded_run_asks_nest_for_every_command_with_no_extra_sandbox(
     assert permissions == CodexPermissions("untrusted", "danger-full-access", "user", network=True)
 
 
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("default", ("untrusted", "workspace-write")),
+        ("plan", ("never", "read-only")),
+        ("auto", ("on-request", "workspace-write")),
+        ("bypassPermissions", ("never", "workspace-write")),
+    ],
+)
+def test_the_sandbox_switch_keeps_codexs_sandbox_in_every_mode(
+    mode: PermissionMode, expected: tuple[str, str]
+) -> None:
+    """B177.2: Bypass still asks nothing but stays in workspace-write."""
+    permissions = codex_permissions(mode, guarded=False, sandboxed=True)
+
+    assert (permissions.approval_policy, permissions.sandbox) == expected
+
+
+@pytest.mark.parametrize("mode", ["default", "acceptEdits", "auto", "bypassPermissions"])
+def test_a_guarded_run_keeps_full_access_with_the_sandbox_switch_on(mode: PermissionMode) -> None:
+    """B177.2 (user, 2026-12-08): Codex's sandbox refuses every git write, so a pixie,
+    habit run or Autopilot keeps the git guard instead and can still commit.
+    """
+    assert codex_permissions(mode, guarded=True, sandboxed=True) == codex_permissions(
+        mode, guarded=True
+    )
+    assert codex_permissions(mode, guarded=True, sandboxed=True).sandbox == "danger-full-access"
+
+
 def test_autopilot_declines_removing_a_worktree_when_agents_may_push() -> None:
     assert command_decision("git worktree remove x", None, False, worktrees=True) == "decline"
     assert command_decision("git push", "bypassPermissions", False, worktrees=True) == "accept"

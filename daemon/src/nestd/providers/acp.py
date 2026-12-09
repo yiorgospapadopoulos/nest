@@ -121,8 +121,9 @@ logger = logging.getLogger(__name__)
 # None of them takes a size to compact at: Gemini CLI a share of the window, OpenCode only
 # on or off (B146).
 # A review guide needs a run with every tool off, which ACP has no setting for (B149).
+# ACP has no sandbox setting, and Nest makes none of its own (B177.2).
 ACP_UNSUPPORTED: frozenset[ProviderFeature] = frozenset(
-    {"withdraw", "compact_window", "review_guide"}
+    {"withdraw", "compact_window", "review_guide", "sandbox"}
 )
 # An engine not known to keep a run to reading its folders offers no side chat (B177.8.5).
 ACP_NO_SIDE_CHAT: frozenset[ProviderFeature] = frozenset({*ACP_UNSUPPORTED, "side_chat"})

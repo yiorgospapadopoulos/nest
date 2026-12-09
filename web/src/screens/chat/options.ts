@@ -1,4 +1,10 @@
-import type { CompactAtChoice, ModelOption, PermissionMode, PlanMode } from "../../api/types.ts";
+import type {
+  CompactAtChoice,
+  ModelOption,
+  PermissionMode,
+  PlanMode,
+  SandboxDefault,
+} from "../../api/types.ts";
 import { tokens } from "../../format.ts";
 
 export interface Option<T> {
@@ -76,6 +82,58 @@ export function effortLabel(level: string): string {
 
 export function effortOptions(levels: string[]): Option<string>[] {
   return levels.map((level) => ({ value: level, label: effortLabel(level) }));
+}
+
+export const SANDBOX_TITLE = "Sandbox";
+
+/** Which new chats run in their engine's own sandbox (B177.2). */
+export const SANDBOX_DEFAULTS: Option<SandboxDefault>[] = [
+  {
+    value: "alone",
+    label: "Chats working alone",
+    hint: "Pixies, habits, Autopilot and chats an agent started",
+  },
+  { value: "every", label: "Every chat" },
+  { value: "off", label: "Off", hint: "Each engine's own settings decide" },
+];
+
+/** What the sandbox changes and what it stops, from B177.2's checks of each engine. */
+export const SANDBOX_HELP =
+  "Shell commands run in the engine's own sandbox and write only in the chat's folder; " +
+  "Claude's own file edits are not limited by it. Making or removing a worktree, or merging " +
+  "into another folder, asks to run outside it, except in Bypass. Claude also asks before " +
+  "reaching a new site. On Codex, chats working alone run without it so they can still " +
+  "commit. ACP engines have no sandbox.";
+
+export function sandboxDefaultLabel(value: SandboxDefault): string {
+  return SANDBOX_DEFAULTS.find((option) => option.value === value)?.label ?? value;
+}
+
+type PixieSandboxPick = "default" | "on" | "off";
+
+/** A pixie's switch as a pick: Default follows the setting, for which it works alone. */
+export function pixieSandboxPick(sandbox: boolean | null | undefined): PixieSandboxPick {
+  return sandbox === true ? "on" : sandbox === false ? "off" : "default";
+}
+
+export function pixieSandboxChoice(pick: string | null): boolean | "default" {
+  return pick === "on" ? true : pick === "off" ? false : "default";
+}
+
+export function pixieSandboxOptions(setting: SandboxDefault | undefined): Option<string>[] {
+  return [
+    { value: "default", label: `Default (${setting === "off" ? "Off" : "On"})` },
+    { value: "on", label: "On" },
+    { value: "off", label: "Off" },
+  ];
+}
+
+export function pixieSandboxLabel(
+  sandbox: boolean | null | undefined,
+  setting: SandboxDefault | undefined,
+): string {
+  const pick = pixieSandboxPick(sandbox);
+  return pixieSandboxOptions(setting).find((option) => option.value === pick)?.label ?? pick;
 }
 
 // The sizes a chat may compact at (B146); null is the engine's own.

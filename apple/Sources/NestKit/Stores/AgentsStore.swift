@@ -119,6 +119,10 @@ public final class AgentsStore {
         try await change { $0.compactAt = compactAt.tokens }
     }
 
+    public func setDefaultSandbox(_ sandbox: SandboxDefault) async throws {
+        try await change { $0.sandbox = sandbox }
+    }
+
     /// Shows the change at once and restores the old defaults if the daemon refuses.
     private func change(_ edit: (inout AgentDefaults) -> Void) async throws {
         let previous = defaults

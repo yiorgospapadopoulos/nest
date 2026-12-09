@@ -22,7 +22,14 @@ from nestd.autopilot.runner import AutopilotRunner
 from nestd.claude_sessions.errors import ChatOpenElsewhereError
 from nestd.claude_sessions.live import LiveChats
 from nestd.clock import Clock
-from nestd.config.models import AgentDefaults, Effort, PermissionMode, RepoConfig, SessionMode
+from nestd.config.models import (
+    AgentDefaults,
+    Effort,
+    PermissionMode,
+    RepoConfig,
+    SandboxDefault,
+    SessionMode,
+)
 from nestd.engine.models import closest_effort
 from nestd.engine.service import effort_problem, mode_problem
 from nestd.errors import InvalidInputError, NestError
@@ -513,6 +520,12 @@ class SessionManager:
             model=model,
             effort=effort,
             compact_at=_compact_at(engine, defaults.compact_at),
+            sandbox=_sandbox(
+                engine,
+                request.sandbox,
+                defaults.sandbox,
+                alone=unattended or by_agent or on_autopilot,
+            ),
             # Nest always passes the mode; Ask when none fits (B94).
             permission_mode=BYPASS if on_autopilot else permission_mode or DEFAULT_MODE,
             follows_claude_code_mode=False,
@@ -657,6 +670,7 @@ class SessionManager:
         attachment_ids: list[str],
         sender: Sender = USER,
         compact_at: int | None = None,
+        sandbox: bool | None = None,
         habit_run_id: str | None = None,
         provider: str | None = None,
         called_by: str | None = None,
@@ -667,7 +681,8 @@ class SessionManager:
         With `habit_run_id` it is the session of one run of the pixie's habit (B42); with
         `called_by`, the pixie called from that chat, in `cwd`, the caller's folder (B91).
         `provider` is the pixie's engine (None: the default), which must be ready (409).
-        With `autopilot`, it starts on Autopilot.
+        With `autopilot`, it starts on Autopilot. `sandbox` is the pixie's switch; None
+        follows the setting, for which a pixie always works alone (B177.2).
         """
         engine = self._engines.default if provider is None else self._engines.by_name(provider)
         engine.require("pixies")
@@ -685,6 +700,7 @@ class SessionManager:
                 model=model,
                 effort=await self._effort(engine, model, effort, None),
                 compact_at=_compact_at(engine, compact_at),
+                sandbox=pixie_sandbox(engine, sandbox, self._defaults().sandbox),
                 permission_mode=permission_mode if autopilot is None else BYPASS,
                 provider=engine.name,
                 pixie_id=pixie_id,
@@ -773,6 +789,7 @@ class SessionManager:
                 model=model,
                 effort=await self._effort(engine, model, None, defaults.effort if own else None),
                 compact_at=_compact_at(engine, defaults.compact_at),
+                sandbox=_sandbox(engine, None, defaults.sandbox, alone=False),
                 permission_mode=mode or DEFAULT_MODE,
                 follows_claude_code_mode=False,
                 provider=engine.name,
@@ -1038,6 +1055,9 @@ class SessionManager:
         if request.compact_at is not None:
             require_open(session)
             self._engines.of(session).require("compact_window")
+        if request.sandbox is not None:
+            require_open(session)
+            self._engines.of(session).require("sandbox")
         changes = session_changes(session, request, self._clock.now())
         if not changes:
             return session
@@ -1720,6 +1740,24 @@ def _compact_at(engine: Engine, size: int | None) -> int | None:
     which compacts its own way (B146).
     """
     return size if engine.supports("compact_window") else None
+
+
+def pixie_sandbox(engine: Engine, switch: bool | None, setting: SandboxDefault) -> bool:
+    """Whether a pixie's chats run in `engine`'s sandbox: its own switch, else the setting,
+    for which a pixie always works alone (B177.2).
+    """
+    return _sandbox(engine, switch, setting, alone=True)
+
+
+def _sandbox(engine: Engine, chosen: bool | None, setting: SandboxDefault, *, alone: bool) -> bool:
+    """Whether a new chat runs in its engine's own sandbox (B177.2): as chosen, else as
+    the setting says for a chat working alone or not; never on an engine without one.
+    """
+    if not engine.supports("sandbox"):
+        return False
+    if chosen is not None:
+        return chosen
+    return setting == "every" or (setting == "alone" and alone)
 
 
 async def _claude_small() -> str:

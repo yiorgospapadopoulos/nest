@@ -167,6 +167,16 @@ private struct NewChatsSection: View {
                     }
                 }
             }
+            SettingsRow(label: "Sandbox", help: SandboxDefault.help) {
+                DropdownMenu(title: defaults.sandbox.label) {
+                    ForEach(SandboxDefault.allCases, id: \.self) { choice in
+                        OptionItem(
+                            title: choice.label, detail: choice.detail,
+                            checked: choice == defaults.sandbox
+                        ) { change { try await agents.setDefaultSandbox(choice) } }
+                    }
+                }
+            }
             SettingsRow(label: "Work in") {
                 Segmented(
                     options: [

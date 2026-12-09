@@ -65,16 +65,20 @@ class CodexRoles:
         own_servers: JsonObject | None = None,
         *,
         guard_pixies: bool = True,
+        sandboxed: bool = False,
     ) -> None:
         """`skills` are the folder's skills, by name with whether they are on; `own_servers`
         the run's own tool servers (as thread config entries), off in every role;
-        `guard_pixies` that a pixie's commands must reach Nest, in any chat (B127).
+        `guard_pixies` that a pixie's commands must reach Nest, in any chat (B127);
+        `sandboxed` that the run is in Codex's sandbox, which its roles keep (B177.2), as a
+        Claude subagent shares its run's.
         """
         self._subagents = {
             slug: subagent for slug, subagent in subagents.items() if set(slug) <= ROLE_NAME
         }
         self._guarded = guarded
         self._guard_pixies = guard_pixies
+        self._sandboxed = sandboxed
         self._write_root = write_root
         self._skills = tuple(skills)
         self._own_servers = own_servers or {}
@@ -101,7 +105,7 @@ class CodexRoles:
 
     def write(self, mode: PermissionMode | None) -> None:
         """Write (again, when the caller's mode changed) every role's file."""
-        caller = codex_permissions(mode, self._guarded, self._write_root)
+        caller = codex_permissions(mode, self._guarded, self._write_root, self._sandboxed)
         for slug, subagent in self._subagents.items():
             path = self._path(slug)
             temporary = path.with_suffix(".tmp")
@@ -122,7 +126,9 @@ class CodexRoles:
             lines.append(f"model = {_string(subagent.model)}")
         if subagent.effort:
             lines.append(f"model_reasoning_effort = {_string(subagent.effort)}")
-        own = codex_permissions(subagent.permission_mode, self._guard_pixies, self._write_root)
+        own = codex_permissions(
+            subagent.permission_mode, self._guard_pixies, self._write_root, self._sandboxed
+        )
         if read_only(subagent) and own.approval_policy != "untrusted":
             own = replace(own, approval_policy="untrusted", reviewer="user")
         if own != caller:

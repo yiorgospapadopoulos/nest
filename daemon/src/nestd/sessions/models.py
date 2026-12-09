@@ -169,6 +169,9 @@ class NewSession(BaseModel):
     permission_mode: PermissionMode
     # Where the engine compacts the chat by itself; None: the engine's own (B146).
     compact_at: CompactAt | None = None
+    # Its commands run in the engine's own sandbox (B177.2); set when the chat is created,
+    # from the `[agents] sandbox` setting or the pixie's switch, and by the chat's switch.
+    sandbox: bool = False
     # True while the mode is Claude Code's own (its `defaultMode`) and the engine has not
     # reported it yet: `permission_mode` holds "default" until then and runs open without
     # a mode (IMP-06).
@@ -348,6 +351,8 @@ class CreateSession(BaseModel):
     on_branch: str | None = None
     # Starts the chat on Autopilot, in a worktree unless `mode` says otherwise.
     autopilot: SetAutopilot | None = None
+    # In the engine's sandbox; null follows the `[agents] sandbox` setting (B177.2).
+    sandbox: bool | None = None
 
     @model_validator(mode="after")
     def _prompt_or_issue(self) -> "CreateSession":
@@ -455,6 +460,8 @@ class UpdateSession(BaseModel):
     # Applies when the agent run next opens, as the effort does; "auto" is the engine's own
     # (B146).
     compact_at: CompactAt | Literal["auto"] | None = None
+    # Applies when the agent run next opens, as the effort does (B177.2).
+    sandbox: bool | None = None
     title: Annotated[Text, StringConstraints(max_length=120)] | None = None
     pinned: bool | None = None
     # True archives the session and closes its agent run; false restores it.

@@ -24,6 +24,9 @@ import {
   effortLabel,
   pickedCompactAt,
   PERMISSIONS,
+  SANDBOX_DEFAULTS,
+  SANDBOX_HELP,
+  SANDBOX_TITLE,
 } from "../chat/options.ts";
 import {
   KEEP_AWAKE_TITLE,
@@ -200,6 +203,15 @@ function Choices({ defaults }: { defaults: AgentDefaults }) {
           ))}
         </select>
       </div>
+      <SelectRow
+        label={SANDBOX_TITLE}
+        value={defaults.sandbox ?? "alone"}
+        choices={SANDBOX_DEFAULTS}
+        onChange={(sandbox) => {
+          save({ sandbox });
+        }}
+      />
+      <p className="srow note">{SANDBOX_HELP}</p>
       <SegRow
         label="Work in"
         value={defaults.mode}

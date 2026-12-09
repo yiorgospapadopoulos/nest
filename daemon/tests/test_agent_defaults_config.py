@@ -93,6 +93,7 @@ def test_saving_agent_defaults_keeps_other_keys_and_sections(paths: AppPaths) ->
         "effort": "max",
         "permission_mode": "plan",
         "default_mode": "worktree",
+        "sandbox": "alone",
         "idle_close_minutes": 25,
     }
     assert data["usage"] == {"refresh_minutes": 7}

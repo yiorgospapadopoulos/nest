@@ -976,3 +976,12 @@ text = "A chat that was working when Nest restarted, crashed or updated picks up
 where = "Any chat; keeping the computer awake is in Settings > Agents"
 added = 2026-12-08
 block = "B177.1"
+
+[[features]]
+id = "sandbox-switch"
+group = "chats"
+name = "Commands in the engine's own sandbox"
+text = "Chats working alone, every chat or none run their shell commands in their engine's own sandbox, where those commands can only write in the chat's folder. Each chat and pixie has its own switch."
+where = "Settings > Agents > Sandbox; a chat's permission menu; a pixie's details"
+added = 2026-12-09
+block = "B177.2"

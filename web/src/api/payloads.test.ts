@@ -80,6 +80,14 @@ describe("permissionOf", () => {
     });
   });
 
+  it("names the site a sandboxed command asks to reach, not the tool", () => {
+    const item = approval({
+      payload: { tool: "SandboxNetworkAccess", input: { host: "example.com" } },
+    });
+
+    expect(permissionOf(item, null).command).toBe("network access to example.com");
+  });
+
   it("survives a malformed payload", () => {
     expect(
       permissionOf(approval({ payload: { input: [], reason: 4, always_rule: 5 } }), null),

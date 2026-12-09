@@ -65,6 +65,10 @@ class PixieSettings(_IgnoresRemoved):
     # Where its chats, habit runs and calls compact by themselves; None: the engine's own
     # (B146).
     compact_at: CompactAt | None = None
+    # Its chats, habit runs and calls on another engine run in the engine's sandbox (a call
+    # on the caller's engine is a subagent, in the caller's); None: as the `[agents] sandbox`
+    # setting says for chats working alone (B177.2).
+    sandbox: bool | None = None
     permission_mode: PermissionMode = "default"
     autonomy: Autonomy = "observe"
     project_access: ProjectAccess = "edit"
@@ -117,6 +121,8 @@ class UpdatePixie(_IgnoresRemoved):
     effort: Effort | None = None
     # "auto" is the engine's own (B146).
     compact_at: CompactAt | Literal["auto"] | None = None
+    # "default" follows the setting again (B177.2).
+    sandbox: bool | Literal["default"] | None = None
     permission_mode: PermissionMode | None = None
     autonomy: Autonomy | None = None
     project_access: ProjectAccess | None = None

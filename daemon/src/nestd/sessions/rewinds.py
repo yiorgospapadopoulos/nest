@@ -229,6 +229,7 @@ class Rewinds:
                 cwd=source.cwd if source.mode == "in_place" else None,
                 model=source.model,
                 effort=source.effort,
+                sandbox=source.sandbox,
                 permission_mode=source.permission_mode,
                 follows_claude_code_mode=source.follows_claude_code_mode,
                 provider=source.provider,

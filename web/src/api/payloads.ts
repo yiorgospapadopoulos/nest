@@ -85,10 +85,18 @@ export interface PermissionView {
   canAlways: boolean;
 }
 
+// A sandboxed command reaching a new site asks as this tool, with its `host` (B177.2).
+const SANDBOX_NETWORK = "SandboxNetworkAccess";
+
 export function permissionOf(approval: Approval, root: string | null): PermissionView {
   const tool = str(approval.payload.tool) ?? "Tool";
   const input = obj(approval.payload.input);
-  const command = tool === "Bash" ? (str(input.command) ?? "") : toolCall(tool, input, root);
+  const command =
+    tool === "Bash"
+      ? (str(input.command) ?? "")
+      : tool === SANDBOX_NETWORK
+        ? `network access to ${str(input.host) ?? "a site"}`
+        : toolCall(tool, input, root);
   return {
     tool,
     command,

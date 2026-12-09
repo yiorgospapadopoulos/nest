@@ -581,6 +581,18 @@ private struct PixieSettings: View {
                     modes: picker.catalog.permissionModes(for: runs), current: pixie.permissionMode
                 ) { save(UpdatePixieRequest(permissionMode: $0)) }
             }
+            if shell.providers.supports(.sandbox, on: pixie.provider) {
+                let current = PixieSandbox(pixie.sandbox)
+                let setting = shell.agents.current.sandbox
+                PickerRow(title: "Sandbox", value: current.label(under: setting)) {
+                    ForEach(PixieSandbox.choices, id: \.self) { choice in
+                        OptionItem(
+                            title: choice.label(under: setting), detail: "",
+                            checked: choice == current
+                        ) { save(UpdatePixieRequest(sandbox: choice)) }
+                    }
+                }
+            }
             PickerRow(title: "Project files", value: pixie.projectAccess.label) {
                 Section("Project files") {
                     ForEach(ProjectAccess.choices, id: \.self) { access in

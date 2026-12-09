@@ -79,7 +79,7 @@ import Testing
         let encoded = String(decoding: try NestJSON.encoder.encode(defaults), as: UTF8.self)
         #expect(
             encoded
-                == #"{"compact_at":400000,"effort":null,"mode":"worktree","model":"haiku","permission_mode":"plan","provider":"claude"}"#
+                == #"{"compact_at":400000,"effort":null,"mode":"worktree","model":"haiku","permission_mode":"plan","provider":"claude","sandbox":"alone"}"#
         )
         // Auto goes back as null, so the daemon keeps the engine's own behaviour.
         var engineOwn = defaults

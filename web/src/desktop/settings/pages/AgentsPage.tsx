@@ -19,6 +19,10 @@ import {
   compactAtLabel,
   effortLabel,
   PERMISSIONS,
+  SANDBOX_DEFAULTS,
+  SANDBOX_HELP,
+  SANDBOX_TITLE,
+  sandboxDefaultLabel,
 } from "../../../screens/chat/options.ts";
 import {
   KEEP_AWAKE_TITLE,
@@ -139,6 +143,19 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
     })),
   ];
 
+  const sandbox = defaults?.sandbox ?? "alone";
+  const sandboxItems = (): MenuEntry[] => [
+    { type: "section", title: SANDBOX_TITLE },
+    ...SANDBOX_DEFAULTS.map((option) => ({
+      title: option.label,
+      ...(option.hint === undefined ? {} : { detail: option.hint }),
+      checked: option.value === sandbox,
+      onSelect: () => {
+        save({ sandbox: option.value });
+      },
+    })),
+  ];
+
   const effort = defaults?.effort ?? null;
   return (
     <SettingsSection title="New chats">
@@ -176,6 +193,14 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
           label={COMPACT_AT_TITLE}
           title={loaded ? compactAtLabel(compactAt) : "-"}
           items={compactAtItems}
+          disabled={!loaded}
+        />
+      </SettingsRow>
+      <SettingsRow label={SANDBOX_TITLE} help={SANDBOX_HELP}>
+        <Dropdown
+          label={SANDBOX_TITLE}
+          title={loaded ? sandboxDefaultLabel(sandbox) : "-"}
+          items={sandboxItems}
           disabled={!loaded}
         />
       </SettingsRow>

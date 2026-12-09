@@ -29,6 +29,11 @@ import {
   NO_THINKING,
   PERMISSIONS,
   pickedCompactAt,
+  pixieSandboxChoice,
+  pixieSandboxLabel,
+  pixieSandboxOptions,
+  pixieSandboxPick,
+  SANDBOX_TITLE,
   type Option,
 } from "../chat/options.ts";
 import { PickerSheet } from "../chat/PickerSheet.tsx";
@@ -106,6 +111,19 @@ export function PixieSettings({ pixie, save }: Props) {
       checked: pixie.permission_mode,
       pick: (mode) => ({ permission_mode: mode as PermissionMode }),
     },
+    ...(supportsFeature(state, "sandbox", pixie.provider)
+      ? [
+          {
+            title: SANDBOX_TITLE,
+            value: pixieSandboxLabel(pixie.sandbox, state.agentDefaults?.sandbox),
+            options: pixieSandboxOptions(state.agentDefaults?.sandbox),
+            checked: pixieSandboxPick(pixie.sandbox),
+            pick: (pick: string | null): UpdatePixieBody => ({
+              sandbox: pixieSandboxChoice(pick),
+            }),
+          },
+        ]
+      : []),
     {
       title: "Project files",
       value: PROJECT_ACCESS[pixie.project_access].label,

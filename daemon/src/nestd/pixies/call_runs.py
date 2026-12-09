@@ -479,6 +479,7 @@ class PixieCallRuns:
             model=run_model(pixie, self._defaults().model),
             effort=pixie.effort,
             compact_at=pixie.compact_at,
+            sandbox=pixie.sandbox,
             permission_mode=mode,
             attachment_ids=[],
             provider=pixie.provider,

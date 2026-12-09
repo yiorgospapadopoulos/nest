@@ -67,6 +67,7 @@ async def test_without_choices_the_first_engines_default_model_medium_and_ask_ar
         "permission_mode": "default",
         "mode": "in_place",
         "compact_at": None,
+        "sandbox": "alone",
     }
     assert stored_agents(api) == {
         "provider": "fake",
@@ -74,6 +75,7 @@ async def test_without_choices_the_first_engines_default_model_medium_and_ask_ar
         "effort": "medium",
         "permission_mode": "default",
         "default_mode": "in_place",
+        "sandbox": "alone",
         "idle_close_minutes": 60,
     }
 
@@ -103,6 +105,7 @@ async def test_before_any_model_list_is_known_nothing_is_stored(api: Api) -> Non
         "permission_mode": "default",
         "mode": "in_place",
         "compact_at": None,
+        "sandbox": "alone",
     }
     assert "model" not in stored_agents(api)
 
@@ -128,12 +131,14 @@ async def test_older_defaults_that_left_choices_to_claude_code_become_concrete(
         "permission_mode": "default",
         "mode": "in_place",
         "compact_at": None,
+        "sandbox": "alone",
     }
     assert stored_agents(api) == {
         "provider": "fake",
         "model": "haiku",
         "permission_mode": "default",
         "default_mode": "in_place",
+        "sandbox": "alone",
         "idle_close_minutes": 20,
     }
 
@@ -167,6 +172,7 @@ async def test_old_clients_sending_nulls_or_default_get_concrete_values(api: Api
         "permission_mode": "default",
         "mode": "in_place",
         "compact_at": None,
+        "sandbox": "alone",
     }
     assert named_default.json()["model"] == "opus"
     assert stored_agents(api)["permission_mode"] == "default"
@@ -189,6 +195,7 @@ async def test_choosing_a_codex_model_makes_codex_the_engine_of_new_chats(api: A
         "permission_mode": "default",
         "mode": "in_place",
         "compact_at": None,
+        "sandbox": "alone",
     }
     assert stored_agents(api)["provider"] == "codex"
     assert (session["provider"], session["model"], session["effort"]) == ("codex", "gpt-5.5", None)
@@ -373,3 +380,23 @@ async def test_the_size_new_chats_compact_at_is_stored_and_kept_by_older_clients
     assert auto.json()["compact_at"] is None
     assert "compact_at" not in stored_agents(api)
     assert too_big.status_code == 422
+
+
+async def test_which_chats_run_in_the_sandbox_is_stored_and_kept_by_older_clients(
+    api: Api,
+) -> None:
+    """B177.2: "alone" by default; a client that sends no sandbox leaves the chosen one."""
+    await claude_models(api, "default", "opus")
+
+    first = await api.http.get("/api/agents/defaults")
+    chosen = await api.http.put("/api/agents/defaults", json={"sandbox": "every"})
+    older = await api.http.put("/api/agents/defaults", json={"mode": "worktree"})
+    chat = await start_chat(api)
+    unknown = await api.http.put("/api/agents/defaults", json={"sandbox": "sometimes"})
+
+    assert first.json()["sandbox"] == "alone"
+    assert chosen.json()["sandbox"] == "every"
+    assert older.json()["sandbox"] == "every"
+    assert stored_agents(api)["sandbox"] == "every"
+    assert chat["sandbox"] is True
+    assert unknown.status_code == 422

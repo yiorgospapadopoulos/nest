@@ -27,6 +27,9 @@ async def put_defaults(body: AgentChoices, ctx: Context) -> AgentChoices:
     if "compact_at" not in body.model_fields_set:
         # A client from before B146 keeps the size chosen elsewhere.
         body = body.model_copy(update={"compact_at": ctx.settings.agents.compact_at})
+    if "sandbox" not in body.model_fields_set:
+        # A client from before B177.2 keeps the sandbox chosen elsewhere.
+        body = body.model_copy(update={"sandbox": ctx.settings.agents.sandbox})
     engines = ctx.sessions.engines
     if body.provider is not None:
         engines.named(body.provider)

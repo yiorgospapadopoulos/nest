@@ -525,6 +525,13 @@ class SessionSpec:
     # edits, web fetches and searches, MCP tools and subagents are refused in every mode.
     # Only an engine that reports `side_chat` supported honours it.
     read_roots: tuple[Path, ...] = ()
+    # The run's commands run in the engine's own sandbox, whatever its mode (B177.2). Off
+    # leaves it to the engine's own settings. Only an engine that reports `sandbox`
+    # supported honours it.
+    sandbox: bool = False
+    # The chat works without the user: a pixie's, Autopilot's, or one a trigger, client or
+    # another chat started. Codex keeps such runs out of its sandbox, which refuses commits.
+    alone: bool = False
 
     @property
     def nest_decides(self) -> bool:
@@ -895,6 +902,8 @@ type ProviderFeature = Literal[
     "review_guide",
     # A side chat, whose run must be held to reading its chat's folders (B177.8.5).
     "side_chat",
+    # The engine's own sandbox for a chat's commands, switched on by Nest (B177.2).
+    "sandbox",
 ]
 
 

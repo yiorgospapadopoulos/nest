@@ -1313,6 +1313,10 @@
 .asi:active {
   background: var(--fill);
 }
+/* A switch after the choices, such as the sandbox under the permission modes (B177.2). */
+.asi.asep {
+  border-top: 8px solid var(--hair);
+}
 .asi .ic {
   width: 18px;
   height: 18px;
