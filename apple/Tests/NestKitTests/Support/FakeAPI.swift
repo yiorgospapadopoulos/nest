@@ -43,8 +43,7 @@ final class FakeAPI: NestAPI {
         var mineIssues: [String: IssueList] = [:]
         /// Search answers by query.
         var searches: [String: SearchResults] = [:]
-        var stuckSettings = StuckSettings(
-            waitingMinutes: 15, silentMinutes: 10, repeatedCalls: 4, turnMinutes: 60)
+        var stuckSettings = StuckSettings(waitingMinutes: 15, silentMinutes: 10, repeatedCalls: 4)
         var models = Fixture.models
         var defaultModel: String? = "opus"
         /// `GET /api/providers`; none, as from a daemon before B91, until set.

@@ -134,7 +134,6 @@ def create_app(ctx: AppContext, *, restart: Restarter, loops: bool = True) -> Fa
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         await ctx.devices.ensure_local_device()
-        await ctx.approvals.expire_stale()
         await ctx.sessions.recover()
         await ctx.guides.recover()
         await ctx.reactions.helpers_lost(await ctx.tracking.stop_stale())
@@ -160,6 +159,9 @@ def create_app(ctx: AppContext, *, restart: Restarter, loops: bool = True) -> Fa
                 await ctx.search.start()
                 await ctx.stuck.start()
                 await ctx.engine.start()
+            # Once what the cut-off chats waited on is settled, and the watchers of their
+            # turns run, before the habits pick up their runs: they carry on (B177.1).
+            await ctx.sessions.carry_on.start()
             await ctx.report_back.start()
             if loops:
                 await ctx.habit_scheduler.start()

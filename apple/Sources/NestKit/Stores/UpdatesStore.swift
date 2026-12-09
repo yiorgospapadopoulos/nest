@@ -46,8 +46,8 @@ public struct RestartQuestion: Sendable, Equatable {
             case (.undo, let version?): about = "Nest goes back to version \(version)."
             case (.undo, nil): about = "Nest relaunches on the engines from before."
             }
-        case 1: about = "1 chat is mid-turn. It will stop and can be resumed."
-        default: about = "\(busy) chats are mid-turn. They will stop and can be resumed."
+        case 1: about = "1 chat is mid-turn. It will stop, then carry on."
+        default: about = "\(busy) chats are mid-turn. They will stop, then carry on."
         }
     }
 }

@@ -642,7 +642,7 @@ describe("restart", () => {
     expect(sections.at(-1)).toHaveAccessibleName("Nest");
     await user.click(restartButton());
     const dialog = screen.getByRole("alertdialog", { name: "Restart Nest?" });
-    expect(dialog).toHaveTextContent(/Running turns are interrupted/);
+    expect(dialog).toHaveTextContent(/carry on by themselves after the restart/);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();

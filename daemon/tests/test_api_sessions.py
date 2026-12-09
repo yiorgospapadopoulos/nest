@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from nestd.events import types
+from nestd.sessions.carry_on import RESUME_TEXT
 from nestd.storage.db import Database
 from tests.api_client import Api, running_api
 from tests.async_support import until
@@ -337,7 +338,7 @@ async def test_events_reject_a_negative_after(api: Api) -> None:
 
 
 @pytest.mark.parametrize("killed_in", ["running", "waiting", "starting"])
-async def test_restart_interrupts_running_sessions_and_resume_works(
+async def test_a_chat_killed_mid_turn_carries_on_by_itself_after_a_restart(
     tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore, killed_in: str
 ) -> None:
     async with running_api(tmp_path, clock, secrets) as first:
@@ -351,17 +352,12 @@ async def test_restart_interrupts_running_sessions_and_resume_works(
     await db.execute("UPDATE sessions SET state = ? WHERE id = ?", (killed_in, session_id))
     await db.close()
 
-    async with running_api(tmp_path, clock, secrets) as second:
-        recovered = await state_of(second, session_id)
-        second.provider.script(reply("resumed"))
-        resumed = await second.http.post(
-            f"/api/sessions/{session_id}/messages", json={"text": "go on"}
-        )
+    async with running_api(tmp_path, clock, secrets, script=[reply("resumed")]) as second:
         await reach(second, session_id, "idle")
 
-    assert recovered == "interrupted"
-    assert resumed.status_code == 202
+    # It carries on with Nest's note instead of waiting for the user (B177.1).
     assert second.provider.runs[0].spec.resume_id == "sdk-9"
+    assert second.provider.runs[0].inputs[0].text == RESUME_TEXT
 
 
 async def test_shutdown_interrupts_a_running_turn(
@@ -373,6 +369,12 @@ async def test_shutdown_interrupts_a_running_turn(
         session_id = str((await create(api))["id"])
         await until(lambda: bool(api.provider.runs) and bool(api.provider.runs[0].inputs))
 
-    async with running_api(tmp_path, clock, secrets) as restarted:
-        assert await state_of(restarted, session_id) == "interrupted"
+    async with running_api(tmp_path, clock, secrets, script=[hang()]) as restarted:
+        cut_off = [
+            e["payload"]
+            for e in (await restarted.http.get(f"/api/sessions/{session_id}/events")).json()
+            if e["type"] == types.SESSION_STATE and e["payload"]["state"] == "interrupted"
+        ]
     assert api.provider.runs[0].closed is True
+    # Marked as cut off by the stop, so the next start carries it on (B177.1).
+    assert "cut_off_at" in cut_off[0]

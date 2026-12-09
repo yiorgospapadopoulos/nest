@@ -1,6 +1,6 @@
 """An authenticated HTTP client around a daemon app with the fake provider."""
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -18,7 +18,7 @@ from tests.fake_claude import FakeClaude
 from tests.fake_engine import FakeInfoFactory
 from tests.fake_opener import FakeOpener
 from tests.fake_probe import FakeProbeFactory
-from tests.fake_provider import FakeProvider
+from tests.fake_provider import FakeProvider, Turn
 from tests.fake_runner import FakeRunner
 from tests.fakes import FakeClock, FakeSecretStore, RecordingRestart
 
@@ -69,11 +69,14 @@ async def running_api(
     local_setup: LocalSetup | None = None,
     loops: bool = False,
     acp: AcpTransportFactory | None = None,
+    script: Sequence[Turn] = (),
 ) -> AsyncGenerator[Api]:
     """Without `loops`, the services that poll on a timer stay stopped (B111): their own
-    tests drive them, and their real-time ticks would race the test.
+    tests drive them, and their real-time ticks would race the test. `script` is what the
+    engine does first, for the chats that carry on by themselves at the start (B177.1).
     """
     provider = FakeProvider()
+    provider.script(*script)
     runner = FakeRunner()
     opener = FakeOpener()
     probes = FakeProbeFactory()

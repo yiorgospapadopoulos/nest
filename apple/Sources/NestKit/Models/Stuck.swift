@@ -8,8 +8,6 @@ public enum StuckReason: String, UnknownSafeEnum {
     case silent
     /// The same tool call with the same input, over and over.
     case repeating
-    /// One turn running very long.
-    case longTurn = "long_turn"
     case unknown
 
     public var label: String {
@@ -17,7 +15,6 @@ public enum StuckReason: String, UnknownSafeEnum {
         case .waiting: "Waiting too long"
         case .silent: "No new output"
         case .repeating: "Repeating a call"
-        case .longTurn: "Very long turn"
         case .unknown: "Looks stuck"
         }
     }
@@ -52,33 +49,29 @@ public struct StuckSettings: Codable, Sendable, Hashable {
     public var waitingMinutes: Int
     public var silentMinutes: Int
     public var repeatedCalls: Int
-    public var turnMinutes: Int
 
-    public init(waitingMinutes: Int, silentMinutes: Int, repeatedCalls: Int, turnMinutes: Int) {
+    public init(waitingMinutes: Int, silentMinutes: Int, repeatedCalls: Int) {
         self.waitingMinutes = waitingMinutes
         self.silentMinutes = silentMinutes
         self.repeatedCalls = repeatedCalls
-        self.turnMinutes = turnMinutes
     }
 
     enum CodingKeys: String, CodingKey {
         case waitingMinutes = "waiting_minutes"
         case silentMinutes = "silent_minutes"
         case repeatedCalls = "repeated_calls"
-        case turnMinutes = "turn_minutes"
     }
 }
 
 /// One threshold of the Settings section, with its label and choices.
 public enum StuckThreshold: Sendable, CaseIterable {
-    case waiting, silent, repeated, turn
+    case waiting, silent, repeated
 
     public var title: String {
         switch self {
         case .waiting: "Waiting on a prompt"
         case .silent: "No new output"
         case .repeated: "Same call repeated"
-        case .turn: "One turn running"
         }
     }
 
@@ -87,7 +80,6 @@ public enum StuckThreshold: Sendable, CaseIterable {
         case .waiting: \.waitingMinutes
         case .silent: \.silentMinutes
         case .repeated: \.repeatedCalls
-        case .turn: \.turnMinutes
         }
     }
 
@@ -97,7 +89,6 @@ public enum StuckThreshold: Sendable, CaseIterable {
             switch self {
             case .waiting, .silent: [0, 5, 10, 15, 20, 30, 45, 60]
             case .repeated: [0, 3, 4, 5, 6, 8, 10]
-            case .turn: [0, 30, 45, 60, 90, 120, 180]
             }
         return base.contains(current) ? base : (base + [current]).sorted()
     }

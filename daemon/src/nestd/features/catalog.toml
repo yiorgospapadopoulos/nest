@@ -967,3 +967,12 @@ text = "Ask a chat to split a plan into parts and it proposes a chat for each, i
 where = "Any chat; the limit is in Settings > Agents"
 added = 2026-12-08
 block = "B177.8.1"
+
+[[features]]
+id = "carry-on-after-restart"
+group = "chats"
+name = "Chats carry on after a restart"
+text = "A chat that was working when Nest restarted, crashed or updated picks up where it was by itself, and one that was asking you something asks again. While any chat works, the computer stays awake; a closed laptop still sleeps."
+where = "Any chat; keeping the computer awake is in Settings > Agents"
+added = 2026-12-08
+block = "B177.1"

@@ -1366,6 +1366,18 @@ describe("pixie hand-offs (B41)", () => {
     ]);
   });
 
+  it("shows the message Nest sends after a restart as Nest's, not the user's (B177.1)", () => {
+    const items = buildTranscript(
+      [user(1, { text: "Nest restarted.", origin: "restart_resume" })],
+      {},
+      null,
+    );
+
+    expect(items).toEqual([
+      { kind: "report", key: "1", title: "Resumed after a restart", text: "Nest restarted." },
+    ]);
+  });
+
   it("shows Autopilot's message as Autopilot's, not the user's (B120)", () => {
     const items = buildTranscript(
       [user(1, { text: "Keep going.", origin: "autopilot" })],

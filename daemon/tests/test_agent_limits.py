@@ -63,11 +63,12 @@ async def test_the_setting_is_off_until_turned_on_and_stays_on(api: Api, tmp_pat
     assert (await api.http.get("/api/limits/settings")).json() == {
         "can_push": False,
         "max_spawned_chats": 7,
+        "keep_awake": True,
     }
 
     saved = await api.http.put("/api/limits/settings", json={"can_push": True})
 
-    on = {"can_push": True, "max_spawned_chats": 7}
+    on = {"can_push": True, "max_spawned_chats": 7, "keep_awake": True}
     assert saved.json() == on
     assert (await api.http.get("/api/limits/settings")).json() == on
     paths = AppPaths(config_dir=tmp_path / "config", data_dir=tmp_path / "data")

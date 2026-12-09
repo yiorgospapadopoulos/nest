@@ -128,7 +128,7 @@ async def test_reviews_and_unknown_items_cannot_be_resolved_here(api: Api) -> No
     assert bad_status.status_code == 422
 
 
-async def test_stopping_the_daemon_expires_prompts_and_keeps_reviews(
+async def test_stopping_the_daemon_keeps_prompts_to_show_again_and_keeps_reviews(
     tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore
 ) -> None:
     repo = init_repo(tmp_path / "repo")
@@ -146,8 +146,9 @@ async def test_stopping_the_daemon_expires_prompts_and_keeps_reviews(
 
     by_session = {item["session_id"]: item for item in items}
     assert by_session[reviewed]["status"] == "pending"
-    assert by_session[asking]["status"] == "expired"
-    assert by_session[asking]["resolution"] == {"reason": "the daemon stopped"}
+    # The chat waits on it again after the restart (B177.1).
+    assert by_session[asking]["status"] == "pending"
+    assert by_session[asking]["payload"]["restored"] is True
 
 
 async def test_an_approved_plan_continues_in_the_chosen_mode(api: Api) -> None:

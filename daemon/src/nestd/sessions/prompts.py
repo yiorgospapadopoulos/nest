@@ -90,6 +90,10 @@ class SessionPrompts:
         if session.permission_mode == BYPASS:
             # The engine still asks about a few commands in bypass, such as `rm` with a glob.
             return PermissionDecision("allow")
+        granted = self._queue.take_grant(self._session_id, request.tool_name, request.tool_input)
+        if granted is not None:
+            # Allowed on the card a restart left, before the agent asked again (B177.1).
+            return await self._allowed(request, granted)
         approval = await self._wait(
             ApprovalKind.PERMISSION,
             {
@@ -107,6 +111,11 @@ class SessionPrompts:
             return PermissionDecision("deny", _text(resolution.get("reason")))
         if resolution.get("behavior") != "allow":
             return PermissionDecision("deny", _text(resolution.get("message")))
+        return await self._allowed(request, resolution)
+
+    async def _allowed(
+        self, request: PermissionRequest, resolution: dict[str, JsonValue]
+    ) -> PermissionDecision:
         always = resolution.get("always") is True
         if always and request.always_rule is None:
             # Nothing suggested: the tool is allowed by name for the rest of the session.

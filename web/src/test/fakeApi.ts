@@ -376,7 +376,7 @@ export function fakeApi(): FakeApi {
     pixieDefaults: vi.fn<Api["pixieDefaults"]>().mockResolvedValue(pixieDefaults()),
     limitSettings: vi
       .fn<Api["limitSettings"]>()
-      .mockResolvedValue({ can_push: false, max_spawned_chats: 7 }),
+      .mockResolvedValue({ can_push: false, max_spawned_chats: 7, keep_awake: true }),
     saveLimitSettings: vi
       .fn<Api["saveLimitSettings"]>()
       .mockImplementation((settings) => Promise.resolve(settings)),

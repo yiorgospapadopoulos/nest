@@ -62,7 +62,6 @@ export const STUCK_THRESHOLDS: StuckThreshold[] = [
   { key: "waiting_minutes", title: "Waiting on a prompt", base: [0, 5, 10, 15, 20, 30, 45, 60] },
   { key: "silent_minutes", title: "No new output", base: [0, 5, 10, 15, 20, 30, 45, 60] },
   { key: "repeated_calls", title: "Same call repeated", base: [0, 3, 4, 5, 6, 8, 10] },
-  { key: "turn_minutes", title: "One turn running", base: [0, 30, 45, 60, 90, 120, 180] },
 ];
 
 /** The menu's values, with the current one added in order when it is not among them. */
