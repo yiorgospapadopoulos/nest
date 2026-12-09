@@ -31,18 +31,19 @@ public final class ActivityStore {
     /// Idle chats updated this recently are loaded too: their background work may still run.
     public static let idleWatchWindow: TimeInterval = 12 * 3600
 
-    private var tasks: [String: [TrackedTask]] = [:]
-    private var agents: [String: [TrackedAgent]] = [:]
-    private var background: [String: BackgroundSummary] = [:]
-    private var queued: [String: [QueuedMessage]] = [:]
+    // Each chat on its own, so one agent's step wakes only what shows its chat.
+    @ObservationIgnored private let tasks = PerChat<[TrackedTask]>()
+    @ObservationIgnored private let agents = PerChat<[TrackedAgent]>()
+    @ObservationIgnored private let background = PerChat<BackgroundSummary>()
+    @ObservationIgnored private let queued = PerChat<[QueuedMessage]>()
     /// Pending messages Claude read before Remove reached it, until the next list.
-    private var taken: [String: Set<String>] = [:]
+    @ObservationIgnored private let taken = PerChat<Set<String>>()
     /// Pending messages whose Send now waits for the next list.
-    private var sendingNow: [String: Set<String>] = [:]
+    @ObservationIgnored private let sendingNow = PerChat<Set<String>>()
     /// Tasks asked to stop, by session, until their end arrives (B59).
-    private var stopping: [String: Set<String>] = [:]
+    @ObservationIgnored private let stopping = PerChat<Set<String>>()
     /// Sessions whose Claude Code run is closed, so nothing can be stopped until it runs.
-    private var noRun: Set<String> = []
+    @ObservationIgnored private let noRun = PerChat<Bool>()
 
     let api: any NestAPI
     @ObservationIgnored private let live = LiveEventLog()
@@ -146,7 +147,7 @@ public final class ActivityStore {
     /// Shows a message the daemon just queued, ahead of its `session.queued` event.
     public func enqueue(_ message: QueuedMessage, session id: String) {
         guard !queued(session: id).contains(where: { $0.id == message.id }) else { return }
-        queued[id, default: []].append(message)
+        queued[id] = queued(session: id) + [message]
     }
 
     /// Remove was refused because Claude read the message; it leaves with the next list.
@@ -178,7 +179,7 @@ public final class ActivityStore {
         } catch APIError.notFound {
             // Read or removed elsewhere in the meantime.
         } catch APIError.messageTaken {
-            taken[id, default: []].insert(message)
+            taken[id] = (taken[id] ?? []).union([message])
             return false
         }
         queued[id]?.removeAll { $0.id == message }
@@ -189,7 +190,7 @@ public final class ActivityStore {
     /// the next list. A message Claude already read leaves the list.
     public func sendNow(_ message: String, session id: String) async throws {
         guard !isSendingNow(message, session: id) else { return }
-        sendingNow[id, default: []].insert(message)
+        sendingNow[id] = (sendingNow[id] ?? []).union([message])
         do {
             try await api.sendQueuedNow(id, queuedID: message)
         } catch APIError.notFound {
@@ -204,7 +205,7 @@ public final class ActivityStore {
     /// Whether the session's background tasks and subagents can be stopped one by one:
     /// not while its Claude Code run is known to be closed.
     public func canStop(session id: String) -> Bool {
-        !noRun.contains(id)
+        noRun[id] != true
     }
 
     /// A stop was sent for the task (by its task or tool use id) and it has not ended yet.
@@ -216,7 +217,7 @@ public final class ActivityStore {
     /// running reloads the rows, and a closed run hides the control.
     public func stop(task: String, session id: String) async throws {
         guard !isStopping(task, session: id) else { return }
-        stopping[id, default: []].insert(task)
+        stopping[id] = (stopping[id] ?? []).union([task])
         do {
             try await api.stopTask(id, task: task)
         } catch APIError.notFound {
@@ -224,7 +225,7 @@ public final class ActivityStore {
             try? await load(session: id)
         } catch APIError.conflict {
             stopping[id]?.remove(task)
-            noRun.insert(id)
+            noRun[id] = true
         } catch {
             stopping[id]?.remove(task)
             throw error
@@ -237,10 +238,12 @@ public final class ActivityStore {
     private func changeRunningAgent(
         _ agentID: String, in session: String, _ change: (inout TrackedAgent) -> Void
     ) {
-        guard let index = agents[session]?.firstIndex(where: { $0.id == agentID }),
-            agents[session]?[index].status == .running
+        guard var list = agents[session],
+            let index = list.firstIndex(where: { $0.id == agentID }),
+            list[index].status == .running
         else { return }
-        change(&agents[session]![index])
+        change(&list[index])
+        agents[session] = list
     }
 
     public func apply(_ event: Event) {
@@ -287,7 +290,7 @@ public final class ActivityStore {
             changeRunningAgent(toolUseID, in: id) { $0.activity = paused ? Self.paused : nil }
         case .sessionState(.running, _, _):
             guard let id = event.sessionID else { return }
-            noRun.remove(id)
+            noRun[id] = nil
         case .queued(let list):
             guard let id = event.sessionID else { return }
             queued[id] = list
@@ -301,7 +304,7 @@ public final class ActivityStore {
             taken[id] = nil
             sendingNow[id] = nil
             stopping[id] = nil
-            noRun.remove(id)
+            noRun[id] = nil
         default:
             break
         }

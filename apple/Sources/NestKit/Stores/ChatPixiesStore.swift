@@ -4,7 +4,7 @@ import Observation
 /// Each project chat's group of pixies, for the tree under its row (B46).
 @MainActor @Observable
 public final class ChatPixiesStore {
-    private var groups: [String: [ChatPixieEntry]] = [:]
+    @ObservationIgnored private let groups = PerChat<[ChatPixieEntry]>()
 
     let api: any NestAPI
     @ObservationIgnored private let live = LiveEventLog()
@@ -19,7 +19,7 @@ public final class ChatPixiesStore {
         _ = try? await live.read {
             try await self.api.pixieGroups()
         } store: { groups in
-            self.groups = groups.filter { !$0.value.isEmpty }
+            self.groups.replace(with: groups.filter { !$0.value.isEmpty })
         } replay: {
             apply($0)
         }
@@ -31,7 +31,7 @@ public final class ChatPixiesStore {
     }
 
     /// Every chat's group that is not empty, by chat session id.
-    public var allGroups: [String: [ChatPixieEntry]] { groups }
+    public var allGroups: [String: [ChatPixieEntry]] { groups.all }
 
     /// The pixie, or the team with its members, leaves the chat's group; the next call
     /// starts fresh.
