@@ -156,6 +156,30 @@ async def test_a_card_a_pixie_answers_resumes_the_chat_and_the_retry_is_allowed(
     assert pending == []
 
 
+async def test_an_allow_the_resumed_turn_did_not_use_is_asked_again_later(
+    tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore
+) -> None:
+    async with running_api(tmp_path, clock, secrets) as first:
+        await first.http.post("/api/repos", json={"path": str(init_repo(tmp_path / "repo"))})
+        first.provider.script(ask("Bash", hang()))
+        created = await first.http.post("/api/sessions", json={"repo": "repo", "prompt": "x"})
+        session_id = str(created.json()["id"])
+        await reach(first, session_id, "waiting")
+
+    async with running_api(tmp_path, clock, secrets) as second:
+        (card,) = await second.ctx.approvals.blocking(session_id)
+        # The resumed turn ends without trying the command again.
+        second.provider.script(reply("done"), ask("Bash", reply("ok")))
+        await second.http.post(f"/api/approvals/{card.id}/resolve", json={"behavior": "allow"})
+        await reach(second, session_id, "idle")
+        await second.http.post(f"/api/sessions/{session_id}/messages", json={"text": "now run it"})
+        await reach(second, session_id, "waiting")
+        (asked,) = await second.ctx.approvals.blocking(session_id)
+
+    assert asked.id != card.id
+    assert asked.payload["tool"] == "Bash"
+
+
 async def test_a_habit_run_cut_off_by_a_restart_carries_on_with_its_minutes_counted_again(
     tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore
 ) -> None:

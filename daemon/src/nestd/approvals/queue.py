@@ -74,6 +74,10 @@ class ApprovalQueue:
                 return resolution
         return None
 
+    def drop_grants(self, session_id: str) -> None:
+        """The session's turn ended: what was allowed for it and not asked again is gone."""
+        self._grants.pop(session_id, None)
+
     async def get(self, approval_id: str) -> Approval:
         return await self._store.get(approval_id)
 

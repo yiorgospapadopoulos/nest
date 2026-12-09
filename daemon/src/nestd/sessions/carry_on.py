@@ -28,7 +28,7 @@ from nestd.errors import NestError
 from nestd.events import types
 from nestd.events.bus import EventBus
 from nestd.sessions.errors import SessionNotFoundError
-from nestd.sessions.models import Sender, Session, SessionState
+from nestd.sessions.models import IN_FLIGHT, Sender, Session, SessionState
 from nestd.sessions.prompts import PLAN_APPROVED_MODE, PLAN_MODES
 from nestd.sessions.states import StateWriter
 from nestd.sessions.store import SessionStore
@@ -145,6 +145,16 @@ class CarryOn:
                 logger.warning("the approved plan's mode was not set (%s)", error)
         await self._send_or_note(approval.session_id, answer_text(approval))
 
+    async def state_changed(self, session: Session) -> None:
+        """What the user allowed on a card shown again lasts for the turn its answer starts:
+        once the chat rests, the agent asks again.
+        """
+        if session.state not in IN_FLIGHT:
+            self._approvals.drop_grants(session.id)
+
+    async def purged(self, session_id: str) -> None:
+        self._approvals.drop_grants(session_id)
+
     async def _marked(self) -> dict[str, datetime]:
         """The chats whose latest state is the interrupted one a restart left."""
         marked: dict[str, datetime] = {}
@@ -189,6 +199,7 @@ class CarryOn:
         """The reason in the chat, and a state without the mark, so the next start does
         not try again.
         """
+        self._approvals.drop_grants(session_id)
         await self._bus.publish(
             types.SESSION_NOTICE, {"kind": NOTICE_KIND, "text": text}, session_id
         )

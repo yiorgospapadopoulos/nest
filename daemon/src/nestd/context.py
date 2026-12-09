@@ -765,6 +765,8 @@ class AppContext:
         )
         # A side chat goes with its chat, however it closes (B177.8.5).
         followers.append(side_chats)
+        # A permission allowed on a card a restart left lasts for one turn (B177.1).
+        followers.append(sessions.carry_on)
         orchestrator = Orchestrator(
             sessions=sessions,
             store=store,
