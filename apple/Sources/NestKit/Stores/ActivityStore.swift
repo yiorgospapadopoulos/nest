@@ -285,7 +285,7 @@ public final class ActivityStore {
         case .agentPaused(let toolUseID, let paused):
             guard let id = event.sessionID else { return }
             changeRunningAgent(toolUseID, in: id) { $0.activity = paused ? Self.paused : nil }
-        case .sessionState(.running, _):
+        case .sessionState(.running, _, _):
             guard let id = event.sessionID else { return }
             noRun.remove(id)
         case .queued(let list):

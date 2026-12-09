@@ -451,7 +451,7 @@ public final class SessionsStore {
         switch event.body {
         case .sessionCreated(let session), .sessionUpdated(let session):
             store(session)
-        case .sessionState(let state, let error):
+        case .sessionState(let state, let error, _):
             guard let id = event.sessionID, var session = sessions[id] else { return }
             session.state = state
             session.lastError = error ?? session.lastError

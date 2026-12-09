@@ -12,6 +12,37 @@ import Testing
         #expect(Fixture.event(EventType.repoBranchesChanged, #"{"name": 3}"#).body == .other)
     }
 
+    /// B177.8.4: the payload is read once, straight from the event's JSON. Going through
+    /// `JSONValue` made every number a Double, which cannot hold this one.
+    @Test func payloadsAreReadWithoutAnotherRoundTrip() {
+        let event = Fixture.event(
+            EventType.sessionResult,
+            #"{"subtype": "success", "is_error": false, "duration_ms": 9007199254740993, "num_turns": 1, "errors": []}"#
+        )
+        guard case .result(let turn) = event.body else {
+            Issue.record("read as \(event.body)")
+            return
+        }
+        #expect(turn.durationMS == 9_007_199_254_740_993)
+    }
+
+    @Test func onlyAnEventWithoutAPayloadIsNoEvent() {
+        let head = #"{"id": 1, "type": "session.state", "ts": "2026-10-06T09:00:00Z""#
+        #expect(throws: DecodingError.self) {
+            try NestJSON.decoder.decode(Event.self, from: Data("\(head)}".utf8))
+        }
+        #expect(Fixture.event(EventType.sessionState, "null").body == .other)
+        #expect(Fixture.event(EventType.sessionState, "[1]").body == .other)
+        #expect(Fixture.event("later.kind", "null").body == .other)
+        // Fields left out read as null, and a wrong flag as off.
+        #expect(
+            Fixture.event(EventType.sessionState, #"{"state": "idle"}"#).body
+                == .sessionState(.idle, error: nil))
+        #expect(
+            Fixture.event(EventType.sessionThinking, #"{"active": "yes"}"#).body
+                == .thinking(active: false))
+    }
+
     @Test func decodesAPersistedSessionHistory() {
         let events = Fixture.events
         #expect(events.map(\.id) == Array(10...21))

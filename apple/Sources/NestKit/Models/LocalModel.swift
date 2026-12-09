@@ -447,7 +447,7 @@ public struct LocalServerDown: Sendable, Hashable {
         self.start = start
     }
 
-    /// The code's fields in an error body or event payload.
+    /// The code's fields in an error body.
     init(_ body: JSONValue) {
         app = body["app"]?.stringValue
         address = body["address"]?.stringValue

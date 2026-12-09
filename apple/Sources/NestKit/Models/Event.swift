@@ -7,7 +7,6 @@ public struct Event: Decodable, Sendable, Hashable {
     public let type: String
     public let ts: Date
     public let sessionID: String?
-    public let payload: JSONValue
     /// The payload read as the type's typed body; `.other` for types the app ignores or
     /// payloads it cannot read.
     public let body: EventBody
@@ -23,8 +22,12 @@ public struct Event: Decodable, Sendable, Hashable {
         type = try container.decode(String.self, forKey: .type)
         ts = try container.decode(Date.self, forKey: .ts)
         sessionID = try container.decodeIfPresent(String.self, forKey: .sessionID)
-        payload = try container.decode(JSONValue.self, forKey: .payload)
-        body = (try? EventBody(type: type, payload: payload)) ?? .other
+        guard container.contains(.payload) else {
+            throw DecodingError.keyNotFound(
+                CodingKeys.payload, .init(codingPath: container.codingPath, debugDescription: ""))
+        }
+        let payload = try container.superDecoder(forKey: .payload)
+        body = (try? EventBody(type: type, from: payload)) ?? .other
     }
 }
 
@@ -156,7 +159,8 @@ public enum EventType {
 public enum EventBody: Sendable, Hashable {
     case sessionCreated(Session)
     case sessionUpdated(Session)
-    case sessionState(SessionState, error: String?)
+    /// `serverDown` when the turn failed because its local model's server was off (B106).
+    case sessionState(SessionState, error: String?, serverDown: LocalServerDown? = nil)
     case userMessage(UserMessage)
     case message(AgentMessage)
     case delta(String)
@@ -261,10 +265,29 @@ public enum EventBody: Sendable, Hashable {
     case sideChatClosed
     case other
 
-    init(type: String, payload: JSONValue) throws {
-        func field<T: Decodable>(_ key: String, as _: T.Type) throws -> T {
-            try (payload[key] ?? .null).decode(T.self)
+    private struct Field: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+
+        init(_ name: String) { stringValue = name }
+        init?(stringValue: String) { self.init(stringValue) }
+        init?(intValue: Int) { nil }
+    }
+
+    /// Reads the payload straight from the event's JSON, once; throws when it is not what
+    /// the type holds.
+    init(type: String, from decoder: any Decoder) throws {
+        func payload<T: Decodable>(_: T.Type) throws -> T {
+            try decoder.singleValueContainer().decode(T.self)
         }
+        func field<T: Decodable>(_ key: String, as _: T.Type) throws -> T {
+            try decoder.container(keyedBy: Field.self).decode(T.self, forKey: Field(key))
+        }
+        /// Nil when the field is null or left out.
+        func optional<T: Decodable>(_ key: String, as _: T.Type) throws -> T? {
+            try decoder.container(keyedBy: Field.self).decodeIfPresent(T.self, forKey: Field(key))
+        }
+        func flag(_ key: String) -> Bool { (try? field(key, as: Bool.self)) == true }
         switch type {
         case EventType.sessionCreated:
             self = .sessionCreated(try field("session", as: Session.self))
@@ -273,47 +296,53 @@ public enum EventBody: Sendable, Hashable {
         case EventType.sessionState:
             self = .sessionState(
                 try field("state", as: SessionState.self),
-                error: try field("error", as: String?.self))
-        case EventType.sessionUserMessage: self = .userMessage(try payload.decode(UserMessage.self))
-        case EventType.sessionMessage: self = .message(try payload.decode(AgentMessage.self))
+                error: try optional("error", as: String.self),
+                serverDown: (try? field("code", as: String.self)) == LocalServerDown.code
+                    ? LocalServerDown(
+                        app: try? field("app", as: String.self),
+                        address: try? field("address", as: String.self),
+                        start: (try? field("start", as: String.self)).flatMap(LocalApp.init))
+                    : nil)
+        case EventType.sessionUserMessage: self = .userMessage(try payload(UserMessage.self))
+        case EventType.sessionMessage: self = .message(try payload(AgentMessage.self))
         case EventType.sessionDelta: self = .delta(try field("text", as: String.self))
         case EventType.sessionThinking:
-            self = .thinking(active: payload["active"]?.boolValue == true)
+            self = .thinking(active: flag("active"))
         case EventType.sessionThinkingDelta:
             self = .thinkingDelta(
                 try field("text", as: String.self),
-                parent: try field("parent_tool_use_id", as: String?.self))
+                parent: try optional("parent_tool_use_id", as: String.self))
         case EventType.sessionSubagentDelta:
             self = .subagentDelta(
                 try field("text", as: String.self),
                 parent: try field("parent_tool_use_id", as: String.self))
-        case EventType.sessionHook: self = .hook(try payload.decode(HookRun.self))
-        case EventType.sessionResult: self = .result(try payload.decode(TurnResult.self))
+        case EventType.sessionHook: self = .hook(try payload(HookRun.self))
+        case EventType.sessionResult: self = .result(try payload(TurnResult.self))
         case EventType.sessionDeleted:
             self = .sessionDeleted(sessionID: try field("session_id", as: String.self))
         case EventType.sessionTasks: self = .tasks(try field("tasks", as: [TrackedTask].self))
         case EventType.sessionAgents:
             self = .agents(
                 try field("agents", as: [TrackedAgent].self),
-                background: try field("background", as: BackgroundSummary?.self))
-        case EventType.sessionAgentTask: self = .agentTask(try payload.decode(AgentTask.self))
+                background: try optional("background", as: BackgroundSummary.self))
+        case EventType.sessionAgentTask: self = .agentTask(try payload(AgentTask.self))
         case EventType.sessionPlan:
             self = .plan(
                 try field("steps", as: [PlanStep].self),
-                parent: try field("parent_tool_use_id", as: String?.self))
+                parent: try optional("parent_tool_use_id", as: String.self))
         case EventType.sessionAgentPaused:
             self = .agentPaused(
                 toolUseID: try field("tool_use_id", as: String.self),
-                paused: payload["paused"]?.boolValue == true)
+                paused: flag("paused"))
         case EventType.sessionPixies:
             self = .pixieGroup(try field("group", as: [ChatPixieEntry].self))
         case EventType.sessionContext:
-            self = .context(try field("context", as: SessionContext?.self))
+            self = .context(try optional("context", as: SessionContext.self))
         case EventType.sessionQueued: self = .queued(try field("queued", as: [QueuedMessage].self))
-        case EventType.sessionRewound: self = .rewound(try payload.decode(SessionRewind.self))
+        case EventType.sessionRewound: self = .rewound(try payload(SessionRewind.self))
         case EventType.sessionPR: self = .pullRequest(try field("pr", as: PullRequest.self))
-        case EventType.sessionPRReview: self = .prReview(try field("review", as: PRReview?.self))
-        case EventType.sessionStuck: self = .stuck(try payload.decode(StuckFlag.self))
+        case EventType.sessionPRReview: self = .prReview(try optional("review", as: PRReview.self))
+        case EventType.sessionStuck: self = .stuck(try payload(StuckFlag.self))
         case EventType.sessionUnstuck:
             self = .unstuck(reason: try field("reason", as: StuckReason.self))
         case EventType.approvalCreated:
@@ -327,27 +356,27 @@ public enum EventBody: Sendable, Hashable {
                 step: try field("step", as: String.self),
                 stderr: try field("stderr", as: String.self))
         case EventType.prOpened: self = .prOpened(url: try field("url", as: String.self))
-        case EventType.notify: self = .notify(try payload.decode(Notice.self))
+        case EventType.notify: self = .notify(try payload(Notice.self))
         case EventType.connectorsUpdated:
             self = .connectorsUpdated(try field("connectors", as: [Connector].self))
-        case EventType.usageUpdated: self = .usageUpdated(try payload.decode(UsageLimits.self))
-        case EventType.usageWarning: self = .usageWarning(try payload.decode(UsageWarning.self))
-        case EventType.accountClaude: self = .claudeAccount(try payload.decode(ClaudeLogin.self))
-        case EventType.accountCodex: self = .codexAccount(try payload.decode(CodexLogin.self))
+        case EventType.usageUpdated: self = .usageUpdated(try payload(UsageLimits.self))
+        case EventType.usageWarning: self = .usageWarning(try payload(UsageWarning.self))
+        case EventType.accountClaude: self = .claudeAccount(try payload(ClaudeLogin.self))
+        case EventType.accountCodex: self = .codexAccount(try payload(CodexLogin.self))
         case EventType.accountsChanged:
             self = .accountsChanged(try field("accounts", as: [EngineAccount].self))
         case EventType.engineState:
-            self = .engineState(try payload.decode(EngineStateChange.self))
+            self = .engineState(try payload(EngineStateChange.self))
         case EventType.updatesChanged:
-            self = .updatesChanged(try payload.decode(EngineUpdates.self))
+            self = .updatesChanged(try payload(EngineUpdates.self))
         case EventType.localModelsChanged: self = .localModelsChanged
         case EventType.claudeCodeInstall:
-            self = .claudeCodeInstall(try payload.decode(ClaudeCodeInstallProgress.self))
+            self = .claudeCodeInstall(try payload(ClaudeCodeInstallProgress.self))
         case EventType.claudeCodeUpdated:
-            self = .claudeCodeUpdated(try payload.decode(ClaudeCodeStatus.self))
+            self = .claudeCodeUpdated(try payload(ClaudeCodeStatus.self))
         case EventType.extensionsUpdated: self = .extensionsChanged
         case EventType.configurationChanged:
-            self = .configurationChanged(repo: try field("repo", as: String?.self))
+            self = .configurationChanged(repo: try optional("repo", as: String.self))
         case EventType.claudeChatsUpdated:
             self = .claudeChatsUpdated(repos: try field("repos", as: [String].self))
         case EventType.repoAdded, EventType.repoUpdated, EventType.repoRemoved,
@@ -358,14 +387,14 @@ public enum EventBody: Sendable, Hashable {
         case EventType.sessionNotice:
             self = .sessionNotice(text: try field("text", as: String.self))
         case EventType.sessionWorkspace:
-            self = .workspace(try payload.decode(SessionWorkspace.self))
+            self = .workspace(try payload(SessionWorkspace.self))
         case EventType.pixieUpdated: self = .pixieUpdated(try field("pixie", as: Pixie.self))
         case EventType.pixieDeleted: self = .pixieDeleted(try field("pixie_id", as: String.self))
         case EventType.pixieTeamUpdated:
             self = .pixieTeamUpdated(try field("team", as: PixieTeam.self))
         case EventType.pixieTeamDeleted:
             self = .pixieTeamDeleted(try field("id", as: String.self))
-        case EventType.pixieCard: self = .pixieCard(try payload.decode(PixieCard.self))
+        case EventType.pixieCard: self = .pixieCard(try payload(PixieCard.self))
         case EventType.habitUpdated: self = .habitUpdated(try field("habit", as: PixieHabit.self))
         case EventType.habitDeleted:
             self = .habitDeleted(
@@ -377,12 +406,12 @@ public enum EventBody: Sendable, Hashable {
         case EventType.pixieReportRead:
             self = .pixieReportRead(ids: try field("ids", as: [String].self))
         case EventType.sessionArtifact:
-            self = .sessionArtifact(try payload.decode(ArtifactCard.self))
+            self = .sessionArtifact(try payload(ArtifactCard.self))
         case EventType.sessionAutopilotDecision:
             self = .autopilotDecision(try field("decision", as: AutopilotDecision.self))
         case EventType.sessionAutopilotReport:
             self = .autopilotReport(try field("report", as: AutopilotReport.self))
-        case EventType.artifactSaved: self = .artifactSaved(try payload.decode(ArtifactSaved.self))
+        case EventType.artifactSaved: self = .artifactSaved(try payload(ArtifactSaved.self))
         case EventType.artifactSeen:
             self = .artifactSeen(
                 id: try field("artifact_id", as: String.self),
@@ -392,16 +421,16 @@ public enum EventBody: Sendable, Hashable {
                 id: try field("artifact_id", as: String.self),
                 unseen: try field("unseen_by_repo", as: [String: Int].self))
         case EventType.artifactStorage:
-            self = .artifactStorage(try payload.decode(ArtifactStorageEvent.self))
-        case EventType.artifactAsk: self = .artifactAsk(try payload.decode(ArtifactAskEvent.self))
-        case EventType.runChanged: self = .runChanged(try payload.decode(RunChanged.self))
+            self = .artifactStorage(try payload(ArtifactStorageEvent.self))
+        case EventType.artifactAsk: self = .artifactAsk(try payload(ArtifactAskEvent.self))
+        case EventType.runChanged: self = .runChanged(try payload(RunChanged.self))
         case EventType.runOutput:
             self = .runOutput(
                 folder: try field("folder", as: String.self),
                 text: try field("text", as: String.self))
         case EventType.computerState:
             self = .computerState(try field("targets", as: [ComputerTarget].self))
-        case EventType.computerFrame: self = .computerFrame(try payload.decode(ComputerFrame.self))
+        case EventType.computerFrame: self = .computerFrame(try payload(ComputerFrame.self))
         case EventType.sideChatUpdated:
             self = .sideChatUpdated(try field("side_chat", as: SideChatView.self))
         case EventType.sideChatClosed: self = .sideChatClosed
