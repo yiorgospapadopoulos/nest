@@ -1,14 +1,16 @@
 """The search index: kept current from the stored events, queried with FTS5 (D035).
 
-The indexer reads events after its cursor in small batches, each in its own transaction,
-so the first pass over a long history never holds the database for long. Once that pass is
-done, each search first indexes whatever was stored since.
+The indexer reads events after its cursor in small batches. Each batch's JSON is parsed
+and its text pulled out in a worker thread, outside any transaction, and only the writes
+run in a short transaction of their own (B177.8.3), so neither a long history nor a large
+tool output holds the event loop or the database for long. Once the first pass is done,
+each search first indexes whatever was stored since.
 """
 
 import asyncio
 import json
 import logging
-import sqlite3
+from collections.abc import Sequence
 from contextlib import suppress
 from datetime import datetime, timedelta
 
@@ -23,11 +25,13 @@ from nestd.storage.db import Database, Transaction
 
 logger = logging.getLogger(__name__)
 
-BATCH = 200
+BATCH = 50
 INTERVAL = timedelta(seconds=5)
 _SNIPPET_TOKENS = 12
 
 type _ChatRow = tuple[str, str, str, str]  # kind, repo, title, ts
+type _EventRow = tuple[int, str, str, str | None, str]  # id, type, ts, session_id, payload
+type _Write = tuple[str, tuple[object, ...]]  # sql, params
 # The kinds of the outside chats' title entries (B21, B113), kept apart from the sessions'.
 _CHAT_KINDS = "('claude_chat', 'codex_chat')"
 
@@ -92,19 +96,33 @@ class SearchIndex:
             logger.warning("search rebuild failed (%s)", type(error).__name__)
 
     async def catch_up(self) -> None:
-        """Index every event stored after the cursor, one batch per transaction."""
+        """Index every event stored after the cursor, one batch per transaction. A batch
+        whose cursor moved meanwhile (another catch-up, a rebuild) is read again, and the
+        events dropped meanwhile (a rewind) are left out.
+        """
         while True:
-            async with self._db.transaction() as tx:
-                state = await tx.fetch_one("SELECT cursor FROM search_state")
-                rows = await tx.fetch_all(
+            state = await self._db.fetch_one("SELECT cursor FROM search_state")
+            cursor: int = state["cursor"] if state is not None else 0
+            rows: list[_EventRow] = [
+                (row["id"], row["type"], row["ts"], row["session_id"], row["payload"])
+                for row in await self._db.fetch_all(
                     "SELECT id, type, ts, session_id, payload FROM events WHERE id > ?"
                     " ORDER BY id LIMIT ?",
-                    (state["cursor"] if state is not None else 0, self._batch),
+                    (cursor, self._batch),
                 )
-                for row in rows:
-                    await _index(tx, row)
+            ]
+            writes = await asyncio.to_thread(_writes, rows)
+            async with self._db.transaction() as tx:
+                now = await tx.fetch_one("SELECT cursor FROM search_state")
+                if (now["cursor"] if now is not None else 0) != cursor:
+                    continue
+                kept = await _still_stored(tx, rows)
+                for event_id, statements in writes:
+                    if event_id in kept:
+                        for sql, params in statements:
+                            await tx.execute(sql, params)
                 if rows:
-                    await tx.execute("UPDATE search_state SET cursor = ?", (rows[-1]["id"],))
+                    await tx.execute("UPDATE search_state SET cursor = ?", (rows[-1][0],))
             if len(rows) < self._batch:
                 self._caught_up = True
                 return
@@ -161,7 +179,7 @@ class SearchIndex:
             for chat_id, row in wanted.items():
                 if known.get(chat_id) != row:
                     await _delete_chat(tx, chat_id)
-                    await _insert(tx, row[2], row[0], chat_id, row[3], repo=row[1])
+                    await tx.execute(*_insert_row(row[2], row[0], chat_id, row[3], repo=row[1]))
         self._chats = wanted
 
     async def _loop(self) -> None:
@@ -173,46 +191,63 @@ class SearchIndex:
             await asyncio.sleep(self._interval.total_seconds())
 
 
-async def _index(tx: Transaction, row: sqlite3.Row) -> None:
-    event_type: str = row["type"]
-    session_id: str | None = row["session_id"]
+def _writes(rows: Sequence[_EventRow]) -> list[tuple[int, list[_Write]]]:
+    """Each event's index statements for a batch, worked out off the event loop."""
+    return [(row[0], _index(row)) for row in rows]
+
+
+async def _still_stored(tx: Transaction, rows: Sequence[_EventRow]) -> set[int]:
+    if not rows:
+        return set()
+    found = await tx.fetch_all(
+        "SELECT id FROM events WHERE id BETWEEN ? AND ?", (rows[0][0], rows[-1][0])
+    )
+    return {row["id"] for row in found}
+
+
+def _index(row: _EventRow) -> list[_Write]:
+    event_id, event_type, ts, session_id, raw = row
     if event_type == types.SESSION_DELETED:
-        deleted = json.loads(row["payload"]).get("session_id")
-        await tx.execute(
-            f"DELETE FROM search_index WHERE session_id = ? AND kind NOT IN {_CHAT_KINDS}",  # noqa: S608 (constants only)
-            (deleted,),
-        )
-        return
+        deleted = json.loads(raw).get("session_id")
+        return [
+            (
+                f"DELETE FROM search_index WHERE session_id = ? AND kind NOT IN {_CHAT_KINDS}",  # noqa: S608 (constants only)
+                (deleted,),
+            )
+        ]
     if session_id is None:
-        return
-    payload: dict[str, JsonValue] = json.loads(row["payload"])
+        return []
+    payload: dict[str, JsonValue] = json.loads(raw)
     if event_type in (types.SESSION_CREATED, types.SESSION_UPDATED):
-        await _index_title(tx, event_type, payload, session_id, row["ts"])
-        return
-    for entry in entries(event_type, payload):
-        await _insert(tx, entry.text, entry.kind, session_id, row["ts"], event_id=row["id"])
+        return _index_title(event_type, payload, session_id, ts)
+    return [
+        _insert_row(entry.text, entry.kind, session_id, ts, event_id=event_id)
+        for entry in entries(event_type, payload)
+    ]
 
 
-async def _index_title(
-    tx: Transaction, event_type: str, payload: dict[str, JsonValue], session_id: str, ts: str
-) -> None:
+def _index_title(
+    event_type: str, payload: dict[str, JsonValue], session_id: str, ts: str
+) -> list[_Write]:
     changes = payload.get("changes")
     if event_type == types.SESSION_UPDATED and not (
         isinstance(changes, dict) and "title" in changes
     ):
-        return
+        return []
     session = payload.get("session")
     title = session.get("title") if isinstance(session, dict) else None
     if not isinstance(title, str):
-        return
-    await tx.execute(
-        "DELETE FROM search_index WHERE session_id = ? AND kind = 'title'", (session_id,)
-    )
-    await _insert(tx, title, "title", session_id, ts)
+        return []
+    return [
+        (
+            "DELETE FROM search_index WHERE session_id = ? AND kind = 'title'",
+            (session_id,),
+        ),
+        _insert_row(title, "title", session_id, ts),
+    ]
 
 
-async def _insert(
-    tx: Transaction,
+def _insert_row(
     text: str,
     kind: str,
     session_id: str,
@@ -220,8 +255,8 @@ async def _insert(
     *,
     event_id: int | None = None,
     repo: str | None = None,
-) -> None:
-    await tx.execute(
+) -> _Write:
+    return (
         "INSERT INTO search_index (text, kind, session_id, repo, event_id, ts)"
         " VALUES (?, ?, ?, ?, ?, ?)",
         (text, kind, session_id, repo, event_id, ts),
