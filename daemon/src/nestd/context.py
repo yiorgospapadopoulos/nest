@@ -34,7 +34,6 @@ from nestd.attachments.store import AttachmentStore
 from nestd.auth.devices import LOCAL_DEVICE_ACCOUNT, DeviceService
 from nestd.auth.secrets import KeyringSecretStore, SecretStore
 from nestd.auth.token_socket import TokenSocket
-from nestd.autopilot.keep_awake import KeepAwake
 from nestd.autopilot.usage import weekly_used
 from nestd.claude_code.cli import ClaudeCli, ClaudeLocations
 from nestd.claude_code.extensions import Extensions
@@ -135,6 +134,7 @@ from nestd.pixies.team_store import TeamStore
 from nestd.pixies.teams import TeamService
 from nestd.pixies.triggers import HabitTriggers
 from nestd.platform import Platform, current_platform
+from nestd.platform.keep_awake import KeepAwake
 from nestd.providers.acp import AcpProvider
 from nestd.providers.acp_engines import ACP_ENGINES, AcpEngine
 from nestd.providers.base import AgentProvider, EngineDetails, UsageInfo
@@ -175,6 +175,7 @@ from nestd.runs.listening import PortProbe
 from nestd.runs.listening import port_probe as find_port_probe
 from nestd.runs.manager import RunManager
 from nestd.search.index import SearchIndex
+from nestd.sessions.awake import AwakeWhileWorking
 from nestd.sessions.commands import CommandStore
 from nestd.sessions.engines import Engine
 from nestd.sessions.manager import SessionManager
@@ -298,6 +299,8 @@ class AppContext:
     configuration_watcher: ConfigurationWatcher
     # Settings > Features (B103).
     features: Features
+    # Holds the computer awake while any chat works (B177.1).
+    awake: AwakeWhileWorking
     # Each version's notes, and what is news on a device (B175).
     release_notes: ReleaseNotes
     # None when the paths name no socket, as in tests.
@@ -370,6 +373,7 @@ class AppContext:
         update_setup: UpdateSetup | None = None,
         computer_backends: Sequence[Backend] | None = None,
         voice_setup: VoiceSetup | None = None,
+        keep_awake: KeepAwake | None = None,
     ) -> Self:
         """Create directories, load settings and open the database. Starts nothing.
 
@@ -394,6 +398,8 @@ class AppContext:
         system the daemon runs on (B117); None is the current one. `update_setup` is what
         the engine updates reach: the registries, uv, npm and the new environment's check.
         `voice_setup` is what voice input reaches: pip, the model download, its worker (B154).
+        `keep_awake` keeps the machine awake while chats or Autopilot work; None is the
+        system's own helper (B177.1).
         """
         system = platform or current_platform()
         paths.ensure()
@@ -608,6 +614,9 @@ class AppContext:
         # The habit scheduler and the pixie calls across engines join once they exist:
         # they need the sessions (B42, B91).
         followers: list[StateFollower] = [report_back, pixie_calls]
+        awake_helper = keep_awake or KeepAwake(system.name)
+        awake = AwakeWhileWorking(awake_helper, lambda: context.settings.limits.keep_awake)
+        followers.append(awake)
 
         def can_push() -> bool:
             return context.settings.limits.can_push
@@ -742,7 +751,7 @@ class AppContext:
             local=local,
             ports=runs.agent_ports,
             names_dir=paths.names_dir,
-            keep_awake=KeepAwake(system.name),
+            keep_awake=awake_helper,
             weekly_used=partial(weekly_used, usage),
             can_push=can_push,
         )
@@ -1148,6 +1157,7 @@ class AppContext:
             ),
             pixie_calls=pixie_calls,
             pixie_call_runs=call_runs,
+            awake=awake,
             teams=teams,
             report_back=report_back,
             habits=habits,

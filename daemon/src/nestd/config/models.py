@@ -358,6 +358,9 @@ class LimitSettings(_Strict):
     # How many chats one chat may have working at once with its start_chat tool; 0: none
     # (B177.8.1).
     max_spawned_chats: int = Field(default=7, ge=0, le=20)
+    # Whether the computer stays awake while any chat works; Autopilot holds it either way
+    # (B177.1). A closed laptop still sleeps.
+    keep_awake: bool = True
 
 
 class ComputerUseSettings(_Strict):

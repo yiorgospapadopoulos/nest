@@ -17,7 +17,6 @@ from pydantic import JsonValue, TypeAdapter
 from nestd.approvals.models import BLOCKING, USER_ONLY, ApprovalKind
 from nestd.approvals.queue import ApprovalQueue
 from nestd.attachments.store import Attachment, AttachmentStore
-from nestd.autopilot.keep_awake import KeepAwake
 from nestd.autopilot.models import Autopilot, AutopilotBudget, SetAutopilot
 from nestd.autopilot.runner import AutopilotRunner
 from nestd.claude_sessions.errors import ChatOpenElsewhereError
@@ -33,6 +32,7 @@ from nestd.gitops.runner import GitError
 from nestd.issues.message import issue_message, issue_meta
 from nestd.issues.models import Issue
 from nestd.local.models import is_local
+from nestd.platform.keep_awake import KeepAwake
 from nestd.providers.base import AgentProvider, AgentTask, ApprovalHandler, MessageBlock
 from nestd.prs.models import Stack
 from nestd.prs.untrusted import one_line

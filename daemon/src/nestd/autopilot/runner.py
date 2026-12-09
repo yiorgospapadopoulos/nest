@@ -27,7 +27,6 @@ from nestd.autopilot.answers import (
     refusal,
     stored_question,
 )
-from nestd.autopilot.keep_awake import KeepAwake
 from nestd.autopilot.models import (
     Autopilot,
     AutopilotBudget,
@@ -40,6 +39,7 @@ from nestd.config.models import PermissionMode
 from nestd.errors import NestError
 from nestd.events import types
 from nestd.events.bus import EventBus
+from nestd.platform.keep_awake import KeepAwake
 from nestd.providers.base import (
     PermissionDecision,
     PermissionRequest,
@@ -54,6 +54,7 @@ from nestd.sessions.store import SessionStore
 
 logger = logging.getLogger(__name__)
 
+KEEP_AWAKE_HOLDER = "autopilot"
 KEEP_GOING_TEXT = (
     "Keep going until the whole task is done and checked. If it is, call autopilot_finished."
 )
@@ -479,11 +480,11 @@ class AutopilotRunner:
 
     async def _hold(self) -> None:
         if self._keep_awake is not None:
-            await self._keep_awake.hold()
+            await self._keep_awake.hold(KEEP_AWAKE_HOLDER)
 
     async def _release(self) -> None:
         if self._keep_awake is not None:
-            await self._keep_awake.release()
+            await self._keep_awake.release(KEEP_AWAKE_HOLDER)
 
     async def _release_unused(self) -> None:
         if not self._active:
