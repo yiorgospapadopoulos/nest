@@ -146,7 +146,7 @@ import Testing
         try await store.start(.relaunch)
         #expect(store.asking?.title == "Relaunch to update?")
         #expect(store.asking?.action == "Relaunch")
-        #expect(store.asking?.about == "2 chats are mid-turn. They will stop and can be resumed.")
+        #expect(store.asking?.about == "2 chats are mid-turn. They will stop, then carry on.")
         #expect(calls("relaunchUpdate") == 0)
 
         store.cancel()
@@ -163,7 +163,7 @@ import Testing
         api.fail("updates")
 
         try await store.start(.relaunch)
-        #expect(store.asking?.about == "1 chat is mid-turn. It will stop and can be resumed.")
+        #expect(store.asking?.about == "1 chat is mid-turn. It will stop, then carry on.")
     }
 
     @Test func undoAlwaysAsks() async throws {

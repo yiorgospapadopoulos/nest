@@ -467,6 +467,8 @@ public enum MessageOrigin: String, UnknownSafeEnum {
     case pixieResult = "pixie_result"
     /// Nest's message that keeps a chat on Autopilot going (B120).
     case autopilot
+    /// Nest's message that lets a chat go on after a restart cut it off (B177.1).
+    case restartResume = "restart_resume"
     case unknown
 }
 
