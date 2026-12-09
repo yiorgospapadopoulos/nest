@@ -14,8 +14,10 @@ import {
 import { leaderColor } from "../../../transcript/mentions.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
+import type { RowState } from "../../layout/workspace.ts";
 import { Sprite, TeamFace } from "../../pixies/Sprite.tsx";
 import { Menu } from "../../ui/Menu.tsx";
+import { useShell } from "../context.ts";
 import { useRowOpen } from "./foldRows.ts";
 
 /** Whose work a tree row opens: a pixie (or a team's member), or a whole team. */
@@ -44,6 +46,8 @@ interface Node {
   // A group that folds: whether it is open, and its toggle.
   fold?: { open: boolean; toggle: () => void };
   actions?: ReactNode;
+  // A started chat's row lights up as a chat row does while its pane is open (D234).
+  shown?: RowState;
   children: Node[];
 }
 
@@ -67,27 +71,30 @@ function flatten(nodes: Node[], depth = 0, guides: boolean[] = []): Line[] {
 
 interface Props {
   session: Session;
-  onOpenAgent: (toolUseId: string) => void;
-  onOpenWork: (who: WorkOf) => void;
+  // Each opens in the chat named, the row's chat or one it started.
+  onOpenAgent: (sessionId: string, toolUseId: string) => void;
+  onOpenWork: (sessionId: string, who: WorkOf) => void;
   onOpenChat: (sessionId: string) => void;
 }
+
+const LIVE = new Set<Session["state"]>(["starting", "running", "waiting"]);
 
 /**
  * The tree under a chat in the sidebar, as the Mac's ChatTreeView (B46): "Pixies" with the
  * pixies and teams the chat called, then "Subagents" with those still working, then
  * "Chats" with the chats it started (B177.8.1), folding to a count of their states; all
- * joined by tree lines. A row opens its work or chat; on hover a pixie's or team's "…" has
+ * joined by tree lines. Under each started chat, its own pixies, teams and working
+ * subagents (D234). A row opens its work or chat; on hover a pixie's or team's "…" has
  * Send away, and a working subagent or chat has Stop.
  */
 export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props) {
   const { state, actions } = useStore();
-  const stopper = useStopTask(session.id);
+  const shell = useShell();
   const { pixies, subagents, chats } = chatTree(state, session.id);
   const [chatsOpen, toggleChats] = useRowOpen(`started-${session.id}`, chats.length <= OPEN_UP_TO);
   if (pixies.length === 0 && subagents.length === 0 && chats.length === 0) return null;
-  const live = ["starting", "running", "waiting"].includes(session.state);
 
-  const sendAway = (entry: GroupEntry, name: string) => (
+  const sendAway = (owner: string, entry: GroupEntry, name: string) => (
     <Menu
       label={`Actions for ${name}`}
       align="end"
@@ -101,7 +108,7 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
               : "The next call starts fresh",
           onSelect: () => {
             void actions.sendAway(
-              session.id,
+              owner,
               entry.kind === "team"
                 ? { team_id: String(entry.team_id) }
                 : { pixie_id: String(entry.pixie_id) },
@@ -118,32 +125,20 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
     </Menu>
   );
 
-  const agentNodes = (nodes: AgentNode[]): Node[] =>
+  const agentNodes = (owner: Session, nodes: AgentNode[]): Node[] =>
     nodes.map(({ agent, children }) => {
       const detail = agent.activity ?? agent.description;
-      const stopping = stopper.stopping(agent.id);
       return {
         key: agent.id,
         group: false,
         label: `Subagent ${agent.name}, working`,
         help: `${agent.name}: ${agent.description ?? "working"}. Click to read its transcript.`,
         open: () => {
-          onOpenAgent(agent.id);
+          onOpenAgent(owner.id, agent.id);
         },
-        actions:
-          live && stopper.offered(agent.id) ? (
-            <button
-              className="fr-stop"
-              disabled={stopping}
-              title={stopping ? "Stopping" : "Stop"}
-              aria-label={stopping ? "Stopping" : `Stop ${agent.name}`}
-              onClick={() => {
-                stopper.stop(agent.id);
-              }}
-            >
-              <Icon name="stop" />
-            </button>
-          ) : undefined,
+        actions: LIVE.has(owner.state) ? (
+          <SubagentStop sessionId={owner.id} agentId={agent.id} name={agent.name} />
+        ) : undefined,
         content: (
           <>
             <span className="fr-tic">
@@ -153,23 +148,23 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
             {detail !== null && <span className="fr-tdetail">{detail}</span>}
           </>
         ),
-        children: agentNodes(children),
+        children: agentNodes(owner, children),
       };
     });
 
-  const entryNode = (entry: GroupEntry): Node => {
+  const entryNode = (owner: string, entry: GroupEntry): Node => {
     if (entry.kind === "pixie") {
       const pixie = state.pixies[String(entry.pixie_id)];
       const name = pixie?.name ?? "A pixie";
       return {
-        key: `pixie-${String(entry.pixie_id)}`,
+        key: `${owner}-pixie-${String(entry.pixie_id)}`,
         group: false,
         label: `Pixie ${name}, ${WORDS[entry.state]}`,
         help: `Open ${name}'s work in this chat`,
         open: () => {
-          onOpenWork({ pixie: String(entry.pixie_id) });
+          onOpenWork(owner, { pixie: String(entry.pixie_id) });
         },
-        actions: sendAway(entry, name),
+        actions: sendAway(owner, entry, name),
         content: (
           <>
             <Face pixie={pixie} working={entry.state === "running"} size={12} />
@@ -191,14 +186,14 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
     const color = team === undefined ? null : leaderColor(team, state.pixies);
     const tint: CSSProperties | undefined = color === null ? undefined : { color };
     return {
-      key: `team-${String(entry.team_id)}`,
+      key: `${owner}-team-${String(entry.team_id)}`,
       group: false,
       label: `Team ${name}${team === undefined ? "" : `, @${team.handle}`}, ${WORDS[entry.state]}`,
       help: `Open ${name}'s work in this chat`,
       open: () => {
-        onOpenWork({ team: String(entry.team_id) });
+        onOpenWork(owner, { team: String(entry.team_id) });
       },
-      actions: sendAway(entry, name),
+      actions: sendAway(owner, entry, name),
       content: (
         <>
           <span className="fr-tic" style={tint}>
@@ -225,12 +220,12 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
         const pixie = state.pixies[member.pixie_id];
         const who = pixie?.name ?? "A pixie";
         return {
-          key: `member-${member.pixie_id}`,
+          key: `${owner}-member-${member.pixie_id}`,
           group: false,
           label: `${who}${member.leader ? ", leader" : ""}, ${member.state === null ? "not called yet" : WORDS[member.state]}`,
           help: `Open ${who}'s work in this chat`,
           open: () => {
-            onOpenWork({ pixie: member.pixie_id });
+            onOpenWork(owner, { pixie: member.pixie_id });
           },
           content: (
             <>
@@ -253,6 +248,8 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
   }));
   const chatNodes = started.map(({ chat, state: at }): Node => {
     const word = STARTED_SHORT[at];
+    // What the started chat has working, one level down: a started chat starts none.
+    const inner = chatTree(state, chat.id);
     return {
       key: `chat-${chat.id}`,
       group: false,
@@ -282,7 +279,11 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
           {at === "working" && <Fireflies size={9} />}
         </>
       ),
-      children: [],
+      shown: shell.state.layout.rowState(chat.id),
+      children: [
+        ...inner.pixies.map((entry) => entryNode(chat.id, entry)),
+        ...agentNodes(chat, inner.subagents),
+      ],
     };
   });
 
@@ -293,7 +294,7 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
       group: true,
       label: "Pixies",
       content: "Pixies",
-      children: pixies.map(entryNode),
+      children: pixies.map((entry) => entryNode(session.id, entry)),
     });
   }
   if (subagents.length > 0) {
@@ -302,7 +303,7 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
       group: true,
       label: "Subagents",
       content: "Subagents",
-      children: agentNodes(subagents),
+      children: agentNodes(session, subagents),
     });
   }
   if (chats.length > 0) {
@@ -366,7 +367,15 @@ function TreeLine({ line }: { line: Line }) {
       ) : node.group ? (
         <span className="fr-tgroup">{node.content}</span>
       ) : (
-        <span className={hovering ? "fr-trow on" : "fr-trow"}>
+        <span
+          className={[
+            "fr-trow",
+            hovering ? "on" : null,
+            node.shown === "closed" ? null : node.shown,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
           <button className="fr-tb" aria-label={node.label} title={node.help} onClick={node.open}>
             {node.content}
           </button>
@@ -374,6 +383,34 @@ function TreeLine({ line }: { line: Line }) {
         </span>
       )}
     </div>
+  );
+}
+
+/** Stop for a working subagent of the chat named, as the composer's Stop for one (B59). */
+function SubagentStop({
+  sessionId,
+  agentId,
+  name,
+}: {
+  sessionId: string;
+  agentId: string;
+  name: string;
+}) {
+  const stopper = useStopTask(sessionId);
+  if (!stopper.offered(agentId)) return null;
+  const stopping = stopper.stopping(agentId);
+  return (
+    <button
+      className="fr-stop"
+      disabled={stopping}
+      title={stopping ? "Stopping" : "Stop"}
+      aria-label={stopping ? "Stopping" : `Stop ${name}`}
+      onClick={() => {
+        stopper.stop(agentId);
+      }}
+    >
+      <Icon name="stop" />
+    </button>
   );
 }
 

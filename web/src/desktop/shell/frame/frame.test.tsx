@@ -14,14 +14,22 @@ import type {
 } from "../../../api/types.ts";
 import type { Actions } from "../../../store/actions.ts";
 import { StoreContext } from "../../../store/context.ts";
-import { initialState, type State } from "../../../store/state.ts";
+import { initialState, NO_BACKGROUND, type State } from "../../../store/state.ts";
 import { fakeApi } from "../../../test/fakeApi.ts";
-import { approval, repo, session } from "../../../test/fixtures.ts";
+import {
+  approval,
+  groupEntry,
+  pixie,
+  repo,
+  session,
+  trackedAgent,
+} from "../../../test/fixtures.ts";
 import { browserBridge, type Bridge } from "../../bridge.ts";
 import { ApiContext, BridgeContext } from "../../context.ts";
 import { ProjectState } from "../../layout/project.ts";
 import { ShellContext, type Shell } from "../context.ts";
 import { EMPTY_DESK } from "../desk.ts";
+import { agentPane, workPane } from "../panes.ts";
 import { RightPanel } from "../RightPanel.tsx";
 import { Sidebar } from "../Sidebar.tsx";
 import { StatusBar } from "../StatusBar.tsx";
@@ -37,9 +45,14 @@ function setup(
     map?: BranchMap;
     selected?: RepoConfig["selected_place"];
     project?: Partial<RepoConfig>;
+    // Chats whose panes are open from the start.
+    opened?: string[];
   } = {},
 ) {
   const project = new ProjectState();
+  for (const chat of options.opened ?? []) {
+    project.openChat(chat, { width: 1200, height: 800 }, "2x2");
+  }
   const shell = {
     desk: { ...EMPTY_DESK, tabs: { open: ["todo-ui"], current: "todo-ui", last: "todo-ui" } },
     project: "todo-ui",
@@ -694,6 +707,46 @@ describe("the chats a chat started (B177.8.1)", () => {
     expect(screen.getByRole("button", { name: "Stop Header colours" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Chat Header tests, failed" }));
     expect(shell.openChat).toHaveBeenCalledWith("c4");
+  });
+
+  it("shows what a started chat has working under it, opened in that chat (D234)", () => {
+    const { shell } = setup({
+      state: {
+        sessions: {
+          s1: session({ id: "s1", title: "Fix the header" }),
+          c1: started("c1", "Header colours", "running"),
+        },
+        pixies: { p1: pixie({ id: "p1", name: "Closer" }) },
+        pixieGroups: { c1: [groupEntry({ state: "running" })] },
+        tracking: {
+          c1: {
+            tasks: [],
+            agents: [trackedAgent({ id: "t9", name: "Explore" })],
+            background: NO_BACKGROUND,
+          },
+        },
+      },
+    });
+    // The lead chat itself called nothing: no Pixies group of its own.
+    const tree = screen.getByRole("list", { name: "Working in Fix the header" });
+    expect(within(tree).queryByText("Pixies")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pixie Closer, working" }));
+    expect(shell.openPane).toHaveBeenCalledWith(workPane("c1", { pixie: "p1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subagent Explore, working" }));
+    expect(shell.openPane).toHaveBeenCalledWith(agentPane("c1", "t9"));
+  });
+
+  it("lights up a started chat's row while its pane is focused", () => {
+    const sessions = {
+      s1: session({ id: "s1", title: "Fix the header" }),
+      c1: started("c1", "Header colours", "idle"),
+    };
+    setup({ state: { sessions } });
+    const row = () => screen.getByRole("button", { name: "Chat Header colours, done" });
+    expect(row().parentElement).not.toHaveClass("focused");
+    cleanup();
+    setup({ state: { sessions }, opened: ["c1"] });
+    expect(row().parentElement).toHaveClass("focused");
   });
 
   it("lists one in the list itself while its chat is archived", () => {

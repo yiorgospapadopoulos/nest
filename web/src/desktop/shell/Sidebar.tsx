@@ -114,11 +114,11 @@ function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; men
         {!inArchive && (
           <ChatTree
             session={entry.session}
-            onOpenAgent={(call) => {
-              shell.openPane(agentPane(entry.session.id, call));
+            onOpenAgent={(chat, call) => {
+              shell.openPane(agentPane(chat, call));
             }}
-            onOpenWork={(who) => {
-              shell.openPane(workPane(entry.session.id, who));
+            onOpenWork={(chat, who) => {
+              shell.openPane(workPane(chat, who));
             }}
             onOpenChat={shell.openChat}
           />
