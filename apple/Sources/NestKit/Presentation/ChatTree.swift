@@ -12,14 +12,22 @@ public enum ChatTreeGroup: String, Sendable, Hashable {
     }
 }
 
-/// A chat another chat started, with the tone of its status (B177.8.1).
+/// A chat another chat started, with the tone of its status (B177.8.1), and the pixies,
+/// teams and agents it has, which show under its row (D234).
 public struct SpawnedChat: Sendable, Hashable {
     public let session: Session
     public let tone: StatusTone
+    public let group: [ChatPixieEntry]
+    public let agents: [TrackedAgent]
 
-    public init(session: Session, tone: StatusTone) {
+    public init(
+        session: Session, tone: StatusTone, group: [ChatPixieEntry] = [],
+        agents: [TrackedAgent] = []
+    ) {
         self.session = session
         self.tone = tone
+        self.group = group
+        self.agents = agents
     }
 }
 
@@ -40,6 +48,9 @@ public struct ChatTreeRow: Sendable, Hashable, Identifiable {
 
     public let id: String
     public let kind: Kind
+    /// The started chat a row under its row belongs to, which its work opens in and its
+    /// actions act on; nil for the tree's own chat.
+    public let owner: String?
     /// Levels below the chat: 0 for a group's title, 1 for its entries, 2 for a team's
     /// members and subagents started by a subagent, and so on.
     public let depth: Int
@@ -52,9 +63,9 @@ public struct ChatTreeRow: Sendable, Hashable, Identifiable {
 
 public enum ChatTree {
     /// The tree under a chat: "Pixies" with each entry of its group (a team with its
-    /// members), then "Chats" with the chats it started (only its title while folded), then
-    /// "Subagents" with its running subagents, those started by a subagent one level under
-    /// it. The main agent and pixie calls (by their Agent call or their name) are not
+    /// members), then "Chats" with the chats it started (only its title while folded), each
+    /// with its own pixies, teams and running subagents under it (D234), then "Subagents"
+    /// with its running subagents, those started by a subagent one level under it. The main agent and pixie calls (by their Agent call or their name) are not
     /// subagents here; pixies and teams no longer known are left out, and a group with
     /// nothing in it does not show.
     public static func rows(
@@ -62,7 +73,9 @@ public enum ChatTree {
         chats: [SpawnedChat] = [], chatsOpen: Bool = true
     ) -> [ChatTreeRow] {
         var roots: [Node] = []
-        let entries = group.compactMap { node(for: $0, pixies: pixies, teams: teams) }
+        let entries = group.compactMap {
+            node(for: $0, pixies: pixies, teams: teams, owner: nil)
+        }
         if !entries.isEmpty {
             roots.append(Node(id: "pixies", kind: .group(.pixies), children: entries))
         }
@@ -72,9 +85,9 @@ public enum ChatTree {
                 Node(
                     id: "chats", kind: .chats(title: title, open: chatsOpen),
                     children: chatsOpen
-                        ? chats.map { Node(id: "chat:\($0.session.id)", kind: .chat($0)) } : []))
+                        ? chats.map { chatNode($0, pixies: pixies, teams: teams) } : []))
         }
-        let subagents = subagentNodes(agents, group: group, pixies: pixies)
+        let subagents = subagentNodes(agents, group: group, pixies: pixies, owner: nil)
         if !subagents.isEmpty {
             roots.append(Node(id: "subagents", kind: .group(.subagents), children: subagents))
         }
@@ -114,12 +127,28 @@ public enum ChatTree {
     private struct Node {
         let id: String
         let kind: ChatTreeRow.Kind
+        var owner: String?
         var children: [Node] = []
     }
 
-    private static func node(for entry: ChatPixieEntry, pixies: [Pixie], teams: [PixieTeam])
-        -> Node?
+    /// A started chat with what it has working under it; a started chat starts none, so
+    /// one level is all there is.
+    private static func chatNode(_ chat: SpawnedChat, pixies: [Pixie], teams: [PixieTeam])
+        -> Node
     {
+        let owner = chat.session.id
+        let entries = chat.group.compactMap {
+            node(for: $0, pixies: pixies, teams: teams, owner: owner)
+        }
+        let agents = subagentNodes(chat.agents, group: chat.group, pixies: pixies, owner: owner)
+        return Node(id: "chat:\(owner)", kind: .chat(chat), children: entries + agents)
+    }
+
+    private static func node(
+        for entry: ChatPixieEntry, pixies: [Pixie], teams: [PixieTeam], owner: String?
+    ) -> Node? {
+        // Rows of a started chat get ids of their own, apart from the tree chat's.
+        let prefix = owner.map { "chat:\($0)/" } ?? ""
         if entry.kind == .team {
             guard let team = teams.first(where: { $0.id == entry.teamID }) else { return nil }
             let members = entry.members.compactMap { member -> Node? in
@@ -127,21 +156,23 @@ public enum ChatTree {
                     return nil
                 }
                 return Node(
-                    id: "\(entry.id)/\(pixie.id)",
-                    kind: .member(pixie, leader: member.leader, state: member.state, team: entry))
+                    id: "\(prefix)\(entry.id)/\(pixie.id)",
+                    kind: .member(pixie, leader: member.leader, state: member.state, team: entry),
+                    owner: owner)
             }
             return Node(
-                id: entry.id,
+                id: prefix + entry.id,
                 kind: .team(team, color: team.leaderColor(among: pixies), entry),
-                children: members)
+                owner: owner, children: members)
         }
         guard let pixie = pixies.first(where: { $0.id == entry.pixieID }) else { return nil }
-        return Node(id: entry.id, kind: .pixie(pixie, entry))
+        return Node(id: prefix + entry.id, kind: .pixie(pixie, entry), owner: owner)
     }
 
     private static func subagentNodes(
-        _ agents: [TrackedAgent], group: [ChatPixieEntry], pixies: [Pixie]
+        _ agents: [TrackedAgent], group: [ChatPixieEntry], pixies: [Pixie], owner: String?
     ) -> [Node] {
+        let prefix = owner.map { "chat:\($0)/" } ?? ""
         let calls = Set(group.flatMap(\.calls).map(\.toolUseID))
         let slugs = Set(pixies.map(\.slug))
         let shown = agents.filter { agent in
@@ -154,7 +185,11 @@ public enum ChatTree {
                 guard parent != nil else { return agent.parent.map { !ids.contains($0) } ?? true }
                 return agent.parent == parent
             }
-            .map { Node(id: $0.id, kind: .subagent($0), children: children(of: $0.id)) }
+            .map {
+                Node(
+                    id: prefix + $0.id, kind: .subagent($0), owner: owner,
+                    children: children(of: $0.id))
+            }
         }
         return children(of: nil)
     }
@@ -164,8 +199,8 @@ public enum ChatTree {
             let last = index == nodes.count - 1
             rows.append(
                 ChatTreeRow(
-                    id: node.id, kind: node.kind, depth: guides.count, guides: guides,
-                    isLast: last))
+                    id: node.id, kind: node.kind, owner: node.owner, depth: guides.count,
+                    guides: guides, isLast: last))
             flatten(node.children, guides: guides + [!last], into: &rows)
         }
     }

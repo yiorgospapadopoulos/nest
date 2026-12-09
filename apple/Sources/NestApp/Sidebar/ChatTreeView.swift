@@ -3,9 +3,11 @@ import SwiftUI
 
 /// The tree under a chat in the sidebar (B46): "Pixies" with the pixies and teams the chat
 /// called (they stay after they finish), "Chats" with the chats it started (B177.8.1), then
-/// "Subagents" with those still working, joined by tree lines. A pixie's or subagent's row
-/// opens its work read-only, a started chat's row opens that chat; on hover a pixie's or
-/// team's "..." has Send away, a chat's has its actions, and a subagent has Stop.
+/// "Subagents" with those still working, joined by tree lines. Under each started chat, its
+/// own pixies, teams and working subagents (D234). A pixie's or subagent's row opens its
+/// work read-only in the chat it belongs to, a started chat's row opens that chat; on hover
+/// a pixie's or team's "..." has Send away, a chat's has its actions, and a subagent has
+/// Stop.
 struct ChatTreeView: View {
     let chat: Session
     @Environment(Shell.self) private var shell
@@ -14,7 +16,12 @@ struct ChatTreeView: View {
         let spawned =
             SpawnedChats.hosts(chat)
             ? SpawnedChats.children(of: chat.id, in: Array(shell.sessions.sessions.values))
-                .map { SpawnedChat(session: $0, tone: shell.tone(of: $0)) } : []
+                .map {
+                    SpawnedChat(
+                        session: $0, tone: shell.tone(of: $0),
+                        group: shell.chatPixies.group(session: $0.id),
+                        agents: shell.activity.agents(session: $0.id))
+                } : []
         let rows = ChatTree.rows(
             group: shell.chatPixies.group(session: chat.id),
             agents: shell.activity.agents(session: chat.id), pixies: shell.pixies.pixies,
@@ -23,7 +30,7 @@ struct ChatTreeView: View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
-                    ChatTreeLine(chat: chat.id, row: row)
+                    ChatTreeLine(chat: row.owner ?? chat.id, row: row)
                 }
             }
             // The tree's line starts under the centre of the chat's status mark slot.
@@ -38,6 +45,7 @@ struct ChatTreeView: View {
 }
 
 private struct ChatTreeLine: View {
+    /// The chat the row belongs to: the tree's chat, or the started chat it is under.
     let chat: String
     let row: ChatTreeRow
     @Environment(Shell.self) private var shell
@@ -62,9 +70,7 @@ private struct ChatTreeLine: View {
                 .padding(.horizontal, group ? 3 : 5)
                 .padding(.trailing, controls ? 20 : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background(
-                    hovering && !group ? Palette.soft : .clear, in: .rounded(Radius.row)
-                )
+                .background(fill, in: .rounded(Radius.row))
                 .overlay(alignment: .trailing) {
                     if controls {
                         if sendAway != nil || spawned != nil {
@@ -94,6 +100,19 @@ private struct ChatTreeLine: View {
         .accessibilityAction { open() }
         .accessibilityActions { actions }
         .help(help)
+    }
+
+    /// A started chat open in a pane fills as its own chat row would (D234); any other
+    /// row only on hover.
+    private var fill: Color {
+        if let spawned {
+            switch shell.projectState.layout.rowState(of: spawned.id) {
+            case .focused: return Palette.sidebarRowFocused
+            case .open: return Palette.sidebarRowOpen
+            case .closed: break
+            }
+        }
+        return hovering && !isGroup ? Palette.soft : .clear
     }
 
     private var isGroup: Bool {

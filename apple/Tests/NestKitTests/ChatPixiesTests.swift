@@ -345,6 +345,32 @@ private func agent(
         #expect(shape(folded) == ["` Chats · 2 working, 1 done"])
     }
 
+    /// D234: a started chat's own pixies and running subagents sit under its row, one level
+    /// down, belonging to that chat; the tree's own rows belong to none.
+    @Test func aStartedChatShowsWhatItHasWorkingUnderIt() {
+        let chats = [
+            SpawnedChat(
+                session: Fixture.session("c1"), tone: .running,
+                group: J.entries(J.pixie("cy", state: "running")),
+                agents: [agent("main", "main"), agent("tu9", "Explore")]),
+            SpawnedChat(session: Fixture.session("c2"), tone: .done),
+        ]
+        let rows = ChatTree.rows(
+            group: J.entries(J.pixie("cy")), agents: [], pixies: list, teams: teams,
+            chats: chats)
+        #expect(
+            shape(rows) == [
+                "+ Pixies", "|` Cy done", "` Chats", " + c1", " |+ Cy working", " |` Explore",
+                " ` c2",
+            ])
+        #expect(
+            rows.map(\.id) == [
+                "pixies", "pixie:cy", "chats", "chat:c1", "chat:c1/pixie:cy", "chat:c1/tu9",
+                "chat:c2",
+            ])
+        #expect(rows.map(\.owner) == [nil, nil, nil, nil, "c1", "c1", nil])
+    }
+
     @Test func theCountNamesEachStateAndLeavesOutNone() {
         #expect(
             ChatTree.summary([.interrupted, .failed, .done, .review, .waiting, .running, .done])
