@@ -14,6 +14,7 @@ from nestd.claude_sessions.errors import ClaudeChatNotFoundError
 from nestd.claude_sessions.live import LiveChats
 from nestd.claude_sessions.location import candidate_dirs, encode_folder
 from nestd.claude_sessions.transcript import Transcript, read_transcript
+from nestd.config.models import RepoConfig
 from nestd.events import types
 from nestd.events.bus import EventBus
 from nestd.paths import AppPaths
@@ -287,12 +288,12 @@ async def test_only_changed_files_are_read_again(
     monkeypatch.setattr(catalog_module, "read_transcript", counting)
     first = setup.claude.write_chat(setup.root, CHAT_A, simple_chat(), modified=T1)
     second = setup.claude.write_chat(setup.root, CHAT_B, simple_chat("Second"), modified=T1)
-    await setup.chats.list_chats()
-    await setup.chats.list_chats()
+    await setup.chats.refresh()
+    await setup.chats.refresh()
     setup.claude.write_chat(setup.root, CHAT_A, simple_chat("Renamed"), modified=T2)
     second.unlink()
 
-    (chat,) = await setup.chats.list_chats()
+    (chat,) = await setup.chats.refresh()
 
     assert chat.title == "Renamed"
     assert sorted(reads) == sorted([first, second, first])
@@ -440,3 +441,32 @@ async def test_archiving_an_unknown_chat_is_not_found(setup: Setup) -> None:
         await setup.chats.set_archived(CHAT_A, archived=True)
 
     assert await setup.archive.archived_ids() == set()
+
+
+async def test_reads_are_served_from_the_last_scan_until_something_changes(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B177.8.3: many panes asking at once cost no disk scan; changes and new ids do."""
+    scans: list[int] = []
+    real = setup.chats._scan  # pyright: ignore[reportPrivateUsage]
+
+    def counted(repos: list[RepoConfig]) -> object:
+        scans.append(1)
+        return real(repos)
+
+    monkeypatch.setattr(setup.chats, "_scan", counted)
+    setup.claude.write_chat(setup.root, CHAT_A, simple_chat(), modified=T1)
+    await setup.chats.refresh()
+    setup.claude.write_chat(setup.root, CHAT_B, simple_chat("Second"), modified=T2)
+
+    cached = await asyncio.gather(*(setup.chats.list_chats() for _ in range(5)))
+    assert len(scans) == 1
+    assert all([c.id for c in chats] == [CHAT_A] for chats in cached)
+
+    assert (await setup.chats.get(CHAT_B)).title == "Second"  # not in the last scan
+    assert len(scans) == 2
+    assert [c.id for c in await setup.chats.list_chats()] == [CHAT_B, CHAT_A]
+    assert len(scans) == 2
+    await setup.chats.set_archived(CHAT_A, archived=True)
+    assert len(scans) == 3
+    assert [c.archived for c in await setup.chats.list_chats()] == [False, True]

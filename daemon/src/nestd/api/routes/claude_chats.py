@@ -15,7 +15,7 @@ async def list_claude_chats(
     """Claude Code and Codex chats of the registered repos (or one) that Nest does not own.
 
     Chats a program started (through an Agent SDK, or Codex's non-interactive sources) are
-    left out unless include_automated.
+    left out unless include_automated. Served from the poller's last scan.
     """
     return await ctx.claude_chats.list_chats(repo, include_automated)
 
