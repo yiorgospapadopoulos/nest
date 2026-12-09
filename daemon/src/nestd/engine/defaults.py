@@ -91,5 +91,6 @@ class ChatDefaults:
             permission_mode=default_mode(option, agents.permission_mode),
             mode=mode,
             compact_at=agents.compact_at,
+            sandbox=agents.sandbox,
         )
         return Resolved(choices, complete=option is not None)

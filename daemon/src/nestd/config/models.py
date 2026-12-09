@@ -25,6 +25,10 @@ PermissionMode = Literal["default", "acceptEdits", "bypassPermissions", "plan", 
 # Claude Code's range; None leaves it to the engine. Each model uses the smaller of this and
 # its own window.
 type CompactAt = Annotated[int, Field(ge=100_000, le=1_000_000)]
+# Which new chats run in their engine's own sandbox (B177.2): the ones working alone (pixie
+# chats, habit runs, Autopilot and chats a pixie, trigger, client or chat started), every
+# chat, or none. Each chat and pixie can then be switched on its own.
+type SandboxDefault = Literal["alone", "every", "off"]
 # The modes an approved plan may continue in; `auto` only with a model that supports it.
 PlanApprovalMode = Literal["acceptEdits", "default", "auto"]
 type SessionMode = Literal["worktree", "in_place"]
@@ -173,6 +177,8 @@ class AgentDefaults(_Strict):
     default_mode: SessionMode = "in_place"
     # Where new chats compact by themselves; null: each engine's own (B146).
     compact_at: CompactAt | None = None
+    # Which new chats run in their engine's sandbox (B177.2).
+    sandbox: SandboxDefault = "alone"
     # Idle agent processes are closed after this long and resumed on the next message.
     idle_close_minutes: int = Field(default=60, ge=1)
 
@@ -194,6 +200,8 @@ class AgentChoices(_Strict):
     mode: SessionMode = "in_place"
     # Null is each engine's own; left out keeps the stored one (B146).
     compact_at: CompactAt | None = None
+    # Left out keeps the stored one (B177.2).
+    sandbox: SandboxDefault = "alone"
 
 
 class ModulesSettings(_Strict):

@@ -174,4 +174,6 @@ def _pixie(row: sqlite3.Row) -> Pixie:
     for name in _JSON:
         data[name] = json.loads(data[name])
     data["hidden"] = bool(data["hidden"])
+    if data["sandbox"] is not None:
+        data["sandbox"] = bool(data["sandbox"])
     return Pixie.model_validate(data)
