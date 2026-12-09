@@ -79,22 +79,23 @@ describe("engine updates", () => {
     expect(strip()).not.toBeInTheDocument();
   });
 
-  it("shows the engines' versions from the strip's toggle", async () => {
+  it("shows the engines' versions from the offer's arrow", async () => {
     const { push, user } = await renderApp();
     push(changed(READY));
     await user.click(screen.getByRole("button", { name: "What's updating" }));
-    expect(screen.getByText("Claude Code 2.1.317 → 2.1.318")).toBeInTheDocument();
+    expect(screen.getByRole("definition")).toHaveTextContent("2.1.317 → 2.1.318");
     await user.click(screen.getByRole("button", { name: "What's updating" }));
-    expect(screen.queryByText("Claude Code 2.1.317 → 2.1.318")).not.toBeInTheDocument();
+    expect(screen.queryByRole("definition")).not.toBeInTheDocument();
   });
 
-  it("hides the strip across a reconnect, but not the row, until a fresh load", async () => {
+  it("hides the offer with Not now across a reconnect, but not the row, until a fresh load", async () => {
     const api = fakeApi();
     api.checkUpdates.mockResolvedValue(READY);
     api.updates.mockResolvedValue(READY);
     const { push, sockets, user, unmount } = await renderApp({ api });
 
-    await user.click(await screen.findByRole("button", { name: "Hide for now" }));
+    await user.click(await screen.findByRole("button", { name: "What's updating" }));
+    await user.click(screen.getByRole("button", { name: "Not now" }));
     expect(strip()).not.toBeInTheDocument();
     expect(api.dismissUpdateNotice).not.toHaveBeenCalled();
 
@@ -124,14 +125,15 @@ describe("engine updates", () => {
 
     push(changed({ ...READY, app }));
     await user.click(screen.getByRole("button", { name: "What's updating" }));
-    expect(screen.getByText("Claude Code 2.1.317 → 2.1.318")).toBeInTheDocument();
-    expect(screen.queryByText(/Nest 0\.2\.0/)).not.toBeInTheDocument();
+    expect(screen.getByRole("definition")).toHaveTextContent("2.1.317 → 2.1.318");
+    expect(screen.queryByText(/0\.2\.0/)).not.toBeInTheDocument();
   });
 
   it("keeps a notice showing after the strip was hidden", async () => {
     const { push, user } = await renderApp();
     push(changed(READY));
-    await user.click(screen.getByRole("button", { name: "Hide for now" }));
+    await user.click(screen.getByRole("button", { name: "What's updating" }));
+    await user.click(screen.getByRole("button", { name: "Not now" }));
     push(changed({ ...READY, notice: "Went back to the engines from before." }));
     expect(screen.getByText("Went back to the engines from before.")).toBeInTheDocument();
   });

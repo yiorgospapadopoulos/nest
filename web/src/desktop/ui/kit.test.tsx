@@ -450,4 +450,17 @@ describe("Placement", () => {
       top: 386,
     });
   });
+
+  it("lines up the bottoms beside the anchor, and stays inside the window", () => {
+    const button = { left: 8, top: 560, width: 220, height: 32 };
+    const size = { width: 280, height: 350 };
+    expect(anchored(button, size, { width: 1000, height: 600 }, "beside", "start", 17)).toEqual({
+      left: 245,
+      top: 242,
+    });
+    expect(anchored(button, size, { width: 400, height: 300 }, "beside", "start", 17)).toEqual({
+      left: 114,
+      top: 6,
+    });
+  });
 });

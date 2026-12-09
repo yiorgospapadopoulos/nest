@@ -13,8 +13,9 @@ export interface Size {
   height: number;
 }
 
-// Below or above the anchor, or beside it (a submenu); `align` lines up its edges.
-export type Side = "below" | "above" | "right";
+// Below or above the anchor, or beside it: a submenu at `right`, level with its row, or a
+// panel at `beside`, its bottom level with the anchor's. `align` lines up the other edges.
+export type Side = "below" | "above" | "right" | "beside";
 export type Align = "start" | "center" | "end";
 
 // Kept this far from the window's edges.
@@ -33,7 +34,14 @@ export function anchored(
   view: Size,
   side: Side = "below",
   align: Align = "start",
+  gap = GAP,
 ): { left: number; top: number } {
+  if (side === "beside") {
+    return {
+      left: clamp(anchor.left + anchor.width + gap, EDGE, view.width - EDGE - size.width),
+      top: clamp(anchor.top + anchor.height - size.height, EDGE, view.height - EDGE - size.height),
+    };
+  }
   if (side === "right") {
     // A submenu: beside its row, its first item level with it, else on the left.
     const right = anchor.left + anchor.width - 2;
@@ -44,13 +52,13 @@ export function anchored(
       top: clamp(anchor.top - GAP, EDGE, view.height - EDGE - size.height),
     };
   }
-  const below = anchor.top + anchor.height + GAP;
-  const above = anchor.top - GAP - size.height;
+  const below = anchor.top + anchor.height + gap;
+  const above = anchor.top - gap - size.height;
   const roomBelow = view.height - EDGE - below;
   const roomAbove = above - EDGE;
   let top: number;
   if (side === "below") top = size.height <= roomBelow || roomBelow >= roomAbove ? below : above;
-  else top = size.height <= anchor.top - GAP - EDGE || roomAbove >= roomBelow ? above : below;
+  else top = size.height <= anchor.top - gap - EDGE || roomAbove >= roomBelow ? above : below;
   let left = anchor.left;
   if (align === "center") left = anchor.left + (anchor.width - size.width) / 2;
   if (align === "end") left = anchor.left + anchor.width - size.width;

@@ -96,6 +96,8 @@ enum Overlay: Equatable {
     case branchTree(String)
     /// The notes of the version Nest was updated to, shown once (B175).
     case releaseNote
+    /// What the update offer's button would update (B177.8.8).
+    case update
 }
 
 /// What the Pixies tab's right-hand panel shows for the focused pixie: the details, or a
@@ -193,6 +195,8 @@ final class Shell {
     /// Where the workspace on screen places its panes, in the window's content coordinates
     /// (top-left origin), so a click anywhere in a pane focuses it.
     @ObservationIgnored var workspaceFrame: CGRect?
+    /// The update offer's button in the window, for the panel its arrow opens.
+    var updateOfferFrame: CGRect?
     /// The inline field being edited, if any.
     @ObservationIgnored var inlineEdit: InlineEdit?
     /// Each open pane's size, to place drops within it.

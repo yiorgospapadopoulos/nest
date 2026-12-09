@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useStore } from "../store/context.ts";
 import {
-  engineChange,
   restartQuestion,
   updateStrip,
   useUpdateRestart,
@@ -11,7 +10,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { useHeightVar } from "../ui/useHeightVar.ts";
 import { Confirm } from "./pixies/Confirm.tsx";
 
-/** Just above the tab bar, over the tab's content: an update ready, or a notice. */
+/** Floats just above the tab bar, over the tab's content: an update ready, or a notice. */
 export function UpdateStrip() {
   const { state } = useStore();
   const strip = updateStrip(state.updates, "phone");
@@ -23,15 +22,17 @@ function Notice({ text }: { text: string }) {
   const { actions } = useStore();
   const box = useHeightVar("--update-strip");
   return (
-    <div ref={box} className="upstrip upstrip-notice" role="status">
-      <p>{text}</p>
-      <button
-        className="tdis"
-        aria-label="Dismiss"
-        onClick={() => void actions.dismissUpdateNotice()}
-      >
-        <Icon name="x" />
-      </button>
+    <div ref={box} className="upstrip">
+      <div className="upcard upstrip-notice" role="status">
+        <p>{text}</p>
+        <button
+          className="tdis"
+          aria-label="Dismiss"
+          onClick={() => void actions.dismissUpdateNotice()}
+        >
+          <Icon name="x" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -45,33 +46,35 @@ function Ready({ strip }: { strip: Extract<Strip, { kind: "ready" }> }) {
   return (
     <div ref={box} className="upstrip">
       {open && engines.length > 0 && (
-        <ul>
-          {engines.map((engine) => (
-            <li key={engine.id}>{engineChange(engine)}</li>
-          ))}
-        </ul>
+        <div className="upcard">
+          <dl>
+            {engines.map((engine) => (
+              <div key={engine.id}>
+                <dt>{engine.name}</dt>
+                <dd>
+                  {engine.current} → <b>{engine.new}</b>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <button className="upnot" disabled={relaunching} onClick={actions.hideUpdateStrip}>
+            Not now
+          </button>
+        </div>
       )}
-      <div className="upstrip-row">
-        <button className="b b-pri" disabled={relaunching} onClick={() => void relaunch.start()}>
+      <div className="upoffer" data-relaunching={relaunching || undefined}>
+        <button className="upgo" disabled={relaunching} onClick={() => void relaunch.start()}>
           {relaunching ? "Relaunching..." : "Relaunch to update"}
         </button>
         <button
-          className="upstrip-more"
+          className="upmore"
           aria-label="What's updating"
           aria-expanded={open}
           onClick={() => {
             setOpen(!open);
           }}
         >
-          <Icon name={open ? "chev" : "chevr"} />
-        </button>
-        <button
-          className="tdis upstrip-hide"
-          aria-label="Hide for now"
-          disabled={relaunching}
-          onClick={actions.hideUpdateStrip}
-        >
-          <Icon name="x" />
+          <Icon name={open ? "chev" : "chevu"} />
         </button>
       </div>
       {relaunch.asking !== null && (

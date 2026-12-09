@@ -73,8 +73,21 @@
   /* In landscape, the side with the notch or the camera. */
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  /* The update strip's height while it floats over a list (useHeightVar sets it there). */
+  /* The update offer's height while it floats over a list (useHeightVar sets it there). */
   --update-strip: 0px;
+  /* Under the offer's button, and under the panel it opens. */
+  --offer-sh: 0 1px 2px rgba(0, 0, 0, 0.18), 0 4px 12px -4px rgba(0, 0, 0, 0.28);
+  --panel-sh: 0 16px 36px -12px rgba(0, 0, 0, 0.3);
+}
+:root[data-theme="dark"] {
+  --offer-sh: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 12px -4px rgba(0, 0, 0, 0.7);
+  --panel-sh: 0 16px 36px -12px rgba(0, 0, 0, 0.8);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --offer-sh: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 12px -4px rgba(0, 0, 0, 0.7);
+    --panel-sh: 0 16px 36px -12px rgba(0, 0, 0, 0.8);
+  }
 }
 /* Panels (D039) are flat since B102: they take the page, sheets the Mac's sheet colour,
    edges a divider, with no blur or shadow, and the Mac's radii. The transcript keeps its
