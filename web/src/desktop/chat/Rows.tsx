@@ -25,7 +25,7 @@ import type {
   ToolItem,
   TranscriptItem,
 } from "../../transcript/build.ts";
-import { WAITING_TITLE } from "../../transcript/build.ts";
+import { RESTART_TITLE, WAITING_TITLE } from "../../transcript/build.ts";
 import type { EditDiff } from "../../transcript/edits.ts";
 import type { GitHubPart } from "../../transcript/github.ts";
 import { mentionLabels, mentionParts } from "../../transcript/mentions.ts";
@@ -708,7 +708,7 @@ function NoteRow({ title, text, ev }: { title: string | undefined; text: string;
   const habit = title === "Habit report";
   const autopilot = title === "Autopilot";
   const glyph = habit ? "bell" : autopilot ? "infinity" : "playCircle";
-  const heading = habit || autopilot ? title : "Resumed after the limit";
+  const heading = habit || autopilot || title === RESTART_TITLE ? title : "Resumed after the limit";
   return (
     <div className="dc-note" data-ev={ev}>
       <Glyph name={glyph} size={10} />

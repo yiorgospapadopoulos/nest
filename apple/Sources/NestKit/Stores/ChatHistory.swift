@@ -56,7 +56,8 @@ public struct ChatHistory: Sendable, Equatable {
     /// What the user wrote; nil for a message Nest sent for someone else.
     private static func ownText(of message: UserMessage) -> String? {
         if let origin = message.origin,
-            [.reportBack, .report, .limitResume, .autopilot, .pixieResult].contains(origin)
+            [.reportBack, .report, .limitResume, .restartResume, .autopilot, .pixieResult].contains(
+                origin)
         {
             return nil
         }

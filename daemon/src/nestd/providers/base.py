@@ -85,6 +85,8 @@ type NoticeKind = Literal[
     "files_restored",
     # Nest has the local model's app load it with enough context before the run (B106).
     "loading_model",
+    # A chat cut off by a restart waits for the user, with the reason (B177.1).
+    "carry_on",
 ]
 
 

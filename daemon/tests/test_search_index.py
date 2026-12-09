@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import threading
 from contextlib import AbstractAsyncContextManager
 from datetime import timedelta
 from pathlib import Path
@@ -10,6 +11,8 @@ from pydantic import JsonValue
 from nestd.claude_sessions.models import ClaudeChat
 from nestd.events import types
 from nestd.events.bus import EventBus
+from nestd.search import index as module
+from nestd.search.entries import Entry
 from nestd.search.index import SearchIndex
 from nestd.search.models import SearchHit
 from nestd.sessions.models import Session
@@ -297,3 +300,60 @@ async def test_global_events_and_odd_session_payloads_are_skipped(env: Env) -> N
 
     assert await env.hits("plan") == []
     assert [h.kind for h in await env.hits("unrelated")] == ["title"]
+
+
+async def test_text_is_pulled_out_off_the_event_loop_with_no_transaction_held(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B177.8.3: a large tool output's parsing never holds up the loop or the writer."""
+    session = await env.session(title="Unrelated")
+    await env.say(session, "a long tool output")
+    seen: list[tuple[bool, bool]] = []
+    real = module.entries
+
+    writer = env.db._lock  # pyright: ignore[reportPrivateUsage]
+
+    def watched(event_type: str, payload: dict[str, JsonValue]) -> list[Entry]:
+        seen.append((threading.current_thread() is threading.main_thread(), writer.locked()))
+        return real(event_type, payload)
+
+    monkeypatch.setattr(module, "entries", watched)
+    await env.index.catch_up()
+
+    assert seen == [(False, False)]
+    assert len(await env.hits("output")) == 1
+
+
+async def test_two_catch_ups_at_once_index_each_event_once(env: Env) -> None:
+    session = await env.session(title="Unrelated")
+    for n in range(8):
+        await env.say(session, f"note {n}")
+
+    await asyncio.gather(env.index.catch_up(), env.index.catch_up(), env.index.catch_up())
+
+    assert len(await env.hits("note")) == 8
+
+
+async def test_a_rewind_while_a_batch_is_read_keeps_its_events_out(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B177.8.3: the batch is read before the write; events dropped in between stay out."""
+    session = await env.session(title="Unrelated")
+    await env.index.catch_up()
+    kept = await env.say(session, "kept words")
+    dropped = await env.say(session, "pasted mango")
+    real = module._writes  # pyright: ignore[reportPrivateUsage]
+
+    def rewound_meanwhile(rows: list[tuple[int, str, str, str | None, str]]) -> object:
+        asyncio.run_coroutine_threadsafe(
+            env.store.drop_events(session.id, dropped, dropped), loop
+        ).result()
+        return real(rows)
+
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(module, "_writes", rewound_meanwhile)
+    await env.index.catch_up()
+    monkeypatch.setattr(module, "_writes", real)
+
+    assert [h.event_id for h in await env.hits("kept")] == [kept]
+    assert await env.hits("mango") == []

@@ -2,9 +2,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from nestd.autopilot.models import Autopilot, SetAutopilot
 from nestd.config.models import CompactAt, Effort, ModelChoice, PermissionMode, SessionMode
@@ -27,7 +35,10 @@ def pixie_repo(pixie_id: str) -> str:
 # with nothing queued, the message that lets Claude continue (`limit_resume`, B78); to a
 # chat, the report of a pixie it called in the background (`pixie_result`, B112); to a
 # chat on Autopilot, the message that keeps it going (`autopilot`).
-type MessageOrigin = Literal["report_back", "report", "limit_resume", "pixie_result", "autopilot"]
+# restart_resume: what Nest sends a chat to go on after a restart cut it off (B177.1).
+type MessageOrigin = Literal[
+    "report_back", "report", "limit_resume", "pixie_result", "autopilot", "restart_resume"
+]
 
 
 @dataclass(frozen=True)
@@ -287,6 +298,17 @@ class Session(NewSession):
     # failed (B119).
     pending_worktree: PendingWorktree | None = Field(default=None, exclude=True)
     worktree_note: str | None = Field(default=None, exclude=True)
+
+    @field_validator("stuck", mode="before")
+    @classmethod
+    def _without_long_turn(cls, value: object) -> object:
+        """A long-turn flag from before B177.1, a reason that is gone, is no flag."""
+        stored: object = value
+        if isinstance(stored, dict) and cast("dict[str, object]", stored).get("reason") == (
+            "long_turn"
+        ):
+            return None
+        return value
 
 
 type Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]

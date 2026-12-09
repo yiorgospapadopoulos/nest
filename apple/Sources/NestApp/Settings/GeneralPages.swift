@@ -287,7 +287,7 @@ private struct RestartRow: View {
             Button("Restart") { restart() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Running turns are interrupted and can be resumed afterwards.")
+            Text("Running turns stop and carry on by themselves after the restart.")
         }
         if let failure {
             SettingsFailure(text: failure)

@@ -58,8 +58,7 @@
         private var limits = LimitSettings()
         private var worktrees = WorktreeSettings()
         private var rules = NotificationRules()
-        private var stuck = StuckSettings(
-            waitingMinutes: 15, silentMinutes: 10, repeatedCalls: 4, turnMinutes: 60)
+        private var stuck = StuckSettings(waitingMinutes: 15, silentMinutes: 10, repeatedCalls: 4)
         /// What searches answer for `indexing`.
         private var searchIndexing = false
         private var agentDefaults = AgentDefaults(

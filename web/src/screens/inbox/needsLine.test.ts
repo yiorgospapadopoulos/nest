@@ -89,6 +89,5 @@ describe("the Needs you line", () => {
     expect(lineText(stuckLine({ ...flag, reason: "waiting" }))).toBe("Stuck · Waiting too long");
     expect(lineText(stuckLine({ ...flag, reason: "silent" }))).toBe("Stuck · No new output");
     expect(lineText(stuckLine({ ...flag, reason: "repeating" }))).toBe("Stuck · Repeating a call");
-    expect(lineText(stuckLine({ ...flag, reason: "long_turn" }))).toBe("Stuck · Very long turn");
   });
 });

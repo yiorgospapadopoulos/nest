@@ -1,8 +1,10 @@
 """Helpers for building a daemon app around a temporary context."""
 
+import asyncio
 from collections.abc import Sequence
 from datetime import UTC
 from pathlib import Path
+from typing import cast
 
 import httpx
 from claude_agent_sdk import ClaudeAgentOptions
@@ -16,6 +18,7 @@ from nestd.local.service import LocalSetup
 from nestd.paths import AppPaths
 from nestd.perf.collectors.context import ContextClient
 from nestd.platform import MACOS
+from nestd.platform.keep_awake import KeepAwake
 from nestd.providers.acp_process import AcpTransportFactory
 from nestd.providers.base import AgentProvider
 from nestd.providers.shell_env import no_shell_env
@@ -144,7 +147,26 @@ async def build_context(
         computer_backends=computer_backends,
         # Never real pip, model downloads or Whisper (B154).
         voice_setup=voice_setup or VoiceSetup(FakeInstallRunner(), FakeWorkers()),
+        # Never the real caffeinate or systemd-inhibit (B177.1).
+        keep_awake=KeepAwake("macos", spawn=fake_awake_helper),
     )
+
+
+class FakeAwakeHelper:
+    """Stands for caffeinate: it runs until it is ended."""
+
+    def __init__(self) -> None:
+        self.returncode: int | None = None
+
+    def terminate(self) -> None:
+        self.returncode = -15
+
+    async def wait(self) -> int:
+        return self.returncode or 0
+
+
+async def fake_awake_helper(_argv: Sequence[str]) -> asyncio.subprocess.Process:
+    return cast("asyncio.subprocess.Process", FakeAwakeHelper())
 
 
 def no_context_client(_options: ClaudeAgentOptions) -> ContextClient:

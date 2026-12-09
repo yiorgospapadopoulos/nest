@@ -89,7 +89,8 @@ public enum SettingsPage: Sendable, Hashable {
         case .agents:
             [
                 "New chats", "Model", "Thinking", "Permissions", "Work in",
-                "Chats a chat can start", "Worktrees",
+                "Chats a chat can start", "Keep the computer awake while chats work",
+                "Worktrees",
             ]
                 + Self.worktreeLabels + ["Stuck chats"] + StuckThreshold.allCases.map(\.title)
         case .computer:

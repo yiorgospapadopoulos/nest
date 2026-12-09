@@ -320,9 +320,9 @@ describe("agents page", () => {
 });
 
 describe("stuck chats", () => {
-  it("shows the four thresholds and saves a change", async () => {
+  it("shows the three thresholds and saves a change", async () => {
     const api = fakeApi();
-    api.stuckSettings.mockResolvedValue(stuckSettings({ turn_minutes: 150, repeated_calls: 1 }));
+    api.stuckSettings.mockResolvedValue(stuckSettings({ repeated_calls: 1 }));
     const { user } = await openAccount(api);
     const stuck = await screen.findByRole("region", { name: "Stuck chats" });
 
@@ -331,35 +331,33 @@ describe("stuck chats", () => {
     expect(within(stuck).getByLabelText("Same step repeated")).toHaveDisplayValue(
       "More than 1 times",
     );
-    expect(within(stuck).getByLabelText("One turn longer than")).toHaveDisplayValue(
-      "2 hours 30 minutes",
-    );
-    const turn = within(within(stuck).getByLabelText("One turn longer than"))
+    expect(within(stuck).getAllByRole("combobox")).toHaveLength(3);
+    const waiting = within(within(stuck).getByLabelText("Waiting for you"))
       .getAllByRole("option")
       .map((o) => o.textContent);
-    expect(turn).toEqual([
+    expect(waiting).toEqual([
       "Off",
+      "5 minutes",
+      "10 minutes",
+      "15 minutes",
+      "20 minutes",
       "30 minutes",
       "45 minutes",
       "1 hour",
-      "1 hour 30 minutes",
-      "2 hours",
-      "2 hours 30 minutes",
-      "3 hours",
     ]);
     await user.selectOptions(within(stuck).getByLabelText("Waiting for you"), "0");
 
     expect(api.saveStuckSettings).toHaveBeenCalledWith(
-      stuckSettings({ waiting_minutes: 0, turn_minutes: 150, repeated_calls: 1 }),
+      stuckSettings({ waiting_minutes: 0, repeated_calls: 1 }),
     );
   });
 
   it("names a one minute threshold in the singular, and waits for the Mac", async () => {
     const api = fakeApi();
-    api.stuckSettings.mockResolvedValue(stuckSettings({ silent_minutes: 1, turn_minutes: 61 }));
+    api.stuckSettings.mockResolvedValue(stuckSettings({ silent_minutes: 1, waiting_minutes: 61 }));
     const first = await openAccount(api);
     expect(await screen.findByLabelText("No output")).toHaveDisplayValue("1 minute");
-    expect(screen.getByLabelText("One turn longer than")).toHaveDisplayValue("1 hour 1 minute");
+    expect(screen.getByLabelText("Waiting for you")).toHaveDisplayValue("1 hour 1 minute");
     first.unmount();
 
     api.stuckSettings.mockReturnValue(new Promise(() => undefined));
@@ -396,7 +394,7 @@ describe("worktrees for every project", () => {
 describe("Chats a chat can start (B177.8.1)", () => {
   it("saves the count, keeping whether agents can push", async () => {
     const api = fakeApi();
-    api.limitSettings.mockResolvedValue({ can_push: true, max_spawned_chats: 7 });
+    api.limitSettings.mockResolvedValue({ can_push: true, max_spawned_chats: 7, keep_awake: true });
     const { user } = await openAccount(api);
 
     const count = await screen.findByLabelText("Chats a chat can start");
@@ -408,6 +406,7 @@ describe("Chats a chat can start (B177.8.1)", () => {
     expect(api.saveLimitSettings).toHaveBeenLastCalledWith({
       can_push: true,
       max_spawned_chats: 3,
+      keep_awake: true,
     });
   });
 });

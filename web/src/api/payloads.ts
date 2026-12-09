@@ -384,7 +384,7 @@ export function queuedOf(value: JsonValue | undefined): QueuedMessage[] {
   });
 }
 
-const STUCK_REASONS: readonly string[] = ["waiting", "silent", "repeating", "long_turn"];
+const STUCK_REASONS: readonly string[] = ["waiting", "silent", "repeating"];
 
 /** A `session.stuck` payload, or null when it is not one. */
 export function stuckOf(value: JsonObject): StuckFlag | null {

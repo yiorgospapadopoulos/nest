@@ -263,22 +263,15 @@ async def test_a_subagent_repeating_itself_counts_too(env: Env) -> None:
     assert flag.details == "Called Grep 3 times in a row with the same input"
 
 
-async def test_a_long_turn_until_it_ends(env: Env) -> None:
+async def test_a_long_turn_that_keeps_working_is_never_stuck(env: Env) -> None:
     session = await env.running()
-    started = env.clock.now()
-    for _ in range(11):
+    for _ in range(36):
         await env.wait(5)
         await env.output(session)
+
     assert await env.flags(session) == []
-
-    await env.wait(5)
-
-    assert await env.stuck(session) == StuckFlag(
-        reason="long_turn", since=started, details="The turn has run for 60 minutes"
-    )
-    await env.state(session, "interrupted")
-    assert await env.stuck(session) is None
-    assert await env.flags(session) == [("stuck", "long_turn"), ("unstuck", None)]
+    await env.wait(10)
+    assert await env.flags(session) == [("stuck", "silent")]
 
 
 async def test_a_message_delivered_without_leaving_running_starts_a_new_turn(env: Env) -> None:
@@ -298,7 +291,7 @@ async def test_a_message_delivered_without_leaving_running_starts_a_new_turn(env
         await env.wait(9)
         await env.output(session)
 
-    # Counted from the new turn: 54 minutes, so no long turn yet, and notified again.
+    # Counted from the new turn, so notified again.
     assert await env.flags(session) == [
         ("stuck", "repeating"),
         ("unstuck", None),
@@ -309,11 +302,10 @@ async def test_a_message_delivered_without_leaving_running_starts_a_new_turn(env
 
 async def test_the_most_pressing_condition_shows_and_hands_over(env: Env) -> None:
     session = await env.running()
-    for _ in range(5):
-        await env.wait(9)
-        await env.output(session)
     await env.prompt(session, "a1", "permission", "pending")
     await env.wait(15)
+    for _ in range(5):
+        await env.call(session)
     shown = await env.stuck(session)
     assert shown is not None
     assert shown.reason == "waiting"
@@ -322,18 +314,16 @@ async def test_the_most_pressing_condition_shows_and_hands_over(env: Env) -> Non
 
     flag = await env.stuck(session)
     assert flag is not None
-    assert flag.reason == "long_turn"
-    assert await env.flags(session) == [("stuck", "waiting"), ("stuck", "long_turn")]
+    assert flag.reason == "repeating"
+    assert await env.flags(session) == [("stuck", "waiting"), ("stuck", "repeating")]
     assert await env.notices(session) == [
         "Waiting for your approval for 15 minutes",
-        "The turn has run for 60 minutes",
+        "Called Bash 5 times in a row with the same input",
     ]
 
 
 async def test_zero_turns_a_check_off_and_settings_apply_at_once(env: Env) -> None:
-    env.settings = StuckSettings(
-        waiting_minutes=0, silent_minutes=0, repeated_calls=0, turn_minutes=0
-    )
+    env.settings = StuckSettings(waiting_minutes=0, silent_minutes=0, repeated_calls=0)
     session = await env.running()
     await env.prompt(session, "a1", "permission", "pending")
     for _ in range(9):
@@ -526,3 +516,13 @@ async def test_a_pixie_chat_is_never_flagged(env: Env, db: Database) -> None:
     assert await env.stuck(session) is None
     assert await env.flags(session) == []
     assert await env.notices(session) == []
+
+
+async def test_a_long_turn_flag_from_before_still_loads_as_no_flag(db: Database) -> None:
+    """The reason is gone (B177.1); a chat flagged before the update must still load."""
+    store = SessionStore(db, FakeClock())
+    flagged = await store.create(new_session())
+    flag = '{"reason": "long_turn", "since": "2026-12-01T09:00:00Z", "details": "x"}'
+    await db.execute("UPDATE sessions SET stuck = ? WHERE id = ?", (flag, flagged.id))
+
+    assert (await store.get(flagged.id)).stuck is None

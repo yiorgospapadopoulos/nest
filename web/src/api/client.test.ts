@@ -541,11 +541,10 @@ const calls: Call[] = [
         waiting_minutes: 1,
         silent_minutes: 2,
         repeated_calls: 3,
-        turn_minutes: 4,
       }),
     "PUT",
     "/api/stuck/settings",
-    { waiting_minutes: 1, silent_minutes: 2, repeated_calls: 3, turn_minutes: 4 },
+    { waiting_minutes: 1, silent_minutes: 2, repeated_calls: 3 },
   ],
   ["pixie defaults", (a) => a.pixieDefaults(), "GET", "/api/pixie-settings", undefined],
   [

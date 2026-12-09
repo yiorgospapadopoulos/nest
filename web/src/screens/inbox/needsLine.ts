@@ -78,7 +78,6 @@ const STUCK_REASONS: Record<StuckReason, string> = {
   waiting: "Waiting too long",
   silent: "No new output",
   repeating: "Repeating a call",
-  long_turn: "Very long turn",
 };
 
 /**
