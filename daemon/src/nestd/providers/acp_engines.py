@@ -115,6 +115,9 @@ class AcpEngine:
     user_paths: tuple[str, ...] = ()
     # How long the engine waits for one call of an MCP tool, Nest's included.
     mcp_tool_timeout: timedelta = MCP_DEFAULT_TIMEOUT
+    # Git patterns of the files the engine itself writes into the project when a session
+    # opens, which the project's own ignore list hides (D238).
+    leaves: tuple[str, ...] = ()
     # What the engine is told in `_meta` when a session opens (`acp_meta`).
     session_meta: Mapping[str, JsonValue] = field(default_factory=dict[str, JsonValue])
     # The mode a session runs in outside plan mode, set again on every reopened session;
@@ -377,6 +380,8 @@ ANTIGRAVITY = AcpEngine(
     # a probe.
     probe_env={"BROWSER": "true"},
     mcp_tool_timeout=timedelta(minutes=3),
+    # Its guide to its workflows.
+    leaves=("**/skills/system/run-workflow/",),
     # With its subagents, web search and browser off for the run (`acp_meta`).
     side_chat=True,
     registry_id="antigravity-acp",

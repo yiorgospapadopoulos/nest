@@ -204,6 +204,11 @@ final class Shell {
     /// The start screen's question, the next one each time it appears again (B90); the
     /// screen keeps the one it took while it stays.
     @ObservationIgnored var startQuestions = StartQuestionRotation()
+    @ObservationIgnored private var sidebarOutline:
+        (key: String, derived: Derived<[SidebarOutline]>)?
+    @ObservationIgnored private var panelSummary: (key: String, derived: Derived<PanelSummary>)?
+    @ObservationIgnored private var tabStatuses: [String: Derived<ProjectStatus>] = [:]
+    @ObservationIgnored private var allAttention: Derived<Int>?
     @ObservationIgnored private let drafts = DraftBook { ComposerDraft() }
     @ObservationIgnored private var draftCount = 0
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -827,10 +832,59 @@ final class Shell {
     var adopting: Set<String> = []
 
     /// The sidebar's groups: pinned chats, then the project's sessions and Claude Code
-    /// chats by latest activity, then Archived (B77).
-    func sidebarGroups(in project: String) -> [SidebarGroup] {
-        SidebarGroup.list(
-            sessions: sessions.sessions(in: project), chats: claudeChats.chats(in: project))
+    /// chats by latest activity, then Archived (B77). Kept for the project shown last.
+    func sidebarGroups(in project: String) -> [SidebarOutline] {
+        if let outline = sidebarOutline, outline.key == project {
+            return outline.derived.value
+        }
+        let outline = Derived { [sessions, claudeChats] in
+            SidebarOutline.list(
+                sessions: sessions.sessions(in: project), chats: claudeChats.chats(in: project))
+        }
+        sidebarOutline = (project, outline)
+        return outline.value
+    }
+
+    /// What a sidebar row shows, by its id (`SidebarEntry.id`); nil once the chat is gone.
+    func sidebarEntry(_ id: String) -> SidebarEntry? {
+        isClaudeChatPane(id)
+            ? claudeChat(inPane: id).map(SidebarEntry.claudeChat)
+            : sessions.session(id).map(SidebarEntry.session)
+    }
+
+    /// The activity panel's numbers and watched chats, waking it only when they change.
+    /// Kept for the project shown last.
+    func panelSummary(of project: String) -> PanelSummary {
+        if let summary = panelSummary, summary.key == project {
+            return summary.derived.value
+        }
+        let summary = Derived { [weak self] in PanelSummary(project: project, shell: self) }
+        panelSummary = (project, summary)
+        return summary.value
+    }
+
+    /// What the project's tab shows, waking it only when that changes. While the tab is
+    /// closed it follows nothing but the tab coming back.
+    func tabStatus(of project: String) -> ProjectStatus {
+        if let status = tabStatuses[project] {
+            return status.value
+        }
+        let status = Derived { [app, sessions] in
+            app.openProjects.contains(project) ? sessions.status(of: project) : ProjectStatus()
+        }
+        tabStatuses[project] = status
+        return status.value
+    }
+
+    /// What needs the user in every project, for the Dock badge, waking it only when that
+    /// changes.
+    var totalAttention: Int {
+        if let allAttention {
+            return allAttention.value
+        }
+        let attention = Derived { [sessions] in sessions.attention() }
+        allAttention = attention
+        return attention.value
     }
 
     /// The Claude Code chat a pane shows, if it is one.

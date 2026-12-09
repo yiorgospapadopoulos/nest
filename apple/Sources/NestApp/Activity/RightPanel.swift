@@ -12,7 +12,7 @@ struct RightPanel: View {
 
     var body: some View {
         let state = shell.projectState
-        let counts = PanelCounts(shell: shell)
+        let counts = shell.panelSummary(of: shell.project ?? "")
         Group {
             if state.rightCollapsed {
                 ActivityRail(needs: counts.needs)
@@ -36,27 +36,17 @@ struct RightPanel: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .sideSurface()
         .clipped()
-        .task(id: inFlightKey) { await loadActivity() }
+        .task(id: inFlightKey(counts.watched)) { await loadActivity(counts.watched) }
     }
 
     /// Reloads the project's goals, and agents, tasks and background work, when the
     /// project or the watched chats change or the daemon connects again.
-    private var inFlightKey: String {
+    private func inFlightKey(_ watched: [String]) -> String {
         let connected = shell.app.connection == .connected
-        return ([shell.project ?? "", "\(connected)"] + watched).joined(separator: ",")
+        return ([shell.project ?? "", "\(connected)"] + watched.sorted()).joined(separator: ",")
     }
 
-    /// Busy chats, open panes, and idle chats whose background work may still run.
-    private var watched: [String] {
-        let project = shell.project ?? ""
-        let open = shell.projectState.layout.leaves.filter {
-            PaneKind(paneID: $0) == .chat && !shell.isDraft($0) && !shell.isClaudeChatPane($0)
-        }
-        return shell.activity.watchList(
-            shell.sessions.sessions(in: project), open: open, now: Date())
-    }
-
-    private func loadActivity() async {
+    private func loadActivity(_ watched: [String]) async {
         if let project = shell.project {
             try? await shell.activity.loadGoals(
                 repo: project, sessions: shell.sessions.sessions(in: project))
@@ -67,16 +57,23 @@ struct RightPanel: View {
     }
 }
 
-/// The numbers on the card headers.
-@MainActor
-struct PanelCounts {
-    let needs: Int
-    let goals: Int
+/// The numbers on the card headers, and the chats whose activity the panel loads.
+struct PanelSummary: Equatable {
+    var needs = 0
+    var goals = 0
+    /// Busy chats, open panes, and idle chats whose background work may still run.
+    var watched: [String] = []
 
-    init(shell: Shell) {
-        let project = shell.project ?? ""
+    @MainActor
+    init(project: String, shell: Shell?) {
+        guard let shell else { return }
+        let sessions = shell.sessions.sessions(in: project)
+        let open = shell.app.state(of: project).layout.leaves.filter {
+            PaneKind(paneID: $0) == .chat && !shell.isDraft($0) && !shell.isClaudeChatPane($0)
+        }
         needs = shell.sessions.attention(of: project)
-        goals = shell.activity.goalEntries(shell.sessions.sessions(in: project)).count
+        goals = shell.activity.goalEntries(sessions).count
+        watched = shell.activity.watchList(sessions, open: open, now: Date())
     }
 
     func count(_ card: RightCard) -> Int {
@@ -99,7 +96,7 @@ extension RightCard {
 private struct CardView: View {
     let card: RightCard
     let open: Bool
-    let counts: PanelCounts
+    let counts: PanelSummary
     @Environment(Shell.self) private var shell
 
     var body: some View {

@@ -5,7 +5,11 @@ import Observation
 @MainActor @Observable
 public final class ApprovalsStore {
     /// Oldest first, as the daemon lists them.
-    public private(set) var pending: [Approval] = []
+    public private(set) var pending: [Approval] = [] {
+        didSet { byChat.replace(with: Dictionary(grouping: pending, by: \.sessionID)) }
+    }
+    /// `pending` of each chat on its own, so an approval wakes only what shows its chat.
+    @ObservationIgnored private let byChat = PerChat<[Approval]>()
     /// The diff of each session's pending review, as last read; a reload keeps it on
     /// screen until the new one arrives.
     public private(set) var diffs: [String: SessionDiff] = [:]
@@ -61,11 +65,11 @@ public final class ApprovalsStore {
     }
 
     public func pending(session: String) -> [Approval] {
-        pending.filter { $0.sessionID == session }
+        byChat[session] ?? []
     }
 
     public func hasPendingReview(session: String) -> Bool {
-        pending.contains { $0.sessionID == session && $0.kind == .review }
+        pending(session: session).contains { $0.kind == .review }
     }
 
     // MARK: Permissions

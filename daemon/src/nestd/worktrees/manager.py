@@ -15,6 +15,7 @@ from nestd.config.models import RepoConfig, WorktreeDefaults
 from nestd.errors import ConflictError, InvalidInputError
 from nestd.events import types
 from nestd.events.bus import EventBus
+from nestd.gitops.exclude import exclude_locally
 from nestd.gitops.hardened import remote_names, run_checkout_git, run_hardened_git
 from nestd.gitops.runner import GitError
 from nestd.paths import AppPaths
@@ -446,8 +447,7 @@ async def _exclude_worktrees(repo: RepoConfig, folder: Path) -> None:
     inside = await asyncio.to_thread(_inside, repo.path, folder)
     if inside is None:
         return
-    output = await run_hardened_git(["rev-parse", "--git-path", "info/exclude"], repo.path)
-    await asyncio.to_thread(_add_exclude_line, repo.path / output.strip(), f"/{inside}/")
+    await exclude_locally(repo.path, f"/{inside}/")
 
 
 def _inside(repo_path: Path, folder: Path) -> str | None:
@@ -456,16 +456,6 @@ def _inside(repo_path: Path, folder: Path) -> str | None:
     if target == root or not target.is_relative_to(root):
         return None
     return target.relative_to(root).as_posix()
-
-
-def _add_exclude_line(exclude: Path, line: str) -> None:
-    text = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
-    if line in (existing.strip() for existing in text.splitlines()):
-        return
-    if text and not text.endswith("\n"):
-        text += "\n"
-    exclude.parent.mkdir(parents=True, exist_ok=True)
-    exclude.write_text(f"{text}{line}\n", encoding="utf-8")
 
 
 def _is_worktree(path: Path) -> bool:

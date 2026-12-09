@@ -57,6 +57,12 @@ public protocol EventSource: Sendable {
 public final class EventStream: EventSource {
     public static let unauthenticatedCloseCode = 4401
     public static let forbiddenOriginCloseCode = 4403
+    /// What only a chat's transcript shows. Those are web pages with their own sockets
+    /// (D151), so the app asks the daemon to leave these out.
+    static let excludedTypes = [
+        EventType.sessionDelta, EventType.sessionThinkingDelta, EventType.sessionSubagentDelta,
+        EventType.sessionMessage, EventType.sessionUserMessage,
+    ]
 
     let baseURL: URL
     let deviceToken: DeviceToken
@@ -111,9 +117,10 @@ public final class EventStream: EventSource {
         var components = URLComponents(
             url: baseURL.appending(path: "api/events"), resolvingAgainstBaseURL: false)!
         components.scheme = components.scheme == "https" ? "wss" : "ws"
-        if let after = cursor.value {
-            components.queryItems = [URLQueryItem(name: "after", value: "\(after)")]
-        }
+        let exclude = URLQueryItem(
+            name: "exclude", value: Self.excludedTypes.joined(separator: ","))
+        let after = cursor.value.map { URLQueryItem(name: "after", value: "\($0)") }
+        components.queryItems = [after, exclude].compactMap(\.self)
         var request = URLRequest(url: components.url!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         return request

@@ -9,13 +9,16 @@ import WebKit
 /// it has the daemon's version and origin on this Mac and on a remote one, and it asks the
 /// app for the token (`WebPaneBridge`), which stays out of its address and of any script.
 /// A page lives as long as its pane: going to another view or moving the pane keeps it, its
-/// scroll place and its open rows; closing the pane frees it. A page that cannot show says
+/// scroll place and its open rows; closing the pane frees it. Only the pages shown last are
+/// kept while hidden, and none when macOS is short of memory; a freed one loads again
+/// when next shown, without its place. A page that cannot show says
 /// so in its pane and comes back when the daemon does (`PageFailure`).
 @MainActor @Observable
 final class WebPanes: NSObject {
     /// Pages kept while no view shows them, such as another project's; the oldest beyond
     /// this load again when next shown.
-    private static let keptOffScreen = 6
+    private static let keptOffScreen = OffScreenPages.kept(
+        physicalMemory: ProcessInfo.processInfo.physicalMemory)
     /// How long a page may take to say it is ready before it counts as not working.
     private static let startLimit = Duration.seconds(12)
     /// A page that ends sooner than this after the last end stops reloading by itself.
@@ -33,10 +36,17 @@ final class WebPanes: NSObject {
     @ObservationIgnored private var rules: Task<Bool, Never>?
     /// Pages that could not show, which their panes say.
     private var failed: Set<WebPaneBridge.Target> = []
+    /// Tells when macOS is short of memory.
+    @ObservationIgnored private let memoryPressure = DispatchSource.makeMemoryPressureSource(
+        eventMask: [.warning, .critical], queue: .main)
 
     init(model: AppModel) {
         self.model = model
         super.init()
+        memoryPressure.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.closeOffScreen() }
+        }
+        memoryPressure.activate()
     }
 
     /// Whether this page can show: it did not fail, and there is a daemon to ask.
@@ -123,6 +133,13 @@ final class WebPanes: NSObject {
         page.removeFromSuperview()
         page.navigationDelegate = nil
         page.uiDelegate = nil
+    }
+
+    /// Frees every page no view shows; each loads again when next shown.
+    func closeOffScreen() {
+        for target in Array(pages.keys) where holders[target] == nil {
+            close(target)
+        }
     }
 
     func closeAll() {

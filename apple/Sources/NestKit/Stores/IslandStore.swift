@@ -138,7 +138,7 @@ public final class IslandStore {
             runs[id] = nil
         case .pixieDeleted(let pixie):
             runs = runs.filter { $0.value.pixieID != pixie }
-        case .sessionState(let state, _):
+        case .sessionState(let state, _, _):
             guard let id = event.sessionID,
                 pixies.pixies.contains(where: { $0.chatSessionID == id })
             else { return }

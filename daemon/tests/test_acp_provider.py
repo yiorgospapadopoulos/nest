@@ -11,6 +11,7 @@ from typing import cast
 import pytest
 from pydantic import JsonValue
 
+from nestd.gitops.runner import run_git
 from nestd.providers.acp import (
     INLINE_TEXT_BYTES,
     AcpLaunch,
@@ -794,6 +795,28 @@ async def test_antigravity_sessions_carry_its_settings_and_instructions(tmp_path
         f"Contents of {tmp_path / 'AGENTS.md'}:\n\nUse tabs."
     )
     await run.close()
+
+
+async def test_the_guide_antigravity_writes_into_the_project_stays_out_of_git(
+    tmp_path: Path,
+) -> None:
+    """D238: chats kept reporting it as a new file, and it could be committed by accident."""
+    await run_git(["init", "-q"], tmp_path)
+    exclude = tmp_path / ".git" / "info" / "exclude"
+    exclude.write_text("# mine\n*.log", encoding="utf-8")
+    folder = tmp_path / "packages" / "app"
+    for path in ("skills/system/run-workflow/SKILL.md", "skills/mine/SKILL.md"):
+        (folder / path).parent.mkdir(parents=True)
+        (folder / path).write_text("x")
+
+    for _ in range(2):
+        agent = FakeAgent(load("opencode-text", tmp_path))
+        run, _, _ = await open_run(agent, folder, engine=ANTIGRAVITY)
+        await run.close()
+
+    assert exclude.read_text("utf-8") == "# mine\n*.log\n**/skills/system/run-workflow/\n"
+    status = await run_git(["status", "--porcelain", "--untracked-files=all"], tmp_path)
+    assert status.split() == ["??", "packages/app/skills/mine/SKILL.md"]
 
 
 @pytest.mark.parametrize("autopilot", [False, True])

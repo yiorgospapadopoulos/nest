@@ -37,15 +37,16 @@ def test_the_mode_is_claude_codes_own_unless_settings_say_otherwise(paths: AppPa
     assert load_settings(paths).agents.permission_mode == "auto"
 
 
-def test_idle_agents_are_closed_after_an_hour_unless_settings_say_otherwise(
+def test_idle_agents_are_closed_after_fifteen_minutes_unless_settings_say_otherwise(
     paths: AppPaths,
 ) -> None:
-    """BUG-11: each close re-runs the user's SessionEnd and SessionStart hooks."""
-    assert load_settings(paths).agents.idle_close_minutes == 60
-
-    paths.settings_file.write_text("[agents]\nidle_close_minutes = 15\n", encoding="utf-8")
-
+    """Each close re-runs the user's SessionEnd and SessionStart hooks (BUG-11), so
+    someone with slow ones can set a longer time (D236)."""
     assert load_settings(paths).agents.idle_close_minutes == 15
+
+    paths.settings_file.write_text("[agents]\nidle_close_minutes = 60\n", encoding="utf-8")
+
+    assert load_settings(paths).agents.idle_close_minutes == 60
 
 
 def test_an_unknown_default_mode_is_refused() -> None:
