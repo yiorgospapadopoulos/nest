@@ -181,7 +181,7 @@ effort = "high"              # low, medium, high, xhigh or max; leave out for Me
 permission_mode = "default"  # default, acceptEdits, plan, bypassPermissions or auto; leave out for Ask (default)
 default_mode = "in_place"    # or "worktree"
 compact_at = 300000          # tokens, 100000 to 1000000, at which chats compact by themselves; leave out for each engine's own
-idle_close_minutes = 60      # close an idle agent run after this long; the next message resumes it
+idle_close_minutes = 15      # close an idle agent run after this long; the next message resumes it
 
 [worktrees]
 folder = "~/worktrees"       # leave out to keep worktrees inside each project

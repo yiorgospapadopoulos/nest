@@ -77,6 +77,27 @@ public struct SidebarGroup: Sendable, Hashable, Identifiable {
     }
 }
 
+/// A sidebar group as the list lays it out: which chats and in what order, without what
+/// their rows show, so a change inside one chat leaves the list alone.
+public struct SidebarOutline: Sendable, Equatable, Identifiable {
+    public let kind: SidebarSection
+    /// The entries' ids (`SidebarEntry.id`).
+    public let rows: [String]
+    public let showsTitle: Bool
+
+    public var id: SidebarSection { kind }
+
+    init(_ group: SidebarGroup) {
+        kind = group.kind
+        rows = group.entries.map(\.id)
+        showsTitle = group.showsTitle
+    }
+
+    public static func list(sessions: [Session], chats: [ClaudeChat]) -> [SidebarOutline] {
+        SidebarGroup.list(sessions: sessions, chats: chats).map(SidebarOutline.init)
+    }
+}
+
 /// The Claude Code chats of the registered repos that Nest does not own, listed again
 /// whenever the daemon says they changed.
 @MainActor @Observable

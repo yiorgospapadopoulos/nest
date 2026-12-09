@@ -202,10 +202,10 @@ public final class LocalModelsStore {
         switch event.body {
         case .localModelsChanged:
             reload = Task { await load() }
-        case .sessionState(let state, _):
+        case .sessionState(let state, _, let down):
             guard let chat = event.sessionID else { return }
-            if event.payload["code"]?.stringValue == LocalServerDown.code {
-                markDown(chat, LocalServerDown(event.payload))
+            if let down {
+                markDown(chat, down)
             } else if state == .running || state == .starting {
                 clearDown(chat)
             }

@@ -15,13 +15,12 @@ struct ChatTreeView: View {
     var body: some View {
         let spawned =
             SpawnedChats.hosts(chat)
-            ? SpawnedChats.children(of: chat.id, in: Array(shell.sessions.sessions.values))
-                .map {
-                    SpawnedChat(
-                        session: $0, tone: shell.tone(of: $0),
-                        group: shell.chatPixies.group(session: $0.id),
-                        agents: shell.activity.agents(session: $0.id))
-                } : []
+            ? shell.sessions.started(by: chat.id).map {
+                SpawnedChat(
+                    session: $0, tone: shell.tone(of: $0),
+                    group: shell.chatPixies.group(session: $0.id),
+                    agents: shell.activity.agents(session: $0.id))
+            } : []
         let rows = ChatTree.rows(
             group: shell.chatPixies.group(session: chat.id),
             agents: shell.activity.agents(session: chat.id), pixies: shell.pixies.pixies,

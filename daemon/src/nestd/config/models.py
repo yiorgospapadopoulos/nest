@@ -180,7 +180,7 @@ class AgentDefaults(_Strict):
     # Which new chats run in their engine's sandbox (B177.2).
     sandbox: SandboxDefault = "alone"
     # Idle agent processes are closed after this long and resumed on the next message.
-    idle_close_minutes: int = Field(default=60, ge=1)
+    idle_close_minutes: int = Field(default=15, ge=1)
 
 
 class AgentChoices(_Strict):

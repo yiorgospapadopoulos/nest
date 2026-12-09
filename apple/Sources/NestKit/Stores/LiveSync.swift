@@ -5,6 +5,8 @@ import Foundation
 @MainActor
 public final class LiveSync {
     let source: any EventSource
+    /// Waits out the window events are gathered in; tests hold it.
+    var sleeper: any Sleeper = TaskSleeper()
     let app: AppStore
     let sessions: SessionsStore
     let approvals: ApprovalsStore
@@ -83,7 +85,7 @@ public final class LiveSync {
         app.connection = .connecting
         let ended: ConnectionState
         do {
-            for try await update in source.updates() {
+            for try await update in source.batches(sleeper: sleeper) {
                 guard !Task.isCancelled else { return }
                 switch update {
                 case .connected:
@@ -94,8 +96,8 @@ public final class LiveSync {
                     onConnected?()
                 case .reconnecting(let attempt, let delay):
                     app.connection = .reconnecting(attempt: attempt, delay: delay)
-                case .event(let event):
-                    route(event)
+                case .events(let events):
+                    events.forEach(route)
                 }
             }
             ended = .disconnected

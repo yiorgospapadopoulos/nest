@@ -76,7 +76,7 @@ async def test_without_choices_the_first_engines_default_model_medium_and_ask_ar
         "permission_mode": "default",
         "default_mode": "in_place",
         "sandbox": "alone",
-        "idle_close_minutes": 60,
+        "idle_close_minutes": 15,
     }
 
 

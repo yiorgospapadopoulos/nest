@@ -158,7 +158,7 @@ struct ShellView: View {
         }
         // What needs the user, and the pixies' unread reports that need action (B42).
         .onChange(
-            of: [shell.sessions.attention(), shell.reports.unreadActions()], initial: true
+            of: [shell.totalAttention, shell.reports.unreadActions()], initial: true
         ) { _, counts in
             if !snapshot {
                 NSApp.dockTile.badgeLabel = NotificationPolicy.badge(
