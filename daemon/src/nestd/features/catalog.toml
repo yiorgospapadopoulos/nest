@@ -963,9 +963,10 @@ block = "B151"
 id = "orchestrator-chats"
 group = "chats"
 name = "A chat that runs other chats"
-text = "Ask a chat to split a plan into parts and it proposes a chat for each, in its own worktree. Nothing starts until you press Start on its card. It follows them as live cards and wakes up each time one finishes, and you can open any of them from the tree under it in the sidebar. Chats it starts cannot start chats or push unless you let agents push."
+text = "Ask a chat to split a plan into parts and it proposes a chat for each, in its own worktree. Nothing starts until you press Start on its card. It follows them as live cards and wakes up each time one finishes, and you can open any of them from the tree under it in the sidebar, where each shows the pixies and subagents it has working. Chats it starts can clean up their own worktrees, but cannot start chats or push unless you let agents push."
 where = "Any chat; the limit is in Settings > Agents"
 added = 2026-12-08
+changed = 2026-12-09
 block = "B177.8.1"
 
 [[features]]
