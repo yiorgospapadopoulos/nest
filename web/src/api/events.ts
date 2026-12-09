@@ -30,6 +30,7 @@ export interface SocketLike {
   onopen: (() => void) | null;
   onmessage: ((message: { data: unknown }) => void) | null;
   onclose: ((close: { code: number }) => void) | null;
+  send(data: string): void;
   close(): void;
 }
 
@@ -104,6 +105,10 @@ export class EventStream {
   private readonly urlFor: (after: number | null) => string;
   private readonly handlers: StreamHandlers;
   private readonly timers: Timers;
+  // The socket that is open now, if any.
+  private live: SocketLike | null = null;
+  // The chats whose streaming text this page wants; null for every chat.
+  private watching: readonly string[] | null = null;
   cursor: number | null = null;
 
   constructor(
@@ -131,6 +136,19 @@ export class EventStream {
     this.open();
   }
 
+  /**
+   * Only these chats' streaming text from now on (B177.8.2), told again on each connect.
+   * Their stored events, and everything else, still come for every chat.
+   */
+  watch(ids: readonly string[]): void {
+    this.watching = ids;
+    this.tellWatching();
+  }
+
+  private tellWatching(): void {
+    if (this.watching !== null) this.live?.send(JSON.stringify({ subscribe: this.watching }));
+  }
+
   stop(): void {
     if (this.timer !== null) {
       this.timers.clear(this.timer);
@@ -138,6 +156,7 @@ export class EventStream {
     }
     const socket = this.socket;
     this.socket = null;
+    this.live = null;
     socket?.close();
   }
 
@@ -147,6 +166,8 @@ export class EventStream {
     this.socket = socket;
     socket.onopen = () => {
       this.attempts = 0;
+      this.live = socket;
+      this.tellWatching();
       this.handlers.onOpen(resumed);
     };
     socket.onmessage = (message) => {
@@ -155,6 +176,7 @@ export class EventStream {
     socket.onclose = (close) => {
       if (this.socket !== socket) return;
       this.socket = null;
+      this.live = null;
       this.closed(close.code);
     };
   }
