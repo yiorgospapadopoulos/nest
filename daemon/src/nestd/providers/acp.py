@@ -51,6 +51,8 @@ from nestd import __version__
 from nestd.attachments.store import is_text_type
 from nestd.config.models import Effort, PermissionMode
 from nestd.errors import ConflictError
+from nestd.gitops.exclude import exclude_locally
+from nestd.gitops.runner import GitError
 from nestd.providers.acp_engines import (
     GEMINI,
     GEMINI_SUBAGENT_SETTINGS,
@@ -786,6 +788,8 @@ class AcpProvider:
         meta = await asyncio.to_thread(
             session_meta, engine, launch, spec.cwd, spec.guard_git, read_only=bool(spec.read_roots)
         )
+        if not spec.read_roots:
+            await _hide(engine, spec.cwd)
         run = AcpRun(engine, spec, handler, sink, meta)
         extra = {
             **spec.env,
@@ -889,6 +893,18 @@ async def sign_in(
             await rpc.request("authenticate", {"methodId": method})
         finally:
             await rpc.close()
+
+
+async def _hide(engine: AcpEngine, cwd: Path) -> None:
+    """Keep what the engine writes into the project out of git's sight (D238). A folder
+    without git, or a list that cannot be written, is no reason to refuse the run.
+    """
+    if not engine.leaves:
+        return
+    try:
+        await exclude_locally(cwd, *engine.leaves)
+    except (GitError, OSError) as error:
+        logger.info("the files %s leaves in %s stay visible to git: %s", engine.name, cwd, error)
 
 
 async def _subagent_env(engine: AcpEngine) -> dict[str, str]:
