@@ -8,6 +8,9 @@ kept in memory only: after a restart mid-turn the turn's end reviews the work as
 Work can also be committed while the chat is idle, from a terminal, an editor or another
 chat. The project's branches moving says so (B96), and the pending reviews of its idle
 chats are checked again then: one with nothing left goes (B160).
+
+The diffs go through a `DiffQueue`, so many chats ending at once never run more than a
+few at a time, and asks for the same work while one waits share it (B177.8.3).
 """
 
 import logging
@@ -16,6 +19,7 @@ from pydantic import JsonValue
 
 from nestd.approvals.models import Approval, ApprovalKind, ApprovalStatus
 from nestd.approvals.queue import ApprovalQueue
+from nestd.review.diff_queue import DiffQueue
 from nestd.review.diffs import session_diff, session_diff_work
 from nestd.review.models import SessionDiff
 from nestd.review.scope import ReviewScope
@@ -34,11 +38,13 @@ class ReviewWatcher:
         tracking: Tracking,
         scope: ReviewScope,
         shared: SharedFiles | None = None,
+        queue: DiffQueue | None = None,
     ) -> None:
         self._approvals = approvals
         self._tracking = tracking
         self._scope = scope
         self._shared = shared
+        self._queue = queue or DiffQueue()
         # Session id to the work's fingerprint when its turns started.
         self._starts: dict[str, str] = {}
 
@@ -51,7 +57,8 @@ class ReviewWatcher:
         """
         if self.has_start(session.id):
             return
-        diff = await self._diff(session)
+        # The user's message waits on it, so it does not queue behind other chats' diffs.
+        diff = await self._diff(session, urgent=True)
         if diff is not None:
             self._starts[session.id] = diff.fingerprint
 
@@ -146,14 +153,21 @@ class ReviewWatcher:
     def forget(self, session_id: str) -> None:
         self._starts.pop(session_id, None)
 
-    async def _diff(self, session: Session) -> SessionDiff | None:
+    async def _diff(self, session: Session, *, urgent: bool = False) -> SessionDiff | None:
         """The work not committed yet, by Nest or by the agent (B58)."""
         try:
             cwd = require_cwd(session)
             only = await self._scope.paths(session, cwd)
+            scope = None if only is None else frozenset(only)
             if self._shared is None or session.mode != "in_place":
-                return await session_diff(cwd, only=only)
-            work = await session_diff_work(cwd, only=only, include_oids=True)
+                return await self._queue.run(
+                    ("diff", cwd, scope), lambda: session_diff(cwd, only=only), urgent=urgent
+                )
+            work = await self._queue.run(
+                ("work", cwd, scope),
+                lambda: session_diff_work(cwd, only=only, include_oids=True),
+                urgent=urgent,
+            )
             return await self._shared.annotate(
                 session, cwd, work.diff, work.work_oids, work.head_oids
             )
