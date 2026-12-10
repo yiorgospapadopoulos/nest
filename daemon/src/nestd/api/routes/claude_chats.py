@@ -1,9 +1,13 @@
+import asyncio
+from pathlib import Path
+
 from fastapi import APIRouter, Response, status
 
 from nestd.api.deps import Context, RequireDevice
 from nestd.claude_sessions.models import ClaudeChat, SetChatArchived
 from nestd.events.models import Event
 from nestd.sessions.models import Session
+from nestd.sessions.places import FindPlaces, Places, find_places
 
 router = APIRouter(prefix="/api/claude-chats", dependencies=[RequireDevice])
 
@@ -39,6 +43,13 @@ async def set_claude_chat_archived(
 async def claude_chat_events(chat_id: str, ctx: Context) -> list[Event]:
     """The transcript, read only, as session events numbered from 1."""
     return await ctx.claude_chats.history(chat_id)
+
+
+@router.post("/{chat_id}/places")
+async def claude_chat_places(chat_id: str, body: FindPlaces, ctx: Context) -> Places:
+    """As a Nest chat's `places`, read from the folder this chat ran in (B177.8.11)."""
+    chat = await ctx.claude_chats.get(chat_id)
+    return await asyncio.to_thread(find_places, body.paths, chat.cwd, Path.home())
 
 
 @router.post("/{chat_id}/adopt", status_code=status.HTTP_201_CREATED)
