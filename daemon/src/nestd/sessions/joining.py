@@ -12,7 +12,7 @@ from nestd.errors import InvalidInputError
 from nestd.gitops.hardened import run_hardened_git
 from nestd.gitops.runner import GitError
 from nestd.repos.branch_map import checkouts, read_branch_map
-from nestd.repos.service import BRANCH_REF
+from nestd.repos.git_files import BRANCH_REF
 from nestd.sessions.models import SessionMode
 from nestd.worktrees.manager import Worktree, WorktreeManager
 
