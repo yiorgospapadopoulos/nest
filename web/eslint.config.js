@@ -61,6 +61,8 @@ const DESKTOP_SHARED = [
   "screens/settings/featureText.ts",
   "screens/settings/perfText.ts",
   "screens/settings/terminalAgents.ts",
+  "screens/settings/limitTimeline.ts",
+  "screens/settings/usageSplit.ts",
   "screens/settings/usageText.ts",
   "screens/settings/useAddLocal.ts",
   "screens/settings/useUsage.ts",

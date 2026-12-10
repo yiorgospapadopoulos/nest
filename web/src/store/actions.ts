@@ -73,6 +73,7 @@ import type {
   UpdateSessionBody,
   UpdateTeamBody,
   UsageLimits,
+  UsagePeriod,
   ProviderInfo,
   Place,
   PlacesOf,
@@ -1811,6 +1812,11 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     async loadUsage(unit: PeriodUnit, date: string): Promise<void> {
       const period = await attempt(() => api.usagePeriod(unit, date));
       if (period !== null) dispatch({ type: "usagePeriod", period });
+    },
+
+    /** This week's usage for the popover, apart from the period the Usage page shows. */
+    weekUsage(today: string): Promise<UsagePeriod | null> {
+      return attempt(() => api.usagePeriod("week", today));
     },
 
     async loadNotifications(): Promise<void> {

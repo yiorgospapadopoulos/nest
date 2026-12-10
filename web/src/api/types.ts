@@ -566,6 +566,17 @@ export interface UsageBar {
   start: string;
   tokens: number;
   sessions: number;
+  // Each model's part, in the order of the period's engines and their models; a local
+  // model's engine is "local". Older daemons send none.
+  parts?: UsagePart[];
+}
+
+/** One model's part of a bar (B177.8.9). */
+export interface UsagePart {
+  provider: string;
+  // Null for tokens from before Nest kept the model.
+  model: string | null;
+  tokens: number;
 }
 
 export interface ProjectUsage {
@@ -573,6 +584,20 @@ export interface ProjectUsage {
   tokens: number;
   // Every pixie chat counted as one "Pixies" entry.
   pixies: boolean;
+  // Its tokens by engine, in the order of the period's engines. Older daemons send none.
+  engines?: EngineShare[];
+}
+
+export interface EngineShare {
+  provider: string;
+  tokens: number;
+}
+
+/** One pixie's own chats; the deleted ones are one entry without an id. */
+export interface PixieUsage {
+  id: string | null;
+  name: string;
+  tokens: number;
 }
 
 export interface UsagePeriod {
@@ -586,19 +611,35 @@ export interface UsagePeriod {
   tokens: TokenTotals;
   // The subagents' part of `tokens`.
   subagents: TokenTotals;
+  // The user's own chats, without their subagents and without pixies' chats. Older daemons
+  // send none.
+  chats?: number;
   bars: UsageBar[];
   projects: ProjectUsage[];
   // The Mac's own usage checks, not counted in `tokens`.
   probes: { count: number; tokens: number };
   // By engine, Claude first, then by name; none without tokens (B91). Older daemons send none.
   engines?: EngineUsage[];
+  // By pixie, most tokens first; together they are the "Pixies" project. Older daemons
+  // send none.
+  pixies?: PixieUsage[];
 }
 
-/** One engine's part of a period's tokens (B91). */
+/** One engine's part of a period's tokens (B91); "local" for every local model. */
 export interface EngineUsage {
   provider: string;
   tokens: number;
   sessions: number;
+  // Most tokens first, those of an unknown model last. Older daemons send none.
+  models?: ModelUsage[];
+}
+
+/** One model's part of an engine's tokens (B177.8.9). */
+export interface ModelUsage {
+  // Both null for tokens from before Nest kept the model.
+  model: string | null;
+  label: string | null;
+  tokens: number;
 }
 
 export interface LimitWindow {
