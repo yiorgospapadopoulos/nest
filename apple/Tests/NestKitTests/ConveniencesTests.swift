@@ -6,12 +6,12 @@ import Testing
 @Suite struct ConvenienceModelTests {
     @Test func theContextMeterReadsThePercentAndTurnsHighAbove80() {
         let quiet = SessionContext(percent: 41.4, used: 82_400, limit: 200_000)
-        #expect(quiet.label == "context 41%")
+        #expect(quiet.percentText == "41%")
         #expect(!quiet.isHigh)
         #expect(quiet.detail == "82k of 200k tokens")
         #expect(!SessionContext(percent: 80, used: 1, limit: 2).isHigh)
         #expect(SessionContext(percent: 80.5, used: 1, limit: 2).isHigh)
-        #expect(SessionContext(percent: 99.6, used: 1, limit: 2).label == "context 100%")
+        #expect(SessionContext(percent: 99.6, used: 1, limit: 2).percentText == "100%")
     }
 
     @Test func sessionsCarryTheirContextAndTheDetailItsQueue() throws {

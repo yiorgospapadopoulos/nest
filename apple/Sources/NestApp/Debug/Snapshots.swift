@@ -1063,11 +1063,10 @@
             try await pairView(localModelMenu(shell), "b106-model-menu", folder)
             try await pairView(
                 MenuPreview(
-                    title: "Local chats run on",
+                    title: LocalModelText.runsOnTitle,
                     rows: LocalModelText.engines.map { engine in
                         MenuPreview.Row(
                             title: LocalModelText.engineName(engine),
-                            detail: LocalModelText.engineDetail(engine),
                             checked: engine == local.engine)
                     }
                 ).frame(width: 300), "b106-engine-menu", folder)
@@ -1133,40 +1132,14 @@
             }
         }
 
-        /// The start draft's model menu with the Local section, then the engine submenu's
-        /// title and Add local model, as `ModelMenu` lists them (B106).
+        /// The start draft's options panel on its models, with the Local section, the engine
+        /// local chats run on and Add local model (B106).
         private static func localModelMenu(_ shell: Shell) -> some View {
-            let draft = shell.draft(for: shell.startDraftID)
-            let sections = shell.providers.modelSections(
-                claude: shell.agents.catalog, provider: draft.provider, isDraft: true)
-            let local = shell.model.local
-            return VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
-                    if index > 0 {
-                        Divider().padding(.horizontal, 10)
-                    }
-                    MenuPreview(
-                        title: section.title,
-                        rows: [MenuPreview.Row(title: section.detail, disabled: true)]
-                            + (section.local
-                            ? section.catalog.models
-                            : Array(section.catalog.models.prefix(3))).map { info in
-                                MenuPreview.Row(
-                                    title: info.displayName, detail: info.description,
-                                    checked: section.isSelected(
-                                        info, provider: draft.provider, model: draft.model),
-                                    disabled: section.isDisabled(info), warns: section.warns(info))
-                            })
-                }
-                Divider().padding(.horizontal, 10)
-                MenuPreview(
-                    title: "",
-                    rows: [
-                        MenuPreview.Row(title: LocalModelText.runsOn(local.engine), submenu: true),
-                        MenuPreview.Row(title: "\(LocalModelText.addTitle)…"),
-                    ])
-            }
-            .frame(width: 320)
+            OptionsPanel(options: startOptions(shell), startsOnModels: true) {}
+        }
+
+        private static func startOptions(_ shell: Shell) -> ChatOptions {
+            ChatOptions(chat: shell.startDraftID, live: nil, pixie: false, shell: shell)
         }
 
         /// B97: Settings > Configuration with Claude open, Codex open, every skill shown,
@@ -1253,29 +1226,19 @@
             model.settings.accent = .graphite
         }
 
-        /// The agent defaults' model menu as `EngineModelItems` lists it (B94).
+        /// The agent defaults' model list (B94).
         private static func defaultModelMenu(_ shell: Shell) -> some View {
             let defaults = shell.agents.current
             let sections = shell.providers.modelSections(
                 claude: shell.agents.catalog, provider: defaults.provider, isDraft: true)
-            return VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
-                    if index > 0 {
-                        Divider().padding(.horizontal, 10)
-                    }
-                    MenuPreview(
-                        title: section.title,
-                        rows: (section.detail.isEmpty
-                            ? [] : [MenuPreview.Row(title: section.detail, disabled: true)])
-                            + section.catalog.models.map { info in
-                                MenuPreview.Row(
-                                    title: info.displayName, detail: info.description,
-                                    checked: section.isSelected(
-                                        info, provider: defaults.provider, model: defaults.model))
-                            })
-                }
-            }
-            .frame(width: 320)
+            return modelList(
+                sections.map {
+                    ModelListSection($0, provider: defaults.provider, model: defaults.model)
+                })
+        }
+
+        private static func modelList(_ sections: [ModelListSection]) -> some View {
+            EngineModelList(sections: sections) { _, _ in }.frame(width: EngineModelList.width)
         }
 
         /// B91: the start composer on a Codex model, signed out (its hint above the field)
@@ -3704,8 +3667,6 @@
             }
         }
 
-        /// The model menu's sections for the start draft as `ModelMenu` lists them (B91).
-        @MainActor
         /// B91 stage 2: Reviewer moved to Codex, its details naming the engine in the Model
         /// row, and the pixie's model picker with a section per engine, drawn as a static
         /// list; then back on Claude.
@@ -3724,51 +3685,17 @@
             let picker = PixieModelPicker(
                 pixie: reviewer, providers: model.providers, claude: model.agents.catalog)
             try await pairView(
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(picker.sections.enumerated()), id: \.offset) { index, section in
-                        if index > 0 {
-                            Divider().padding(.horizontal, 10)
-                        }
-                        MenuPreview(
-                            title: section.title,
-                            rows: (section.detail.isEmpty
-                                ? [] : [MenuPreview.Row(title: section.detail, disabled: true)])
-                                + section.entries.map {
-                                    MenuPreview.Row(
-                                        title: $0.title, detail: $0.detail, checked: $0.checked)
-                                })
-                    }
-                }
-                .frame(width: 320), "b91-pixie-model-picker", folder)
+                modelList(picker.sections.map { ModelListSection($0) }),
+                "b91-pixie-model-picker", folder)
             try await model.pixies.update(
                 "reviewer", UpdatePixieRequest(provider: "claude", model: "opus"))
             shell.close()
             shell.selectProject("todo-ui")
         }
 
+        /// The start draft's models (B91).
         private static func modelMenu(_ shell: Shell) -> some View {
-            let chat = shell.startDraftID
-            let draft = shell.draft(for: chat)
-            let sections = shell.providers.modelSections(
-                claude: shell.agents.catalog, provider: draft.provider, isDraft: true)
-            return VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
-                    if index > 0 {
-                        Divider().padding(.horizontal, 10)
-                    }
-                    MenuPreview(
-                        title: section.title,
-                        rows: (section.detail.isEmpty
-                            ? [] : [MenuPreview.Row(title: section.detail, disabled: true)])
-                            + section.catalog.models.map { info in
-                                MenuPreview.Row(
-                                    title: info.displayName, detail: info.description,
-                                    checked: section.isSelected(
-                                        info, provider: draft.provider, model: draft.model))
-                            })
-                }
-            }
-            .frame(width: 320)
+            modelList(startOptions(shell).sections)
         }
 
         /// A full reset first, so the dark snapshot does not repeat the light one's output.

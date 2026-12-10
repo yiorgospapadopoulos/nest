@@ -59,7 +59,7 @@ struct LocalAttachMenu: View {
             Image(systemName: Icon.plus)
                 .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(Palette.t3)
-                .frame(width: Metrics.buttonHeight, height: Metrics.buttonHeight)
+                .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)

@@ -16,8 +16,7 @@ public struct SessionContext: Codable, Sendable, Hashable {
     /// Above this share the meter turns amber.
     public static let highPercent = 80.0
 
-    /// The composer's quiet text, such as "context 41%".
-    public var label: String { "context \(Int(percent.rounded()))%" }
+    public var percentText: String { "\(Int(percent.rounded()))%" }
 
     public var isHigh: Bool { percent > Self.highPercent }
 

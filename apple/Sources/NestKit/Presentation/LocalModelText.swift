@@ -30,7 +30,6 @@ public enum LocalModelText {
     public static let keyLabel = "Key, only if the server asks for one"
     public static let noImages = "This model can't read images"
     public static let noWebSearch = "Not available on local models"
-    public static let noThinking = "Thinking: not available"
     public static let notSignedIn = "Not signed in, optional"
     /// The engines a local chat can run on, the default first.
     public static let engines = [ProviderInfo.claude, "codex"]
@@ -277,20 +276,6 @@ public enum LocalModelText {
     /// "Claude Code" or "Codex", as the engine a local chat runs on.
     public static func engineName(_ engine: String) -> String {
         engine == ProviderInfo.claude ? "Claude Code" : AccountText.engine(engine)
-    }
-
-    /// What a local chat on the engine can do, under its name in the submenu.
-    public static func engineDetail(_ engine: String) -> String {
-        switch engine {
-        case ProviderInfo.claude: "Every Nest chat feature"
-        case "codex": "Smaller tool set; no rewind or fork"
-        default: ""
-        }
-    }
-
-    /// The model menu's submenu title.
-    public static func runsOn(_ engine: String) -> String {
-        "Local chats run on \(engineName(engine))"
     }
 
     /// The top bar's chip when no account's limits show.

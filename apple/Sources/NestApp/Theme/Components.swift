@@ -489,13 +489,14 @@ struct Meter: View {
 /// A small progress ring, as the usage button shows it.
 struct ProgressRing: View {
     let value: Double
+    var color = Palette.t2
 
     var body: some View {
         ZStack {
             Circle().stroke(Palette.divider, lineWidth: 2)
             Circle()
                 .trim(from: 0, to: min(max(value, 0), 1))
-                .stroke(Palette.t2, lineWidth: 2)
+                .stroke(color, lineWidth: 2)
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 12, height: 12)
@@ -572,6 +573,9 @@ extension ButtonStyle where Self == NestButtonStyle {
     ) -> NestButtonStyle {
         NestButtonStyle(kind: kind, height: height, iconOnly: iconOnly, sidePadding: sidePadding)
     }
+
+    /// An icon under the composer's field, big enough to hit (B177.8.12).
+    static var composerTool: NestButtonStyle { .nest(.plain, height: 28, iconOnly: true) }
 }
 
 /// Icon and title with a 6 point gap.
