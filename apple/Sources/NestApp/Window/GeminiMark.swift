@@ -65,6 +65,15 @@ extension Path {
 }
 
 extension Color {
+    /// A mark's two inks, for a light and a dark window.
+    init(light: UInt32, dark: UInt32) {
+        self.init(
+            nsColor: NSColor(name: nil) { @Sendable appearance in
+                let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                return NSColor(Color(rgb: isDark ? dark : light))
+            })
+    }
+
     /// A brand colour from its hex value, in sRGB.
     init(rgb: UInt32) {
         self.init(
