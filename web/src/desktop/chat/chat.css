@@ -3218,6 +3218,7 @@ button.dc-line:disabled {
   flex-direction: column-reverse;
   /* `heldPlace` keeps the reader's place. */
   overflow-anchor: none;
+  overscroll-behavior: contain;
 }
 .dc-side-in {
   flex: none;

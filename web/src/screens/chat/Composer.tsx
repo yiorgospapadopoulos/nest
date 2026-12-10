@@ -18,6 +18,7 @@ import type {
 } from "../../api/types.ts";
 import { choosingModel, CLAUDE, type NewChatChoices } from "../../store/catalog.ts";
 import { useStore } from "../../store/context.ts";
+import { useDraft } from "../../store/drafts.ts";
 import {
   catalogFor,
   chatModel,
@@ -28,7 +29,7 @@ import {
   signInHint,
   supportsFeature,
 } from "../../store/selectors.ts";
-import { draftKey, NO_DRAFT } from "../../store/state.ts";
+import { draftKey } from "../../store/state.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 import { AutopilotButton } from "./Autopilot.tsx";
@@ -152,12 +153,12 @@ export function Composer({
   const live = session ?? chat;
   const ownAutopilot = useAutopilot(live);
   const pilot = autopilot ?? ownAutopilot;
-  const { text, files } = state.drafts[key] ?? NO_DRAFT;
+  const { text, files } = useDraft(key);
   // Why the Mac refused the last message, until the text changes (B46).
   const [refused, setRefused] = useState<string | null>(null);
   const setText = (next: string) => {
     setRefused(null);
-    actions.setDraftText(key, next);
+    actions.drafts.setText(key, next);
   };
   const [uploads, setUploads] = useState(0);
   const [sending, setSending] = useState(false);
@@ -309,7 +310,7 @@ export function Composer({
     setSheet(null);
     const typed = text;
     const saved = await actions.remember(chatId, typed.slice(1).trim(), scope);
-    if (saved !== null) actions.draftSent(key, typed, []);
+    if (saved !== null) actions.drafts.sent(key, typed, []);
   };
 
   const send = async () => {
@@ -317,7 +318,7 @@ export function Composer({
     if (mode === "bash" && shellChat !== undefined) {
       const command = text.slice(1).trim();
       if (command === "") return;
-      actions.draftSent(key, text, []);
+      actions.drafts.sent(key, text, []);
       void actions.runShell(shellChat.id, command);
       return;
     }
@@ -336,7 +337,7 @@ export function Composer({
     if (pixie !== undefined) {
       const sent = (await actions.sendToPixie(pixie, prompt)) !== null;
       setSending(false);
-      if (sent) actions.draftSent(key, typed, ids);
+      if (sent) actions.drafts.sent(key, typed, ids);
       return;
     }
     if (session === undefined) {
@@ -360,7 +361,7 @@ export function Composer({
       setSending(false);
       if (created === null) return;
       // Anything typed while it was created goes on in the new chat.
-      actions.draftSent(key, typed, ids, draftKey({ session: created.id }));
+      actions.drafts.sent(key, typed, ids, draftKey({ session: created.id }));
       onCreated(created);
       return;
     }
@@ -373,7 +374,7 @@ export function Composer({
     setSending(false);
     // By key: the user may have moved on to another chat meanwhile.
     if (ok) {
-      actions.draftSent(key, typed, ids);
+      actions.drafts.sent(key, typed, ids);
       ids.forEach(dropThumbnail);
       if (done.length > 0)
         actions.bashSent(
@@ -543,7 +544,7 @@ export function Composer({
                 key={file.id}
                 file={file}
                 onRemove={() => {
-                  actions.removeDraftFile(key, file.id);
+                  actions.drafts.removeFile(key, file.id);
                   dropThumbnail(file.id);
                 }}
               />

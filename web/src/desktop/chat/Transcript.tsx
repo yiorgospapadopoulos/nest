@@ -51,7 +51,7 @@ import {
 } from "./rowsContext.ts";
 import { usePrefill } from "./usePrefill.tsx";
 import { VirtualList } from "./VirtualList.tsx";
-import { ChangeModelMenu } from "./Composer.tsx";
+import { ChangeModelMenu } from "./ChangeModelMenu.tsx";
 
 const WORKING = new Set<Session["state"]>(["starting", "running"]);
 // A message can be edited, rewound to or forked from when no turn runs (BUG-104, B59).
