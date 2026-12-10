@@ -2,6 +2,7 @@
 // each account's windows as "30% 2h 5m" (used, then the time to its reset), a bar for its
 // first window, and a tooltip naming each window and its reset.
 import type { AccountWindow, EngineAccount } from "../../../api/types.ts";
+import { duration } from "../../../screens/settings/limitTimeline.ts";
 import {
   engineTitle,
   meterEntries,
@@ -37,20 +38,6 @@ export interface MeterLine {
 
 const DAY = 24 * 60;
 const WEEK = 7 * DAY;
-
-/** "45m", "2h 5m", "2h", "3d 4h", "3d", floored to whole units; "now" once due. */
-export function duration(ms: number): string {
-  if (ms <= 0) return "now";
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 60) return `${String(minutes)}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours >= 24) {
-    const rest = hours % 24;
-    const days = String(Math.floor(hours / 24));
-    return rest > 0 ? `${days}d ${String(rest)}h` : `${days}d`;
-  }
-  return minutes % 60 > 0 ? `${String(hours)}h ${String(minutes % 60)}m` : `${String(hours)}h`;
-}
 
 /** "5h", "wk", "30d", "90m" from a window's length; empty without one. */
 function size(minutes: number | null): string {

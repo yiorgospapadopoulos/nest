@@ -3,7 +3,9 @@ import { useStore } from "../../../store/context.ts";
 import { Popover } from "../../ui/Popover.tsx";
 import { EngineMark } from "../../../ui/EngineMark.tsx";
 import { meterLines, meterTooltip, type MeterLine, type UsageChip as Chip } from "./usage.ts";
+import { useShell } from "../context.ts";
 import { useMinute } from "./clock.ts";
+import { LimitResetConfirm } from "./LimitResetConfirm.tsx";
 import { UsagePanel } from "./UsagePanel.tsx";
 
 /**
@@ -17,6 +19,8 @@ export function UsageChip() {
   const now = useMinute();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [resetting, setResetting] = useState<string | null>(null);
+  const shell = useShell();
   useEffect(() => {
     if (accounts === null) void actions.loadAccounts();
   }, [accounts, actions]);
@@ -63,8 +67,25 @@ export function UsageChip() {
             setOpen(false);
           }}
         >
-          <UsagePanel title="Usage" />
+          <UsagePanel
+            onReset={(accountId) => {
+              setOpen(false);
+              setResetting(accountId);
+            }}
+            onAll={() => {
+              setOpen(false);
+              shell.openSettings({ page: "usage" });
+            }}
+          />
         </Popover>
+      )}
+      {resetting !== null && (
+        <LimitResetConfirm
+          accountId={resetting}
+          onClose={() => {
+            setResetting(null);
+          }}
+        />
       )}
     </>
   );
@@ -89,7 +110,7 @@ function OneLine({ line }: { line: MeterLine }) {
           <Bar chip={line.chip} />
           {line.chip.windows.map((w, index) => (
             <Fragment key={index}>
-              {index > 0 && <span className="fr-udot">·</span>}
+              {index > 0 && <span className="fr-usplit">·</span>}
               <span>{w.text}</span>
             </Fragment>
           ))}
@@ -112,7 +133,7 @@ function StackedLine({ line, titled }: { line: MeterLine; titled: boolean }) {
         <>
           <Bar chip={line.chip} />
           <span>{short?.text}</span>
-          <span className="fr-udot">{long === undefined ? "" : "·"}</span>
+          <span className="fr-usplit">{long === undefined ? "" : "·"}</span>
           <span>{long?.text ?? ""}</span>
         </>
       )}
