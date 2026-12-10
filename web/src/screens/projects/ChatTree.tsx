@@ -4,6 +4,7 @@ import { useStore } from "../../store/context.ts";
 import {
   chatTree,
   pendingFor,
+  shownTitle,
   STARTED_SHORT,
   STARTED_TONES,
   startedState,
@@ -16,6 +17,8 @@ import { ActionSheet } from "../../ui/Sheet.tsx";
 import { Sprite } from "../pixies/Sprite.tsx";
 import { TeamFace } from "../pixies/TeamFace.tsx";
 import { Fireflies } from "../../ui/Fireflies.tsx";
+import { ChatLine } from "./ChatLine.tsx";
+import { chatLineLabel } from "./chatWords.ts";
 
 /** Whose work a tree row opens: a pixie (or a team's member), or a whole team. */
 export type WorkOf = { pixie: string } | { team: string };
@@ -179,9 +182,9 @@ function StartedChats({ parent, chats, nested, onOpenChat }: StartedProps) {
       {open && (
         <ul role="group" aria-labelledby={`ct-ch-${parent}`}>
           {started.map(({ chat, at }) => (
-            <li key={chat.id}>
+            <li key={chat.id} className="ctchat">
               <Row
-                label={`${chat.title}, ${STARTED_SHORT[at]}`}
+                label={`${chat.title}, ${STARTED_SHORT[at]}${chatLineLabel(state, chat)}`}
                 onOpen={() => {
                   onOpenChat(chat.id);
                 }}
@@ -200,12 +203,19 @@ function StartedChats({ parent, chats, nested, onOpenChat }: StartedProps) {
                 <span className="ctic" aria-hidden="true">
                   <span className={`dot s-${STARTED_TONES[at]}`} />
                 </span>
-                <span className="ctn">{chat.title}</span>
-                {at === "working" ? (
-                  <Fireflies size={9} />
-                ) : (
-                  <span className={at === "failed" ? "ctw bad" : "ctw"}>{STARTED_SHORT[at]}</span>
-                )}
+                <span className="rbody">
+                  <span className="rhead">
+                    <span className="ctn">{shownTitle(chat)}</span>
+                    {at === "working" ? (
+                      <Fireflies size={9} />
+                    ) : (
+                      <span className={at === "failed" ? "ctw bad" : "ctw"}>
+                        {STARTED_SHORT[at]}
+                      </span>
+                    )}
+                  </span>
+                  <ChatLine session={chat} />
+                </span>
               </Row>
               {nested(chat)}
             </li>

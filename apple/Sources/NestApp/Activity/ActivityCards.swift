@@ -156,13 +156,30 @@ struct GoalsCard: View {
     @Environment(Shell.self) private var shell
 
     var body: some View {
-        let entries = shell.activity.goalEntries(shell.sessions.sessions(in: shell.project ?? ""))
-        VStack(alignment: .leading, spacing: 0) {
-            if entries.isEmpty {
+        let project = shell.project ?? ""
+        GoalsList(project: project, shell: shell).id(project)
+    }
+}
+
+/// One project's goals. Only rows near the view are made, and only a change to this
+/// project's goals draws the list again, not one to any chat or task.
+private struct GoalsList: View {
+    @State private var entries: Derived<[GoalEntry]>
+
+    init(project: String, shell: Shell) {
+        _entries = State(
+            initialValue: Derived { [activity = shell.activity, sessions = shell.sessions] in
+                activity.goalEntries(sessions.sessions(in: project))
+            })
+    }
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if entries.value.isEmpty {
                 EmptyCard(icon: Icon.goals, text: "No chats working", tone: nil)
                     .padding(.horizontal, -8)
             }
-            ForEach(entries) { entry in
+            ForEach(entries.value) { entry in
                 GoalRow(entry: entry)
             }
         }
@@ -216,7 +233,9 @@ private struct Checklist: View {
     let goals: Goals
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Lazy as the list around it, or a long checklist is made all at once as it comes
+        // into view, and the scroll hitches.
+        LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(Array(goals.tasks.enumerated()), id: \.element.id) { index, task in
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     mark(task.status)

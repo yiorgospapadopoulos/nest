@@ -1,6 +1,6 @@
 // A chat pane's header, as the Mac's PaneHeader (PaneView.swift): the grip, the chat's
 // name and status dot, where it works in its branch's colour, the engine or local model, the machine of a General chat and who
-// started it; at the trailing edge the issue and pull request chips, Stuck, the Run
+// started it; at the trailing edge the issue and pull request chips, the Run
 // control, maximise and close. A double click on its empty part maximises the pane.
 import type { CSSProperties, ReactNode } from "react";
 import type { Session } from "../../api/types.ts";
@@ -142,15 +142,6 @@ export function ChatHeaderParts({
         </a>
       )}
       {fit.showsPullRequest && session.pr !== null && <PrChip session={session} pr={session.pr} />}
-      {session.stuck !== null && (
-        <span
-          className="dc-stuck"
-          title={session.stuck.details}
-          aria-label={`Stuck: ${session.stuck.details}`}
-        >
-          Stuck
-        </span>
-      )}
       {sideChat}
       {run}
     </>

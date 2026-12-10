@@ -115,6 +115,11 @@ async function readBranchMap(api: Api, repo: string): Promise<void> {
   for (const listener of [...listeners]) listener();
 }
 
+/** The projects whose maps were read, which must follow their branches. */
+export function readMaps(): string[] {
+  return [...maps.keys()];
+}
+
 /** `repo`'s branch map, read when this first shows; null until it is in, or without git. */
 export function useBranchMap(repo: string, git: boolean): LoadedMap | null {
   const api = useApi();

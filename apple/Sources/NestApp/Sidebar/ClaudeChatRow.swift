@@ -26,42 +26,36 @@ struct ClaudeChatRow: View {
                     .font(.ui(TypeSize.ui))
                     .foregroundStyle(rowState.titleColor)
                     .lineLimit(1)
-                if place != nil || chat.isOpenInClaudeCode || chat.rowLabel != nil {
-                    HStack(spacing: 4) {
-                        if let place {
-                            PlaceMark(place: place, project: chat.repo)
-                        }
-                        if let label = chat.rowLabel {
-                            if place != nil {
-                                Text("·")
-                            }
-                            Text(label)
-                        }
-                        if chat.isOpenInClaudeCode {
-                            if place != nil {
-                                Text("·")
-                            }
-                            Text("open there")
-                        }
+                    // Room for the "...", which sits on the title's line.
+                    .padding(.trailing, showsMenu ? 20 : 0)
+                HStack(spacing: 4) {
+                    if let place {
+                        PlaceMark(place: place, project: chat.repo)
                     }
-                    .font(.ui(TypeSize.meta))
-                    .foregroundStyle(Palette.t3)
-                    .lineLimit(1)
+                    if chat.isOpenInClaudeCode {
+                        if place != nil {
+                            Text("·")
+                        }
+                        Text("open there")
+                    }
+                    Spacer(minLength: 4)
+                    EngineBadge(engine: RowEngine(chat))
                 }
+                .font(.ui(TypeSize.meta))
+                .foregroundStyle(Palette.t3)
+                .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // Room for the "..." button, so the lines end before it rather than under it.
-            .padding(.trailing, showsMenu ? 20 : 0)
         }
         .padding(.horizontal, SidebarRowMetrics.inset)
         .padding(.vertical, 5)
         .frame(minHeight: SidebarRowMetrics.height)
         .sidebarRow(rowState, hovering: hovering)
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: .topTrailing) {
             if showsMenu {
                 RowActionsMenu(title: chat.title) { ClaudeChatActions(chat: chat) }
                     .focused($focus, equals: .control)
-                    .padding(.trailing, 3)
+                    .padding(SidebarRowMetrics.menuInsets)
             }
         }
         .contentShape(Rectangle())

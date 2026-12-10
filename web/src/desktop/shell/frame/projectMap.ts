@@ -9,6 +9,7 @@ import {
   holdPicks,
   loadBranchMap,
   picksHeld,
+  readMaps,
   reloadBranchMap,
   useBranchMap,
   type LoadedMap,
@@ -38,10 +39,13 @@ export function useProjectMap(): LoadedMap | null {
   useEffect(
     () =>
       actions.onEvent((event) => {
-        if (event.type === "repo.branches_changed" && event.payload.name === name) {
-          void reloadBranchMap(api, name);
-          void actions.refreshRepo(name);
-        }
+        if (event.type !== "repo.branches_changed") return;
+        // Another project's chats show here too, under the chat that started them.
+        const changed = event.payload.name;
+        if (typeof changed !== "string") return;
+        if (changed !== name && !readMaps().includes(changed)) return;
+        void reloadBranchMap(api, changed);
+        void actions.refreshRepo(changed);
       }),
     [actions, api, name],
   );
@@ -51,7 +55,9 @@ export function useProjectMap(): LoadedMap | null {
     if (reconnecting) lost.current = true;
     else if (lost.current) {
       lost.current = false;
-      if (git) void reloadBranchMap(api, name);
+      for (const repo of new Set([...readMaps(), ...(git ? [name] : [])])) {
+        void reloadBranchMap(api, repo);
+      }
     }
   }, [api, name, git, reconnecting]);
   return map;

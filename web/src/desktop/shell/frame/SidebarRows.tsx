@@ -1,50 +1,31 @@
-import type { CSSProperties, DragEvent, ReactNode } from "react";
+import type { DragEvent, ReactNode } from "react";
 import type { ClaudeChat, Session } from "../../../api/types.ts";
 import { earlierOf } from "../../../screens/chat/earlier.ts";
-import {
-  claudeChatPlace,
-  placeName,
-  sessionPlace,
-  type ChatPlace,
-} from "../../../screens/chat/place.ts";
+import { claudeChatPlace, placeName } from "../../../screens/chat/place.ts";
 import { useActions, useStore } from "../../../store/context.ts";
 import { repoNamed } from "../../../store/general.ts";
+import { outsideEngine } from "../../../store/rowEngine.ts";
 import { shownTitle, type ChatStatus } from "../../../store/selectors.ts";
+import { EngineBadge } from "../../../ui/EngineBadge.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import type { LoadedMap } from "../../chat/branchMaps.ts";
-import { Sprite } from "../../pixies/Sprite.tsx";
 import { useContextMenu } from "../../ui/contextMenu.tsx";
 import { Menu } from "../../ui/Menu.tsx";
 import type { MenuEntry } from "../../ui/menuItems.ts";
 import { RenameField } from "../../ui/RenameField.tsx";
-import { BranchIcon, PANE_DRAG } from "../bits.tsx";
+import { PANE_DRAG } from "../bits.tsx";
 import { useShell } from "../context.ts";
 import { claudePane } from "../panes.ts";
 import { useTap } from "../tap.ts";
+import { ChatLine, PlaceMark } from "./ChatLine.tsx";
+import { chatLineWords } from "./chatWords.ts";
 import { EarlierCount, EarlierWorktreesList } from "./EarlierWorktrees.tsx";
 import { useRowOpen } from "./foldRows.ts";
-import { placeColor } from "./projectMap.ts";
 import { endRename, useRenaming } from "./rename.ts";
 
 // The open menu is drawn elsewhere but its events still reach the row that opened it.
 const inMenu = (target: EventTarget) =>
   target instanceof Element && target.closest("[data-dk-menu]") !== null;
-
-/** The colour of the branch a chat works on and where that is, for its second line. */
-function PlaceMark({ place, map }: { place: ChatPlace; map: LoadedMap | null }) {
-  const color = placeColor(map, place);
-  const name = placeName(place);
-  return (
-    <span
-      className="fr-place"
-      style={color === null ? undefined : ({ "--lane": color } as CSSProperties)}
-      title={place.kind === "worktree" ? `Worktree ${name}` : `On ${name} in the project folder`}
-    >
-      <BranchIcon />
-      <span>{name}</span>
-    </span>
-  );
-}
 
 /** The row's "…" button, shown on hover, opening the same menu as a right click. */
 function More({ title, items }: { title: string; items: () => MenuEntry[] }) {
@@ -72,7 +53,7 @@ interface FrameProps {
   label: string;
   tone: string;
   items: () => MenuEntry[];
-  // The second line: where it works and its marks; nothing when it has none.
+  // The second line: where it works, its marks and what it runs on.
   line: ReactNode;
   finished?: boolean;
   // A control of its own at the row's right end, outside the row's button.
@@ -167,32 +148,8 @@ export function ChatRow({ session, status, map, items }: ChatRowProps) {
   const renaming = useRenaming();
   const [earlierOpen, toggleEarlier] = useRowOpen(`earlier-${session.id}`, false);
   if (renaming === session.id) return <RenameRow session={session} />;
-  const repo = repoNamed(state.repos, session.repo);
-  const place = sessionPlace(session, repo);
-  const starter = session.started_by_pixie;
-  const pixie = starter === null ? undefined : state.pixies[starter];
-  const startedBy = starter === null ? null : `Started by ${pixie?.name ?? "a pixie"}`;
   const earlier = earlierOf(session);
-  // Computer use (B150): the chat is using an app right now.
-  const using = state.computerUsing[session.id] === true;
-  const marks =
-    place !== null || session.issue !== null || session.pinned || session.stuck !== null || using;
-  const label = [
-    session.title,
-    status.label,
-    place === null
-      ? null
-      : place.kind === "worktree"
-        ? `worktree ${placeName(place)}`
-        : `on ${placeName(place)}`,
-    session.issue === null ? null : `issue #${String(session.issue.number)}`,
-    session.stuck === null ? null : "stuck",
-    startedBy,
-    session.pinned ? "pinned" : null,
-    using ? "using an app" : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const label = [session.title, status.label, ...chatLineWords(state, session)].join(", ");
   const row = (
     <RowFrame
       pane={session.id}
@@ -212,38 +169,7 @@ export function ChatRow({ session, status, map, items }: ChatRowProps) {
           />
         )
       }
-      line={
-        (marks || startedBy !== null) && (
-          <span className="dk-rb">
-            {place !== null && <PlaceMark place={place} map={map} />}
-            {session.issue !== null && (
-              <>
-                {place !== null && <span>·</span>}
-                <span className="fr-num">#{session.issue.number}</span>
-              </>
-            )}
-            {session.pinned && <Icon name="pin" className="dk-pin" />}
-            {using && <Icon name="pointer" className="dk-cu-mark" />}
-            {session.stuck !== null && (
-              <>
-                {(place !== null || session.pinned) && <span>·</span>}
-                <span className="fr-stuck" title={session.stuck.details}>
-                  Stuck
-                </span>
-              </>
-            )}
-            {startedBy !== null && (
-              <span className="fr-starter" title={startedBy}>
-                {pixie === undefined ? (
-                  <Icon name="spark" />
-                ) : (
-                  <Sprite mascot={pixie.mascot} color={pixie.color} size={11} />
-                )}
-              </span>
-            )}
-          </span>
-        )
-      }
+      line={<ChatLine session={session} map={map} />}
     />
   );
   return earlier.length > 0 && earlierOpen ? (
@@ -262,14 +188,12 @@ interface ClaudeRowProps {
   items: () => MenuEntry[];
 }
 
-const ENGINES: Record<string, string> = { claude: "Claude Code", codex: "Codex" };
-
 /** A Claude Code or Codex chat Nest does not own, as the Mac's ClaudeChatRow. */
 export function ClaudeChatRow({ chat, map, items }: ClaudeRowProps) {
   const { state } = useStore();
   const repo = repoNamed(state.repos, chat.repo);
   const place = claudeChatPlace(chat, repo);
-  const engine = ENGINES[chat.engine ?? "claude"] ?? "Claude Code";
+  const engine = outsideEngine(chat);
   const open = chat.open_in_claude_code;
   return (
     <RowFrame
@@ -277,7 +201,7 @@ export function ClaudeChatRow({ chat, map, items }: ClaudeRowProps) {
       title={chat.title}
       label={[
         chat.title,
-        `${engine} chat`,
+        `${engine.label} chat`,
         place === null ? null : placeName(place),
         open ? "open in Claude Code" : null,
       ]
@@ -286,17 +210,16 @@ export function ClaudeChatRow({ chat, map, items }: ClaudeRowProps) {
       tone="done"
       items={items}
       line={
-        (place !== null || open) && (
-          <span className="dk-rb">
-            {place !== null && <PlaceMark place={place} map={map} />}
-            {open && (
-              <>
-                {place !== null && <span>·</span>}
-                <span>open there</span>
-              </>
-            )}
-          </span>
-        )
+        <span className="dk-rb">
+          {place !== null && <PlaceMark place={place} map={map} />}
+          {open && (
+            <>
+              {place !== null && <span>·</span>}
+              <span>open there</span>
+            </>
+          )}
+          <EngineBadge engine={engine} />
+        </span>
       }
     />
   );

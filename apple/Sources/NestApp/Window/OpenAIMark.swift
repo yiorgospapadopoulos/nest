@@ -9,23 +9,14 @@ struct OpenAIMark: View {
     var size = 12.0
 
     var body: some View {
-        OpenAIMarkShape()
+        MarkOutline(segments: Self.segments, box: CGRect(x: 0, y: 0, width: 24, height: 24))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
-    }
-}
-
-private struct OpenAIMarkShape: Shape {
-    enum Segment {
-        case move(Double, Double)
-        case line(Double, Double)
-        case curve(Double, Double, Double, Double, Double, Double)
-        case close
     }
 
     /// The SVG path in its own units, rounded to hundredths: six inner outlines and the
     /// middle hexagon, then the outer outline. Filled by the nonzero rule, as the SVG is.
-    static let segments: [Segment] = [
+    private static let segments: [MarkOutline.Segment] = [
         .move(9.82, 9.47), .line(9.82, 7.71), .curve(9.82, 7.56, 9.87, 7.45, 10, 7.37),
         .line(13.55, 5.33), .curve(14.03, 5.05, 14.61, 4.92, 15.21, 4.92),
         .curve(17.44, 4.92, 18.85, 6.65, 18.85, 8.49),
@@ -63,23 +54,4 @@ private struct OpenAIMarkShape: Shape {
         .curve(4.04, 18.21, 6.19, 20.2, 8.68, 20.2), .curve(9.18, 20.2, 9.67, 20.12, 10.15, 19.95),
         .curve(10.99, 20.77, 12.14, 21.29, 13.4, 21.29), .close,
     ]
-    static let box = 24.0
-
-    func path(in rect: CGRect) -> Path {
-        let scale = min(rect.width, rect.height) / Self.box
-        func point(_ x: Double, _ y: Double) -> CGPoint {
-            CGPoint(x: rect.minX + x * scale, y: rect.minY + y * scale)
-        }
-        var path = Path()
-        for segment in Self.segments {
-            switch segment {
-            case .move(let x, let y): path.move(to: point(x, y))
-            case .line(let x, let y): path.addLine(to: point(x, y))
-            case .curve(let x1, let y1, let x2, let y2, let x, let y):
-                path.addCurve(to: point(x, y), control1: point(x1, y1), control2: point(x2, y2))
-            case .close: path.closeSubpath()
-            }
-        }
-        return path
-    }
 }

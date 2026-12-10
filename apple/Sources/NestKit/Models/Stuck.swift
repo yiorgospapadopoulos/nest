@@ -34,9 +34,6 @@ public struct StuckFlag: Codable, Sendable, Hashable {
         self.details = details
     }
 
-    /// The tooltip of the Stuck badge.
-    public var help: String { "\(reason.label): \(details)" }
-
     /// What Send a nudge sends, interrupting the turn.
     public var nudge: String {
         "You seem stuck: \(details.prefix(1).lowercased() + details.dropFirst()). "

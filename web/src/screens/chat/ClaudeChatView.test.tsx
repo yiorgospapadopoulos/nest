@@ -64,7 +64,7 @@ describe("Claude Code chats", () => {
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
       "Open one, Claude Code chat, open in Claude Code, on main",
       "Tune the hero section, Claude Code chat, on main",
-      "Validate contact form, Idle, worktree agent/contact",
+      "Validate contact form, Idle, worktree agent/contact, Claude Code",
     ]);
     // Open in Claude Code is not work in Nest: a plain dot, no fireflies or glow (B80).
     const open = defined(rows[0]);
@@ -307,7 +307,7 @@ describe("Codex chats started outside Nest (B113)", () => {
 
     const row = screen.getByRole("button", { name: "Port the parser, Codex chat, on main" });
     expect(row.firstElementChild).toHaveClass("dot s-idle");
-    expect(within(row).getByText("Codex")).toBeInTheDocument();
+    expect(within(row).getByTitle("Codex")).toBeInTheDocument();
     expect(screen.queryByText(/Claude Code/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Actions for Port the parser" }));

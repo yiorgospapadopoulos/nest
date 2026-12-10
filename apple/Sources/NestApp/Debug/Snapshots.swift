@@ -870,7 +870,10 @@
         /// B177.8.5: each engine's mark at the Accounts and tab sizes, Gemini and Antigravity
         /// in their own colours.
         private static func renderEngineMarks(_ folder: URL) async throws {
-            let engines = ["claude", EngineMark.codex, EngineMark.gemini, EngineMark.antigravity]
+            let engines = [
+                "claude", EngineMark.codex, EngineMark.gemini, EngineMark.antigravity,
+                EngineMark.openCode, EngineMark.cursor, EngineMark.copilot, "grok",
+            ]
             let marks = VStack(alignment: .leading, spacing: 12) {
                 ForEach([12.0, 18.0], id: \.self) { size in
                     HStack(spacing: 16) {
@@ -4916,9 +4919,6 @@
                         Spacer()
                         StatusLabel(tone: .waiting, label: "Needs approval")
                         StatusLabel(tone: .running, label: "Running")
-                        StuckBadge(
-                            flag: StuckFlag(
-                                reason: .silent, since: .now, details: "No output for 12 min"))
                     }
                     Separator()
                     HStack(spacing: 6) {

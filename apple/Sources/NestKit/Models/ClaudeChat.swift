@@ -83,9 +83,6 @@ public struct ClaudeChat: Decodable, Sendable, Hashable, Identifiable {
         }
     }
 
-    /// The engine named on the sidebar row's second line: only Codex's (B113).
-    public var rowLabel: String? { engine == .codex ? engineName : nil }
-
     /// Claude Code has it open right now; never so for a Codex chat.
     public var isOpenInClaudeCode: Bool { engine == .claude && openInClaudeCode }
 

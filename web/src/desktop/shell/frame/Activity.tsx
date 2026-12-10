@@ -16,6 +16,7 @@ import {
   inboxGroups,
   shownTitle,
   type CiFailure,
+  type GoalEntry,
   type Tone,
 } from "../../../store/selectors.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
@@ -23,6 +24,7 @@ import { Icon } from "../../../ui/Icon.tsx";
 import { ApprovalCard } from "../../chat/ApprovalCard.tsx";
 import { Sprite } from "../../pixies/Sprite.tsx";
 import { Button } from "../../ui/controls.tsx";
+import { Batched } from "../Batched.tsx";
 import { useShell } from "../context.ts";
 import { approvalFoldKey, useRowOpen } from "./foldRows.ts";
 
@@ -343,7 +345,7 @@ function StuckRow({ session, stuck }: { session: Session; stuck: StuckFlag }) {
 /**
  * What each chat of the project is planning and doing (D092): every chat working or with
  * tasks in its list, as a row with its progress that opens to its checklist (B77), open
- * unless the user closed it.
+ * unless the user closed it. Drawn a few chats at a time as the panel scrolls.
  */
 export function GoalsCard({ project }: { project: string }) {
   const { state, actions } = useStore();
@@ -353,35 +355,36 @@ export function GoalsCard({ project }: { project: string }) {
   const entries = goalEntries(state, project);
   if (entries.length === 0) return <Empty icon="list" text="No chats working" />;
   return (
-    <>
-      {entries.map(({ session, status, tasks }) => {
-        const done = tasks.filter((t) => t.status === "completed").length;
-        const progress =
-          tasks.length === 0 ? "No plan yet" : `${String(done)} of ${String(tasks.length)}`;
-        return (
-          <FoldRow
-            key={session.id}
-            rowKey={`goal-${session.id}`}
-            tone={status.tone}
-            openByDefault
-            label={`${session.title}: ${progress}, ${status.label}`}
-            name={<ChatLink id={session.id} title={shownTitle(session)} />}
-            line={
-              <span className="fr-progress">
-                <span>{progress}</span>
-                {tasks.length > 0 && (
-                  <span className="fr-track" aria-hidden="true">
-                    <i style={{ width: `${String((100 * done) / tasks.length)}%` }} />
-                  </span>
-                )}
-              </span>
-            }
-          >
-            {tasks.length > 0 && <Checklist tasks={tasks} />}
-          </FoldRow>
-        );
-      })}
-    </>
+    <Batched key={project} items={entries} size={10} scroller=".fr-pcb">
+      {(entry) => <GoalRow key={entry.session.id} entry={entry} />}
+    </Batched>
+  );
+}
+
+function GoalRow({ entry: { session, status, tasks } }: { entry: GoalEntry }) {
+  const done = tasks.filter((t) => t.status === "completed").length;
+  const progress =
+    tasks.length === 0 ? "No plan yet" : `${String(done)} of ${String(tasks.length)}`;
+  return (
+    <FoldRow
+      rowKey={`goal-${session.id}`}
+      tone={status.tone}
+      openByDefault
+      label={`${session.title}: ${progress}, ${status.label}`}
+      name={<ChatLink id={session.id} title={shownTitle(session)} />}
+      line={
+        <span className="fr-progress">
+          <span>{progress}</span>
+          {tasks.length > 0 && (
+            <span className="fr-track" aria-hidden="true">
+              <i style={{ width: `${String((100 * done) / tasks.length)}%` }} />
+            </span>
+          )}
+        </span>
+      }
+    >
+      {tasks.length > 0 && <Checklist tasks={tasks} />}
+    </FoldRow>
   );
 }
 

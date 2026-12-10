@@ -41,10 +41,12 @@ describe("where a chat works, in the list", () => {
     await projects([session(), inPlace()]);
 
     const worktree = row(/^Validate contact form,/);
-    expect(worktree).toHaveAccessibleName("Validate contact form, Idle, worktree agent/contact");
+    expect(worktree).toHaveAccessibleName(
+      "Validate contact form, Idle, worktree agent/contact, Claude Code",
+    );
     expect(within(worktree).getByText("agent/contact")).toBeInTheDocument();
     const checkout = row(/^Tidy styles,/);
-    expect(checkout).toHaveAccessibleName("Tidy styles, Idle, on main");
+    expect(checkout).toHaveAccessibleName("Tidy styles, Idle, on main, Claude Code");
     expect(within(checkout).getByText("main")).toBeInTheDocument();
     expect(worktree.querySelectorAll(".plm svg")).toHaveLength(1);
     expect(checkout.querySelectorAll(".plm svg")).toHaveLength(1);
@@ -71,7 +73,7 @@ describe("where a chat works, in the list", () => {
       [row(/^Tune the hero section,/), "agent-x"],
     ] as const) {
       const title = defined(found.querySelector<HTMLElement>(".rt"));
-      const below = defined(title.nextElementSibling);
+      const below = defined(defined(title.parentElement).nextElementSibling);
       expect(below).toHaveClass("rsub");
       expect(title.querySelector(".plm")).toBeNull();
       expect(
@@ -79,8 +81,8 @@ describe("where a chat works, in the list", () => {
           .getByText(mark)
           .closest(".plm"),
       ).not.toBeNull();
-      // The time of the last message ends the row, beside the title (B102 item 2).
-      expect(found.lastElementChild).toHaveClass("rtime");
+      // The time of the last message ends the title's line (B102 item 2).
+      expect(title.nextElementSibling).toHaveClass("rtime");
       const style = getComputedStyle(title);
       expect(style.whiteSpace).toBe("normal");
       expect(style.textOverflow).not.toBe("ellipsis");
@@ -94,7 +96,7 @@ describe("where a chat works, in the list", () => {
     await projects([inPlace()], [], [detached]);
 
     const checkout = row(/^Tidy styles,/);
-    expect(checkout).toHaveAccessibleName("Tidy styles, Idle, in this folder");
+    expect(checkout).toHaveAccessibleName("Tidy styles, Idle, in this folder, Claude Code");
     expect(within(checkout).getByText("This folder")).toBeInTheDocument();
   });
 
@@ -102,7 +104,7 @@ describe("where a chat works, in the list", () => {
     await projects([session({ worktree_path: null, branch: null, cwd: null })]);
 
     expect(row(/^Validate contact form,/)).toHaveAccessibleName(
-      "Validate contact form, Idle, worktree New worktree",
+      "Validate contact form, Idle, worktree New worktree, Claude Code",
     );
   });
 
@@ -130,7 +132,7 @@ describe("where a chat works, in the list", () => {
     };
     await projects([inPlace()], [claudeChat()], [notes]);
 
-    expect(row(/^Tidy styles,/)).toHaveAccessibleName("Tidy styles, Idle");
+    expect(row(/^Tidy styles,/)).toHaveAccessibleName("Tidy styles, Idle, Claude Code");
     expect(row(/^Tidy styles,/).querySelector(".plm")).toBeNull();
     expect(row(/^Tune the hero section,/)).toHaveAccessibleName(
       "Tune the hero section, Claude Code chat",
@@ -194,7 +196,7 @@ describe("where a chat works, in its header", () => {
     const chat = inPlace({ repo: "general", cwd: "/data/general" });
     const view = await openChat(chat, []);
 
-    expect(row(/^Tidy styles,/)).toHaveAccessibleName("Tidy styles, Idle");
+    expect(row(/^Tidy styles,/)).toHaveAccessibleName("Tidy styles, Idle, Claude Code");
     expect(view.queryByTitle(/general/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Back to General" })).toBeInTheDocument();
   });

@@ -3,9 +3,40 @@ import SwiftUI
 /// Antigravity's arch in its colours, drawn from the full colour icon in Google's
 /// Antigravity press kit (`antigravity-icon__full-color.svg`): the arch in blue, with
 /// blurred shapes of yellow, red, green and blue inside it. The 136 unit arch sits in a
-/// 174 unit box starting 3 units into the source's, the same margin as `ClaudeMark`.
+/// 174 unit box starting 3 units into the source's, the same margin as `ClaudeMark`. Its
+/// eleven blurs are too heavy to draw on every chat row, so each size is drawn once and reused.
 struct AntigravityMark: View {
     var size = 12.0
+    @Environment(\.displayScale) private var displayScale
+
+    private struct Drawn: Hashable {
+        let size: Double
+        let scale: Double
+    }
+    private static var images: [Drawn: CGImage] = [:]
+
+    var body: some View {
+        Group {
+            if let image = Self.image(Drawn(size: size, scale: displayScale)) {
+                Image(decorative: image, scale: displayScale)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private static func image(_ key: Drawn) -> CGImage? {
+        if let image = images[key] { return image }
+        let renderer = ImageRenderer(content: AntigravityDrawing(size: key.size))
+        renderer.scale = key.scale
+        let image = renderer.cgImage
+        images[key] = image
+        return image
+    }
+}
+
+private struct AntigravityDrawing: View {
+    let size: Double
 
     var body: some View {
         Canvas { context, canvas in
@@ -24,7 +55,6 @@ struct AntigravityMark: View {
             }
         }
         .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 
     static let box = 174.0
