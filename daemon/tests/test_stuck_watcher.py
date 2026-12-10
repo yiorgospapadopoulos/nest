@@ -428,8 +428,8 @@ async def test_failures_and_falling_behind_are_logged_and_survived(
     ticks = 0
 
     async def observe(event: Event) -> None:
-        seen.append(event.type)
-        if event.type == "boom":
+        seen.append(str(event.payload["name"]))
+        if seen[-1] == "boom":
             raise RuntimeError("boom")
         await gate.wait()
 
@@ -452,17 +452,17 @@ async def test_failures_and_falling_behind_are_logged_and_survived(
         await watcher.start()
         try:
             await asyncio.sleep(0)
-            await env.bus.publish("boom", {})
+            await env.bus.publish(types.SESSION_NOTICE, {"name": "boom"})
             await until(lambda: seen == ["boom"])
-            await env.bus.publish("first", {})
+            await env.bus.publish(types.SESSION_NOTICE, {"name": "first"})
             await until(lambda: seen == ["boom", "first"])
             # The watcher is stuck on "first"; these overflow its queue.
             for name in ("second", "third", "fourth"):
-                await env.bus.publish(name, {})
+                await env.bus.publish(types.SESSION_NOTICE, {"name": name})
             gate.set()
             await until(lambda: "fell behind" in caplog.text)
             await until(lambda: ticks >= 2)
-            await env.bus.publish("again", {})
+            await env.bus.publish(types.SESSION_NOTICE, {"name": "again"})
             await until(lambda: seen[-1] == "again")
         finally:
             await watcher.stop()

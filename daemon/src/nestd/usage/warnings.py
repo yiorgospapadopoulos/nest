@@ -19,7 +19,7 @@ from pydantic import JsonValue, ValidationError
 
 from nestd.config.models import UsageSettings
 from nestd.events import types
-from nestd.events.bus import EventBus, SubscriptionOverflowError
+from nestd.events.bus import EventBus, SubscriptionOverflowError, only
 from nestd.notifications.messages import Notice, usage_warning_notice
 from nestd.providers.base import UsageInfo
 from nestd.storage.db import Database
@@ -99,12 +99,13 @@ class UsageWarnings:
     async def _follow(self, after: int) -> None:
         while True:
             try:
-                async with aclosing(self._bus.subscribe(after)) as events:
+                async with aclosing(
+                    self._bus.subscribe(after, accepts=only(types.USAGE_UPDATED))
+                ) as events:
                     while True:
                         event = await anext(events)
                         after = event.id if event.id is not None else after
-                        if event.type == types.USAGE_UPDATED:
-                            await self._guarded(event.payload)
+                        await self._guarded(event.payload)
             except SubscriptionOverflowError:
                 continue
 

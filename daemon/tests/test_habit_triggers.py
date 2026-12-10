@@ -244,8 +244,8 @@ async def test_failures_and_falling_behind_are_logged_and_survived(
     )
 
     async def observe(event: Event) -> None:
-        seen.append(event.type)
-        if event.type == "boom":
+        seen.append(str(event.payload["name"]))
+        if seen[-1] == "boom":
             raise RuntimeError("boom")
         await gate.wait()
 
@@ -253,15 +253,15 @@ async def test_failures_and_falling_behind_are_logged_and_survived(
     with caplog.at_level(logging.WARNING):
         await triggers.start()
         try:
-            await bus.publish("boom", {})
+            await bus.publish(types.NOTIFY, {"name": "boom"})
             await until(lambda: seen == ["boom"])
-            await bus.publish("first", {})
+            await bus.publish(types.NOTIFY, {"name": "first"})
             await until(lambda: seen == ["boom", "first"])
             for name in ("second", "third", "fourth"):
-                await bus.publish(name, {})
+                await bus.publish(types.NOTIFY, {"name": name})
             gate.set()
             await until(lambda: "fell behind" in caplog.text)
-            await bus.publish("again", {})
+            await bus.publish(types.NOTIFY, {"name": "again"})
             await until(lambda: seen[-1] == "again")
         finally:
             await triggers.stop()
