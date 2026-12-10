@@ -235,6 +235,8 @@ public final class AppStore {
     public var syncError: APIError?
     /// The latest repo reload `reloadRepos` started.
     @ObservationIgnored public private(set) var reloadingRepos: Task<Void, Never>?
+    @ObservationIgnored private var repoReads = 0
+    @ObservationIgnored private var shownRepoRead = 0
     /// The daemon reports a project's selected place gone, with its branch's name (B131).
     @ObservationIgnored public var onPlaceGone: ((String) -> Void)?
     /// The name already told, by project, until it has a selection again, so the clear in
@@ -290,7 +292,13 @@ public final class AppStore {
     /// panes end, and the first repo (General without one) opens when no tab is open. A
     /// closed tab keeps its panes.
     public func loadRepos() async throws {
-        show(try await api.repos())
+        repoReads += 1
+        let read = repoReads
+        let repos = try await api.repos()
+        // A read that started later may have answered first, and knows more.
+        guard read > shownRepoRead else { return }
+        shownRepoRead = read
+        show(repos)
     }
 
     private func show(_ repos: [Repo]) {
