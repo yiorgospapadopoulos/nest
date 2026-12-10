@@ -1,14 +1,86 @@
 import NestKit
 import SwiftUI
 
-/// Settings > Usage (B86): what the usage popover shows, at the page's width, then the
-/// usage settings.
+/// Settings > Usage (B177.8.9): every account's limits on a clock, the tokens of a day, week,
+/// month or year by engine and model with what used them, then the usage settings.
 struct UsagePage: View {
+    @Environment(Shell.self) private var shell
+    @State private var narrow = false
+
     var body: some View {
-        UsagePanel(title: "Limits")
-            .padding(.top, 18)
+        VStack(alignment: .leading, spacing: 34) {
+            LimitsSection(narrow: narrow)
+            UsagePeriodView(narrow: narrow)
+        }
+        .padding(.top, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width < 600
+        } action: {
+            narrow = $0
+        }
+        .task { try? await shell.model.usage.loadPeriod() }
         TopBarSection()
         UsageLimitsSection()
+    }
+}
+
+/// The limits, how fresh they are and how often the daemon asks for them (D031).
+private struct LimitsSection: View {
+    let narrow: Bool
+    @Environment(Shell.self) private var shell
+    @State private var resetting: EngineAccount?
+
+    var body: some View {
+        let accounts = shell.model.accounts.accounts
+        let usage = shell.model.usage
+        let groups = UsageMeter.allGroups(accounts, choice: shell.settings.usageMeter)
+        let without = UsageMeter.enginesWithoutLimits(
+            accounts, providers: shell.providers.providers)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 16) {
+                Text("Limits")
+                    .font(.ui(TypeSize.callout, .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                UsageRefresh(groups: groups)
+                HStack(spacing: 8) {
+                    Text("Check limits").foregroundStyle(Palette.t2)
+                    DropdownMenu(
+                        title: UsageText.refreshInterval(usage.refreshMinutes), width: 130
+                    ) {
+                        ForEach(UsageText.refreshChoices, id: \.self) { minutes in
+                            Button(UsageText.refreshInterval(minutes)) {
+                                shell.settingsChange("Could not change the usage settings") {
+                                    try await usage.setRefreshMinutes(minutes)
+                                }
+                            }
+                        }
+                    }
+                    .disabled(usage.settings == nil)
+                }
+            }
+            .padding(.bottom, 14)
+            TimelineView(.everyMinute) { _ in
+                LimitsTimelineView(groups: groups, now: usage.now(), narrow: narrow) { group in
+                    resetting = accounts.first { $0.id == group.id }
+                }
+            }
+            if !without.isEmpty {
+                Separator().padding(.top, 10).padding(.bottom, 8)
+                FlowLayout(spacing: 22) {
+                    ForEach(without, id: \.self) { provider in
+                        HStack(spacing: 7) {
+                            EngineMark(provider: provider, size: 13)
+                            Text(AccountText.engine(provider)).foregroundStyle(Palette.t2)
+                        }
+                    }
+                    Text("No limits reported").foregroundStyle(Palette.t3)
+                }
+            }
+        }
+        .font(.ui(TypeSize.ui))
+        .limitResetConfirmation($resetting)
     }
 }
 
@@ -32,7 +104,7 @@ private struct TopBarSection: View {
         let entries = UsageMeter.entries(shell.model.accounts.accounts, choice: settings.usageMeter)
         let ids = entries.map(\.id)
         SettingsSection(
-            title: "Top bar shows", help: UsageMeter.topBarHelp,
+            title: "Top bar shows", large: true, help: UsageMeter.topBarHelp,
             hint: (Icon.grip, "Drag to reorder")
         ) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
@@ -122,7 +194,7 @@ private struct TopBarSection: View {
     }
 }
 
-/// How often the daemon asks Claude for the limits (D031), and the warning before them.
+/// The warning before a limit is reached.
 private struct UsageLimitsSection: View {
     @Environment(Shell.self) private var shell
 
@@ -130,19 +202,9 @@ private struct UsageLimitsSection: View {
         let usage = shell.model.usage
         let settings = usage.settings
         SettingsSection(
-            title: "Usage limits",
+            title: "Usage limits", large: true,
             link: ("Notify me when a limit pauses work ›", { shell.openSettings(.notifications) })
         ) {
-            SettingsRow(label: "Check limits") {
-                DropdownMenu(title: UsageText.refreshInterval(usage.refreshMinutes)) {
-                    ForEach(UsageText.refreshChoices, id: \.self) { minutes in
-                        Button(UsageText.refreshInterval(minutes)) {
-                            change { try await usage.setRefreshMinutes(minutes) }
-                        }
-                    }
-                }
-                .disabled(settings == nil)
-            }
             SettingsRow(label: "Warn me at") {
                 DropdownMenu(
                     title: settings.map { UsageText.warnLevel($0.warnPercent) } ?? "-", width: 100

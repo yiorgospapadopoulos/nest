@@ -79,7 +79,6 @@ private struct EngineAccounts: View {
 /// asks first, then has the daemon open Claude Code there, which uses a reset if there is one.
 private struct LimitResetRows: View {
     let accounts: [EngineAccount]
-    @Environment(Shell.self) private var shell
     @State private var using: EngineAccount?
 
     var body: some View {
@@ -100,16 +99,32 @@ private struct LimitResetRows: View {
                     }
                 }
             }
-            .confirmationDialog(
-                using.map(AccountText.limitResetTitle) ?? "",
-                isPresented: Binding(get: { using != nil }, set: { if !$0 { using = nil } }),
-                titleVisibility: .visible
-            ) {
-                Button(AccountText.limitResetAction) { open() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(AccountText.limitResetMessage)
-            }
+            .limitResetConfirmation($using)
+        }
+    }
+}
+
+extension View {
+    /// Asks before Claude Code's limit reset opens in the terminal for the account.
+    func limitResetConfirmation(_ account: Binding<EngineAccount?>) -> some View {
+        modifier(LimitResetConfirmation(using: account))
+    }
+}
+
+private struct LimitResetConfirmation: ViewModifier {
+    @Binding var using: EngineAccount?
+    @Environment(Shell.self) private var shell
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            using.map(AccountText.limitResetTitle) ?? "",
+            isPresented: Binding(get: { using != nil }, set: { if !$0 { using = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(AccountText.limitResetAction) { open() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(AccountText.limitResetMessage)
         }
     }
 

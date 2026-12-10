@@ -2226,10 +2226,6 @@ final class Shell {
         if overlay == .releaseNote {
             model.releaseNotes.closeNote()
         }
-        // The usage popover opens on its chart again.
-        if overlay == .usage {
-            model.usage.hideDetails()
-        }
         if case .branchTree = overlay {
             mapReveals += 1
         }

@@ -293,7 +293,8 @@ private struct ServiceFooter: View {
     }
 }
 
-/// The page's sticky header and its scrolling body, up to 720 points wide.
+/// The page's sticky header and its scrolling body, up to 720 points wide, or 836 for Usage's
+/// charts.
 private struct SettingsDetail: View {
     @Environment(Shell.self) private var shell
 
@@ -323,7 +324,7 @@ private struct SettingsDetail: View {
                 VStack(alignment: .leading, spacing: 0) {
                     pageBody(page)
                 }
-                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: page == .usage ? 836 : 720, alignment: .leading)
                 .padding(.horizontal, 28)
                 .padding(.top, 6)
                 .padding(.bottom, 40)
@@ -372,6 +373,8 @@ struct SettingsSection<Content: View>: View {
     let title: String
     /// Rows draw their own lines; other content, such as a list, goes in bare.
     var bare = false
+    /// The title at the size of the Usage page's own headings (B177.8.9).
+    var large = false
     /// What the title means, shown while the pointer rests on it (B173).
     var help: String?
     /// A quiet note at the title's far end, with its symbol, such as "Drag to reorder".
@@ -385,8 +388,8 @@ struct SettingsSection<Content: View>: View {
             if !title.isEmpty {
                 HStack(spacing: 4) {
                     Text(title)
-                        .font(.ui(11, .semibold))
-                        .foregroundStyle(Palette.t2)
+                        .font(.ui(large ? TypeSize.callout : 11, .semibold))
+                        .foregroundStyle(large ? Palette.t1 : Palette.t2)
                         .settingsHelp(help)
                     if let hint {
                         Spacer(minLength: 8)

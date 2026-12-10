@@ -1275,15 +1275,6 @@
             try await pairView(modelMenu(shell), "b91-model-menu", folder)
             shell.show(.usage)
             try await pair(controller, "b91-usage-popover", folder)
-            // The sample's today may be a quiet weekend day: the latest day with tokens.
-            try await model.usage.choose(.day)
-            for _ in 0..<7 where (model.usage.period?.tokens.total ?? 0) == 0 {
-                try await model.usage.showPrevious()
-            }
-            model.usage.showDetails()
-            try await pair(controller, "b91-usage-day-details", folder)
-            model.usage.hideDetails()
-            try await model.usage.choose(.month)
             shell.close()
             try await renderCodexPixie(model, shell, controller, folder)
             if let claudeModel = model.agents.catalog.models.first {
@@ -3795,37 +3786,37 @@
 
         }
 
-        /// B84: the usage popover's chart for each unit, yesterday and last month, its Details,
-        /// and the strip with the usage chip halfway up it.
+        /// B84, B177.8.9: the usage popover with two Claude accounts, one nearly full; then
+        /// Settings > Usage for a day, week, month and year, the month also in a narrow window.
         private static func renderUsagePeriods(
             _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
         ) async throws {
             shell.close()
-            try await model.usage.loadPeriod()
             await model.accounts.refresh()
+            try await model.usage.loadWeek()
+            let entries = UsageMeter.entries(
+                model.accounts.accounts, choice: shell.settings.usageMeter)
+            for entry in entries where !entry.shown {
+                shell.settings.setUsageMeter(entry.id, shown: true, entries: entries)
+            }
             shell.show(.usage)
+            try await pair(controller, "b84-usage-popover", folder)
+            shell.close()
             for unit in UsageUnit.allCases {
                 try await model.usage.choose(unit)
-                try await pair(controller, "b84-usage-\(unit.rawValue)", folder)
+                // The sample's today may be a quiet weekend day: the latest with tokens.
+                for _ in 0..<7 where (model.usage.period?.tokens.total ?? 0) == 0 {
+                    try await model.usage.showPrevious()
+                }
+                try await pairSettings(
+                    controller, .usage, "b84-usage-\(unit.rawValue)", folder, height: 1_400)
             }
-            // The sample's today may be a quiet weekend day: yesterday too.
-            try await model.usage.choose(.day)
-            try await model.usage.showPrevious()
-            try await pair(controller, "b84-usage-day-previous", folder)
             try await model.usage.choose(.month)
-            try await model.usage.showPrevious()
-            try await pair(controller, "b84-usage-month-previous", folder)
-            try await model.usage.showNext()
-            model.usage.showDetails()
-            try await pair(controller, "b84-usage-details", folder)
-            shell.close()
-            try await pair(controller, "b84-strip", folder)
         }
 
         /// B86: the Settings sidebar with the winged pixie, robot, Usage and Storage icons;
         /// General without Storage; the Storage page's ledger; Agents without the usage
-        /// settings; Usage's chart and its details; and the popover, which shares Usage's
-        /// content, unchanged.
+        /// settings; Usage; and the popover.
         private static func renderSettingsIcons(
             _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
         ) async throws {
@@ -3840,9 +3831,6 @@
             try await pairSettings(controller, .pixies, "b86-pixies", folder)
             try await model.usage.choose(.week)
             try await pairSettings(controller, .usage, "b86-usage", folder, height: tall)
-            model.usage.showDetails()
-            try await pairSettings(controller, .usage, "b86-usage-details", folder, height: tall)
-            model.usage.hideDetails()
             shell.show(.usage)
             try await pair(controller, "b86-usage-popover", folder)
             shell.close()
@@ -4332,7 +4320,7 @@
                 "connectors: \(model.connectors.connectors.count), devices: \(model.devices.devices.map(\.name))"
             )
             print(
-                "accounts: \(model.accounts.accounts.map(\.title)), period tokens: \(model.usage.totalText)"
+                "accounts: \(model.accounts.accounts.map(\.title)), period tokens: \(model.usage.period?.tokens.total ?? 0)"
             )
             let shell = Shell(model: model)
             let controller = AppController(shell: shell, service: sampleService())

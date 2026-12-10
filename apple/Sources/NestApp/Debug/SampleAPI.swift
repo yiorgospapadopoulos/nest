@@ -2702,8 +2702,59 @@
                 ("Pixies", 8, true), ("nest", 6, false), ("dotfiles", 5, false),
                 ("notes", 4, false), ("site", 3, false), ("scratch", 2, false),
             ]
-            let projects = shares.map { name, percent, pixies in
-                ["name": name, "tokens": total * percent / 100, "pixies": pixies] as [String: Any]
+            // The models in percent, shifted a little from bar to bar; the first takes the rest.
+            let models: [(String, String, String, Int)] = [
+                ("claude", "claude-sonnet-5-5", "Sonnet 5.5", 17),
+                ("claude", "claude-haiku-5-5", "Haiku 5.5", 4), ("codex", "gpt-5.5", "GPT-5.5", 14),
+                ("codex", "gpt-5.5-mini", "GPT-5.5 mini", 4),
+                ("gemini", "gemini-3-pro", "Gemini 3 Pro", 5),
+                ("opencode", "glm-4.6", "GLM 4.6", 2), ("local", "qwen3:8b", "Qwen3 8B", 1),
+            ]
+            func parts(_ count: Int, _ seed: Int) -> [[String: Any]] {
+                var left = count
+                let rest = models.enumerated().compactMap { index, model -> [String: Any]? in
+                    let tokens = count * model.3 * ((seed * 7 + index * 5) % 4) / 150
+                    left -= tokens
+                    return tokens == 0
+                        ? nil : ["provider": model.0, "model": model.1, "tokens": tokens]
+                }
+                let first: [String: Any] = [
+                    "provider": "claude", "model": "claude-opus-5-5", "tokens": left,
+                ]
+                return count == 0 ? [] : [first] + rest
+            }
+            let split = bars.enumerated().map { parts($1.1, $0) }
+            func used(_ provider: String, _ model: String? = nil) -> Int {
+                split.joined().reduce(0) { sum, part in
+                    let own =
+                        part["provider"] as? String == provider
+                        && (model == nil || part["model"] as? String == model)
+                    return own ? sum + (part["tokens"] as? Int ?? 0) : sum
+                }
+            }
+            let named = [("claude", "claude-opus-5-5", "Opus 5.5", 0)] + models
+            let engines = ["claude", "codex", "gemini", "opencode", "local"].compactMap {
+                provider -> [String: Any]? in
+                let own = named.filter { $0.0 == provider && used(provider, $0.1) > 0 }
+                guard !own.isEmpty else { return nil }
+                return [
+                    "provider": provider, "tokens": used(provider), "sessions": own.count * 3,
+                    "models": own.map {
+                        ["model": $0.1, "label": $0.2, "tokens": used(provider, $0.1)]
+                            as [String: Any]
+                    },
+                ]
+            }
+            let projects = shares.enumerated().map { index, share in
+                let tokens = total * share.1 / 100
+                let codex = tokens * (index * 13 % 40) / 100
+                return [
+                    "name": share.0, "tokens": tokens, "pixies": share.2,
+                    "engines": [
+                        ["provider": "claude", "tokens": tokens - codex],
+                        ["provider": "codex", "tokens": codex],
+                    ],
+                ] as [String: Any]
             }
             let end = calendar.date(byAdding: .day, value: days - 1, to: start)!
             func plain(_ date: Date) -> String {
@@ -2715,23 +2766,24 @@
                 "current": start <= now && now < next,
                 "sessions": total == 0 ? 0 : max(1, total / 200_000),
                 "tokens": totals(total), "subagents": totals(total * 11 / 100),
-                "bars": bars.map { start, tokens in
+                "chats": total * 81 / 100,
+                "pixies": total == 0
+                    ? []
+                    : [
+                        ["id": NSNull(), "name": "Reviewer", "tokens": total * 5 / 100],
+                        ["id": NSNull(), "name": "Tester", "tokens": total * 3 / 100],
+                    ] as [[String: Any]],
+                "bars": zip(bars, split).map { bar, parts in
                     [
-                        "start": iso(start), "tokens": tokens,
-                        "sessions": tokens == 0 ? 0 : max(1, tokens / 380_000),
+                        "start": iso(bar.0), "tokens": bar.1, "parts": parts,
+                        "sessions": bar.1 == 0 ? 0 : max(1, bar.1 / 380_000),
                     ] as [String: Any]
                 },
                 "projects": total == 0 ? [] : projects,
                 "probes": [
                     "count": unit == .day ? 8 : 96, "tokens": unit == .day ? 3_200 : 38_400,
                 ],
-                // A fifth of the tokens on Codex (B91).
-                "engines": total == 0
-                    ? []
-                    : [
-                        ["provider": "claude", "tokens": total - total / 5, "sessions": 5],
-                        ["provider": "codex", "tokens": total / 5, "sessions": 2],
-                    ] as [[String: Any]],
+                "engines": engines,
             ]
         }
 
