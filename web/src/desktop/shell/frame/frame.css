@@ -712,7 +712,7 @@
 }
 
 /* One row: the part that selects, then the worktree button that takes its right end on
-   hover or keyboard focus, in place of the note, the dot and the check. */
+   hover or keyboard focus, in place of the note and the dot. */
 .fr-bmrow,
 .fr-bmflat {
   display: flex;
@@ -884,10 +884,6 @@
 .fr-bmfrom {
   font-size: var(--fs-micro);
   color: var(--t3);
-}
-.fr-bmck {
-  display: inline-flex;
-  flex: none;
 }
 .fr-bmfold {
   display: flex;

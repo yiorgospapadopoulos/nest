@@ -245,6 +245,14 @@ describe("the branch map (B131)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  // The row's colour is all that shows the pick, in Find's list too.
+  it("tells a screen reader which row Find found is selected", async () => {
+    await opened({ selected: { branch: "feat/b", worktree_path: null } });
+    fireEvent.change(screen.getByLabelText("Find a branch"), { target: { value: "feat/" } });
+    expect(row("feat/b")).toHaveAttribute("aria-current", "true");
+    expect(row("feat/a")).not.toHaveAttribute("aria-current");
+  });
+
   it("offers a new worktree on every row, without selecting it", async () => {
     const { api, shell } = await opened();
     for (const name of ["main", "wip", "feat/a", "feat/b"]) {
