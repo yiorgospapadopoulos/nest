@@ -1,9 +1,13 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import type { Place } from "../api/types.ts";
 import { defined } from "../test/defined.ts";
-import { Markdown } from "./Markdown.tsx";
-import { CopyTextContext, OpenFileContext, ReadFileContext } from "./openFile.ts";
+import { Markdown, StreamingMarkdown } from "./Markdown.tsx";
+import { CopyTextContext, ReadFileContext } from "./openFile.ts";
+import { NamedLines } from "./PlaceLink.tsx";
+import { ChatLinksContext, PlaceBook, type ChatLinks } from "./places.ts";
 
 const show = (text: string) => render(<Markdown text={text} />).container.firstElementChild;
 
@@ -295,21 +299,6 @@ describe("Markdown safety", () => {
 
     expect(screen.queryAllByRole("link")).toEqual([]);
   });
-
-  it("opens no file from an address an agent wrote, and a broken one breaks nothing", () => {
-    const open = vi.fn();
-    const box = render(
-      <OpenFileContext value={open}>
-        <Markdown text="[a](nest-file:%E0%A4%A) [b](nest-file:%2Fetc%2Fpasswd) and `src/a.ts:3`" />
-      </OpenFileContext>,
-    ).container;
-
-    const links = [...box.querySelectorAll("a.md-file")];
-    expect(links.map((a) => a.textContent)).toEqual(["src/a.ts:3"]);
-    expect(box.textContent).toContain("a b and");
-    for (const a of links) (a as HTMLElement).click();
-    expect(open.mock.calls).toEqual([["src/a.ts", 3]]);
-  });
 });
 
 describe("Markdown math", () => {
@@ -388,49 +377,135 @@ describe("code blocks", () => {
   });
 });
 
-describe("files a message names", () => {
-  const text = "See [the plan](plans/plan.md), `web/src/App.tsx:42` and index.html:111.";
+describe("what a message names", () => {
+  const THERE: Record<string, Place> = {
+    "plans/plan.md": place("/w/plans/plan.md"),
+    "web/src/App.tsx": place("/w/web/src/App.tsx"),
+    "index.html": place("/w/index.html"),
+    "My Notes/to do.md": place("/w/My Notes/to do.md"),
+    "~/Pictures": place("/home/me/Pictures", "folder"),
+    "/etc/hosts": place("/etc/hosts", "copy"),
+  };
 
-  it("stay text with no way to open them, as on the iPhone", () => {
-    const box = show(text);
+  function place(path: string, opens: Place["opens"] = "viewer"): Place {
+    return { path, opens, folder: opens === "folder", reveal: opens !== "copy" };
+  }
+
+  function chat(node: ReactNode, here = true) {
+    const ask = vi.fn((paths: string[]) =>
+      Promise.resolve(
+        Object.fromEntries(Object.entries(THERE).filter(([path]) => paths.includes(path))),
+      ),
+    );
+    const open = vi.fn<ChatLinks["open"]>();
+    const menu = vi.fn<ChatLinks["menu"]>();
+    const links = { book: new PlaceBook(ask), open, menu, here };
+    const box = render(<ChatLinksContext value={links}>{node}</ChatLinksContext>).container;
+    return { ask, open, menu, box, names: () => linked(box) };
+  }
+  const linked = (box: Element) => [...box.querySelectorAll("a.md-file")].map((a) => a.textContent);
+
+  it("stays text where nothing can open it", () => {
+    const box = show("See [the plan](plans/plan.md) and `index.html:111`.");
     expect(box?.querySelector("a")).toBeNull();
-    expect(box?.textContent).toBe("See the plan, web/src/App.tsx:42 and index.html:111.");
+    expect(box?.textContent).toBe("See the plan and index.html:111.");
   });
 
-  it("open by their path where a chat provides that, with their text unchanged", () => {
-    const open = vi.fn();
-    const box = render(
-      <OpenFileContext value={open}>
-        <Markdown text={text} />
-      </OpenFileContext>,
-    ).container;
-    const links = [...box.querySelectorAll("a")];
-    expect(links.map((a) => a.textContent)).toEqual([
-      "the plan",
-      "web/src/App.tsx:42",
-      "index.html:111",
-    ]);
-    expect(box.textContent).toBe("See the plan, web/src/App.tsx:42 and index.html:111.");
-    expect(links.some((a) => a.hasAttribute("href"))).toBe(false);
-    for (const a of links) a.click();
-    expect(open.mock.calls).toEqual([
-      ["plans/plan.md", null],
-      ["web/src/App.tsx", 42],
-      ["index.html", 111],
+  it("links what is there, in text, code and links, asked in one request", async () => {
+    const text =
+      "See [the plan](plans/plan.md), `web/src/App.tsx:42`, My Notes/to do.md, ~/Pictures and " +
+      "/etc/hosts. Not gone/away.md, `no/such.ts` or and/or.";
+    const { ask, open, box, names } = chat(<Markdown text={text} />);
+    await waitFor(() => {
+      expect(names()).toEqual([
+        "the plan",
+        "web/src/App.tsx:42",
+        "My Notes/to do.md",
+        "~/Pictures",
+        "/etc/hosts",
+      ]);
+    });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(box.textContent).toBe(
+      "See the plan, web/src/App.tsx:42, My Notes/to do.md, ~/Pictures and " +
+        "/etc/hosts. Not gone/away.md, no/such.ts or and/or.",
+    );
+    for (const a of box.querySelectorAll<HTMLElement>("a.md-file")) a.click();
+    expect(open.mock.calls.map(([found, line]) => [found.path, line])).toEqual([
+      ["/w/plans/plan.md", null],
+      ["/w/web/src/App.tsx", 42],
+      ["/w/My Notes/to do.md", null],
+      ["/home/me/Pictures", null],
+      ["/etc/hosts", null],
     ]);
   });
 
-  it("never turn a web or file link into a file, and leave fenced code alone", () => {
-    const open = vi.fn();
-    const box = render(
-      <OpenFileContext value={open}>
-        <Markdown
-          text={"[web](https://a.b/c.md) [no](file:///etc/passwd)\n\n```\nweb/src/App.tsx\n```"}
-        />
-      </OpenFileContext>,
-    ).container;
-    expect(box.querySelectorAll("a.md-file")).toHaveLength(0);
-    expect(box.querySelector("a")?.getAttribute("href")).toBe("https://a.b/c.md");
-    expect(box.textContent).toContain("no");
+  it("asks nothing while the text streams", async () => {
+    const { ask, names } = chat(<StreamingMarkdown text="Now index.html and web/src/App.tsx" />);
+    await act(() => Promise.resolve());
+    expect(names()).toEqual([]);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("opens nothing from an address an agent made up", async () => {
+    const text = "[a](nest-file:%E0%A4%A) [b](nest-file:%2Fetc%2Fhosts) and `index.html`";
+    const { box, names } = chat(<Markdown text={text} />);
+    await waitFor(() => {
+      expect(names()).toEqual(["index.html"]);
+    });
+    expect(box.textContent).toBe("a b and index.html");
+  });
+
+  it("links a line of code or output only when it is a path or an address and no more", async () => {
+    const output = "web/src/App.tsx\nread web/src/App.tsx\nindex.html\nhttp://localhost:5173/";
+    const { box, names } = chat(
+      <>
+        <Markdown text={`\`\`\`\n${output}\n\`\`\``} />
+        <pre id="output">
+          <NamedLines text={output} />
+        </pre>
+      </>,
+    );
+    await waitFor(() => {
+      expect(names()).toEqual(["web/src/App.tsx", "web/src/App.tsx"]);
+    });
+    expect([...box.querySelectorAll("a.md-web")].map((a) => a.getAttribute("href"))).toEqual([
+      "http://localhost:5173/",
+      "http://localhost:5173/",
+    ]);
+    expect(box.querySelector("#output")?.textContent).toBe(output);
+  });
+
+  it("links a dev server without its scheme only on the daemon's own computer", () => {
+    const text = "Open localhost:5173 or `localhost:5173/app`.";
+    const addresses = (box: Element) =>
+      [...box.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(addresses(chat(<Markdown text={text} />).box)).toEqual([
+      "http://localhost:5173",
+      "http://localhost:5173/app",
+    ]);
+    expect(addresses(chat(<Markdown text={text} />, false).box)).toEqual([]);
+  });
+
+  it("offers the menu on a right click and on a long press, which does not also open", async () => {
+    const { open, menu, box, names } = chat(<Markdown text="`index.html`" />);
+    await waitFor(() => {
+      expect(names()).toHaveLength(1);
+    });
+    const link = defined(box.querySelector("a"));
+    fireEvent.contextMenu(link, { clientX: 5, clientY: 6 });
+    expect(menu).toHaveBeenLastCalledWith(THERE["index.html"], { x: 5, y: 6 });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(link, { pointerType: "touch", clientX: 1, clientY: 2 });
+      vi.advanceTimersByTime(600);
+      fireEvent.pointerUp(link);
+      fireEvent.click(link);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(menu).toHaveBeenCalledTimes(2);
+    expect(open).not.toHaveBeenCalled();
   });
 });
