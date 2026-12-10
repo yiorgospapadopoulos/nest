@@ -91,17 +91,22 @@ class Database:
 
     async def fetch_all(self, sql: str, params: Params = ()) -> list[sqlite3.Row]:
         if _is_query(sql):
-            async with self._reader.execute(sql, params) as cursor:
-                return list(await cursor.fetchall())
+            return await self._read(sql, params)
         async with self.transaction() as tx:
             return await tx.fetch_all(sql, params)
 
     async def fetch_one(self, sql: str, params: Params = ()) -> sqlite3.Row | None:
         if _is_query(sql):
-            async with self._reader.execute(sql, params) as cursor:
-                return await cursor.fetchone()
+            return next(iter(await self._read(sql, params)), None)
         async with self.transaction() as tx:
             return await tx.fetch_one(sql, params)
+
+    async def _read(self, sql: str, params: Params) -> list[sqlite3.Row]:
+        """Run a SELECT on the read connection from start to end in one step. Statements open
+        at the same time on one connection share the oldest one's snapshot, so a read would
+        miss writes committed just before it.
+        """
+        return list(await self._reader.execute_fetchall(sql, params))
 
     async def optimize(self) -> None:
         """Let SQLite refresh the statistics its query planner uses, where they are stale."""
