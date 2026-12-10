@@ -117,13 +117,6 @@ export interface InstallProgress {
 }
 
 /** The daemon's settings sections and accounts the Settings pages show, once asked for. */
-/** A chat's newest screenshot from `computer.frame` (B150); its PNG is fetched by `seq`. */
-export interface ComputerFrame {
-  target: string;
-  label: string;
-  seq: number;
-}
-
 export interface SettingsState {
   usage: UsageSettings | null;
   stuck: StuckSettings | null;
@@ -266,10 +259,6 @@ export interface State {
   unseenArtifacts: Record<string, number>;
   // The dev server of each chat opened (B108), by session id; kept current by folder.
   runs: Record<string, RunStatus>;
-  // The output of the runs whose sheet is open, by folder, raw; live from `run.output`.
-  runOutput: Record<string, string>;
-  // The latest screenshot of what each chat uses (B150), by session id; live only.
-  computerFrames: Record<string, ComputerFrame>;
   // The chats using an app now (B150), from every chat's `computer.state`; live only.
   computerUsing: Record<string, true>;
   // Local models, their failures in chats and what this device dismissed (B106, B116).
@@ -320,8 +309,6 @@ export const initialState: State = {
   artifactsGone: {},
   unseenArtifacts: {},
   runs: {},
-  runOutput: {},
-  computerFrames: {},
   computerUsing: {},
   local: NO_LOCAL,
   toast: null,
@@ -407,7 +394,6 @@ export type Action =
   | { type: "unseenArtifacts"; unseen: Record<string, number> }
   | { type: "run"; id: string; status: RunStatus }
   // The output of a folder's run as the sheet opened (or it started again), or closed (null).
-  | { type: "runOutput"; folder: string; text: string | null }
   | { type: "local"; change: Partial<LocalState> }
   // A local chat's server did not answer or its model did not load; null once it ran.
   | { type: "localFailure"; id: string; failure: LocalFailure | null }

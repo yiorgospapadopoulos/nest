@@ -66,6 +66,7 @@ import type {
   SetAutopilot,
   SessionDiff,
   SideChatBringBackBody,
+  SideChatView,
   UpdateHabitBody,
   UpdatePixieBody,
   UpdateSessionBody,
@@ -478,7 +479,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         const first = paged && events.length >= PAGE ? events[events.length - PAGE]?.id : null;
         const older = first ?? null;
         if (onScreen.has(id)) dispatch({ type: "transcriptLoaded", id, events, older });
-        if (stale && !WORKING.has(found.state)) streams.clear(id);
+        if (stale && !WORKING.has(found.state)) streams.clearReply(id);
       },
     );
   }
@@ -529,13 +530,24 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     if (status !== null) dispatch({ type: "run", id, status });
   }
 
+  /** The daemon's side chat: its facts to the state, its streaming text to the streams. */
+  function sideChatRead(view: SideChatView): void {
+    streams.setSideChat(view);
+    dispatch({ type: "sideChat", view });
+  }
+
+  function sideChatClosed(id: string): void {
+    streams.closeSideChat(id);
+    dispatch({ type: "sideChatClosed", id });
+  }
+
   /** A chat's side chat (B177.8.5): one the daemon no longer has, after a restart or from
    * another screen, is dropped with its dot; a failed read changes nothing. */
   async function loadSideChat(id: string): Promise<void> {
     const found = await quietly(async () => ({ view: await api.sideChat(id) }));
     if (found === null) return;
-    if (found.view === null) dispatch({ type: "sideChatClosed", id });
-    else dispatch({ type: "sideChat", view: found.view });
+    if (found.view === null) sideChatClosed(id);
+    else sideChatRead(found.view);
   }
 
   async function load(): Promise<void> {
@@ -864,8 +876,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       if (event.id !== null) {
         for (const arrived of arriving) arrived.push(event);
       }
-      streams.apply(event);
-      if (!STREAM_EVENTS.has(event.type)) dispatch({ type: "event", event });
+      const stateNeeds = streams.apply(event);
+      if (stateNeeds || !STREAM_EVENTS.has(event.type)) dispatch({ type: "event", event });
       local.receiveLocal(event);
       accounts.accountEvent(event);
       updates.updatesEvent(event);
@@ -977,12 +989,12 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     async openRunOutput(id: string, folder: string): Promise<void> {
       outputs.add(folder);
       const output = await attempt(() => api.runOutput(id));
-      if (outputs.has(folder)) dispatch({ type: "runOutput", folder, text: output?.text ?? "" });
+      if (outputs.has(folder)) streams.openRunOutput(folder, output?.text ?? "");
     },
 
     closeRunOutput(folder: string): void {
       outputs.delete(folder);
-      dispatch({ type: "runOutput", folder, text: null });
+      streams.closeRunOutput(folder);
     },
 
     async resolve(approval: Approval, body: ResolveBody, done: string): Promise<boolean> {
@@ -1870,7 +1882,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     /** The side chat is open on this screen: its answers are read, and its dot goes. */
     async readSideChat(id: string): Promise<void> {
       const view = await quietly(() => api.readSideChat(id));
-      if (view !== null) dispatch({ type: "sideChat", view });
+      if (view !== null) sideChatRead(view);
     },
 
     /** Opens or closes the chat's side chat on this screen (B177.8.5). */
@@ -1882,14 +1894,14 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     async sendSideChat(id: string, text: string): Promise<boolean> {
       const view = await attempt(() => api.sendSideChat(id, text));
       if (view === null) return false;
-      dispatch({ type: "sideChat", view });
+      sideChatRead(view);
       return true;
     },
 
     /** Stops the running side-chat turn, keeping what already answered. */
     async stopSideChat(id: string): Promise<void> {
       const view = await attempt(() => api.stopSideChat(id));
-      if (view !== null) dispatch({ type: "sideChat", view });
+      if (view !== null) sideChatRead(view);
     },
 
     /** Brings a side-chat answer into the main chat as a user message. */
@@ -1897,7 +1909,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       const sent = await attempt(() => api.bringSideChatBack(id, body));
       if (sent === null) return false;
       toast("Brought to chat", "ok");
-      if (body.close === true) dispatch({ type: "sideChatClosed", id });
+      if (body.close === true) sideChatClosed(id);
       return true;
     },
 
@@ -1907,7 +1919,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         await api.closeSideChat(id);
         return true;
       });
-      if (closed) dispatch({ type: "sideChatClosed", id });
+      if (closed) sideChatClosed(id);
     },
 
     /** Shows the change at once and puts `previous` back if the Mac refuses it. */

@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { SIDE_CHAT_DELTA, SIDE_CHAT_UPDATED } from "../api/events.ts";
+import type { JsonObject, SideChatView } from "../api/types.ts";
 import { event } from "../test/fixtures.ts";
 import { fakeApi } from "../test/fakeApi.ts";
 import { memoryStorage } from "../test/render.tsx";
 import { createActions } from "./actions.ts";
+import { reduce } from "./reducer.ts";
+import { initialState } from "./state.ts";
 import { Streams } from "./streams.ts";
 
 const delta = (type: string, text: string, parent: string | null = null, session = "s1") =>
@@ -166,5 +170,108 @@ describe("drawing streamed tokens (B177.8.2)", () => {
     expect(told).toHaveBeenLastCalledWith(["s2"]);
     // Its text stops coming, so it goes; that it thinks still holds, with its timer.
     expect(streams.of("s1")).toMatchObject({ live: "", thinkingSince: "2026-01-01T12:00:05Z" });
+  });
+});
+
+const SIDE_VIEW: SideChatView = {
+  session_id: "s1",
+  state: "running",
+  messages: [],
+  streaming_text: "",
+  error: null,
+  unread: false,
+};
+
+const side = (text: string) =>
+  event({ id: null, type: SIDE_CHAT_DELTA, session_id: "s1", payload: { text } });
+
+const sideUpdated = (change: Partial<SideChatView>) =>
+  event({
+    id: null,
+    type: SIDE_CHAT_UPDATED,
+    session_id: "s1",
+    payload: { side_chat: { ...SIDE_VIEW, ...change } as unknown as JsonObject },
+  });
+
+describe("a side chat's answer (B177.8.15)", () => {
+  it("draws once a frame, outside the state, and ends with the daemon's own text", () => {
+    const frames: (() => void)[] = [];
+    const streams = new Streams((draw) => frames.push(draw));
+    const heard = vi.fn();
+    const chat = vi.fn();
+    streams.subscribeSideChat("s1", heard);
+    streams.subscribe("s1", chat);
+    streams.setSideChat({ ...SIDE_VIEW, streaming_text: "So far" });
+    heard.mockClear();
+    for (const text of [", ", "a", "b"]) expect(streams.apply(side(text))).toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+    for (const draw of frames.splice(0)) draw();
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(chat).not.toHaveBeenCalled();
+    expect(streams.sideChatText("s1")).toBe("So far, ab");
+
+    // Done while a token still waits for its frame: the text goes at once, and stays gone.
+    streams.apply(side("c"));
+    streams.apply(sideUpdated({ state: "idle" }));
+    expect(streams.sideChatText("s1")).toBe("");
+    expect(heard).toHaveBeenCalledTimes(2);
+    for (const draw of frames.splice(0)) draw();
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the state only that an answer began, and takes the whole text on a reconnect", async () => {
+    const api = fakeApi();
+    const dispatch = vi.fn();
+    const actions = createActions(api, dispatch, () => memoryStorage());
+    actions.receive(side("Hel"));
+    actions.receive(side("lo"));
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    const begun = reduce(initialState, { type: "event", event: side("Hel") });
+    expect(begun.sideChats.s1?.state).toBe("running");
+
+    // Read again after a gap that lost some of it.
+    api.sideChat.mockResolvedValue({ ...SIDE_VIEW, streaming_text: "Hello there" });
+    await actions.loadSideChat("s1");
+    actions.receive(side("!"));
+    expect(actions.streams.sideChatText("s1")).toBe("Hello there!");
+
+    api.sideChat.mockResolvedValue(null);
+    await actions.loadSideChat("s1");
+    expect(actions.streams.sideChatText("s1")).toBe("");
+  });
+});
+
+describe("a run's output (B177.8.15)", () => {
+  const output = (payload: JsonObject) =>
+    event({ id: null, type: "run.output", session_id: null, payload });
+
+  it("grows only for an open folder, once a frame, and never through the state", () => {
+    const frames: (() => void)[] = [];
+    const streams = new Streams((draw) => frames.push(draw));
+    const heard = vi.fn();
+    streams.subscribeRunOutput("/w/s1", heard);
+    streams.openRunOutput("/w/s1", "$ npm run dev\n");
+    heard.mockClear();
+    streams.apply(output({ folder: "/w/s1", text: "ready in " }));
+    streams.apply(output({ folder: "/w/s1", text: "412 ms\n" }));
+    streams.apply(output({ folder: "/w/other", text: "elsewhere" }));
+    streams.apply(output({ text: "no folder" }));
+    streams.apply(output({ folder: "/w/s1" }));
+    expect(heard).not.toHaveBeenCalled();
+    for (const draw of frames.splice(0)) draw();
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(streams.runOutput("/w/s1")).toBe("$ npm run dev\nready in 412 ms\n");
+    expect(streams.runOutput("/w/other")).toBe("");
+
+    streams.closeRunOutput("/w/s1");
+    streams.apply(output({ folder: "/w/s1", text: "later" }));
+    expect(streams.runOutput("/w/s1")).toBe("");
+
+    const dispatch = vi.fn();
+    createActions(fakeApi(), dispatch, () => memoryStorage()).receive(
+      output({ folder: "/w/s1", text: "more" }),
+    );
+    expect(dispatch).not.toHaveBeenCalled();
   });
 });
