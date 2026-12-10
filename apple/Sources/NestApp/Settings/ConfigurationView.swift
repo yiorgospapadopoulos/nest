@@ -868,6 +868,12 @@ enum LocalOpen {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
+    /// Finder's window on a folder a message names. It never opens the folder as an app.
+    @MainActor
+    static func finder(at folder: String) -> Bool {
+        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder)
+    }
+
     @MainActor
     static func folder(_ path: String) {
         NSWorkspace.shared.open(URL(fileURLWithPath: path, isDirectory: true))
