@@ -66,7 +66,6 @@ enum StuckFixture {
 
     @Test func theNudgeQuotesTheDetailsInTheSentence() {
         let flag = StuckFixture.flag
-        #expect(flag.help == "Repeating a call: Called Bash 5 times in a row with the same input")
         #expect(
             flag.nudge
                 == "You seem stuck: called Bash 5 times in a row with the same input. Step back and try a different approach."

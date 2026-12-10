@@ -214,7 +214,7 @@ enum PaneColors {
 
 /// On the left the grip, the chat's name, its status dot, where it works and who started
 /// it; on the right, at the trailing edge whatever the pane's width, the pull request chip,
-/// Stuck, the Run control (B108), maximize and close (B60). Drag it to swap panes.
+/// the Run control (B108), maximize and close (B60). Drag it to swap panes.
 private struct PaneHeader: View {
     let chat: String
     @Environment(Shell.self) private var shell
@@ -284,9 +284,6 @@ private struct PaneHeader: View {
             }
             if let pr = session?.pr, fit.showsPullRequest {
                 PRChip(session: chat, pr: pr)
-            }
-            if let stuck = session?.stuck {
-                StuckBadge(flag: stuck)
             }
             if session != nil {
                 if shell.offersSideChat(chat) {

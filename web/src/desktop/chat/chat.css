@@ -259,12 +259,6 @@ html.desk.pane .dc-md .md pre code {
 .dc-hchip.open {
   background: var(--sel);
 }
-.dc-stuck {
-  flex: none;
-  font-size: var(--dc-meta);
-  font-weight: 500;
-  color: var(--wait);
-}
 .dc-pbtn {
   color: var(--t3);
 }

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client.ts";
 import type { JsonValue, RepoConfig, Session } from "../../api/types.ts";
 import { defined } from "../../test/defined.ts";
+import { localModel } from "../../test/accounts.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
 import { applied, approval, claudeChat, pixie, repo, session } from "../../test/fixtures.ts";
 import { renderApp } from "../../test/render.tsx";
@@ -40,6 +41,20 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 describe("Projects", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("names a chat's local model before any chat is opened", async () => {
+    const api = withChats([session({ id: "l", title: "Count the orders", model: "local:m1" })]);
+    api.localModels.mockResolvedValue({
+      servers: [],
+      models: [localModel({ id: "m1", name: "Qwen3 Coder 30B" })],
+      engine: "claude",
+      local_only: false,
+    });
+    const { user } = await renderApp({ api });
+    await user.click(screen.getByRole("tab", { name: "Chats" }));
+
+    expect(await screen.findByTitle("Qwen3 Coder 30B")).toHaveTextContent("Qwen3..");
   });
 
   it("lists every chat by its latest message, whatever it needs (B102 item 9)", async () => {
@@ -106,18 +121,6 @@ describe("Projects", () => {
     const time = (name: RegExp) => row(name).querySelector(".rtime")?.textContent;
     expect(time(/^Fresh,/)).toBe("4m");
     expect(time(/^Older,/)).toBe("1h 5m");
-  });
-
-  it("marks a stuck chat with a quiet word, not a tag (item 17)", async () => {
-    await openProjects([
-      session({
-        stuck: { reason: "silent", since: "2026-10-06T09:00:00Z", details: "No new output." },
-      }),
-    ]);
-
-    const stuck = within(row(/Validate contact form, Idle, stuck/)).getByText("Stuck");
-    expect(stuck).toHaveClass("rstuck");
-    expect(stuck).toHaveAttribute("title", "No new output.");
   });
 
   it("names the project, its branch and New chat in a flat header (item 19)", async () => {

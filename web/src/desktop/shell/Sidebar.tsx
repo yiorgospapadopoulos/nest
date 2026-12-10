@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import type { Session } from "../../api/types.ts";
 import { useActions, useStore } from "../../store/context.ts";
-import { useArchivedChats } from "../../store/useLookups.ts";
+import { useArchivedChats, useModelNames } from "../../store/useLookups.ts";
 import { chatList, type ChatEntry } from "../../store/selectors.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { useKeysText } from "../layout/useShortcuts.ts";
@@ -88,6 +88,7 @@ function DeleteChat({ session, onDone }: { session: Session; onDone: () => void 
 
 function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; menus: Menus }) {
   const { state } = useStore();
+  useModelNames();
   const shell = useShell();
   const project = shell.repo.name;
   const [archived, setArchived] = useState(() => archivedOpen.has(project));
@@ -114,6 +115,7 @@ function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; men
         {!inArchive && (
           <ChatTree
             session={entry.session}
+            map={map}
             onOpenAgent={(chat, call) => {
               shell.openPane(agentPane(chat, call));
             }}

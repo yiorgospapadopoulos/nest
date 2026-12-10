@@ -463,6 +463,23 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     if (list !== null) dispatch({ type: "modelList", provider: CLAUDE, list });
   }
 
+  // Several screens ask for the choices as they open: those asking at once share one load.
+  let choicesLoading: Promise<void> | null = null;
+
+  async function readChoices(): Promise<void> {
+    const [found, list, defaults] = await Promise.all([
+      quietly(() => api.providers(false)),
+      quietly(() => api.models()),
+      quietly(() => api.agentDefaults()),
+      // The model menus' Local section (B116).
+      local.loadLocalModels(),
+    ]);
+    if (found !== null) dispatch({ type: "providers", providers: found.providers });
+    if (list !== null) dispatch({ type: "modelList", provider: CLAUDE, list });
+    if (defaults !== null) dispatch({ type: "agentDefaults", defaults });
+    if (found !== null) await loadOtherModels(found.providers);
+  }
+
   /** The engines and their models; `refresh` asks the engines for their login now. */
   async function loadProviders(refresh = false): Promise<void> {
     const found = await quietly(() => api.providers(refresh));
@@ -2009,18 +2026,11 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
      * for the model menus and the Agents page. Quiet: without them the menus keep working
      * with fewer choices, and a part the Mac cannot give keeps what it had.
      */
-    async loadChoices(): Promise<void> {
-      const [found, list, defaults] = await Promise.all([
-        quietly(() => api.providers(false)),
-        quietly(() => api.models()),
-        quietly(() => api.agentDefaults()),
-        // The model menus' Local section (B116).
-        local.loadLocalModels(),
-      ]);
-      if (found !== null) dispatch({ type: "providers", providers: found.providers });
-      if (list !== null) dispatch({ type: "modelList", provider: CLAUDE, list });
-      if (defaults !== null) dispatch({ type: "agentDefaults", defaults });
-      if (found !== null) await loadOtherModels(found.providers);
+    loadChoices(): Promise<void> {
+      choicesLoading ??= readChoices().finally(() => {
+        choicesLoading = null;
+      });
+      return choicesLoading;
     },
 
     loadProviders,

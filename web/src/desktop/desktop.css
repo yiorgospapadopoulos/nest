@@ -380,8 +380,10 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+  height: 14px;
   margin-top: 1px;
   font-size: 11px;
+  white-space: nowrap;
   color: var(--t2);
 }
 .dk-br {

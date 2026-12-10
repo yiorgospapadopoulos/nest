@@ -126,9 +126,8 @@
   height: 44px;
   white-space: nowrap;
 }
-.ucm {
-  font-family: var(--mono);
-  color: var(--t3);
+.uce .fr-mark {
+  color: var(--t1);
 }
 .ucbar {
   position: relative;
@@ -932,8 +931,10 @@ a.b {
   color: var(--t2);
   white-space: nowrap;
 }
-.rsub:empty {
-  display: none;
+/* The title and the time since the latest message, over the line of marks. */
+.rhead {
+  display: flex;
+  gap: 8px;
 }
 .rsub .ic {
   width: 12px;
@@ -945,14 +946,10 @@ a.b {
   color: var(--signal-in-use);
 }
 /* "main · Started by Tester": a dot before a mark that follows another. */
-.rsub > .rby:not(:first-child)::before,
-.rsub > .rstuck:not(:first-child)::before {
+.rsub > .rby:not(:first-child)::before {
   content: "\00b7";
   margin-right: 4px;
   color: var(--t3);
-}
-.rstuck {
-  color: var(--wait);
 }
 .rtime {
   flex: none;
@@ -1016,19 +1013,26 @@ a.b {
 .ewt[aria-expanded="true"] .ic {
   transform: rotate(90deg);
 }
+/* Before what the chat runs on: a mark, or a local model's shortened name. */
+.lrow {
+  --runw: 12px;
+}
+.lrow:has(.runson.local) {
+  --runw: 52px;
+}
+.lrow .runson.local {
+  width: 52px;
+}
 .lrow > .ewt {
-  right: 0;
+  right: calc(var(--runw) + 6px);
   bottom: 0;
   width: 60px;
   height: 44px;
-  padding: 24px 16px 6px 0;
+  padding: 23px 16px 7px 0;
 }
-.lrow:has(> .ewt) .rsub {
-  padding-right: 32px;
-  overflow: hidden;
-}
-.lrow:has(> .ewt) .plm {
-  min-width: 0;
+.lrow:has(> .ewt) .runson {
+  padding-left: 36px;
+  box-sizing: content-box;
 }
 .ewl {
   display: grid;
@@ -2992,6 +2996,37 @@ div.pxr:active {
 }
 .ctfold[aria-expanded="true"] .cv {
   transform: none;
+}
+/* A started chat's row, two lines as in the list: its branch meets its title's dot. */
+.ctree li li.ctchat {
+  --ct-mid: 15px;
+}
+.ctchat > .ctr > .ctb {
+  align-items: flex-start;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+/* As far in as a working one, whose Stop takes 44px. */
+.ctchat > .ctr > .ctb:last-child {
+  padding-right: 52px;
+}
+.ctchat > .ctr .ctic {
+  height: 22px;
+}
+.ctchat > .ctr .rbody {
+  line-height: 22px;
+}
+.ctchat > .ctr .rhead {
+  align-items: center;
+  gap: 7px;
+}
+.ctchat > .ctr .rhead > .ff {
+  flex: none;
+  margin-left: auto;
+  margin-right: 4px;
+}
+.ctchat > .ctr .rsub {
+  line-height: 16px;
 }
 .ctr {
   display: flex;

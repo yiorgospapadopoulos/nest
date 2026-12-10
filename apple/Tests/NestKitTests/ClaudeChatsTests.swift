@@ -53,8 +53,8 @@ import Testing
         // Even if a daemon said so, Claude Code cannot have a Codex chat open.
         codex.openInClaudeCode = true
         #expect(codex.engineName == "Codex")
-        #expect(codex.rowLabel == "Codex")
-        #expect(Fixture.claudeChats[0].rowLabel == nil)
+        #expect(RowEngine(codex).label == "Codex")
+        #expect(RowEngine(Fixture.claudeChats[0]).label == "Claude Code")
         #expect(!codex.isOpenInClaudeCode)
         #expect(codex.help == "Started in Codex")
         #expect(codex.readOnlyNote == "Started in Codex. Read-only until you continue it here.")

@@ -45,88 +45,38 @@ struct ChatRow: View {
 
     private var row: some View {
         let rowState = shell.rowState(of: session.id)
-        let isOpen = rowState != .closed
         let tone = shell.tone(of: session)
-        let startedBy = PixieLabels.startedBy(session, pixies: shell.pixies.pixies)
-        let place = ChatPlace.of(session, repo: shell.repo)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             StatusMark(tone: tone)
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(session.shownTitle)
-                        .font(.ui(TypeSize.ui))
-                        .foregroundStyle(
-                            finished && rowState != .focused ? Palette.t2 : rowState.titleColor
+                ChatRowTitle(
+                    session: session,
+                    color: finished && rowState != .focused ? Palette.t2 : rowState.titleColor
+                )
+                // Room for the "...", which sits on the title's line.
+                .padding(.trailing, showsMenu ? 20 : 0)
+                ChatLine(session: session) {
+                    if !session.earlier.isEmpty {
+                        EarlierCount(
+                            title: session.title, count: session.earlier.count,
+                            open: earlierOpen, toggle: toggleEarlier
                         )
-                        .lineLimit(1)
-                    // Computer use (B150): the chat is using an app right now.
-                    if !shell.model.computer.targets(of: session.id).isEmpty {
-                        Image(systemName: Icon.pointer)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Palette.inUse)
-                            .help("Using an app")
-                            .accessibilityLabel("Using an app")
+                        .padding(.trailing, 4)
                     }
-                }
-                if place != nil || session.issue != nil || session.pinned || session.stuck != nil
-                    || startedBy != nil
-                {
-                    HStack(spacing: 4) {
-                        if let place {
-                            PlaceMark(place: place, project: session.repo)
-                        }
-                        if let issue = ChatPlace.issueMark(of: session) {
-                            if place != nil {
-                                Text("\u{00B7}")
-                            }
-                            Text(issue).monospacedDigit()
-                        }
-                        if session.pinned {
-                            Image(systemName: Icon.pin).font(.system(size: 8))
-                        }
-                        if let stuck = session.stuck {
-                            if place != nil || session.pinned {
-                                Text("·")
-                            }
-                            StuckBadge(flag: stuck)
-                        }
-                        if let startedBy {
-                            StartedByMark(label: startedBy)
-                        }
-                    }
-                    .font(.ui(TypeSize.meta))
-                    .foregroundStyle(Palette.t3)
-                    .lineLimit(1)
-                    // Room for the count of earlier worktrees at the line's end, which
-                    // stays put whether or not the "..." shows.
-                    .padding(.trailing, session.earlier.isEmpty ? 0 : (showsMenu ? 26 : 46))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // Room for the "..." button, so the lines end before it rather than under it.
-            .padding(.trailing, showsMenu ? 20 : 0)
         }
         .padding(.horizontal, SidebarRowMetrics.inset)
         .padding(.vertical, 5)
         .frame(minHeight: SidebarRowMetrics.height)
         .sidebarRow(rowState, hovering: hovering)
         .rowGlow(tone == .running, radius: 0)
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: .topTrailing) {
             if showsMenu {
                 RowActionsMenu(title: session.title) { ChatActions(session: session) }
                     .focused($focus, equals: .control)
-                    .padding(.trailing, 3)
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if !session.earlier.isEmpty {
-                EarlierCount(
-                    title: session.title, count: session.earlier.count, open: earlierOpen,
-                    toggle: toggleEarlier
-                )
-                // Always clear of the "...": it must not move under the pointer on hover.
-                .padding(.trailing, SidebarRowMetrics.inset + 20)
-                .padding(.bottom, 5)
+                    .padding(SidebarRowMetrics.menuInsets)
             }
         }
         .contentShape(Rectangle())
@@ -144,9 +94,7 @@ struct ChatRow: View {
         .chatContextMenu(session)
         .opacity(shell.dragging == .chat(session.id) ? 0.45 : 1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "\(session.title), \(shell.statusLabel(of: session))\(place.map { ", \($0.accessibilityLabel)" } ?? "")\(session.earlierAccessibility.map { ", \($0)" } ?? "")\(ChatPlace.issueAccessibility(of: session).map { ", \($0)" } ?? "")\(session.stuck == nil ? "" : ", stuck")\(startedBy.map { ", \($0.text)" } ?? "")\(isOpen ? ", open" : "")\(session.pinned ? ", pinned" : "")"
-        )
+        .accessibilityLabel(shell.rowAccessibility(of: session))
         .accessibilityAddTraits(rowState == .focused ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { shell.openChat(session.id) }
         .accessibilityActions {

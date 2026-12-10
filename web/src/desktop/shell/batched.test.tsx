@@ -66,6 +66,7 @@ function setup(sessions = { ...archive("todo-ui"), ...archive("map-viewer") }) {
   const actions = {
     onEvent: () => () => undefined,
     loadArchived: vi.fn(),
+    loadChoices: vi.fn(),
     loadGoals: vi.fn(),
     refreshRepo: vi.fn().mockResolvedValue(undefined),
   } as unknown as Actions;

@@ -486,3 +486,54 @@ html.desk :is(.op-sum, .op-panel button, .op-models button):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
   outline-offset: -2px;
 }
+
+/* The engines' marks (EngineMark). A maker's own colours, which are not Nest's to change:
+   near black on light, near white on dark. */
+.fr-mark {
+  --mk-ink: #1f1f1f;
+  --mk-shade: #d2d2d2;
+  --mk-cursor: #26251e;
+  --mk-github: #000;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+:root[data-theme="dark"] .fr-mark {
+  --mk-ink: #eee;
+  --mk-shade: #4b4b4b;
+  --mk-cursor: #edecec;
+  --mk-github: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fr-mark {
+    --mk-ink: #eee;
+    --mk-shade: #4b4b4b;
+    --mk-cursor: #edecec;
+    --mk-github: #fff;
+  }
+}
+.fr-mark .ic {
+  width: 100%;
+  height: 100%;
+}
+.mk-ink {
+  fill: var(--mk-ink);
+}
+.mk-shade {
+  fill: var(--mk-shade);
+}
+.mk-cursor {
+  fill: var(--mk-cursor);
+}
+.mk-github {
+  fill: var(--mk-github);
+}
+/* What a chat runs on, at the right end of its row's second line (EngineBadge). */
+.runson {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  margin-left: auto;
+  color: var(--t2);
+}

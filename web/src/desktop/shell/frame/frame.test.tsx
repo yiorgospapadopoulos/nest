@@ -90,6 +90,7 @@ function setup(
   const listeners = new Set<(event: NestEvent) => void>();
   const refreshRepo = vi.fn().mockResolvedValue(undefined);
   const actions = {
+    loadChoices: vi.fn(),
     loadAccounts: vi.fn(),
     loadGoals: vi.fn(),
     onEvent: (listener: (event: NestEvent) => void) => {
@@ -734,12 +735,12 @@ describe("the chats a chat started (B177.8.1)", () => {
     expect(screen.queryByRole("button", { name: /^Header colours, Running/ })).toBeNull();
     const group = screen.getByRole("button", { name: "Chats, 1 working, 2 done, 1 failed" });
     expect(group).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("button", { name: "Chat Header tests, failed" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Chat Header tests, failed/ })).toBeNull();
 
     fireEvent.click(group);
     expect(screen.getByRole("button", { name: "Chats" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("button", { name: "Stop Header colours" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Chat Header tests, failed" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Chat Header tests, failed/ }));
     expect(shell.openChat).toHaveBeenCalledWith("c4");
   });
 
@@ -770,13 +771,42 @@ describe("the chats a chat started (B177.8.1)", () => {
     expect(shell.openPane).toHaveBeenCalledWith(agentPane("c1", "t9"));
   });
 
+  it("gives a started chat of another project that project's branch and colour", async () => {
+    const { api, emit, refreshRepo } = setup({
+      state: {
+        repos: [repo("todo-ui"), { ...repo("map-viewer"), current_branch: "tiles" }],
+        sessions: {
+          s1: session({ id: "s1", title: "Fix the header" }),
+          c1: {
+            ...started("c1", "Tile cache", "idle"),
+            repo: "map-viewer",
+            mode: "in_place",
+            worktree_path: null,
+            branch: null,
+          },
+        },
+      },
+      map: { ...branchMap, branches: [branch("main", null), branch("tiles", "main")] },
+    });
+    const row = screen.getByRole("button", { name: /^Chat Tile cache, done, on tiles, / });
+    const place = within(row).getByText("tiles").parentElement;
+    await waitFor(() => {
+      expect(place?.style.getPropertyValue("--lane")).not.toBe("");
+    });
+    expect(api.branchMap).toHaveBeenCalledWith("map-viewer");
+
+    // It follows that project's branches though the sidebar shows another one.
+    emit({ type: "repo.branches_changed", payload: { name: "map-viewer" } });
+    expect(refreshRepo).toHaveBeenCalledWith("map-viewer");
+  });
+
   it("lights up a started chat's row while its pane is focused", () => {
     const sessions = {
       s1: session({ id: "s1", title: "Fix the header" }),
       c1: started("c1", "Header colours", "idle"),
     };
     setup({ state: { sessions } });
-    const row = () => screen.getByRole("button", { name: "Chat Header colours, done" });
+    const row = () => screen.getByRole("button", { name: /^Chat Header colours, done/ });
     expect(row().parentElement).not.toHaveClass("focused");
     cleanup();
     setup({ state: { sessions }, opened: ["c1"] });

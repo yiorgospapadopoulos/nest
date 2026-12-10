@@ -272,27 +272,3 @@ describe("search", () => {
     expect(screen.queryByRole("region", { name: "Validate contact form" })).not.toBeInTheDocument();
   });
 });
-
-describe("stuck chats in the list", () => {
-  it("carry a badge with the reason", async () => {
-    const api = fakeApi();
-    api.repos.mockResolvedValue([repo("todo-ui")]);
-    api.sessions.mockImplementation((archived) =>
-      Promise.resolve(
-        archived
-          ? []
-          : [
-              session({
-                state: "running",
-                stuck: { reason: "repeating", since: NOW, details: "Called Bash 5 times" },
-              }),
-            ],
-      ),
-    );
-    const { user } = await renderApp({ api });
-    await user.click(screen.getByRole("tab", { name: "Chats" }));
-
-    const row = screen.getByRole("button", { name: /Validate contact form, Running, stuck/ });
-    expect(within(row).getByText("Stuck")).toHaveAttribute("title", "Called Bash 5 times");
-  });
-});

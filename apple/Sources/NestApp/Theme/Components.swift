@@ -252,20 +252,6 @@ struct StatusLabel: View {
     }
 }
 
-/// A quiet amber "Stuck" on a chat that looks stuck, with the reason as its tooltip.
-struct StuckBadge: View {
-    let flag: StuckFlag
-
-    var body: some View {
-        Text("Stuck")
-            .font(.ui(TypeSize.meta, .medium))
-            .foregroundStyle(StatusTone.waiting.color)
-            .fixedSize()
-            .help(flag.help)
-            .accessibilityLabel("Stuck: \(flag.details)")
-    }
-}
-
 /// A quiet inline label with an optional icon and no fill, such as the branch, or the
 /// composer's model, effort and mode.
 struct Chip: View {
@@ -441,6 +427,8 @@ extension PaneRowState {
 enum SidebarRowMetrics {
     static let inset = 16.0
     static let height = 30.0
+    /// Around a chat row's "..." at its top right: on the title's line, clear of the second.
+    static let menuInsets = EdgeInsets(top: 2, leading: 0, bottom: 0, trailing: 3)
 }
 
 extension View {
