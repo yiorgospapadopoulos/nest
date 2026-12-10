@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
@@ -24,9 +25,9 @@ from nestd.gitops.hardened import run_hardened_git
 from nestd.gitops.remotes import push_urls, scrub_credentials
 from nestd.gitops.runner import GitError, run_command
 from nestd.paths import AppPaths
+from nestd.repos.git_files import ASK_GIT, BRANCH_REF, checked_out
 
 FALLBACK_BRANCH = "main"
-BRANCH_REF = "refs/heads/"
 REMOTE_REF = "refs/remotes/"
 # Project settings outside `[worktree]` that `edit` sets.
 _TOP_LEVEL_KEYS = frozenset({"icon", "icon_color", "default_branch", "remote_url", "triggers"})
@@ -59,8 +60,9 @@ class PlaceReading:
 class SelectedPlaces(Protocol):
     """The projects' selected places (`repos/places.py`)."""
 
-    async def current(self, repo: RepoConfig) -> PlaceReading:
-        """The repo's selected place, if it is still there."""
+    async def current(self, repos: Sequence[RepoConfig]) -> Mapping[str, PlaceReading]:
+        """The selected place of each of `repos` that has one, by the repo's name, if it is
+        still there."""
         ...
 
 
@@ -188,10 +190,11 @@ class RepoService:
 
     async def current(self, name: str) -> RepoConfig:
         """The repo, after checking whether a plain folder has become a git repository."""
-        return await self._detect_git(self.get(name))
+        return await self._detect_git(await asyncio.to_thread(self.get, name))
 
     async def list_current(self) -> list[RepoConfig]:
-        return [await self._detect_git(repo) for repo in self.list_repos()]
+        repos = await asyncio.to_thread(self.list_repos)
+        return await asyncio.gather(*(self._detect_git(repo) for repo in repos))
 
     async def has_git(self, name: str) -> bool:
         """Unknown repos count as git: the git commands that follow report their errors."""
@@ -201,16 +204,33 @@ class RepoService:
             return True
 
     async def view(self, repo: RepoConfig) -> RepoView:
-        branch = await current_branch(repo.path) if repo.git else None
-        reading = PlaceReading()
-        if repo.git and self._places is not None:
-            reading = await self._places.current(repo)
-        return RepoView(
-            **repo.model_dump(),
-            current_branch=branch,
-            selected_place=reading.place,
-            selected_place_gone=reading.gone,
+        return (await self.views([repo]))[0]
+
+    async def views(self, repos: Sequence[RepoConfig]) -> list[RepoView]:
+        """Every repo as clients see it, all read at the same time (B177.8.14)."""
+        branches, places = await asyncio.gather(
+            asyncio.gather(*(self._branch(repo) for repo in repos)), self._selected(repos)
         )
+        views: list[RepoView] = []
+        for repo, branch in zip(repos, branches, strict=True):
+            reading = places.get(repo.name, PlaceReading())
+            views.append(
+                RepoView(
+                    **repo.model_dump(),
+                    current_branch=branch,
+                    selected_place=reading.place,
+                    selected_place_gone=reading.gone,
+                )
+            )
+        return views
+
+    async def _branch(self, repo: RepoConfig) -> str | None:
+        return await current_branch(repo.path) if repo.git else None
+
+    async def _selected(self, repos: Sequence[RepoConfig]) -> Mapping[str, PlaceReading]:
+        if self._places is None:
+            return {}
+        return await self._places.current([repo for repo in repos if repo.git])
 
     async def git_repo(self, name: str) -> RepoConfig:
         """The repo, which must be a git repository whose folder exists."""
@@ -366,8 +386,11 @@ class RepoService:
 
 async def current_branch(path: Path) -> str | None:
     """The branch checked out at `path`; None when HEAD is detached or has no commits, or
-    git cannot tell (the folder is gone).
+    git cannot tell (the folder is gone). Git runs only where its files are unusual.
     """
+    read = await asyncio.to_thread(checked_out, path)
+    if read is not ASK_GIT:
+        return read
     try:
         output = await run_hardened_git(["rev-parse", "--symbolic-full-name", "HEAD"], path)
     except GitError:

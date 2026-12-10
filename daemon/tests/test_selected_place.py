@@ -106,7 +106,7 @@ async def test_the_selection_survives_a_restart(tmp_path: Path) -> None:
     await database.close()
 
     database = await Database.open(tmp_path / "nest.db")
-    found = await PlaceBook(database).current(project)
+    found = (await PlaceBook(database).current([project]))["repo"]
     await database.close()
 
     assert found == PlaceReading(SelectedPlace(branch="wip"))
@@ -197,18 +197,18 @@ async def test_a_gone_place_survives_a_restart_until_cleared(tmp_path: Path) -> 
     database = await Database.open(tmp_path / "nest.db")
     await PlaceBook(database).select(project, "wip", None)
     git(path, "branch", "-D", "wip")
-    assert await PlaceBook(database).current(project) == PlaceReading(gone="wip")
+    assert (await PlaceBook(database).current([project]))["repo"] == PlaceReading(gone="wip")
     await database.close()
 
     database = await Database.open(tmp_path / "nest.db")
     book = PlaceBook(database)
-    found = await book.current(project)
+    found = (await book.current([project])).get("repo")
     await book.select(project, None, None)
-    cleared = await book.current(project)
+    cleared = (await book.current([project])).get("repo")
     await database.close()
 
     assert found == PlaceReading(gone="wip")
-    assert cleared == PlaceReading()
+    assert cleared is None
 
 
 async def test_a_branch_under_a_deleted_one_does_not_keep_it(api: Api, repo: Path) -> None:

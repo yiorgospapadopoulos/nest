@@ -99,6 +99,43 @@ class AgentBoard:
         # The session's working directory, for showing paths relative to it.
         self.root: str | None = None
 
+    def restore(
+        self,
+        agents: list[TrackedAgent],
+        items: list[BackgroundItem],
+        updates: list[tuple[AgentTask, datetime]],
+    ) -> None:
+        """Start from a published snapshot in which nothing but the main agent works
+        (B177.8.14). `updates` are the task updates up to it: what a later one refers to."""
+        self._agents = {
+            a.id: _Agent(
+                id=a.id,
+                name=a.name,
+                description=a.description,
+                started_at=a.started_at,
+                steps=deque(a.steps, maxlen=MAX_STEPS),
+                parent=a.parent,
+            )
+            for a in agents
+        }
+        for update, at in updates:
+            self.task(update, at)
+        for a in agents:
+            agent = self._agents[a.id]
+            agent.status, agent.activity, agent.finished_at = a.status, a.activity, a.finished_at
+        self._commands = {}
+        for item in items:
+            if item.kind == "bash":
+                command = _command(item.id, item.name, item.description, item.started_at)
+                command.status, command.finished_at = item.status, item.finished_at
+                self._commands[item.id] = command
+        for agent in self._agents.values():
+            for step in agent.steps:
+                if step.result is None:
+                    self._callers[step.id] = agent.id
+                    if step.tool == BASH_TOOL and step.id not in self._commands:
+                        self._bash[step.id] = (step.arg or "command", None)
+
     def snapshot(self) -> list[TrackedAgent]:
         return [
             TrackedAgent(
@@ -329,7 +366,7 @@ class AgentBoard:
         return Change.LIFECYCLE
 
 
-def _command(call_id: str, command: str, description: str | None, at: datetime) -> _Agent:
+def _command(call_id: str, command: str, description: str | None, at: datetime | None) -> _Agent:
     return _Agent(
         id=call_id,
         name=command,

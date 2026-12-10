@@ -18,7 +18,7 @@ from pathlib import Path
 
 from nestd.config.models import RepoConfig
 from nestd.events import types
-from nestd.events.bus import EventBus, SubscriptionOverflowError
+from nestd.events.bus import EventBus, SubscriptionOverflowError, only
 from nestd.gitops.hardened import run_hardened_git
 from nestd.gitops.runner import GitError
 from nestd.repos.branch_map import Checkout, checkouts
@@ -108,11 +108,12 @@ class MergedWorktrees:
     async def _listen(self) -> None:
         while True:
             try:
-                async with aclosing(self._bus.subscribe()) as events:
+                async with aclosing(
+                    self._bus.subscribe(accepts=only(types.REPO_BRANCHES_CHANGED))
+                ) as events:
                     async for event in events:
-                        if event.type == types.REPO_BRANCHES_CHANGED:
-                            self._due.add(str(event.payload["name"]))
-                            self._wake.set()
+                        self._due.add(str(event.payload["name"]))
+                        self._wake.set()
             except SubscriptionOverflowError:
                 self._due.update(repo.name for repo in self._repos.list_repos())
                 self._wake.set()

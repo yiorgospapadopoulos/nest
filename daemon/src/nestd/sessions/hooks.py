@@ -1,11 +1,13 @@
 """What else follows a running session: tracking, reviews, notifications, usage, connectors."""
 
+from collections.abc import Mapping
 from typing import Protocol
 
 from nestd.providers.base import (
     CommandCatalog,
     EngineDetails,
     McpServer,
+    MessageBlock,
     ResultInfo,
     TokenUsage,
     UsageInfo,
@@ -28,8 +30,11 @@ class SessionHooks(Protocol):
         """
         ...
 
-    async def message(self, session_id: str) -> None:
-        """The agent's transcript grew by a message or task event."""
+    async def message(
+        self, session_id: str, blocks: Mapping[int, list[MessageBlock]] | None = None
+    ) -> None:
+        """The agent's transcript grew by a message or task event; `blocks` are a message's
+        own, by the id of its event."""
         ...
 
     async def turn_result(self, session_id: str, info: ResultInfo) -> None:

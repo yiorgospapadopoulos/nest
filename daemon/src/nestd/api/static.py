@@ -4,6 +4,7 @@ The app shell holds no data, so it needs no device token. `/api` routes are regi
 first and keep priority; an unknown `/api` path is a JSON 404, never the app shell.
 """
 
+import asyncio
 from pathlib import Path, PurePosixPath
 
 from fastapi import FastAPI
@@ -29,7 +30,7 @@ _MEDIA_TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javasc
 def install_static(app: FastAPI, root: Path) -> None:
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def static_file(path: str) -> Response:  # pyright: ignore[reportUnusedFunction]
-        return serve(root, path)
+        return await asyncio.to_thread(serve, root, path)
 
 
 def serve(root: Path, path: str) -> Response:

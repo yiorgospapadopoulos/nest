@@ -7,17 +7,18 @@ sends what waits first, so every subscriber still sees events in the order they 
 
 import asyncio
 import json
-import sqlite3
 from collections import deque
-from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Collection, Mapping, Sequence
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from pydantic import JsonValue
 
 from nestd.clock import Clock
+from nestd.events import encoding
 from nestd.events.deltas import is_delta, merged
-from nestd.events.models import Event
+from nestd.events.models import Event, EventHead, StoredEvent
 from nestd.storage.db import Database
 
 DEFAULT_QUEUE_SIZE = 1000
@@ -29,12 +30,24 @@ DEFAULT_BATCH_SIZE = 200
 # How long a streaming text delta waits for the next ones, so a socket sends a screen
 # refresh's worth of text at once instead of a frame per token (B177.8.2).
 DEFAULT_DELTA_WINDOW = 0.02
+# More than any event id: `session_events` before it, with a limit, gives a chat's newest.
+AFTER_EVERY_EVENT = 2**62
 _INSERT = "INSERT INTO events (type, ts, session_id, payload) VALUES (?, ?, ?, ?) RETURNING id"
-_SESSION_EVENTS = (
-    "SELECT id, type, ts, session_id, payload FROM events"
-    " WHERE session_id = ? AND id > ? AND (? IS NULL OR id < ?) ORDER BY id LIMIT ?"
+_COLUMNS = "SELECT id, type, ts, session_id, payload FROM events"
+_BACKLOG = f"{_COLUMNS} WHERE id > ? ORDER BY id LIMIT ?"
+_BY_ID = f"{_COLUMNS} WHERE session_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id"  # noqa: S608
+_LATEST_OF_EACH = (
+    f"{_COLUMNS} WHERE id IN (SELECT MAX(id) FROM events"  # noqa: S608
+    " WHERE type = ? AND session_id IS NOT NULL GROUP BY session_id) ORDER BY id"
 )
-_SESSION_EVENTS_DESC = _SESSION_EVENTS.replace("ORDER BY id", "ORDER BY id DESC")
+# For each chat and type, one step into the (type, session_id, id) index.
+_NEWEST_OF = (
+    "SELECT e.session_id, e.type, e.id, e.payload"
+    " FROM (SELECT chat.value AS session_id, kind.value AS type, (SELECT MAX(id) FROM events"
+    " WHERE type = kind.value AND session_id = chat.value) AS id"
+    " FROM json_each(?) AS chat CROSS JOIN json_each(?) AS kind) AS n"
+    " JOIN events AS e ON e.id = n.id"
+)
 _NEWEST = "SELECT MAX(id) FROM events WHERE type = ? AND session_id = ?"
 _NEWEST_WHERE = (
     "SELECT id FROM events WHERE type = ? AND session_id = ? AND {} ORDER BY id DESC LIMIT 1"
@@ -59,13 +72,36 @@ _ANCHOR_TYPES = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class Newest:
+    """A chat's newest event of one type."""
+
+    session_id: str
+    type: str
+    id: int
+    payload_json: str
+
+    @property
+    def payload(self) -> dict[str, JsonValue]:
+        return encoding.loads(self.payload_json)
+
+
 class SubscriptionOverflowError(Exception):
     """A subscriber fell too far behind; it should reconnect with `after` set."""
 
 
-type EventFilter = Callable[[Event], bool]
+type EventFilter = Callable[[EventHead], bool]
+# Told of stored events as they are sent, in order; it must return at once.
+type Listener = Callable[[Event], None]
 # A chat's streaming text so far, as deltas that replace a client's own (B177.8.2).
 type CatchUp = Callable[[str], list[Event]]
+
+
+def only(*event_types: str) -> EventFilter:
+    """A subscriber's filter for these types. Without one, every token of every chat wakes
+    it (B177.8.14)."""
+    wanted = frozenset(event_types)
+    return lambda event: event.type in wanted
 
 
 @dataclass(eq=False)
@@ -81,7 +117,7 @@ class Subscription:
     # Chats whose streaming text was left out to make room; they get it whole next.
     behind: set[str] = field(default_factory=set[str])
 
-    def wants(self, event: Event) -> bool:
+    def wants(self, event: EventHead) -> bool:
         return self.accepts is None or self.accepts(event)
 
     def put(self, event: Event) -> None:
@@ -115,6 +151,7 @@ class EventBus:
         self._batch_size = batch_size
         self._delta_window = delta_window
         self._subscribers: set[Subscription] = set()
+        self._listeners: list[tuple[frozenset[str], Listener]] = []
         # Deltas waiting out the window, oldest first, and the timer that sends them.
         self._waiting: list[Event] = []
         self._send_timer: asyncio.TimerHandle | None = None
@@ -138,17 +175,18 @@ class EventBus:
     async def _publish(
         self, event_type: str, payload: Mapping[str, JsonValue], session_id: str | None
     ) -> Event:
+        content = dict(payload)
+        text = encoding.dumps(content)
         async with self._publish_lock:
             ts = self._clock.now()
-            rows = await self._db.fetch_all(
-                _INSERT, (event_type, ts.isoformat(), session_id, json.dumps(payload))
-            )
-            event = Event(
+            rows = await self._db.fetch_all(_INSERT, (event_type, ts.isoformat(), session_id, text))
+            event = Event.trusted(
                 id=rows[0]["id"],
                 type=event_type,
                 ts=ts,
                 session_id=session_id,
-                payload=dict(payload),
+                payload=content,
+                payload_json=text,
             )
             self._fan_out([event])
         return event
@@ -179,16 +217,17 @@ class EventBus:
         stored: list[Event] = []
         async with self._db.transaction() as tx:
             for event_type, payload in events:
-                rows = await tx.fetch_all(
-                    _INSERT, (event_type, ts.isoformat(), session_id, json.dumps(payload))
-                )
+                content = dict(payload)
+                text = encoding.dumps(content)
+                rows = await tx.fetch_all(_INSERT, (event_type, ts.isoformat(), session_id, text))
                 stored.append(
-                    Event(
+                    Event.trusted(
                         id=rows[0]["id"],
                         type=event_type,
                         ts=ts,
                         session_id=session_id,
-                        payload=dict(payload),
+                        payload=content,
+                        payload_json=text,
                     )
                 )
         self._fan_out(stored)
@@ -198,8 +237,18 @@ class EventBus:
         self.send_waiting()
         self._send(events)
 
+    def listen(self, types: frozenset[str], listener: Listener) -> None:
+        """Tell `listener` of every stored event of these types from now on, in order,
+        before its publisher goes on: for a service that keeps up with the events in
+        memory instead of reading them back (B177.8.14)."""
+        self._listeners.append((types, listener))
+
     def _send(self, events: list[Event]) -> None:
         for event in events:
+            if event.id is not None:
+                for types, listener in self._listeners:
+                    if event.type in types:
+                        listener(event)
             for subscriber in list(self._subscribers):
                 self._deliver(subscriber, event)
         # After the whole batch: what a chat streamed so far is then all that was sent.
@@ -224,7 +273,7 @@ class EventBus:
         It needs no lock: fanning out never awaits, and a publisher that awaited its own
         stored event before still has it delivered first.
         """
-        event = Event(
+        event = Event.trusted(
             id=None,
             type=event_type,
             ts=self._clock.now(),
@@ -259,14 +308,10 @@ class EventBus:
         rows = await self._db.fetch_all(_ANCHORS, tuple(params))
         return {value for value in tuple(rows[0]) if isinstance(value, int)}
 
-    async def events_by_id(self, session_id: str, ids: Sequence[int]) -> list[Event]:
+    async def stored_by_id(self, session_id: str, ids: Sequence[int]) -> list[StoredEvent]:
         """The session's stored events with these ids, oldest first."""
-        rows = await self._db.fetch_all(
-            "SELECT id, type, ts, session_id, payload FROM events"
-            " WHERE session_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
-            (session_id, json.dumps(list(ids))),
-        )
-        return [_from_row(row) for row in rows]
+        rows = await self._db.fetch_all(_BY_ID, (session_id, json.dumps(list(ids))))
+        return [StoredEvent.from_row(row) for row in rows]
 
     async def session_events(
         self,
@@ -274,28 +319,56 @@ class EventBus:
         after_id: int = 0,
         before_id: int | None = None,
         limit: int | None = None,
+        types: Collection[str] | None = None,
     ) -> list[Event]:
-        """One session's persisted events with after_id < id < before_id, oldest first.
+        """One session's persisted events with after_id < id < before_id, oldest first; only
+        those of `types`, when given.
 
         With a limit, the events nearest `before_id` when it is set, else nearest `after_id`.
         """
+        stored = await self.session_stored(session_id, after_id, before_id, limit, types)
+        return [event.event() for event in stored]
+
+    async def session_stored(
+        self,
+        session_id: str,
+        after_id: int = 0,
+        before_id: int | None = None,
+        limit: int | None = None,
+        types: Collection[str] | None = None,
+    ) -> list[StoredEvent]:
+        """As `session_events`, with the payloads as stored, not read (B177.8.14)."""
         newest_first = before_id is not None and limit is not None
+        kinds = "" if types is None else f" AND type IN ({', '.join('?' for _ in types)})"
         rows = await self._db.fetch_all(
-            _SESSION_EVENTS_DESC if newest_first else _SESSION_EVENTS,
-            (session_id, after_id, before_id, before_id, -1 if limit is None else limit),
+            f"{_COLUMNS} WHERE session_id = ? AND id > ? AND (? IS NULL OR id < ?){kinds}"
+            f" ORDER BY id{' DESC' if newest_first else ''} LIMIT ?",
+            (
+                session_id,
+                after_id,
+                before_id,
+                before_id,
+                *(types or ()),
+                -1 if limit is None else limit,
+            ),
         )
-        events = [_from_row(row) for row in rows]
+        events = [StoredEvent.from_row(row) for row in rows]
         return events[::-1] if newest_first else events
 
     async def latest_of_each_session(self, event_type: str) -> list[Event]:
         """The newest stored event of `event_type` of each session that has one."""
+        rows = await self._db.fetch_all(_LATEST_OF_EACH, (event_type,))
+        return [StoredEvent.from_row(row).event() for row in rows]
+
+    async def newest_of(
+        self, session_ids: Sequence[str], event_types: Collection[str]
+    ) -> list[Newest]:
+        """The newest stored event of each of `event_types` in each of the chats, where
+        there is one, in one query (B177.8.14)."""
         rows = await self._db.fetch_all(
-            "SELECT id, type, ts, session_id, payload FROM events WHERE id IN"
-            " (SELECT MAX(id) FROM events WHERE type = ? AND session_id IS NOT NULL"
-            " GROUP BY session_id) ORDER BY id",
-            (event_type,),
+            _NEWEST_OF, (json.dumps(list(session_ids)), json.dumps(list(event_types)))
         )
-        return [_from_row(row) for row in rows]
+        return [Newest(*row) for row in rows]
 
     async def subscribe(
         self,
@@ -310,6 +383,19 @@ class EventBus:
         `joined` receives the subscription once it is on the bus. A subscriber too slow
         for its streaming text gets each such chat's text so far from `catch_up` instead.
         """
+        async with aclosing(self.stream(after_id, accepts, joined, catch_up)) as events:
+            async for event in events:
+                yield event if isinstance(event, Event) else event.event()
+
+    async def stream(
+        self,
+        after_id: int | None = None,
+        accepts: EventFilter | None = None,
+        joined: Callable[[Subscription], None] | None = None,
+        catch_up: CatchUp | None = None,
+    ) -> AsyncGenerator[Event | StoredEvent]:
+        """As `subscribe`, with the persisted events' payloads as stored, not read: for a
+        socket, which passes them on (B177.8.14)."""
         subscriber = Subscription(accepts, catch_up)
         # Register before reading the backlog so nothing published in between is missed;
         # anything seen twice is dropped by the id check below.
@@ -322,10 +408,9 @@ class EventBus:
                 while True:
                     rows = await self._backlog(last_id)
                     for row in rows:
-                        event = _from_row(row)
-                        if subscriber.wants(event):
-                            yield event
-                        last_id = row["id"]
+                        if subscriber.wants(row):
+                            yield row
+                        last_id = row.id
                     if len(rows) < self._backlog_page:
                         break
             while True:
@@ -353,12 +438,10 @@ class EventBus:
         else:
             subscriber.put(event)
 
-    async def _backlog(self, after_id: int) -> list[sqlite3.Row]:
+    async def _backlog(self, after_id: int) -> list[StoredEvent]:
         """The next page of stored events after `after_id`."""
-        return await self._db.fetch_all(
-            "SELECT id, type, ts, session_id, payload FROM events WHERE id > ? ORDER BY id LIMIT ?",
-            (after_id, self._backlog_page),
-        )
+        rows = await self._db.fetch_all(_BACKLOG, (after_id, self._backlog_page))
+        return [StoredEvent.from_row(row) for row in rows]
 
 
 def _make_room(items: deque[Event], size: int) -> set[str]:
@@ -385,13 +468,3 @@ def _catch_up(subscriber: Subscription) -> None:
         for event in subscriber.catch_up(session_id):
             if subscriber.wants(event):
                 subscriber.put(event)
-
-
-def _from_row(row: sqlite3.Row) -> Event:
-    return Event(
-        id=row["id"],
-        type=row["type"],
-        ts=datetime.fromisoformat(row["ts"]),
-        session_id=row["session_id"],
-        payload=json.loads(row["payload"]),
-    )

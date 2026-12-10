@@ -22,7 +22,8 @@ from nestd.events import types
 from nestd.events.bus import EventBus
 from nestd.gitops.hardened import run_hardened_git
 from nestd.gitops.runner import GitError
-from nestd.repos.service import BRANCH_REF, REMOTE_REF, RepoService
+from nestd.repos.git_files import BRANCH_REF, common_dir
+from nestd.repos.service import REMOTE_REF, RepoService
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ class BranchWatch:
         """
         signatures: dict[str, str] = {}
         fingerprints: dict[str, Fingerprint] = {}
-        for repo in self._repos.list_repos():
+        for repo in await asyncio.to_thread(self._repos.list_repos):
             if not repo.git:
                 continue
             # Taken before git runs, so a change made while it runs shows next time.
@@ -109,7 +110,7 @@ def _fingerprint(path: Path) -> Fingerprint | None:
     """The stat of everything `_signature` reads, or None when the git folder cannot be
     found without git (then git always runs).
     """
-    common = _common_dir(path)
+    common = common_dir(path)
     if common is None:
         return None
     entries: list[tuple[str, int, int, int]] = []
@@ -142,26 +143,3 @@ def _fingerprint(path: Path) -> Fingerprint | None:
             with suppress(OSError, UnicodeDecodeError):
                 add(record / (record / "gitdir").read_text().strip())
     return tuple(entries)
-
-
-def _common_dir(path: Path) -> Path | None:
-    """The repository's shared git folder: `.git` itself, or, for a checkout whose `.git`
-    is a file, the folder it points to and that folder's `commondir`.
-    """
-    dot_git = path / ".git"
-    try:
-        if dot_git.is_dir():
-            return dot_git
-        line = dot_git.read_text().strip()
-    except (OSError, UnicodeDecodeError):
-        return None
-    if not line.startswith("gitdir:"):
-        return None
-    git_dir = (path / line.removeprefix("gitdir:").strip()).resolve()
-    try:
-        common = (git_dir / "commondir").read_text().strip()
-    except FileNotFoundError:
-        return git_dir if git_dir.is_dir() else None
-    except (OSError, UnicodeDecodeError):
-        return None
-    return (git_dir / common).resolve()

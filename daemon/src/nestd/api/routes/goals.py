@@ -16,8 +16,9 @@ async def list_goals(ctx: Context, repo: str | None = None) -> list[Goal]:
     """
     goals: list[tuple[bool, Goal]] = []
     sessions = await ctx.sessions.list_sessions(repo)
+    listed = await ctx.tracking.visible_tasks([session.id for session in sessions])
     for session in sorted(sessions, key=lambda s: s.updated_at, reverse=True):
-        tasks = (await ctx.tracking.snapshot(session.id)).tasks
+        tasks = listed[session.id]
         working = session.state in IN_FLIGHT
         if working or any(task.status != "deleted" for task in tasks):
             goals.append((working, Goal(session_id=session.id, tasks=tasks)))

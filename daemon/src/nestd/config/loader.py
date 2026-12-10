@@ -1,4 +1,8 @@
-"""Read and write the TOML files in the user config directory."""
+"""Read and write the TOML files in the user config directory.
+
+A file that was read is parsed again only once it changed on disk (B177.8.14): the project
+list is asked for on every screen, and every turn looks its project up.
+"""
 
 import tomllib
 from pathlib import Path
@@ -29,6 +33,12 @@ from nestd.config.models import (
 )
 from nestd.paths import AppPaths
 
+# What tells two versions of a file apart without reading it. The inode too, as every save
+# puts a new file in place, maybe of the same size within one tick of a coarse clock.
+type _Version = tuple[int, int, int]
+# The version each file had when it was last read, and what it held.
+_parsed: dict[Path, tuple[_Version, BaseModel]] = {}
+
 
 def load_settings(paths: AppPaths) -> Settings:
     file = paths.settings_file
@@ -36,7 +46,8 @@ def load_settings(paths: AppPaths) -> Settings:
         settings = Settings()
         _write_toml(file, _dump(settings))
         return settings
-    return _parse(file, Settings)
+    # A copy: the daemon changes sections of its own settings.
+    return _parse(file, Settings).model_copy(deep=True)
 
 
 def load_project_order(paths: AppPaths) -> list[str]:
@@ -44,7 +55,7 @@ def load_project_order(paths: AppPaths) -> list[str]:
     file = paths.settings_file
     if not file.exists():
         return []
-    return _parse(file, Settings).projects.order
+    return list(_parse(file, Settings).projects.order)
 
 
 def load_repos(paths: AppPaths) -> list[RepoConfig]:
@@ -65,7 +76,9 @@ def save_repo(paths: AppPaths, repo: RepoConfig) -> None:
 
 
 def delete_repo(paths: AppPaths, name: str) -> None:
-    (paths.repos_dir / f"{name}.toml").unlink(missing_ok=True)
+    file = paths.repos_dir / f"{name}.toml"
+    file.unlink(missing_ok=True)
+    _parsed.pop(file, None)
 
 
 def save_notifications(
@@ -200,7 +213,15 @@ def _load_named[M: RepoConfig | TaskTemplate](
 
 
 def _parse[M: BaseModel](file: Path, model: type[M]) -> M:
-    return _validate(file, model, _read_toml(file))
+    # Before reading: a change made meanwhile shows as another version next time.
+    stat = file.stat()
+    version = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    known = _parsed.get(file)
+    if known is not None and known[0] == version and isinstance(known[1], model):
+        return known[1]
+    parsed = _validate(file, model, _read_toml(file))
+    _parsed[file] = (version, parsed)
+    return parsed
 
 
 def _read_toml(file: Path) -> dict[str, Any]:
@@ -237,3 +258,4 @@ def _write_toml(file: Path, data: dict[str, Any]) -> None:
     temporary = file.with_name(f"{file.name}.tmp")
     temporary.write_text(tomli_w.dumps(data), encoding="utf-8")
     temporary.replace(file)
+    _parsed.pop(file, None)

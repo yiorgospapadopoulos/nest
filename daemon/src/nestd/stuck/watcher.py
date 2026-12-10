@@ -23,7 +23,7 @@ from nestd.approvals.models import BLOCKING, ApprovalKind, ApprovalStatus
 from nestd.clock import Clock
 from nestd.config.models import StuckSettings
 from nestd.events import types
-from nestd.events.bus import EventBus, SubscriptionOverflowError
+from nestd.events.bus import EventBus, SubscriptionOverflowError, only
 from nestd.events.models import Event
 from nestd.notifications.notifier import Notifier
 from nestd.sessions.errors import SessionNotFoundError
@@ -58,6 +58,7 @@ _ACTIVITY = frozenset(
         types.APPROVAL_RESOLVED,
     }
 )
+_WATCHED = only(*_ACTIVITY, types.SESSION_DELETED)
 _TURN_STATES = frozenset({SessionState.RUNNING.value, SessionState.WAITING.value})
 _WAITING_ON = {
     ApprovalKind.PERMISSION.value: "your approval",
@@ -219,7 +220,7 @@ class StuckWatcher:
         """
         while True:
             try:
-                async with aclosing(self._bus.subscribe(after)) as events:
+                async with aclosing(self._bus.subscribe(after, accepts=_WATCHED)) as events:
                     async for event in events:
                         after = event.id or after
                         try:

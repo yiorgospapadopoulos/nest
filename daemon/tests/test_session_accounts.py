@@ -130,6 +130,7 @@ async def test_idle_runs_on_other_accounts_close_and_busy_ones_wait(
     await env.reach(idle.id, SessionState.IDLE)
     busy = await env.create(mode="in_place")
     await env.reach(busy.id, SessionState.RUNNING)
+    await until(lambda: len(env.provider.runs) == 2)
 
     await env.manager.close_idle_runs({"claude-main"})
     await env.manager.close_idle_runs({"another"})

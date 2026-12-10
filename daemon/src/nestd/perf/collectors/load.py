@@ -115,9 +115,9 @@ class LoadSpeed:
             return None
         started = time.perf_counter()
         sent = 0
-        async with aclosing(self._bus.subscribe(max(0, last - RECONNECT_EVENTS))) as events:
+        async with aclosing(self._bus.stream(max(0, last - RECONNECT_EVENTS))) as events:
             async for event in events:
-                sent += len(event.model_dump_json().encode())
+                sent += len(event.wire_json.encode())
                 if event.id is not None and event.id >= last:
                     break
         return _Timed((time.perf_counter() - started) * 1000, sent)

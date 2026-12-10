@@ -19,12 +19,12 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, JsonValue, StringConstraints
 
 from nestd.clock import Clock
 from nestd.config.models import Effort
 from nestd.events import types
-from nestd.events.bus import EventBus
+from nestd.events.bus import AFTER_EVERY_EVENT, EventBus
 from nestd.events.models import Event
 from nestd.local.models import is_local
 from nestd.local.run import LocalRun
@@ -50,7 +50,7 @@ from nestd.sessions.errors import (
     SideChatBusyError,
     SideChatEmptyError,
 )
-from nestd.sessions.history import MAX_CHARS, transcript_text
+from nestd.sessions.history import MAX_CHARS, SAID_TYPES, said, transcript_text
 from nestd.sessions.local import LocalSource
 from nestd.sessions.manager import SessionManager
 from nestd.sessions.models import SendResult, Session, SessionState, Text
@@ -76,6 +76,8 @@ _NO_TOOLS = (*EDIT_TOOLS, "Bash", "WebFetch", "WebSearch", "Agent", "Task")
 SIDE_EFFORT: Effort = "low"
 # How much of the earlier side messages a fresh run is sent again, newest kept.
 PRIOR_CHARS = MAX_CHARS // 8
+# How many of the main chat's messages are read at a time, newest first.
+_PAGE = 100
 # How long Stop waits for the engine to end the answer before closing the run.
 STOP_WAIT = timedelta(seconds=5)
 
@@ -340,12 +342,26 @@ class SideChatManager:
         if entry.unread:
             entry.unread = False
             await self._announce(entry)
-        return entry.view()
+        return self._view(entry)
 
     async def get(self, session_id: str) -> SideChatView | None:
         await self._sessions.get(session_id)
         entry = self._entries.get(session_id)
-        return None if entry is None else entry.view()
+        return None if entry is None else self._view(entry)
+
+    def streamed(self, session_id: str) -> list[tuple[str, dict[str, JsonValue]]]:
+        """The side chat whole while it answers, for a client that missed some of its text:
+        `side_chat.updated` replaces what a client has (B177.8.14)."""
+        entry = self._entries.get(session_id)
+        if entry is None or not entry.streaming_text:
+            return []
+        return [(types.SIDE_CHAT_UPDATED, {"side_chat": entry.view().model_dump(mode="json")})]
+
+    def _view(self, entry: _SideChatEntry) -> SideChatView:
+        """What a request answers. Text waiting to go out joined goes first: the view has it
+        already, so a client adding it afterwards would show it twice."""
+        self._bus.send_waiting()
+        return entry.view()
 
     async def send(self, session_id: str, text: str) -> SideChatView:
         session = await self._sessions.get(session_id)
@@ -382,7 +398,7 @@ class SideChatManager:
         await self._announce(entry)
 
         entry.task = asyncio.create_task(self._run_turn(entry, session, cwd, text, prior))
-        return entry.view()
+        return self._view(entry)
 
     async def stop(self, session_id: str) -> SideChatView:
         await self._sessions.get(session_id)
@@ -390,7 +406,7 @@ class SideChatManager:
         if entry is None:
             return SideChatView(session_id=session_id, state="idle", messages=[])
         await self._interrupt_entry(entry)
-        return entry.view()
+        return self._view(entry)
 
     async def bring_back(self, session_id: str, body: SideChatBringBack) -> SendResult:
         await self._sessions.get(session_id)
@@ -461,7 +477,7 @@ class SideChatManager:
         try:
             fresh_run = await self._ensure_run(entry, session, cwd)
             if fresh_run:
-                main_events = await self._bus.session_events(session.id)
+                main_events = await self._newest_said(session.id, 0, MAX_CHARS)
                 prompt = build_side_chat_prompt(
                     session,
                     main_events,
@@ -470,8 +486,8 @@ class SideChatManager:
                     incremental_only=False,
                 )
             else:
-                main_events = await self._bus.session_events(
-                    session.id, after_id=entry.synced_event_id
+                main_events = await self._newest_said(
+                    session.id, entry.synced_event_id, MAX_CHARS // 2
                 )
                 prompt = build_side_chat_prompt(
                     session,
@@ -515,6 +531,23 @@ class SideChatManager:
             if self._entries.get(entry.session_id) is entry:
                 await self._announce(entry)
                 self._schedule_idle(entry)
+
+    async def _newest_said(self, session_id: str, after_id: int, max_chars: int) -> list[Event]:
+        """The main chat's messages after `after_id`, oldest first: only the newest pages that
+        fill `max_chars` of transcript, as a long chat has thousands more (B177.8.14)."""
+        pages: list[list[Event]] = []
+        before_id = AFTER_EVERY_EVENT
+        size = 0
+        while size <= max_chars:
+            page = await self._bus.session_events(
+                session_id, after_id, before_id, _PAGE, SAID_TYPES
+            )
+            pages.append(page)
+            if len(page) < _PAGE or page[0].id is None:
+                break
+            before_id = page[0].id
+            size += sum(len(entry) for event in page if (entry := said(event)))
+        return [event for page in reversed(pages) for event in page]
 
     def _keep_answer(self, entry: _SideChatEntry, text: str) -> None:
         reply = text.strip()
