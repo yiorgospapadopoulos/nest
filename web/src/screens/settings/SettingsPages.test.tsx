@@ -79,7 +79,7 @@ describe("usage", () => {
 
     const meter = await screen.findByRole("meter", { name: "Claude · Personal 5 hour used" });
     expect(meter).toHaveAttribute("aria-valuenow", "30");
-    expect(screen.getByText("Resets 23:30")).toBeInTheDocument();
+    expect(screen.getByText("13h 16m")).toBeInTheDocument();
     const reported = screen.getByText(`as of ${clock(minutesAgo(2))}`);
     expect(reported).not.toHaveClass("stale");
   });
@@ -167,29 +167,72 @@ describe("usage periods", () => {
     const api = fakeApi();
     await openUsage(api);
 
-    await screen.findByText("Total · 74 chats");
+    await screen.findByText("74 chats");
     expect(api.usagePeriod).toHaveBeenCalledWith("month", "2026-10-17");
     const card = within(usageCard());
     expect(card.getByRole("button", { name: "Month" })).toHaveAttribute("aria-pressed", "true");
     expect(card.getByText("October")).toBeInTheDocument();
     expect(card.getByRole("button", { name: "Next period" })).toBeDisabled();
-    const row = (label: string) => card.getByText(label).closest(".srow");
-    expect(row("Chats")).toHaveTextContent("13.4M");
-    expect(row("Subagents")).toHaveTextContent("1.6M");
-    expect(row("Total · 74 chats")).toHaveTextContent("15M");
+    expect(card.getByText("74 chats").parentElement).toHaveTextContent("Total74 chats15M");
 
-    const bars = card.getAllByRole("img");
-    expect(bars).toHaveLength(31);
-    expect(card.getByRole("img", { name: "Thu 15 Oct: 3.6M tokens, 12 chats" })).toHaveStyle({
-      height: "64px",
-    });
-    expect(card.getByRole("img", { name: "Fri 16 Oct: 2.2M tokens, 1 chat" })).toHaveClass("on");
-    expect(card.getByRole("img", { name: "Sat 17 Oct: 0 tokens, 0 chats" })).not.toHaveClass("fut");
-    expect(card.getByRole("img", { name: "Sun 18 Oct: 0 tokens, 0 chats" })).toHaveClass("fut");
-    expect(card.getByText("31")).toBeInTheDocument();
+    expect(card.getAllByRole("img")).toHaveLength(31);
+    const stack = (name: string) => card.getByRole("img", { name }).querySelector(".us-stack");
+    expect(stack("Thu 15 Oct: 3.6M tokens, 12 chats")).toHaveStyle({ height: "100%" });
+    expect(stack("Sun 18 Oct: 0 tokens, 0 chats")).toBeEmptyDOMElement();
   });
 
-  it("shows dashes until the period arrives", async () => {
+  it("splits the bars and the list by engine and model", async () => {
+    const api = fakeApi();
+    api.usagePeriod.mockResolvedValue(
+      usagePeriod({
+        bars: [
+          {
+            start: "2026-10-15T00:00:00+03:00",
+            tokens: 1000,
+            sessions: 2,
+            parts: [
+              { provider: "claude", model: "claude-opus-5-5", tokens: 600 },
+              { provider: "claude", model: "claude-haiku-5-5", tokens: 150 },
+              { provider: "codex", model: null, tokens: 250 },
+            ],
+          },
+        ],
+        tokens: { ...usagePeriod().tokens, total: 1000 },
+        engines: [
+          {
+            provider: "claude",
+            tokens: 750,
+            sessions: 1,
+            models: [
+              { model: "claude-opus-5-5", label: "Opus 5.5", tokens: 600 },
+              { model: "claude-haiku-5-5", label: "Haiku 5.5", tokens: 150 },
+            ],
+          },
+          {
+            provider: "codex",
+            tokens: 250,
+            sessions: 1,
+            models: [{ model: null, label: null, tokens: 250 }],
+          },
+        ],
+      }),
+    );
+    await openUsage(api);
+
+    const list = within(await screen.findByRole("list", { name: "By engine and model" }));
+    expect(list.getByText("Claude").parentElement).toHaveTextContent("Claude75075%");
+    expect(list.getByRole("list", { name: "Claude's models" })).toHaveTextContent(
+      "Opus 5.5600Haiku 5.5150",
+    );
+    // An engine whose models are not known shows only its own total.
+    expect(list.getByText("Codex").parentElement).toHaveTextContent("Codex25025%");
+    expect(list.queryByText("Model not known")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Thu 15 Oct: 1k tokens, 2 chats, Claude 750, Codex 250" }),
+    ).toBeInTheDocument();
+  });
+
+  it("waits for the period without numbers", async () => {
     const api = fakeApi();
     api.usagePeriod.mockReturnValue(new Promise(() => undefined));
     await openUsage(api);
@@ -197,8 +240,7 @@ describe("usage periods", () => {
     const card = within(
       await screen.findByRole("group", { name: "Period" }).then(() => usageCard()),
     );
-    expect(card.getByText("Total")).toBeInTheDocument();
-    expect(card.getAllByText("-")).toHaveLength(3);
+    expect(card.queryByText("Total")).not.toBeInTheDocument();
     expect(card.queryAllByRole("img")).toHaveLength(0);
     // This phone's calendar says October is the current month.
     expect(card.getByRole("button", { name: "Next period" })).toBeDisabled();
@@ -207,7 +249,7 @@ describe("usage periods", () => {
   it("switches between days, weeks, months and years", async () => {
     const api = fakeApi();
     const { user } = await openUsage(api);
-    await screen.findByText("Total · 74 chats");
+    await screen.findByText("74 chats");
     const card = within(usageCard());
 
     await user.click(card.getByRole("button", { name: "Week" }));
@@ -215,7 +257,7 @@ describe("usage periods", () => {
     expect(card.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
     expect(api.usagePeriod).toHaveBeenLastCalledWith("week", "2026-10-17");
     // Until the week arrives, the month's numbers are gone.
-    expect(card.getByText("Total")).toBeInTheDocument();
+    expect(card.queryByText("74 chats")).not.toBeInTheDocument();
     await user.click(card.getByRole("button", { name: "Day" }));
     expect(card.getByText("Today")).toBeInTheDocument();
     await user.click(card.getByRole("button", { name: "Year" }));
@@ -229,20 +271,19 @@ describe("usage periods", () => {
       Promise.resolve(date.startsWith("2026-09") ? september() : usagePeriod()),
     );
     const { user } = await openUsage(api);
-    await screen.findByText("Total · 74 chats");
+    await screen.findByText("74 chats");
     const card = within(usageCard());
 
     await user.click(card.getByRole("button", { name: "Previous period" }));
     expect(card.getByText("September")).toBeInTheDocument();
-    expect(await card.findByText("Total · 1 chat")).toBeInTheDocument();
+    expect(await card.findByText("1 chat")).toBeInTheDocument();
     expect(api.usagePeriod).toHaveBeenLastCalledWith("month", "2026-09-30");
-    expect(card.getByText("30")).toBeInTheDocument();
     const next = card.getByRole("button", { name: "Next period" });
     expect(next).toBeEnabled();
 
     await user.click(next);
     expect(api.usagePeriod).toHaveBeenLastCalledWith("month", "2026-10-01");
-    expect(await card.findByText("Total · 74 chats")).toBeInTheDocument();
+    expect(await card.findByText("74 chats")).toBeInTheDocument();
     expect(card.getByRole("button", { name: "Next period" })).toBeDisabled();
   });
 
@@ -271,58 +312,35 @@ describe("usage periods", () => {
 
     await user.click(await screen.findByRole("button", { name: "Previous period" }));
     const card = within(usageCard());
-    expect(await card.findByText("Total · 1 chat")).toBeInTheDocument();
+    expect(await card.findByText("1 chat")).toBeInTheDocument();
     act(() => {
       slow(usagePeriod());
     });
     await Promise.resolve();
-    expect(card.getByText("Total · 1 chat")).toBeInTheDocument();
+    expect(card.getByText("1 chat")).toBeInTheDocument();
   });
 
-  it("shows a touched bar's numbers in place of the axis", async () => {
+  it("shows a touched bar's numbers", async () => {
     await openUsage();
-    await screen.findByText("Total · 74 chats");
+    await screen.findByText("74 chats");
     const card = within(usageCard());
     const chart = card.getByRole("group", { name: "Tokens over the period" });
     vi.spyOn(chart, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 0, 310, 72));
 
     // The 15th of 31 bars, each 10 pixels wide.
     fireEvent.pointerDown(chart, { clientX: 155 });
-    expect(
-      card.getByText("Thu 15 Oct: 3.6M tokens, 12 chats", { selector: ".utip" }),
-    ).toBeVisible();
-    expect(card.queryByText("22")).not.toBeInTheDocument();
+    expect(card.getByText("Thu 15 Oct: 3.6M tokens, 12 chats")).toBeVisible();
     // Sliding across moves the pick; a move without a press does nothing.
     fireEvent.pointerMove(chart, { clientX: 165, buttons: 1 });
-    expect(card.getByText(/^Fri 16 Oct/, { selector: ".utip" })).toBeInTheDocument();
-    expect(card.getByRole("img", { name: /^Fri 16 Oct/ })).toHaveClass("sel");
+    expect(card.getByText(/^Fri 16 Oct/)).toBeInTheDocument();
     fireEvent.pointerMove(chart, { clientX: 15, buttons: 0 });
-    expect(card.getByText(/^Fri 16 Oct/, { selector: ".utip" })).toBeInTheDocument();
+    expect(card.getByText(/^Fri 16 Oct/)).toBeInTheDocument();
     // Past either end is the first or the last bar.
     fireEvent.pointerMove(chart, { clientX: 900, buttons: 1 });
-    expect(card.getByText(/^Sat 31 Oct/, { selector: ".utip" })).toBeInTheDocument();
-    fireEvent.pointerMove(chart, { clientX: 0, buttons: 1 });
-    expect(card.getByText(/^Thu 1 Oct/, { selector: ".utip" })).toBeInTheDocument();
-    // A second tap on the same bar puts the axis back.
-    fireEvent.pointerDown(chart, { clientX: 12 });
-    expect(card.getByText("22")).toBeInTheDocument();
-  });
-
-  it("ignores touches on a chart with no bars or no width", async () => {
-    const api = fakeApi();
-    api.usagePeriod.mockReturnValue(new Promise(() => undefined));
-    await openUsage(api);
-    const chart = await screen.findByRole("group", { name: "Tokens over the period" });
-    fireEvent.pointerDown(chart, { clientX: 5 });
-    expect(within(usageCard()).getByText("22")).toBeInTheDocument();
-  });
-
-  it("ignores touches while the chart has no width", async () => {
-    await openUsage();
-    await screen.findByText("Total · 74 chats");
-    const chart = screen.getByRole("group", { name: "Tokens over the period" });
-    fireEvent.pointerDown(chart, { clientX: 5 });
-    expect(within(usageCard()).getByText("22")).toBeInTheDocument();
+    expect(card.getByText(/^Sat 31 Oct/)).toBeInTheDocument();
+    // A second tap on the same bar clears it.
+    fireEvent.pointerDown(chart, { clientX: 900 });
+    expect(card.queryByText(/^Sat 31 Oct/)).not.toBeInTheDocument();
   });
 });
 
@@ -344,26 +362,32 @@ describe("usage breakdown", () => {
       .getAllByText((_, element) => element?.classList.contains("srow") ?? false)
       .map((row) => row.textContent);
 
-  it("splits the period's tokens by who, kind and project", async () => {
-    await openBreakdown();
+  it("splits the period's tokens by project, pixie, chats and kind", async () => {
+    const api = fakeApi();
+    api.usagePeriod.mockResolvedValue(
+      usagePeriod({
+        chats: 12_000_000,
+        pixies: [
+          { id: "reviewer", name: "Reviewer", tokens: 1_000_000 },
+          { id: null, name: "Deleted pixies", tokens: 120_000 },
+        ],
+      }),
+    );
+    await openBreakdown(api);
 
     expect(screen.getByRole("heading", { name: "October tokens" })).toBeInTheDocument();
     expect(await screen.findByText("15M", { selector: ".stot" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/settings/usage/details");
-    expect(rows("By who")).toEqual(["Chats13.4M89%", "Subagents1.6M11%"]);
+    expect(rows("Chats")).toEqual(["Your chats12M", "Subagents1.9M"]);
+    expect(rows("Pixies")).toEqual(["Reviewer1M", "Deleted pixies120k"]);
     expect(rows("By kind")).toEqual([
-      "Cache read12.1M81%",
-      "Cache write2.8M19%",
-      "Output105k0.7%",
-      "Input2k0.01%",
+      "Cache read12.1M",
+      "Cache write2.8M",
+      "Output105k",
+      "Input2k",
     ]);
-    expect(rows("By project")).toEqual([
-      "DEMO7.2M",
-      "Todo-ui2.2M",
-      "b59-live1.4M",
-      "Pixies1.1M",
-      "Others (2)1.5M",
-    ]);
+    const projects = screen.getByRole("region", { name: "Projects" });
+    expect(projects).toHaveTextContent("DEMO7.2MTodo-ui2.2Mb59-live1.4MPixies1.1M");
     expect(screen.getByText("12 usage checks, 5k tokens, not counted above")).toHaveClass("note");
   });
 

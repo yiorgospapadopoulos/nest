@@ -1,16 +1,17 @@
 import { useEffect, useState, type PointerEvent } from "react";
-import type { AccountWindow, UsageSettings } from "../../api/types.ts";
+import type { UsageSettings } from "../../api/types.ts";
 import { clockTime } from "../../format.ts";
 import { useActions, useStore } from "../../store/context.ts";
 import {
-  limitGroups,
+  allLimitGroups,
+  engineTitle,
+  enginesWithoutLimits,
   meterEntries,
   movedTo,
-  SELECTED,
   type MeterAccount,
 } from "../../store/usageMeter.ts";
 import { Icon } from "../../ui/Icon.tsx";
-import { resetLine, used } from "./accountText.ts";
+import { LimitRows } from "../../ui/usage/LimitRows.tsx";
 import { Loading, Section, SelectRow, SwitchRow } from "./rows.tsx";
 import { withCurrent } from "./choices.ts";
 import { UsagePeriodCard } from "./UsagePeriodCard.tsx";
@@ -29,10 +30,10 @@ function refreshLabel(minutes: number): string {
 }
 
 /**
- * The limits of each account the top bar shows (B98: by default the account in use of each
- * engine), the periods Nest counted itself (B84), which accounts the top bar shows and in
- * which order, and when the Mac checks the windows and warns (D104). Every account's windows
- * come with `GET /api/accounts`, so none waits for the engine list (I-B111-1).
+ * Every account's limits, the periods Nest counted itself (B84), which accounts the top bar
+ * shows and in which order (B98), and when the Mac checks the windows and warns (D104). Every
+ * account's windows come with `GET /api/accounts`, so none waits for the engine list
+ * (I-B111-1).
  */
 export function UsageLimits({ onDetails }: { onDetails: () => void }) {
   const { state, actions } = useStore();
@@ -40,7 +41,8 @@ export function UsageLimits({ onDetails }: { onDetails: () => void }) {
   const { accounts, usageMeter } = state.settings;
   const settings = state.settings.usage;
   const now = new Date();
-  const groups = accounts === null ? [] : limitGroups(accounts, usageMeter);
+  const groups = accounts === null ? [] : allLimitGroups(accounts, usageMeter);
+  const without = accounts === null ? [] : enginesWithoutLimits(accounts, state.providers ?? []);
 
   useEffect(() => {
     void actions.loadAccounts();
@@ -84,31 +86,14 @@ export function UsageLimits({ onDetails }: { onDetails: () => void }) {
           </>
         }
       >
-        <div className="pad">
+        <div className="pad ulims">
           {accounts === null && <p className="note">Loading...</p>}
           {groups.map((group) => (
-            <div key={group.id}>
-              <h3 className="ueng">
-                {group.title}
-                {group.active && (
-                  <>
-                    {" "}
-                    <span className="uinuse">{SELECTED}</span>
-                  </>
-                )}
-              </h3>
-              {group.limits.length === 0 && <Meter label="Usage" window={null} now={now} />}
-              {group.limits.map((w) => (
-                <Meter
-                  key={w.label}
-                  label={w.label}
-                  name={`${group.title} ${w.label}`}
-                  window={w}
-                  now={now}
-                />
-              ))}
-            </div>
+            <LimitRows key={group.id} group={group} now={now} />
           ))}
+          {without.length > 0 && (
+            <p className="us-quiet">{`${without.map(engineTitle).join(", ")}: no limits reported`}</p>
+          )}
         </div>
       </Section>
       <UsagePeriodCard onDetails={onDetails} />
@@ -292,50 +277,6 @@ function MeterRow({
           onClick={onToggle}
         />
       </div>
-    </div>
-  );
-}
-
-function Meter({
-  label,
-  name = label,
-  window,
-  now,
-}: {
-  label: string;
-  // The meter's accessible name before "used", starting with the account's.
-  name?: string;
-  window: AccountWindow | null;
-  now: Date;
-}) {
-  if (window === null) {
-    return (
-      <div className="urow">
-        <div className="u1">
-          <span>{label}</span>
-          <b>Not reported yet</b>
-        </div>
-      </div>
-    );
-  }
-  const percent = used(window);
-  return (
-    <div className="urow">
-      <div className="u1">
-        <span>{label}</span>
-        <b>{percent}%</b>
-      </div>
-      <div
-        className="meter sm ink"
-        role="meter"
-        aria-label={`${name} used`}
-        aria-valuenow={percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
-        <i style={{ width: `${String(percent)}%` }} />
-      </div>
-      <div className="u2">{resetLine(window, now)}</div>
     </div>
   );
 }

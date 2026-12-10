@@ -190,20 +190,7 @@
   color: var(--bad);
 }
 
-/* Usage: an engine's name over its windows, and the Top bar checkmarks. */
-.set .ueng {
-  margin: 10px 0 6px;
-  font-size: var(--fs-label);
-  font-weight: 500;
-  color: var(--t2);
-}
-.set .ueng:first-child {
-  margin-top: 0;
-}
-/* Each account in use is its own group: space them apart (B116). */
-.set .pad > div + div > .ueng:first-child {
-  margin-top: 16px;
-}
+/* Usage: the Top bar checkmarks. */
 .ucheck {
   position: relative;
   width: 18px;
@@ -780,12 +767,7 @@
   height: 16px;
 }
 
-/* Usage (B98): "in use" after an account, and "Top bar shows" rows with a drag handle. */
-.uinuse {
-  margin-left: 2px;
-  font-weight: 400;
-  color: var(--t3);
-}
+/* Usage (B98): "Top bar shows" rows with a drag handle. */
 .set .umrow {
   justify-content: flex-start;
   background: var(--bg);

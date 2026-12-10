@@ -5,7 +5,7 @@ import { ACCOUNTS_CHANGED } from "../../api/events.ts";
 import { USAGE_BAR_HIDDEN_KEY, USAGE_METER_KEY } from "../../store/devicePrefs.ts";
 import { accountList, accountWindow, codexAccount, engineAccount } from "../../test/accounts.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
-import { claudeProvider, codexProvider, usagePeriod, usageSettings } from "../../test/fixtures.ts";
+import { claudeProvider, codexProvider, usageSettings } from "../../test/fixtures.ts";
 import { memoryStorage } from "../../test/render.tsx";
 import { openSettings } from "../../test/settings.ts";
 
@@ -118,7 +118,7 @@ function withCodex(api = fakeApi(), signedIn = true) {
 }
 
 describe("usage per account (B98)", () => {
-  it("shows the account in use of each engine, and refreshes every account", async () => {
+  it("shows every account's limits, whatever the top bar shows, and refreshes them", async () => {
     const api = usageApi();
     api.refreshAccounts.mockResolvedValue({ accounts: accountList() });
     const { user } = await openUsage(api);
@@ -130,8 +130,9 @@ describe("usage per account (B98)", () => {
     expect(
       within(limits).getByRole("meter", { name: "Codex · me@example.com 30 day used" }),
     ).toHaveAttribute("aria-valuenow", "4");
-    expect(within(limits).getAllByText("selected in Accounts")).toHaveLength(2);
-    expect(within(limits).queryByText(/Claude · Work/)).toBeNull();
+    // Only an engine with several accounts says which one runs its turns.
+    expect(within(limits).getAllByText("selected in Accounts")).toHaveLength(1);
+    expect(within(limits).getByText("Claude · Work")).toBeInTheDocument();
 
     await user.click(within(limits).getByRole("button", { name: "Refresh usage" }));
     expect(api.refreshAccounts).toHaveBeenCalled();
@@ -195,8 +196,6 @@ describe("top bar shows (B98)", () => {
       order: [],
       shown: ["claude-main", "codex-main", "claude-work"],
     });
-    const limits = screen.getByRole("region", { name: /^Limits/ });
-    expect(within(limits).getByText("Claude · Work")).toBeInTheDocument();
   });
 
   it("starts an engine unchecked before (nest.usageBarHidden) unchecked, then drops that key", async () => {
@@ -212,8 +211,6 @@ describe("top bar shows (B98)", () => {
       ["Show Claude · Work in the top bar", "false"],
       ["Show Codex · me@example.com in the top bar", "false"],
     ]);
-    const limits = screen.getByRole("region", { name: /^Limits/ });
-    expect(within(limits).queryByText(/Codex/)).toBeNull();
 
     await user.click(screen.getByRole("checkbox", { name: "Show Claude · Work in the top bar" }));
     expect(storage.getItem(USAGE_BAR_HIDDEN_KEY)).toBeNull();
@@ -251,8 +248,9 @@ describe("top bar shows (B98)", () => {
       .getAllByRole("heading", { level: 3 })
       .map((h) => h.textContent);
     expect(groups).toEqual([
-      "Codex · me@example.com selected in Accounts",
-      "Claude · Personal selected in Accounts",
+      "Codex · me@example.com",
+      "Claude · Personalselected in Accounts",
+      "Claude · Work",
     ]);
   });
 
@@ -272,36 +270,6 @@ describe("top bar shows (B98)", () => {
       "Show Codex · me@example.com in the top bar",
       "Show Claude · Personal in the top bar",
     ]);
-  });
-});
-
-describe("usage details by engine", () => {
-  it("splits the period's tokens by engine", async () => {
-    const api = withCodex();
-    api.usagePeriod.mockResolvedValue(
-      usagePeriod({
-        engines: [
-          { provider: "claude", tokens: 750, sessions: 3 },
-          { provider: "codex", tokens: 250, sessions: 1 },
-        ],
-      }),
-    );
-    const { user } = await openUsage(api);
-    await user.click(await screen.findByRole("button", { name: "Details" }));
-
-    const engines = await screen.findByRole("region", { name: "By engine" });
-    await within(engines).findByText("Codex");
-    expect(within(engines).getByText("Claude")).toBeInTheDocument();
-    expect(within(engines).getByText("75%")).toBeInTheDocument();
-    expect(within(engines).getByText("25%")).toBeInTheDocument();
-  });
-
-  it("leaves the split out for a period without engines", async () => {
-    const { user } = await openUsage();
-    await user.click(await screen.findByRole("button", { name: "Details" }));
-
-    await screen.findByRole("region", { name: "By who" });
-    expect(screen.queryByRole("region", { name: "By engine" })).toBeNull();
   });
 });
 
