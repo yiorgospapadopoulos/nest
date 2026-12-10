@@ -31,6 +31,8 @@ import type { GitHubPart } from "../../transcript/github.ts";
 import { mentionLabels, mentionParts } from "../../transcript/mentions.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Markdown } from "../../ui/Markdown.tsx";
+import { NamedLines } from "../../ui/PlaceLink.tsx";
+import { ChatLinksContext } from "../../ui/places.ts";
 import { terminalLine } from "../layout/tools.ts";
 import { Sprite, TeamFace } from "../pixies/Sprite.tsx";
 import { useBridge } from "../context.ts";
@@ -362,7 +364,9 @@ function CommandBlock({ command }: { command: string }) {
   const runs = terminalLine(command) !== null;
   return (
     <div className="dc-cmd">
-      <code>{command}</code>
+      <code>
+        <NamedLines text={command} />
+      </code>
       <CopyButton text={command} label="Copy the command" />
       {runs && (host !== null || (shell?.project != null && terminalPane !== null)) && (
         <button
@@ -593,7 +597,9 @@ export function ToolOutput({ id, output }: { id: string; output: string }) {
   const collapsed = useMemo(() => collapsedOutput(output), [output]);
   return (
     <HoverCopy text={output} className="dc-out">
-      <pre>{all ? output : collapsed.preview}</pre>
+      <pre>
+        <NamedLines text={all ? output : collapsed.preview} />
+      </pre>
       {collapsed.more !== null && (
         <button className="dc-more" onClick={toggle}>
           {all ? "Show less" : collapsed.more}
@@ -898,7 +904,12 @@ function AgentSteps({
             return <ToolImages key={step.key} images={step.images} indent={false} />;
         }
       })}
-      {live !== "" && <AssistantText text={live} copyable={false} />}
+      {/* Still being written: what it names is looked up once it is whole. */}
+      {live !== "" && (
+        <ChatLinksContext value={null}>
+          <AssistantText text={live} copyable={false} />
+        </ChatLinksContext>
+      )}
       {pixie !== undefined &&
         (pixie.answer !== null && pixie.answer !== "" ? (
           <AssistantText text={pixie.answer} />

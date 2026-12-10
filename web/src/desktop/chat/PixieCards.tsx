@@ -18,6 +18,7 @@ import { Dot } from "../../ui/bits.tsx";
 import { Button } from "../ui/controls.tsx";
 import { Disclosure, Glyph } from "./glyphs.tsx";
 import { useRows } from "./rowsContext.ts";
+import { NamedText } from "../../ui/PlaceLink.tsx";
 
 const REVIEWS: Record<string, string> = {
   APPROVED: "approved",
@@ -190,7 +191,11 @@ function KnownReport({ report, ev }: { report: PixieReport; ev: string }) {
         )}
       </span>
       <span className="dc-cardt strong">{report.title}</span>
-      {report.body !== "" && <span className="dc-cardbody">{report.body}</span>}
+      {report.body !== "" && (
+        <span className="dc-cardbody">
+          <NamedText text={report.body} />
+        </span>
+      )}
       {link !== null && (
         <a
           className="dc-replink"

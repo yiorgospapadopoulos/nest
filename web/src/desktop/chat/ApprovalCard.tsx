@@ -18,6 +18,7 @@ import {
   useReview,
   useMerge,
   useRestack,
+  workRoot,
 } from "../../screens/approvals/hooks.ts";
 import { waitingNote } from "../../screens/approvals/shared.ts";
 import { useStore } from "../../store/context.ts";
@@ -33,6 +34,7 @@ import { PublishSheet } from "./PublishSheet.tsx";
 import { StartChatsBody } from "./StartChats.tsx";
 import { useQuestionPicks } from "./questionPicks.ts";
 import { DiffSheet } from "./ReviewSheets.tsx";
+import { FileLinks } from "./FileLinks.tsx";
 
 export type CardStyle = "inline" | "panel";
 
@@ -332,7 +334,16 @@ function PlanBody({ approval, style }: { approval: Approval; style: CardStyle })
   return (
     <>
       <div className={style === "panel" ? "dc-plan scroll" : "dc-plan"}>
-        <Markdown text={plan} />
+        {style === "panel" ? (
+          <FileLinks
+            folder={workRoot(state.sessions[approval.session_id])}
+            session={approval.session_id}
+          >
+            <Markdown text={plan} />
+          </FileLinks>
+        ) : (
+          <Markdown text={plan} />
+        )}
       </div>
       <div className="dc-ask-seg" title={`How ${agent} goes on once you approve the plan`}>
         <Segmented
