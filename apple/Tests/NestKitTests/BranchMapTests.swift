@@ -607,6 +607,26 @@ enum BranchMapFixture {
         #expect(api.calls == ["repoBranchMap todo-ui", "repoBranchMap todo-ui"])
     }
 
+    /// A started chat of another project takes that project's colours, read once and then
+    /// following that project's branches, while the sidebar shows its own.
+    @Test func readsTheMapsOfOtherProjectsOnce() async {
+        api.set { $0.branchMaps["map-viewer"] = BranchMapFixture.map }
+        await store.show("todo-ui")
+        await store.loadMissing(["map-viewer", "map-viewer", "todo-ui"])
+        await store.loadMissing(["map-viewer"])
+        #expect(api.calls == ["repoBranchMap todo-ui", "repoBranchMap map-viewer"])
+        #expect(
+            store.color(
+                of: .projectFolder(branch: "b94-codex-settings", folder: "/m"), in: "map-viewer")
+                == DesignTokens.Colors.Lane.violet)
+        store.apply(
+            Fixture.event(
+                EventType.repoBranchesChanged, #"{"name": "map-viewer"}"#, id: nil, session: nil))
+        await store.refreshing?.value
+        #expect(api.calls.last == "repoBranchMap map-viewer")
+        #expect(api.calls.count == 3)
+    }
+
     /// B96: on reconnect every loaded map is read again.
     @Test func reloadReadsEveryLoadedMap() async {
         api.set { $0.branchMaps["nest"] = BranchMapFixture.map([]) }

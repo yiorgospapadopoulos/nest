@@ -118,6 +118,16 @@ public final class BranchMapStore {
         }
     }
 
+    /// Reads the maps not read yet, for the chats of other projects the sidebar shows under
+    /// the chat that started them; each then follows its own events.
+    public func loadMissing(_ repos: [String]) async {
+        await withTaskGroup { group in
+            for repo in Set(repos) where maps[repo] == nil {
+                group.addTask { await self.load(repo) }
+            }
+        }
+    }
+
     /// Reads the project's map; a failure keeps the one it had, for the next event or
     /// connect to read again.
     public func load(_ repo: String) async {
