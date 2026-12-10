@@ -1,5 +1,5 @@
-// The size a chat compacts at by itself (B146), chosen from the context meter's menu.
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+// The size a chat compacts at by itself (B146), chosen in the composer's options panel.
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Session } from "../../api/types.ts";
 import { StoreProvider } from "../../store/StoreProvider.tsx";
@@ -31,26 +31,25 @@ function renderChat(api: FakeApi, chat: Session) {
   );
 }
 
-function openContextMenu() {
-  fireEvent.pointerDown(screen.getByRole("button", { name: "Context 41 percent" }), {
-    button: 0,
-  });
+function openPanel() {
+  fireEvent.click(screen.getByRole("button", { name: /Context 41 percent$/ }));
 }
 
-async function chooseSize(current: string, size: string) {
-  openContextMenu();
-  fireEvent.click(screen.getByRole("menuitem", { name: `Compact at: ${current}` }));
-  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: size }));
+function chooseSize(current: string, size: string) {
+  const sizes = within(screen.getByRole("radiogroup", { name: "Compact at" }));
+  expect(sizes.getByRole("radio", { name: current })).toBeChecked();
+  fireEvent.click(sizes.getByRole("radio", { name: size }));
 }
 
 describe("Compact at", () => {
-  it("sets a chat's size, and Auto gives it back to the engine", async () => {
+  it("sets a chat's size, and Auto gives it back to the engine", () => {
     const api = fakeApi();
     renderChat(api, session({ context }));
-    await chooseSize("Auto", "300k");
+    openPanel();
+    chooseSize("Auto", "300k");
     expect(api.updateSession).toHaveBeenCalledWith("s1", { compact_at: 300_000 });
 
-    await chooseSize("Auto", "Auto");
+    chooseSize("Auto", "Auto");
     expect(api.updateSession).toHaveBeenLastCalledWith("s1", { compact_at: "auto" });
   });
 
@@ -62,7 +61,8 @@ describe("Compact at", () => {
       expect(api.pixies).toHaveBeenCalled();
     });
 
-    await chooseSize("400k", "1M");
+    openPanel();
+    chooseSize("400k", "1M");
     expect(api.updatePixie).toHaveBeenCalledWith("p1", { compact_at: 1_000_000 });
     expect(api.updateSession).not.toHaveBeenCalled();
   });
@@ -77,8 +77,8 @@ describe("Compact at", () => {
     // The engines list arrives after the first render.
     await new Promise((done) => setTimeout(done, 0));
 
-    openContextMenu();
-    expect(screen.getByRole("menuitem", { name: "Compact" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /^Compact at/ })).not.toBeInTheDocument();
+    openPanel();
+    expect(screen.getByRole("button", { name: "Compact" })).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Compact at" })).not.toBeInTheDocument();
   });
 });

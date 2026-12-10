@@ -78,11 +78,10 @@ export function Popover({
   useLayoutEffect(() => {
     if (hidden) return;
     const element = box.current;
-    const target =
-      element?.querySelector<HTMLElement>("[data-autofocus]") ??
-      element?.querySelector<HTMLElement>(FOCUSABLE) ??
-      element;
-    target?.focus({ preventScroll: true });
+    // The asked for control scrolls into view: a long list opens on its picked row.
+    const asked = element?.querySelector<HTMLElement>("[data-autofocus]");
+    const target = asked ?? element?.querySelector<HTMLElement>(FOCUSABLE) ?? element;
+    target?.focus({ preventScroll: asked == null });
   }, [hidden]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

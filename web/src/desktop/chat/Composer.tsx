@@ -1,6 +1,6 @@
 // A pane's composer, as the Mac's Composer.swift: an oval field with send (or stop) inside
-// and under it a plain row with attach and the mic on the left and the
-// quiet Model, Thinking and Permission menus and the context meter on the right. Slash
+// and under it a plain row with attach and the mic on the left and, on the right, one summary
+// of model, thinking, mode and context that opens them all in a panel (B177.8.12). Slash
 // commands, @ mentions and files list above the field; `/model` and `/permissions` open
 // their list there. A new chat's first message starts it where its place picker says.
 import {
@@ -14,37 +14,22 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import type {
-  Attachment,
-  Effort,
-  LocalEngine,
-  MemoryScope,
-  PermissionMode,
-  Session,
-} from "../../api/types.ts";
-import { localEngineName } from "../../screens/settings/accountText.ts";
+import type { Attachment, Effort, MemoryScope, PermissionMode, Session } from "../../api/types.ts";
 import { useAutopilot } from "../../screens/chat/useAutopilot.ts";
 import { prepareImage } from "../../screens/chat/images.ts";
 import { localCommand, namedModel, type LocalCommand } from "../../screens/chat/localCommands.ts";
-import { useCompactAt } from "../../screens/chat/useCompactAt.ts";
 import { sandboxByDefault, useSandbox } from "../../screens/chat/useSandbox.ts";
-import {
-  COMPACT_AT,
-  COMPACT_AT_TITLE,
-  compactAtLabel,
-  effortLabel,
-  PERMISSIONS,
-  SANDBOX_TITLE,
-} from "../../screens/chat/options.ts";
+import type { ChatOptions } from "../../ui/options/chatOptions.ts";
+import { OptionsPanel } from "../../ui/options/OptionsPanel.tsx";
+import { OptionsSummary } from "../../ui/options/OptionsSummary.tsx";
+import { PERMISSIONS } from "../../screens/chat/options.ts";
 import { dropThumbnail, keepThumbnail, useThumbnail } from "../../screens/chat/thumbnails.ts";
 import { useSuggestions } from "../../screens/chat/useSuggestions.ts";
 import {
   choosingModel,
   CLAUDE,
   isSelected,
-  modelLabel,
   supportsAuto,
-  thinkingLevels,
   type NewChatChoices,
 } from "../../store/catalog.ts";
 import { useStore } from "../../store/context.ts";
@@ -69,44 +54,28 @@ import {
 import { draftKey, NO_DRAFT } from "../../store/state.ts";
 import type { DraftModel } from "../layout/project.ts";
 import { bashBlocks } from "../../transcript/build.ts";
-import { tokens } from "../../format.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Sprite } from "../pixies/Sprite.tsx";
 import { ShellContext } from "../shell/context.ts";
 import { Button, TextField } from "../ui/controls.tsx";
-import { Menu, QuietMenu } from "../ui/Menu.tsx";
-import type { MenuEntry } from "../ui/menuItems.ts";
+import { Menu } from "../ui/Menu.tsx";
+import { Popover } from "../ui/Popover.tsx";
 import { AutopilotButton } from "./Autopilot.tsx";
 import { ComputerStrip } from "./Computer.tsx";
 import { askRewindLast, onComposerFocus } from "./composerFocus.ts";
 import { EscapeRepeat, keyAction, type ComposerKey } from "./composerKeys.ts";
-import { useWholeItems } from "./wholeItems.ts";
-import {
-  contextLabel,
-  HIGH_CONTEXT,
-  shortEffort,
-  shortModel,
-  shortPermission,
-  useFit,
-} from "./fit.ts";
 import { Glyph } from "./glyphs.tsx";
 import { Confirm } from "../sheets/Alert.tsx";
 import { withSpoken } from "../../screens/chat/voice/spoken.ts";
 import { dictateTitle, spokenAt, useDictation } from "../../screens/chat/voice/useDictation.ts";
 import { PendingMessages } from "./Bars.tsx";
+import { ModelPicker } from "./ModelPicker.tsx";
 import { PlaceButton } from "./WorkOn.tsx";
 import { placeBody, selectedChoice, type NewChatChoice } from "./placePicker.ts";
 import { Sheet } from "./Sheet.tsx";
 import "./chat.css";
 
 const IN_FLIGHT = new Set<Session["state"]>(["starting", "running", "waiting"]);
-
-// What a local chat can do on each engine, under its name (LocalModelText.engineDetail).
-const LOCAL_ENGINES: LocalEngine[] = ["claude", "codex"];
-const LOCAL_ENGINE_DETAIL: Record<LocalEngine, string> = {
-  claude: "Every Nest chat feature",
-  codex: "Smaller tool set; no rewind or fork",
-};
 
 type Suggestion = ReturnType<typeof useSuggestions>["items"][number];
 
@@ -156,7 +125,6 @@ interface Choices {
 export function Composer({ target }: { target: ComposerTarget }) {
   const { state, actions } = useStore();
   const shell = use(ShellContext);
-  const fit = useFit();
   const pixie = target.kind === "pixie" ? target.pixie : null;
   const session = target.kind === "chat" || target.kind === "pixie" ? target.session : undefined;
   const repoName =
@@ -190,8 +158,6 @@ export function Composer({ target }: { target: ComposerTarget }) {
   const [focused, setFocused] = useState(false);
   const [closedList, setClosedList] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const optionRow = useRef<HTMLDivElement>(null);
-  useWholeItems(optionRow);
   const fileInput = useRef<HTMLInputElement>(null);
   const caretAfter = useRef<number | null>(null);
   const escapes = useRef(new EscapeRepeat());
@@ -261,7 +227,6 @@ export function Composer({ target }: { target: ComposerTarget }) {
           permission: session.permission_mode,
         };
   const catalog = catalogFor(state, choices?.provider);
-  const levels = thinkingLevels(catalog, choices?.model ?? null);
   const localModel = localModelOf(state.local, choices?.model ?? null);
   const weak =
     target.kind === "start" || pixie !== null
@@ -504,90 +469,6 @@ export function Composer({ target }: { target: ComposerTarget }) {
     void addFiles(Array.from(event.dataTransfer.files));
   };
 
-  const modelName = choices === null ? "Model" : modelLabel(catalog, choices.model);
-  const effortName =
-    levels.length === 0
-      ? "No thinking"
-      : choices?.effort == null
-        ? "Thinking"
-        : fit.compact
-          ? shortEffort(choices.effort, effortLabel(choices.effort))
-          : effortLabel(choices.effort);
-  const shownPermission = pilot.on ? "bypassPermissions" : choices?.permission;
-  const permissionLabel = PERMISSIONS.find((o) => o.value === shownPermission)?.label ?? "Ask";
-
-  const modelEntries = (): MenuEntry[] => {
-    const sections = modelSections(state, choices?.provider ?? null, session === undefined);
-    const entries: MenuEntry[] = [];
-    for (const section of sections) {
-      if (entries.length > 0 && (section.local === true || section.engineLocal === true)) {
-        entries.push({ type: "separator" });
-      }
-      entries.push({ type: "section", title: section.title });
-      if (section.detail !== "") entries.push({ type: "note", text: section.detail });
-      if (section.catalog.models.length === 0) {
-        entries.push({ title: "Models unavailable", disabled: true, onSelect: () => undefined });
-      }
-      for (const option of section.catalog.models) {
-        entries.push({
-          title: option.display_name,
-          detail: option.description,
-          checked:
-            section.provider === (choices?.provider ?? CLAUDE) &&
-            isSelected(section.catalog, option, choices?.model ?? null),
-          disabled: !section.available || section.unavailable?.includes(option.value) === true,
-          warns: section.weak?.includes(option.value) === true,
-          onSelect: () => {
-            pickModel(option.value, section.provider);
-          },
-        });
-      }
-    }
-    entries.push({ type: "separator" });
-    // Which engine local chats run on, once there are local models (LocalMenuItems).
-    const local = state.local.list;
-    if (local !== null && local.models.length > 0) {
-      entries.push({
-        type: "submenu",
-        title: `Local chats run on ${localEngineName(local.engine)}`,
-        items: LOCAL_ENGINES.map((engine) => ({
-          title: localEngineName(engine),
-          detail: LOCAL_ENGINE_DETAIL[engine],
-          checked: local.engine === engine,
-          onSelect: () => {
-            if (engine !== local.engine) void actions.setLocalEngine(engine);
-          },
-        })),
-      });
-    }
-    entries.push({
-      title: "Add local model…",
-      onSelect: () => {
-        shell?.openAddLocal();
-      },
-    });
-    return entries;
-  };
-
-  const effortEntries = (): MenuEntry[] => [
-    { type: "section", title: "Thinking" },
-    ...(levels.length === 0
-      ? [{ title: "Not available for this model", disabled: true, onSelect: () => undefined }]
-      : levels.map((level) => ({
-          title: effortLabel(level),
-          checked: choices?.effort === level,
-          onSelect: () => {
-            pickEffort(level);
-          },
-        }))),
-    ...(session !== undefined && levels.length > 0
-      ? [
-          { type: "separator" as const },
-          { type: "note" as const, text: "Applies from your next message" },
-        ]
-      : []),
-  ];
-
   const chatSandbox = useSandbox(session);
   const sandbox =
     session !== undefined
@@ -600,37 +481,19 @@ export function Composer({ target }: { target: ComposerTarget }) {
             pick: setDraftSandbox,
           }
         : null;
-  const permissionEntries = (): MenuEntry[] => [
-    { type: "section", title: "Permission mode" },
-    ...permissions.map((option) => ({
-      title: option.label,
-      detail: option.hint ?? "",
-      checked: choices?.permission === option.value,
-      onSelect: () => {
-        pickPermission(option.value);
-      },
-    })),
-    ...(sandbox === null
-      ? []
-      : [
-          { type: "separator" as const },
-          {
-            title: SANDBOX_TITLE,
-            detail: "Commands run in the engine's own sandbox",
-            checked: sandbox.on,
-            onSelect: () => {
-              sandbox.pick(!sandbox.on);
-            },
-          },
-          ...(session === undefined
-            ? []
-            : [{ type: "note" as const, text: "Applies from your next message" }]),
-        ]),
-  ];
-
-  const context = session?.context ?? null;
-  const compactAt = useCompactAt(session);
-  const contextText = context === null ? null : contextLabel(fit.context, context);
+  // A pixie's chats follow its own settings; here only their context shows.
+  const options: ChatOptions = {
+    session,
+    choices: pixie === null && session?.pixie_id == null ? choices : null,
+    locked: pilot.on,
+    sandbox,
+    onModel: pickModel,
+    onEffort: pickEffort,
+    onPermission: pickPermission,
+    onCompact: () => {
+      if (session !== undefined) void actions.send(session.id, "/compact", []);
+    },
+  };
 
   return (
     <div className={target.kind === "start" ? "dc-comp start" : "dc-comp"}>
@@ -811,7 +674,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
           }}
         />
       </div>
-      <div ref={optionRow} className="dc-crow">
+      <div className="dc-crow">
         <input
           ref={fileInput}
           type="file"
@@ -910,90 +773,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
             )}
           </span>
         )}
-        <span className="grow" />
-        {choices !== null && pixie === null && session?.pixie_id == null && (
-          <>
-            <QuietMenu
-              title={fit.compact ? shortModel(modelName) : modelName}
-              help="Model"
-              items={modelEntries}
-              align="end"
-            />
-            <span className="dc-dropi" data-drop="2">
-              <QuietMenu
-                title={effortName}
-                help="Thinking"
-                items={effortEntries}
-                align="end"
-                {...(levels.length === 0 && localModel !== null ? { tint: "var(--t3)" } : {})}
-              />
-            </span>
-            <span className="dc-dropi" data-drop="3">
-              <QuietMenu
-                title={
-                  fit.compact && shownPermission === "acceptEdits"
-                    ? shortPermission(shownPermission, permissionLabel)
-                    : permissionLabel
-                }
-                help="Permission mode"
-                items={permissionEntries}
-                align="end"
-                disabled={pilot.on}
-                {...(pilot.on
-                  ? { tint: "var(--bad)" }
-                  : target.kind === "start" && choices.permission === "bypassPermissions"
-                    ? { tint: "var(--wait)" }
-                    : {})}
-              />
-            </span>
-          </>
-        )}
-        {session !== undefined && context !== null && contextText !== null && (
-          <span className="dc-dropi" data-drop="1">
-            <Menu
-              label="Context"
-              align="end"
-              items={() => [
-                {
-                  type: "section",
-                  title: `${tokens(context.used)} of ${tokens(context.limit)} tokens`,
-                },
-                {
-                  title: "Compact",
-                  onSelect: () => {
-                    void actions.send(session.id, "/compact", []);
-                  },
-                },
-                ...(compactAt === null
-                  ? []
-                  : [
-                      {
-                        type: "submenu" as const,
-                        title: `${COMPACT_AT_TITLE}: ${compactAtLabel(compactAt.value)}`,
-                        items: COMPACT_AT.map((option) => ({
-                          title: option.label,
-                          checked: option.value === compactAt.value,
-                          onSelect: () => {
-                            compactAt.pick(option.value);
-                          },
-                        })),
-                      },
-                    ]),
-              ]}
-            >
-              {(trigger) => (
-                <button
-                  {...trigger}
-                  className={context.percent > HIGH_CONTEXT ? "dc-ctx high" : "dc-ctx"}
-                  title={`Context window: ${tokens(context.used)} of ${tokens(context.limit)} tokens`}
-                  aria-label={`Context ${String(Math.round(context.percent))} percent`}
-                >
-                  {contextText}
-                </button>
-              )}
-            </Menu>
-          </span>
-        )}
+        <OptionsButton options={options} onAddLocal={shell?.openAddLocal} />
       </div>
       {memory && session !== undefined && (
         <Sheet
@@ -1020,6 +800,56 @@ export function Composer({ target }: { target: ComposerTarget }) {
         </Sheet>
       )}
     </div>
+  );
+}
+
+/** The summary in the composer's row, and the panel over it. */
+function OptionsButton({
+  options,
+  onAddLocal,
+}: {
+  options: ChatOptions;
+  onAddLocal: (() => void) | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+  };
+  return (
+    <>
+      <OptionsSummary
+        options={options}
+        open={open}
+        button={anchor}
+        onOpen={() => {
+          setOpen(!open);
+        }}
+      />
+      {open && (
+        <Popover
+          anchor={anchor}
+          label={options.choices === null ? "Context" : "Chat options"}
+          side="above"
+          align="end"
+          className="op-pop"
+          onClose={close}
+        >
+          <OptionsPanel
+            options={options}
+            onAddLocal={
+              onAddLocal === undefined
+                ? undefined
+                : () => {
+                    close();
+                    onAddLocal();
+                  }
+            }
+            onClose={close}
+          />
+        </Popover>
+      )}
+    </>
   );
 }
 
@@ -1255,30 +1085,22 @@ export function ChangeModelMenu({
   const own = provider ?? session?.provider ?? CLAUDE;
   const current = model ?? (session === undefined ? null : chatModel(state, session));
   return (
-    <Menu
+    <ModelPicker
       label="Change model"
-      items={() =>
-        modelSections(state, own, session === undefined).flatMap((section): MenuEntry[] => [
-          { type: "section", title: section.title },
-          ...section.catalog.models.map((option) => ({
-            title: option.display_name,
-            detail: option.description,
-            checked: section.provider === own && isSelected(section.catalog, option, current),
-            disabled: !section.available || section.unavailable?.includes(option.value) === true,
-            onSelect: () => {
-              if (onPick !== undefined) onPick(option.value, section.provider);
-              else if (session !== undefined)
-                void actions.update(session.id, { model: option.value });
-            },
-          })),
-        ])
-      }
+      sections={() => modelSections(state, own, session === undefined)}
+      provider={own}
+      model={current}
+      side="above"
+      onPick={(picked, engine) => {
+        if (onPick !== undefined) onPick(picked, engine);
+        else if (session !== undefined) void actions.update(session.id, { model: picked });
+      }}
     >
       {(trigger) => (
         <button {...trigger} className={`dk-btn k-${kind}`}>
           Change model
         </button>
       )}
-    </Menu>
+    </ModelPicker>
   );
 }
