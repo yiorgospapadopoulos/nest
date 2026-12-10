@@ -39,7 +39,7 @@ import Testing
         }
         let release = hold("sessions")
         let loading = Task { try await sessions.load() }
-        await api.untilCalls { $0.count == 1 }
+        await api.untilCalls { $0.count == 2 }
 
         sessions.apply(Self.state("idle"))
         sessions.apply(Fixture.event(EventType.sessionDeleted, #"{"session_id": "gone"}"#))

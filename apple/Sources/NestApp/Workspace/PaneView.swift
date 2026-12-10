@@ -310,7 +310,7 @@ private struct PaneHeader: View {
         // The run of the chat's folder (B108), read again once a worktree exists.
         .task(id: session.map { "\($0.id) \($0.folder ?? "")" }) {
             if let session {
-                await shell.runs.load(session.id)
+                await shell.runs.loadIfMissing(session.id, folder: session.folder)
             }
         }
         .accessibilityElement(children: .contain)
@@ -447,7 +447,7 @@ private struct SideChatButton: View {
         .help(open ? "Close side chat" : "Side chat")
         .accessibilityLabel(open ? "Close side chat" : "Side chat")
         .accessibilityValue(sideChats.hasUnread(chat) ? "New answer" : "")
-        .task(id: chat) { await sideChats.load(chat) }
+        .task(id: chat) { await sideChats.loadIfMissing(chat) }
     }
 }
 

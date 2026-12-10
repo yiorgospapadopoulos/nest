@@ -21,14 +21,17 @@ public final class AgentsStore {
 
     /// Loads the three independently; one the daemon cannot answer keeps its last value.
     public func load() async {
-        if let list = try? await api.models() {
-            models = list.models
+        async let models = try? api.models()
+        async let defaults = try? api.agentDefaults()
+        async let account = try? api.account()
+        if let list = await models {
+            self.models = list.models
             defaultModel = list.defaultModel
         }
-        if let defaults = try? await api.agentDefaults() {
+        if let defaults = await defaults {
             self.defaults = defaults
         }
-        if let account = try? await api.account() {
+        if let account = await account {
             self.account = account
         }
     }

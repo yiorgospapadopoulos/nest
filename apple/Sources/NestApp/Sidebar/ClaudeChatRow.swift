@@ -14,10 +14,9 @@ struct ClaudeChatRow: View {
     private var showsMenu: Bool { hovering || revealsHoverControls || focus != nil }
 
     var body: some View {
-        let state = shell.projectState
         let pane = chat.paneID
-        let isOpen = state.layout.contains(pane)
-        let rowState = state.layout.rowState(of: pane)
+        let rowState = shell.rowState(of: pane)
+        let isOpen = rowState != .closed
         let place = ChatPlace.of(chat, repo: shell.repo)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             // A plain dot in the same slot as the chat rows' marks, so the titles line up.

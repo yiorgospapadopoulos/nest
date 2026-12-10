@@ -142,7 +142,7 @@ struct ShellView: View {
         }
         .onDisappear { shell.stopWatchingDrags() }
         // A project removed from the daemon drops its state, ending its tool panes.
-        .onChange(of: Set(shell.app.projects.keys)) { shell.syncTools() }
+        .onChange(of: shell.app.projectNames) { shell.syncTools() }
         .onChange(of: shell.app.connection, initial: true) { _, connection in
             controller.noteConnection(connection)
             if connection == .connected {
@@ -198,7 +198,7 @@ private struct ProjectBody: View {
                         // The board sits on the pane surface; the workspace's panels float
                         // on the bare window, which shows in the gaps between them.
                         Group {
-                            switch shell.projectState.view {
+                            switch shell.chrome.view {
                             case .board:
                                 BoardView()
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -219,7 +219,7 @@ private struct ProjectBody: View {
                     // Squeezing or opening a side bar, however it is toggled, moves the
                     // workspace's edge at once; the bar's two forms cross-fade (B83).
                     .snaps(to: [
-                        shell.projectState.leftCollapsed, shell.projectState.rightCollapsed,
+                        shell.chrome.leftCollapsed, shell.chrome.rightCollapsed,
                     ])
                     StatusBar()
                 }

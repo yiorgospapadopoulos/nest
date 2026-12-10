@@ -98,14 +98,18 @@ public final class IslandStore {
         activityRequested = []
         let ids = pixies.pixies.map(\.id)
         _ = try? await live.read {
-            var latest: [String: HabitRun] = [:]
-            for id in ids {
-                guard let habits = try? await self.api.pixieHabits(id) else { continue }
-                for habit in habits {
-                    if let run = habit.lastRun { latest[habit.id] = run }
+            await withTaskGroup { [api] group in
+                for id in ids {
+                    group.addTask { (try? await api.pixieHabits(id)) ?? [] }
                 }
+                var latest: [String: HabitRun] = [:]
+                for await habits in group {
+                    for habit in habits {
+                        if let run = habit.lastRun { latest[habit.id] = run }
+                    }
+                }
+                return latest
             }
-            return latest
         } store: {
             runs = $0
         } replay: {
@@ -118,10 +122,8 @@ public final class IslandStore {
     /// since the last connect; events keep them current from then on. The Mac app calls this
     /// when the state's `workingChats` change.
     public func loadActivity(_ state: IslandState) async {
-        for chat in state.workingChats where !activityRequested.contains(chat) {
-            activityRequested.insert(chat)
-            try? await activity.load(session: chat)
-        }
+        let chats = state.workingChats.filter { activityRequested.insert($0).inserted }
+        await activity.loadMissing(chats)
     }
 
     public func apply(_ event: Event) {

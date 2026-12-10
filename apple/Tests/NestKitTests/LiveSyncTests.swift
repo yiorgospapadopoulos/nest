@@ -21,6 +21,76 @@ import Testing
         model = AppModel(api: api, events: source, preferences: MemoryStore())
     }
 
+    /// B177.8.16: the window paints from the first loads, which do not wait for the socket,
+    /// and nothing it does not need yet is asked for before them.
+    @Test func theFirstPaintLoadsBeforeTheSocketConnects() async throws {
+        let run = Task { await model.live.run() }
+        defer { run.cancel() }
+        try await waitFor { model.local.firstRun == false }
+        #expect(model.app.connection == .connecting)
+        #expect(model.app.repos.count == 2)
+        #expect(model.sessions.session("s1") != nil)
+        #expect(model.approvals.pending.count == 1)
+        #expect(Set(api.calls) == ["repos", "approvals", "sessions archived=false", "setup"])
+    }
+
+    /// The daemon is down as the app opens: the window cannot tell yet whether the guide
+    /// shows, so it must not show the projects.
+    @Test func aFailedFirstPaintLoadTellsNothing() async throws {
+        for call in ["repos", "approvals", "sessions", "setup"] {
+            api.fail(call, with: APIError.transport("refused"))
+        }
+        let run = Task { await model.live.run() }
+        defer { run.cancel() }
+        await api.untilCalls { Set($0).count == 4 }
+        source.continuation.yield(.reconnecting(attempt: 1, delay: 1))
+        try await waitFor { model.app.connection == .reconnecting(attempt: 1, delay: 1) }
+        #expect(model.local.firstRun == nil)
+        #expect(model.app.syncError == nil)
+
+        api.set { $0.failures = [:] }
+        source.continuation.yield(.connected(resumed: false))
+        try await waitFor { model.local.firstRun == false && model.app.repos.count == 2 }
+    }
+
+    /// A slow secondary load holds up neither the events, nor the other loads, nor undoes an
+    /// event of its own store.
+    @Test func eventsApplyWhileTheRestStillLoads() async throws {
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        api.set {
+            $0.gates["usagePeriod"] = gate
+            $0.pixies = [Fixture.decode(Pixie.self, "pixie")]
+        }
+        let run = Task { await model.live.run() }
+        defer { run.cancel() }
+        source.continuation.yield(.connected(resumed: false))
+        await api.reached("usagePeriod")
+        try await waitFor { !model.pixies.pixies.isEmpty }
+
+        source.continuation.yield(
+            .event(Fixture.event(EventType.sessionState, #"{"state": "idle"}"#, session: "s1")))
+        try await waitFor { model.sessions.session("s1")?.state == .idle }
+        open.finish()
+    }
+
+    /// What changed offline: a chat archived meanwhile stays until the archived ones are
+    /// read, and a deleted one leaves then.
+    @Test func chatsGoneFromTheOpenOnesWaitForTheArchivedOnes() async throws {
+        let sessions = model.sessions
+        api.set { $0.sessions = ["s1", "s2", "s3"].map { Fixture.session($0) } }
+        try await sessions.load()
+        api.set {
+            $0.sessions = [Fixture.session("s1"), Fixture.session("s2", archived: true)]
+        }
+        try await sessions.loadOpen()
+        #expect(sessions.session("s2")?.isArchived == false)
+        #expect(sessions.session("s3") != nil)
+        try await sessions.loadArchived()
+        #expect(sessions.session("s1")?.isArchived == false)
+        #expect(sessions.session("s2")?.isArchived == true)
+        #expect(sessions.session("s3") == nil)
+    }
+
     @Test func aRejectedTokenShowsUnauthorized() async {
         let run = Task { await model.live.run() }
         source.continuation.finish(throwing: EventStreamError.unauthorized)

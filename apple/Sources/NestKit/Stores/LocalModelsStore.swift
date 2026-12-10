@@ -45,17 +45,31 @@ public final class LocalModelsStore {
     /// Reads the list, the setup and today's tokens; a part the daemon cannot answer keeps
     /// its last value.
     public func load() async {
+        async let usage: Void = loadUsage()
+        async let setup = readSetup()
         if let list = try? await api.localModels() {
             models = list.models
             servers = list.servers
             engine = list.engine
             localOnly = list.localOnly
         }
-        if let setup = try? await api.setup() {
+        show(setup: await setup)
+        await usage
+    }
+
+    /// Whether this is a first run, as the daemon says now; nil without an answer.
+    func readSetup() async -> SetupState? {
+        try? await api.setup()
+    }
+
+    /// The daemon was asked; no answer keeps the last one.
+    func show(setup: SetupState?) {
+        if let setup, self.setup != setup {
             self.setup = setup
         }
-        setupAsked = true
-        await loadUsage()
+        if !setupAsked {
+            setupAsked = true
+        }
     }
 
     public func loadUsage() async {

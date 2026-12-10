@@ -12,7 +12,7 @@ struct RightPanel: View {
     @Environment(\.reducedMotion) private var reduceMotion
 
     var body: some View {
-        let state = shell.projectState
+        let state = shell.chrome
         let counts = shell.panelSummary(of: shell.project ?? "")
         ZStack(alignment: .topTrailing) {
             if state.rightCollapsed {
@@ -41,8 +41,9 @@ struct RightPanel: View {
         .task(id: inFlightKey(counts.watched)) { await loadActivity(counts.watched) }
     }
 
-    /// Reloads the project's goals, and agents, tasks and background work, when the
-    /// project or the watched chats change or the daemon connects again.
+    /// Loads the project's goals, and its watched chats' agents, tasks and background work,
+    /// when the project or the watched chats change or the daemon connects again. What was
+    /// read since the last connect is not asked for again.
     private func inFlightKey(_ watched: [String]) -> String {
         let connected = shell.app.connection == .connected
         return ([shell.project ?? "", "\(connected)"] + watched.sorted()).joined(separator: ",")
@@ -50,11 +51,10 @@ struct RightPanel: View {
 
     private func loadActivity(_ watched: [String]) async {
         if let project = shell.project {
-            try? await shell.activity.loadGoals(
+            async let goals: Void? = try? shell.activity.loadGoalsIfMissing(
                 repo: project, sessions: shell.sessions.sessions(in: project))
-        }
-        for id in watched {
-            try? await shell.activity.load(session: id)
+            await shell.activity.loadMissing(watched)
+            await goals
         }
     }
 }
@@ -70,7 +70,7 @@ struct PanelSummary: Equatable {
     init(project: String, shell: Shell?) {
         guard let shell else { return }
         let sessions = shell.sessions.sessions(in: project)
-        let open = shell.app.state(of: project).layout.leaves.filter {
+        let open = shell.app.panes(of: project).sorted().filter {
             PaneKind(paneID: $0) == .chat && !shell.isDraft($0) && !shell.isClaudeChatPane($0)
         }
         needs = shell.sessions.attention(of: project)

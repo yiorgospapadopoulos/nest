@@ -241,7 +241,8 @@ extension Shell {
 
     /// The workspace on screen, a project's or the Pixies tab's, has a pane open.
     var workspaceHasChats: Bool {
-        !workspaceState.layout.leaves.isEmpty
+        pixiesOpen
+            ? !app.pixieState.layout.leaves.isEmpty : !app.panes(of: project ?? "").isEmpty
     }
 
     /// Asks for an image and uses a copy of it as the global background, or as `project`'s
