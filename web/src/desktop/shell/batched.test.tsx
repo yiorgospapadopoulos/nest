@@ -1,4 +1,4 @@
-// Archived draws its rows in batches: a long list must not mount at once.
+// Archived and Goals draw their rows in batches: a long list must not mount at once.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "../../api/types.ts";
@@ -12,6 +12,7 @@ import { ApiContext, BridgeContext } from "../context.ts";
 import { ProjectState } from "../layout/project.ts";
 import { ShellContext, type Shell } from "./context.ts";
 import { EMPTY_DESK } from "./desk.ts";
+import { RightPanel } from "./RightPanel.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 
 const TOTAL = 95;
@@ -65,6 +66,7 @@ function setup(sessions = { ...archive("todo-ui"), ...archive("map-viewer") }) {
   const actions = {
     onEvent: () => () => undefined,
     loadArchived: vi.fn(),
+    loadGoals: vi.fn(),
     refreshRepo: vi.fn().mockResolvedValue(undefined),
   } as unknown as Actions;
   const tree = (project: string) => {
@@ -82,6 +84,7 @@ function setup(sessions = { ...archive("todo-ui"), ...archive("map-viewer") }) {
           <ProvideStore value={{ state, actions, address: "127.0.0.1:8765" }}>
             <ShellContext value={shell}>
               <Sidebar />
+              <RightPanel />
             </ShellContext>
           </ProvideStore>
         </ApiContext>
@@ -155,4 +158,19 @@ describe("the Archived group", () => {
     show("todo-ui");
     expect(rows()).toBe(40);
   });
+});
+
+it("draws a project's goals a few chats at a time, under the count of them all", () => {
+  const working = Array.from({ length: 25 }, (_, i) =>
+    session({ id: `g${String(i)}`, title: `Goal ${String(i)}`, state: "running" }),
+  );
+  setup(Object.fromEntries(working.map((chat) => [chat.id, chat])));
+  const goals = within(screen.getByRole("region", { name: "Goals" }));
+  const shown = () => goals.getAllByRole("article").length;
+  expect(goals.getByRole("button", { name: "Goals, 25" })).toBeInTheDocument();
+  expect(shown()).toBe(10);
+  scrollToEnd();
+  expect(shown()).toBe(20);
+  scrollToEnd();
+  expect(shown()).toBe(25);
 });
