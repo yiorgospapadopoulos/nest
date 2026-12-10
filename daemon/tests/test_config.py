@@ -375,3 +375,43 @@ def test_the_last_block_may_end_at_the_highest_port() -> None:
     ports = PortSettings(start=65535 - 99, size=10, blocks=10)
 
     assert ports.start + ports.size * ports.blocks - 1 == 65535
+
+
+def test_a_config_file_is_read_again_only_when_it_changed(
+    paths: AppPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B177.8.14: however it changed: saved by Nest, edited by hand to the same size, or
+    replaced, added or deleted."""
+    repo = RepoConfig(name="one", path=Path("/one"))
+    save_repo(paths, repo)
+    assert load_repos(paths) == [repo]
+    parsed: list[Path] = []
+    real = Path.read_text
+
+    def counted(self: Path, encoding: str | None = None) -> str:
+        parsed.append(self)
+        return real(self, encoding)
+
+    monkeypatch.setattr(Path, "read_text", counted)
+    assert load_repos(paths) == [repo]
+    assert parsed == []
+
+    changed = repo.model_copy(update={"path": Path("/two")})
+    save_repo(paths, changed)
+    assert load_repos(paths) == [changed]
+
+    file = paths.repos_dir / "one.toml"
+    file.write_text(real(file).replace("/two", "/six"))
+    assert [found.path for found in load_repos(paths)] == [Path("/six")]
+
+    save_repo(paths, RepoConfig(name="two", path=Path("/2")))
+    assert [found.name for found in load_repos(paths)] == ["one", "two"]
+    file.unlink()
+    assert [found.name for found in load_repos(paths)] == ["two"]
+
+
+def test_changing_loaded_settings_does_not_change_the_next_ones(paths: AppPaths) -> None:
+    load_settings(paths)
+    load_settings(paths).projects.order.append("mine")
+
+    assert load_settings(paths).projects.order == []
