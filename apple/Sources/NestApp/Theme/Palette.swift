@@ -76,6 +76,8 @@ enum Palette {
     static let t3 = Color(Mac.textTertiary)
     /// File paths and links.
     static let link = Color(Mac.link)
+    /// A chat is using an app: the glow around its screen and the pointer on its row.
+    static let inUse = Color(DesignTokens.Colors.Signal.inUse)
 
     /// Dims the window behind a sheet.
     static let scrim = Color(DesignTokens.Colors.Surface.scrim)

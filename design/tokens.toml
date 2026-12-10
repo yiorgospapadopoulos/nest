@@ -124,6 +124,9 @@ approve = { light = "#1f9a52", dark = "#23904e" }
 running_ring = { light = "rgba(10,122,255,0.45)", dark = "rgba(61,155,255,0.5)" }
 # Amber glow on a background project tab that needs the user.
 attention_glow = { light = "rgba(240,154,18,0.55)", dark = "rgba(255,179,64,0.5)" }
+# A chat is using an app: the light around its screen and the pointer on the chat's row.
+# Strong, as the light lies over any app.
+in_use = { light = "#8b3dff", dark = "#a259ff" }
 
 # Fixed semantic status colors: a dot or bar (fill), readable text, and a soft background.
 [status.running]

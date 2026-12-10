@@ -207,6 +207,7 @@ public enum DesignTokens {
             public static let approve = ThemedColor(light: RGBA(red: 0.121569, green: 0.603922, blue: 0.321569, alpha: 1), dark: RGBA(red: 0.137255, green: 0.564706, blue: 0.305882, alpha: 1))
             public static let runningRing = ThemedColor(light: RGBA(red: 0.039216, green: 0.478431, blue: 1, alpha: 0.45), dark: RGBA(red: 0.239216, green: 0.607843, blue: 1, alpha: 0.5))
             public static let attentionGlow = ThemedColor(light: RGBA(red: 0.941176, green: 0.603922, blue: 0.070588, alpha: 0.55), dark: RGBA(red: 1, green: 0.701961, blue: 0.25098, alpha: 0.5))
+            public static let inUse = ThemedColor(light: RGBA(red: 0.545098, green: 0.239216, blue: 1, alpha: 1), dark: RGBA(red: 0.635294, green: 0.34902, blue: 1, alpha: 1))
         }
     }
     public enum Status {
