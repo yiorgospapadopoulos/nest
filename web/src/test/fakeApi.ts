@@ -163,6 +163,7 @@ export function fakeApi(): FakeApi {
     updateSession: vi.fn<Api["updateSession"]>().mockResolvedValue(session()),
     deleteSession: vi.fn<Api["deleteSession"]>().mockResolvedValue(null),
     search: vi.fn<Api["search"]>().mockResolvedValue({ hits: [], indexing: false }),
+    claudeChat: vi.fn<Api["claudeChat"]>(),
     claudeChats: vi.fn<Api["claudeChats"]>().mockResolvedValue([]),
     claudeChatEvents: vi.fn<Api["claudeChatEvents"]>().mockResolvedValue([]),
     adoptClaudeChat: vi.fn<Api["adoptClaudeChat"]>(),

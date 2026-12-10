@@ -276,6 +276,7 @@ export interface Api {
   deleteSession(id: string): Promise<null>;
   search(query: string): Promise<SearchResults>;
   claudeChats(includeAutomated?: boolean): Promise<ClaudeChat[]>;
+  claudeChat(id: string): Promise<ClaudeChat>;
   claudeChatEvents(id: string): Promise<NestEvent[]>;
   adoptClaudeChat(id: string): Promise<Session>;
   setClaudeChatArchived(id: string, archived: boolean): Promise<ClaudeChat>;
@@ -845,6 +846,10 @@ export class HttpApi implements Api {
   claudeChats(includeAutomated = false) {
     const query = includeAutomated ? "?include_automated=true" : "";
     return this.json<ClaudeChat[]>("GET", `/api/claude-chats${query}`);
+  }
+
+  claudeChat(id: string) {
+    return this.json<ClaudeChat>("GET", claudeChat(id));
   }
 
   claudeChatEvents(id: string) {

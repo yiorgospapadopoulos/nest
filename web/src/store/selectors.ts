@@ -32,6 +32,9 @@ import type { State } from "./state.ts";
 // A pixie chat's repo, under which its inbox items group (D072).
 const PIXIE_REPO = "pixie:";
 
+/** Whether a chat or an approval is a pixie's rather than a project's. */
+export const isPixieRepo = (repo: string): boolean => repo.startsWith(PIXIE_REPO);
+
 export type Tone = "run" | "wait" | "rev" | "fail" | "done" | "idle" | "int";
 
 export interface ChatStatus {
@@ -146,11 +149,6 @@ function startedChats(state: State, sessionId: string): Session[] {
   return projectChats(state)
     .filter((s) => s.started_by_session === sessionId && s.archived_at === null)
     .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
-}
-
-/** Who sent a message from another chat (B177.8.1): that chat's title, once it is known. */
-export function senderChat(state: State, id: string): string {
-  return state.sessions[id]?.title ?? "another chat";
 }
 
 /** Where a chat another chat started stands, as its card and its parent's tree say it. */

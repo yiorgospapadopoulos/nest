@@ -64,7 +64,6 @@ import {
   availableTeams,
   chatTree,
   goalEntries,
-  senderChat,
   startedState,
   startedSummary,
   memberCall,
@@ -771,8 +770,6 @@ describe("chats another chat started (B177.8.1)", () => {
     const lists = chatList(s, "todo-ui");
     expect([...lists.pinned, ...lists.chats].map(idOf)).toEqual(["lead"]);
     expect(chatTree(s, "lead").chats.map((c) => c.id)).toEqual(["c1", "c2"]);
-    expect(senderChat(s, "lead")).toBe("Plan the work");
-    expect(senderChat(s, "gone")).toBe("another chat");
   });
 
   it("show in the list on their own when their chat is archived or not here", () => {

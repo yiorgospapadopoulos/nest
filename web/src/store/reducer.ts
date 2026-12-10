@@ -44,32 +44,14 @@ import {
 } from "./artifacts.ts";
 import { runChanged, withRunStatus } from "./runs.ts";
 import {
-  draftKey,
   NO_BACKGROUND,
   type BashRun,
-  NO_DRAFT,
   type Action,
-  type Draft,
   type InstallProgress,
   type SettingsState,
   type State,
   type Tracking,
 } from "./state.ts";
-
-function knownDrafts(
-  drafts: Record<string, Draft>,
-  { repos, sessions }: { repos: RepoConfig[]; sessions: Session[] },
-): Record<string, Draft> {
-  const known = new Set([
-    ...sessions.map((s) => draftKey({ session: s.id })),
-    ...repos.map((r) => draftKey({ repo: r.name })),
-  ]);
-  // Pixies load after this snapshot, so their drafts are kept (D072).
-  const pixie = draftKey({ pixie: "" });
-  return Object.fromEntries(
-    Object.entries(drafts).filter(([key]) => known.has(key) || key.startsWith(pixie)),
-  );
-}
 
 export function reduce(state: State, action: Action): State {
   switch (action.type) {
@@ -82,24 +64,36 @@ export function reduce(state: State, action: Action): State {
       return { ...state, updates: { ...state.updates, ...action.change } };
     case "machine":
       return { ...state, machine: action.machine };
-    case "loaded":
+    case "loaded": {
+      const pane = action.repos === null;
       return {
         ...state,
         auth: "ready",
-        repos: action.repos,
-        // The session list leaves pixie chats out (D072); the ones known stay.
+        repos: action.repos ?? state.repos,
+        // The session list leaves pixie chats out (D072), and archived ones until they are
+        // needed; the ones known stay.
         sessions: Object.fromEntries([
           ...Object.values(state.sessions)
-            .filter((s) => s.pixie_id != null)
+            .filter(
+              (s) => pane || s.pixie_id != null || (!action.archived && s.archived_at !== null),
+            )
             .map((s) => [s.id, s] as const),
           ...action.sessions.map((s) => [s.id, s] as const),
         ]),
+        archivedLoaded: action.archived,
         approvals: Object.fromEntries(
           action.approvals.filter((a) => a.status === "pending").map((a) => [a.id, a]),
         ),
-        // The first snapshot drops saved drafts of chats and projects removed while the app
-        // was closed; after that, the live events remove them.
-        drafts: state.auth === "ready" ? state.drafts : knownDrafts(state.drafts, action),
+      };
+    }
+    case "archived":
+      return {
+        ...state,
+        sessions: {
+          ...state.sessions,
+          ...Object.fromEntries(action.sessions.map((s) => [s.id, s])),
+        },
+        archivedLoaded: true,
       };
     case "repo":
       return upsertRepo(state, action.repo);
@@ -109,18 +103,8 @@ export function reduce(state: State, action: Action): State {
       return upsertSession(state, action.session);
     case "sessionRemoved":
       return removeSession(state, action.id);
-    case "pixies": {
-      // Drafts of pixies deleted while the app was closed go with them.
-      const known = new Set(action.pixies.map((p) => draftKey({ pixie: p.id })));
-      const pixie = draftKey({ pixie: "" });
-      return {
-        ...state,
-        pixies: Object.fromEntries(action.pixies.map((p) => [p.id, p])),
-        drafts: Object.fromEntries(
-          Object.entries(state.drafts).filter(([key]) => !key.startsWith(pixie) || known.has(key)),
-        ),
-      };
-    }
+    case "pixies":
+      return { ...state, pixies: Object.fromEntries(action.pixies.map((p) => [p.id, p])) };
     case "pixie":
       return { ...state, pixies: { ...state.pixies, [action.pixie.id]: action.pixie } };
     case "pixieRemoved":
@@ -237,18 +221,6 @@ export function reduce(state: State, action: Action): State {
       return applyEvent(state, action.event);
     case "replayed":
       return action.events.reduce(applyEvent, state);
-    case "draftText":
-      return patchDraft(state, action.key, () => ({ text: action.text }));
-    case "draftFileAdded":
-      return patchDraft(state, action.key, (d) => ({ files: [...d.files, action.file] }));
-    case "draftFileRemoved":
-      return patchDraft(state, action.key, (d) => ({
-        files: d.files.filter((f) => f.id !== action.fileId),
-      }));
-    case "draftFilled":
-      return patchDraft(state, action.key, () => ({ text: action.text, files: action.files }));
-    case "draftSent":
-      return draftSent(state, action.key, action.text, action.fileIds, action.to ?? action.key);
     case "bashStarted": {
       const run = { id: action.runId, command: action.command, result: null, error: null };
       return { ...state, bash: { ...state.bash, [action.id]: [...bashOf(state, action.id), run] } };
@@ -558,12 +530,11 @@ function withGroup(state: State, id: string, group: GroupEntry[]): State {
   return { ...state, pixieGroups: group.length === 0 ? others : { ...others, [id]: group } };
 }
 
-/** The state without the pixie, its saved draft, habits and reports. */
+/** The state without the pixie, its habits and reports. */
 function withoutPixie(state: State, id: string): State {
   return {
     ...state,
     pixies: omit(state.pixies, id),
-    drafts: omit(state.drafts, draftKey({ pixie: id })),
     habits: omit(state.habits, id),
     reports: Object.fromEntries(Object.entries(state.reports).filter(([, r]) => r.pixie_id !== id)),
   };
@@ -759,7 +730,6 @@ function removeSession(state: State, id: string): State {
     sideChats: without(state.sideChats),
     sideChatsOpen: without(state.sideChatsOpen),
     bash: without(state.bash),
-    drafts: omit(state.drafts, draftKey({ session: id })),
   };
 }
 
@@ -774,27 +744,6 @@ function patchTracking(state: State, id: string | null, patch: Partial<Tracking>
   if (id === null) return state;
   const current = state.tracking[id] ?? { tasks: [], agents: [], background: NO_BACKGROUND };
   return { ...state, tracking: { ...state.tracking, [id]: { ...current, ...patch } } };
-}
-
-function patchDraft(state: State, key: string, patch: (draft: Draft) => Partial<Draft>): State {
-  const current = state.drafts[key] ?? NO_DRAFT;
-  return { ...state, drafts: { ...state.drafts, [key]: { ...current, ...patch(current) } } };
-}
-
-/**
- * The draft without the text and files that were sent, under `to`; gone once nothing is
- * left. A new chat's draft moves to the chat its first message created.
- */
-function draftSent(state: State, key: string, text: string, fileIds: string[], to: string): State {
-  const current = state.drafts[key] ?? NO_DRAFT;
-  // Text typed after the sent text stays; a sent part edited meanwhile keeps it all.
-  const rest = current.text.startsWith(text)
-    ? current.text.slice(text.length).trimStart()
-    : current.text;
-  const files = current.files.filter((f) => !fileIds.includes(f.id));
-  const drafts = omit(state.drafts, key);
-  if (rest === "" && files.length === 0) return { ...state, drafts };
-  return { ...state, drafts: { ...drafts, [to]: { text: rest, files } } };
 }
 
 function omit<T>(record: Record<string, T>, id: string): Record<string, T> {
