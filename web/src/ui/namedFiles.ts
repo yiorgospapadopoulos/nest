@@ -1,20 +1,38 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import type { PlacesOf } from "../api/types.ts";
 import { useStore } from "../store/context.ts";
+import type { ReadFile } from "./openFile.ts";
+import { PlaceBook } from "./places.ts";
 import type { FileSource } from "./useFileView.tsx";
-import type { OpenFile, ReadFile } from "./openFile.ts";
 
 export type NamedSource = Extract<FileSource, { kind: "named" }>;
 
-/** For a chat's messages: what opens a file they name in the viewer, and reads one (B144). */
-export function useNamedFiles(session: string | null): {
+/** The chat whose text is shown: one of Nest's, or one only Claude Code or Codex knows. */
+export interface NamedIn {
+  session?: string | null | undefined;
+  claude?: string | null | undefined;
+  // Where its relative paths start, so what is known of them goes when the chat moves.
+  folder: string | null;
+}
+
+/** For a chat's text: what it names, the viewer for its files, and reading one (B144). */
+export function useNamedFiles({ session = null, claude = null, folder }: NamedIn): {
+  book: PlaceBook | null;
   viewing: NamedSource | null;
-  open: OpenFile | null;
+  view: ((path: string, line: number | null) => void) | null;
   read: ReadFile | null;
   close: () => void;
 } {
   const { actions } = useStore();
   const [viewing, setViewing] = useState<NamedSource | null>(null);
-  const open = useCallback(
+  const book = useMemo(() => {
+    const chat: PlacesOf | null =
+      session !== null ? { session } : claude !== null ? { claude } : null;
+    return chat === null || folder === null
+      ? null
+      : new PlaceBook((paths) => actions.places(chat, paths));
+  }, [actions, session, claude, folder]);
+  const view = useCallback(
     (path: string, line: number | null) => {
       if (session !== null) setViewing({ kind: "named", session, path, line });
     },
@@ -32,8 +50,9 @@ export function useNamedFiles(session: string | null): {
     setViewing(null);
   }, []);
   return {
+    book,
     viewing,
-    open: session === null ? null : open,
+    view: session === null ? null : view,
     read: session === null ? null : read,
     close,
   };
