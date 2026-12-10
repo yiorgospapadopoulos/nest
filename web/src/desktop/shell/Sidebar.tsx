@@ -6,6 +6,7 @@ import { chatList, type ChatEntry } from "../../store/selectors.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { useKeysText } from "../layout/useShortcuts.ts";
 import { RAIL_WIDTH } from "../layout/sidebar.ts";
+import { Batched } from "./Batched.tsx";
 import { useShell } from "./context.ts";
 import { ChatTree } from "./frame/ChatTree.tsx";
 import { Confirm } from "../sheets/Alert.tsx";
@@ -47,7 +48,8 @@ export function Sidebar() {
             <Icon name="plus" />
             New chat
           </button>
-          <ChatGroups map={map} menus={menus} />
+          {/* Keyed, so each project has its own fold and starts at its first archived rows. */}
+          <ChatGroups key={shell.repo.name} map={map} menus={menus} />
           <UpdateStrip />
         </ResizableSide>
       )}
@@ -167,7 +169,11 @@ function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; men
             <Icon name="chevr" />
             Archived{archived && known && <span>{lists.archived.length}</span>}
           </button>
-          {archived && lists.archived.map((entry) => row(entry, true))}
+          {archived && (
+            <Batched items={lists.archived} size={40} scroller=".dk-scroll">
+              {(entry) => row(entry, true)}
+            </Batched>
+          )}
           {archived && known && none && <p className="dk-empty">No archived chats</p>}
         </section>
       )}
