@@ -9,7 +9,9 @@ html.desk {
   --dc-row: 21px;
 }
 
-/* The pane: its header, then the body, which fades while another pane has the focus (B93). */
+/* The pane: its header, then the body, which fades while another pane has the focus (B93).
+   The fade is a half-opaque cover in the pane's own colour, which looks the same as fading
+   the body but costs no second drawing of the whole transcript (B177.8.15). */
 .dk-pane.dim:has(> .dc-pane)::after {
   display: none;
 }
@@ -31,8 +33,14 @@ html.desk {
   display: flex;
   flex-direction: column;
 }
-.dc-pane.dimmed > .dc-body {
+.dc-pane.dimmed > .dc-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: linear-gradient(var(--mac-unfocused-pane) 0 100%) var(--bg);
   opacity: 0.5;
+  pointer-events: none;
 }
 /* One transcript alone, as a pane of the Mac app shows it (B124): the app's own pane shows
    through, in the system font. */
@@ -472,6 +480,7 @@ html:not(.pane) .dc-tx::-webkit-scrollbar-thumb {
   left: 0;
   width: 100%;
   padding-bottom: 14px;
+  contain: layout style;
 }
 .dc-item {
   min-width: 0;
@@ -796,27 +805,32 @@ button.dc-line:disabled {
   white-space: nowrap;
   color: var(--t2);
 }
+/* Running: a soft band in the page's colour passes over the words, so they fade as it goes. */
 .dc-shimmer {
+  position: relative;
+  overflow: clip;
+}
+.dc-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 50%;
   background: linear-gradient(
-      90deg,
-      currentColor 0%,
-      currentColor 40%,
-      color-mix(in srgb, currentColor 35%, transparent) 50%,
-      currentColor 60%,
-      currentColor 100%
-    )
-    0 0 / 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: dc-shimmer 1.8s linear infinite;
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--bg) 65%, transparent),
+    transparent
+  );
+  pointer-events: none;
+  animation: dc-shimmer 1.2s linear infinite;
 }
 @keyframes dc-shimmer {
   from {
-    background-position: 100% 0;
+    transform: translateX(-100%);
   }
+  60%,
   to {
-    background-position: -150% 0;
+    transform: translateX(200%);
   }
 }
 .dc-group,
@@ -1119,6 +1133,9 @@ button.dc-line:disabled {
   color: var(--t3);
 }
 .dc-wline {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1128,29 +1145,37 @@ button.dc-line:disabled {
   font-size: var(--dc-meta);
   font-variant-numeric: tabular-nums;
   color: var(--t3);
-  background: linear-gradient(
-      90deg,
-      transparent,
-      color-mix(in srgb, var(--accent) 10%, transparent),
-      transparent
-    )
-    0 0 / 50% 100% no-repeat;
-  animation: dc-glow 2.6s ease-in-out infinite;
   text-align: left;
+}
+.dc-wline::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: 50%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 10%, transparent),
+    transparent
+  );
+  pointer-events: none;
+  animation: dc-glow 2.6s ease-in-out infinite;
 }
 .dc-wline.static {
   margin: 0;
   padding: 0;
-  background: none;
-  animation: none;
   font-size: var(--dc-ui);
+}
+.dc-wline.static::after {
+  display: none;
 }
 @keyframes dc-glow {
   from {
-    background-position: -60% 0;
+    transform: translateX(-60%);
   }
   to {
-    background-position: 160% 0;
+    transform: translateX(160%);
   }
 }
 .dc-rvwait {
@@ -2997,14 +3022,13 @@ button.dc-line:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dc-shimmer,
-  .dc-wline,
   .dc-spin,
   .dc-hit {
     animation: none;
   }
-  .dc-shimmer {
-    -webkit-text-fill-color: currentColor;
+  .dc-shimmer::after,
+  .dc-wline::after {
+    display: none;
   }
 }
 
@@ -3184,14 +3208,31 @@ button.dc-line:disabled {
   font-weight: 500;
   color: var(--t1);
 }
+/* Reversed, so it stays at its end by itself as messages are drawn and grow. */
 .dc-side-b {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 12px;
   display: flex;
+  flex-direction: column-reverse;
+  /* `heldPlace` keeps the reader's place. */
+  overflow-anchor: none;
+}
+.dc-side-in {
+  flex: none;
+  display: flex;
   flex-direction: column;
   gap: 10px;
+  margin-bottom: auto;
+}
+/* A message out of sight is not laid out; its size is remembered once it was. The newest
+   has its real size at once, or an answer that ends would move what is being read. */
+.dc-side-in > * {
+  contain-intrinsic-size: auto 80px;
+}
+.dc-side-in > :not(:last-child) {
+  content-visibility: auto;
 }
 .dc-side-u {
   display: flex;
