@@ -124,30 +124,40 @@ private struct NewChatsSection: View {
             SettingsRow(
                 label: "Model", help: "Local models show in this menu once you add one in Accounts."
             ) {
-                DropdownMenu(
-                    title: shell.providers.modelTitle(
-                        defaults.model, on: defaults.provider, claude: agents.catalog)
-                ) {
-                    EngineModelItems(provider: defaults.provider, current: defaults.model) {
-                        info, provider in
-                        let catalog = shell.providers.catalog(for: provider, claude: agents.catalog)
-                        change {
-                            try await agents.setDefaultModel(
-                                info.value, provider: provider, catalog: catalog)
-                        }
+                let title = shell.providers.modelTitle(
+                    defaults.model, on: defaults.provider, claude: agents.catalog)
+                ModelPicker(sections: sections(defaults)) { section, entry in
+                    let catalog = shell.providers.catalog(
+                        for: section.provider, claude: agents.catalog)
+                    change {
+                        try await agents.setDefaultModel(
+                            entry.id, provider: section.provider, catalog: catalog)
                     }
+                } label: { _ in
+                    DropdownLabel(
+                        title: title,
+                        mark: ModelMark(
+                            provider: defaults.provider ?? ProviderInfo.claude,
+                            local: shell.model.local.model(defaults.model) != nil))
                 }
+                .buttonStyle(.plain)
+                .pointerStyle(.link)
+                .accessibilityLabel("Model: \(title)")
             }
             SettingsRow(label: "Thinking") {
-                DropdownMenu(
-                    title: defaults.effort?.label ?? (levels.isEmpty ? "Not available" : "-")
-                ) {
-                    ThinkingItems(model: defaults.model, effort: defaults.effort, catalog: catalog)
-                    { effort in
+                if levels.isEmpty {
+                    Text("Not available")
+                        .font(.ui(TypeSize.ui))
+                        .foregroundStyle(Palette.t2)
+                } else {
+                    Segmented(
+                        options: levels.map { (Optional($0), $0.label) },
+                        selection: defaults.effort ?? Effort.standard(supported: levels)
+                    ) { effort in
+                        guard let effort else { return }
                         change { try await agents.setDefaultEffort(effort) }
                     }
                 }
-                .disabled(levels.isEmpty)
             }
             SettingsRow(label: "Permissions") {
                 DropdownMenu(title: defaults.permissionMode.label) {
@@ -188,6 +198,12 @@ private struct NewChatsSection: View {
             SpawnedChatsRow()
             KeepAwakeRow()
         }
+    }
+
+    private func sections(_ defaults: AgentDefaults) -> [ModelListSection] {
+        shell.providers.modelSections(
+            claude: shell.agents.catalog, provider: defaults.provider, isDraft: true
+        ).map { ModelListSection($0, provider: defaults.provider, model: defaults.model) }
     }
 
     private func change(_ action: @escaping @MainActor () async throws -> Void) {

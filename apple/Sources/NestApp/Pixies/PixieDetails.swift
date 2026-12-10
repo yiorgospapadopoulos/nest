@@ -553,9 +553,17 @@ private struct PixieSettings: View {
         let runs = picker.runningModel
         let levels = picker.catalog.thinkingLevels(for: runs)
         DetailGroup {
-            PickerRow(title: "Model", value: picker.value) {
-                PixieModelItems(picker: picker) { save($0) }
+            ModelPicker(sections: picker.sections.map { ModelListSection($0) }) { section, entry in
+                let entries = picker.sections.first { $0.id == section.id }?.entries ?? []
+                if let chosen = entries.first(where: { $0.id == entry.id }) {
+                    save(chosen.request)
+                }
+            } label: { open in
+                PickerRowLabel(title: "Model", value: picker.value, highlighted: open)
             }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .accessibilityLabel("Model: \(picker.value)")
             PickerRow(
                 title: "Thinking",
                 value: levels.isEmpty ? "Not available" : pixie.effort?.label ?? "-",
@@ -621,32 +629,6 @@ private struct PixieSettings: View {
     }
 }
 
-/// The pixie's model picker's items: each engine's section with its plan or that it is not
-/// signed in, then its models; a list not loaded says models are unavailable.
-struct PixieModelItems: View {
-    let picker: PixieModelPicker
-    let pick: (UpdatePixieRequest) -> Void
-
-    var body: some View {
-        ForEach(picker.sections) { section in
-            Section(section.title) {
-                if !section.detail.isEmpty {
-                    Text(section.detail)
-                }
-                if section.unavailable {
-                    Button("Models unavailable") {}.disabled(true)
-                }
-                ForEach(section.entries) { entry in
-                    OptionItem(
-                        title: entry.title, detail: entry.detail, checked: entry.checked,
-                        disabled: entry.disabled, warns: entry.warns
-                    ) { pick(entry.request) }
-                }
-            }
-        }
-    }
-}
-
 /// Running chats at once and new chats per day, each a value with a stepper, saved at
 /// once within the daemon's ranges.
 private struct PixieLimitRows: View {
@@ -704,36 +686,50 @@ struct PickerRow<Items: View>: View {
     let value: String
     var enabled = true
     @ViewBuilder let items: () -> Items
-    @State private var hovering = false
 
     var body: some View {
         Menu {
             items()
         } label: {
-            HStack(spacing: 6) {
-                Text(title)
-                    .foregroundStyle(Palette.t1)
-                Spacer(minLength: 8)
-                Text(value)
-                    .foregroundStyle(Palette.t2)
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(Palette.t2)
-            }
-            .font(.ui(TypeSize.ui))
-            .padding(.horizontal, 8)
-            .frame(height: Metrics.rowHeight + 2)
-            .background(hovering && enabled ? Palette.soft : .clear, in: .rounded(Radius.row))
-            .contentShape(Rectangle())
+            PickerRowLabel(title: title, value: value, enabled: enabled)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .disabled(!enabled)
         .pointerStyle(enabled ? .link : nil)
-        .onHover { hovering = $0 }
         .accessibilityLabel("\(title): \(value)")
+    }
+}
+
+struct PickerRowLabel: View {
+    let title: String
+    let value: String
+    var enabled = true
+    /// Its choices are open.
+    var highlighted = false
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .foregroundStyle(Palette.t1)
+            Spacer(minLength: 8)
+            Text(value)
+                .foregroundStyle(Palette.t2)
+                .lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(Palette.t2)
+        }
+        .font(.ui(TypeSize.ui))
+        .padding(.horizontal, 8)
+        .frame(height: Metrics.rowHeight + 2)
+        .background(
+            (hovering || highlighted) && enabled ? Palette.soft : .clear, in: .rounded(Radius.row)
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
     }
 }
 

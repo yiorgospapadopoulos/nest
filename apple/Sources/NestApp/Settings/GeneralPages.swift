@@ -681,31 +681,43 @@ struct DropdownMenu<Items: View>: View {
     let title: String
     var width: Double = 160
     @ViewBuilder let items: () -> Items
-    @State private var hovering = false
 
     var body: some View {
         Menu {
             items()
         } label: {
-            HStack(spacing: 8) {
-                Text(title).font(.ui(TypeSize.button)).lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: Icon.chevron)
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(Palette.t2)
-            }
-            .foregroundStyle(Palette.t1)
-            .padding(.leading, 9)
-            .padding(.trailing, 8)
-            .frame(width: width, height: Metrics.buttonHeight)
-            .background(hovering ? Palette.selection : Palette.soft, in: .rounded(Radius.button))
-            .contentShape(Rectangle())
+            DropdownLabel(title: title, width: width)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .pointerStyle(.link)
         .menuIndicator(.hidden)
         .fixedSize()
+    }
+}
+
+/// The dropdown's face: its value, after its mark if it has one, and a chevron.
+struct DropdownLabel: View {
+    let title: String
+    var width: Double = 160
+    var mark: ModelMark?
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let mark { mark }
+            Text(title).font(.ui(TypeSize.button)).lineLimit(1)
+            Spacer(minLength: 0)
+            Image(systemName: Icon.chevron)
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(Palette.t2)
+        }
+        .foregroundStyle(Palette.t1)
+        .padding(.leading, 9)
+        .padding(.trailing, 8)
+        .frame(width: width, height: Metrics.buttonHeight)
+        .background(hovering ? Palette.selection : Palette.soft, in: .rounded(Radius.button))
+        .contentShape(Rectangle())
         .onHover { hovering = $0 }
     }
 }
