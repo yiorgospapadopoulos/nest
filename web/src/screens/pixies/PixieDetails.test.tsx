@@ -12,6 +12,7 @@ import {
   pixie,
   session,
 } from "../../test/fixtures.ts";
+import { radios } from "../../test/options.ts";
 import { openPixie } from "../../test/pixies.ts";
 import { fill } from "../../test/render.tsx";
 
@@ -269,20 +270,12 @@ describe("Pixie details", () => {
     // A pixie without a model runs its engine's default model, named as such.
     await user.click(await screen.findByRole("button", { name: "Model: Opus 5.5" }));
     const picker = sheet("Model");
-    expect(
-      within(picker)
-        .getAllByRole("menuitemradio")
-        .map((i) => i.textContent),
-    ).toEqual([
-      "Opus 5.5Most capable for complex work",
-      "Haiku 4.5Fastest for quick answers",
-      "Opus 4.6Previous Opus",
-    ]);
-    expect(within(picker).getByRole("menuitemradio", { name: /^Opus 5.5/ })).toHaveAttribute(
+    expect(radios(picker)).toEqual(["Opus 5.5", "Haiku 4.5", "Opus 4.6"]);
+    expect(within(picker).getByRole("radio", { name: /^Opus 5.5/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
-    await user.click(within(picker).getByRole("menuitemradio", { name: /^Haiku 4.5/ }));
+    await user.click(within(picker).getByRole("radio", { name: /^Haiku 4.5/ }));
     expect(api.updatePixie).toHaveBeenLastCalledWith("p1", { model: "haiku" });
     // Haiku takes no thinking level, nor the Auto permission mode.
     expect(await screen.findByRole("button", { name: "Thinking: Not available" })).toBeDisabled();
@@ -291,7 +284,7 @@ describe("Pixie details", () => {
     await user.keyboard("{Escape}");
 
     await user.click(screen.getByRole("button", { name: "Model: Haiku 4.5" }));
-    await user.click(screen.getByRole("menuitemradio", { name: /^Opus 5.5/ }));
+    await user.click(screen.getByRole("radio", { name: /^Opus 5.5/ }));
     // No thinking chosen yet, and no Default to choose.
     await user.click(await screen.findByRole("button", { name: "Thinking: -" }));
     expect(screen.queryByRole("menuitemradio", { name: /Default/ })).not.toBeInTheDocument();
@@ -303,7 +296,7 @@ describe("Pixie details", () => {
   it("chooses the engine with the model, a section per engine (item 25)", async () => {
     const api = withModels();
     api.providers.mockResolvedValue({
-      providers: [claudeProvider(), codexProvider({ signed_in: false })],
+      providers: [claudeProvider(), codexProvider()],
     });
     const { user } = await details(api);
     // The Mac answers with the pixie as it is now, each change kept.
@@ -318,17 +311,13 @@ describe("Pixie details", () => {
     const claude = within(picker).getByRole("group", { name: "Claude" });
     const codex = within(picker).getByRole("group", { name: "Codex" });
     expect(claude).toHaveTextContent("ClaudeClaude Max");
-    expect(within(codex).getByText("Not signed in")).toBeInTheDocument();
-    expect(
-      within(codex)
-        .getAllByRole("menuitemradio")
-        .map((i) => i.textContent),
-    ).toEqual(["GPT-5.5Codex's best", "GPT-5.5 miniFaster"]);
-    expect(within(codex).getByRole("menuitemradio", { name: /^GPT-5.5 mini/ })).toHaveAttribute(
+    expect(codex).toHaveTextContent("CodexChatGPT Plus");
+    expect(radios(codex)).toEqual(["GPT-5.5", "GPT-5.5 mini"]);
+    expect(within(codex).getByRole("radio", { name: /^GPT-5.5 mini/ })).toHaveAttribute(
       "aria-checked",
       "false",
     );
-    await user.click(within(codex).getByRole("menuitemradio", { name: /^GPT-5.5 mini/ }));
+    await user.click(within(codex).getByRole("radio", { name: /^GPT-5.5 mini/ }));
 
     expect(api.updatePixie).toHaveBeenLastCalledWith("p1", {
       provider: "codex",
@@ -350,27 +339,12 @@ describe("Pixie details", () => {
 
     // Within its own engine only the model is sent; another engine's names that engine.
     await user.click(screen.getByRole("button", { name: "Model: Codex · GPT-5.5 mini" }));
-    await user.click(screen.getByRole("menuitemradio", { name: /^GPT-5.5Codex/ }));
+    await user.click(screen.getByRole("radio", { name: "GPT-5.5" }));
     expect(api.updatePixie).toHaveBeenLastCalledWith("p1", { model: "gpt-5.5" });
     await user.click(await screen.findByRole("button", { name: "Model: Codex · GPT-5.5" }));
-    await user.click(screen.getByRole("menuitemradio", { name: /^Haiku 4.5/ }));
+    await user.click(screen.getByRole("radio", { name: /^Haiku 4.5/ }));
     expect(api.updatePixie).toHaveBeenLastCalledWith("p1", { provider: "claude", model: "haiku" });
     expect(await screen.findByRole("button", { name: "Model: Haiku 4.5" })).toBeInTheDocument();
-  });
-
-  it("says when an engine's models are unavailable", async () => {
-    const api = withModels();
-    api.providers.mockResolvedValue({ providers: [claudeProvider(), codexProvider()] });
-    api.models.mockImplementation((provider) =>
-      provider === "codex"
-        ? Promise.reject(new Error("Codex is not installed"))
-        : Promise.resolve(modelList({ default_model: "opus" })),
-    );
-    const { user } = await details(api);
-
-    await user.click(await screen.findByRole("button", { name: "Model: Opus 5.5" }));
-    const codex = within(sheet("Model")).getByRole("group", { name: "Codex" });
-    expect(within(codex).getByRole("menuitem", { name: "Models unavailable" })).toBeDisabled();
   });
 
   it("shows the mode the Mac falls back to when the new model has no Auto", async () => {
@@ -382,7 +356,7 @@ describe("Pixie details", () => {
 
     expect(await screen.findByRole("button", { name: "Permissions: Auto" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Model: Opus 5.5" }));
-    await user.click(screen.getByRole("menuitemradio", { name: /^Haiku 4.5/ }));
+    await user.click(screen.getByRole("radio", { name: /^Haiku 4.5/ }));
     expect(api.updatePixie).toHaveBeenLastCalledWith("p1", { model: "haiku" });
     expect(await screen.findByRole("button", { name: "Permissions: Ask" })).toBeInTheDocument();
   });

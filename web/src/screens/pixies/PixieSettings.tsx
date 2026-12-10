@@ -7,18 +7,16 @@ import type {
   ProjectAccess,
   UpdatePixieBody,
 } from "../../api/types.ts";
-import { CLAUDE, isSelected, supportsAuto, thinkingLevels } from "../../store/catalog.ts";
+import { CLAUDE, supportsAuto, thinkingLevels } from "../../store/catalog.ts";
 import { useStore } from "../../store/context.ts";
 import {
   catalogFor,
   modelSections,
   modelTitle,
   pixieCanRunOn,
-  sectionKey,
   supportsFeature,
 } from "../../store/selectors.ts";
 import { Icon } from "../../ui/Icon.tsx";
-import { ActionSheet } from "../../ui/Sheet.tsx";
 import {
   COMPACT_AT_PICKS,
   COMPACT_AT_TITLE,
@@ -36,6 +34,7 @@ import {
   SANDBOX_TITLE,
   type Option,
 } from "../chat/options.ts";
+import { ModelSheet } from "../chat/ModelSheet.tsx";
 import { PickerSheet } from "../chat/PickerSheet.tsx";
 import { AUTONOMY, optionsOf, PROJECT_ACCESS } from "./options.ts";
 
@@ -177,7 +176,18 @@ export function PixieSettings({ pixie, save }: Props) {
           </span>
         </button>
       ))}
-      {open === "model" && <ModelSheet pixie={pixie} save={save} onClose={close} />}
+      {open === "model" && (
+        <ModelSheet
+          sections={modelSections(state, pixie.provider, true)}
+          provider={pixie.provider}
+          model={pixie.model}
+          canRunOn={(engine) => pixieCanRunOn(state, engine)}
+          onPick={(value, provider) => {
+            save(provider === pixie.provider ? { model: value } : { provider, model: value });
+          }}
+          onClose={close}
+        />
+      )}
       {open !== null && open !== "model" && (
         <PickerSheet
           title={open.title}
@@ -190,68 +200,5 @@ export function PixieSettings({ pixie, save }: Props) {
         />
       )}
     </div>
-  );
-}
-
-/**
- * The model menu: each engine's section with its plan or that it is not signed in, then
- * its real models; a list not loaded says models are unavailable. Choosing another
- * engine's model names that engine too.
- */
-function ModelSheet({ pixie, save, onClose }: Props & { onClose: () => void }) {
-  const { state } = useStore();
-  const own = pixie.provider;
-  return (
-    <ActionSheet label="Model" title={<b>Model</b>} onClose={onClose}>
-      {modelSections(state, own, true).map((section) => {
-        const mine = section.provider === own;
-        const choosable = pixieCanRunOn(state, section.provider);
-        return (
-          <div key={sectionKey(section)} role="group" aria-label={section.title} className="msec">
-            <div className="msec-h">
-              <span>{section.title}</span>
-              {section.detail !== "" && <small>{section.detail}</small>}
-            </div>
-            {section.catalog.models.length === 0 && (
-              <button className="asi" role="menuitem" disabled>
-                Models unavailable
-              </button>
-            )}
-            {section.catalog.models.map((option) => {
-              const checked = mine && isSelected(section.catalog, option, pixie.model);
-              return (
-                <button
-                  key={option.value}
-                  className="asi"
-                  role="menuitemradio"
-                  aria-checked={checked}
-                  // A stopped server's local models show, not choosable (B116).
-                  disabled={!choosable || section.unavailable?.includes(option.value)}
-                  data-autofocus={checked ? true : undefined}
-                  onClick={() => {
-                    save(
-                      mine
-                        ? { model: option.value }
-                        : { provider: section.provider, model: option.value },
-                    );
-                    onClose();
-                  }}
-                >
-                  <span>
-                    <span>{option.display_name}</span>
-                    <small
-                      className={section.weak?.includes(option.value) === true ? "wn" : undefined}
-                    >
-                      {option.description}
-                    </small>
-                  </span>
-                  <Icon name="check" className="ck2" />
-                </button>
-              );
-            })}
-          </div>
-        );
-      })}
-    </ActionSheet>
   );
 }

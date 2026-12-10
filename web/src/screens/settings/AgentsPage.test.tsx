@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/client.ts";
 import type { PermissionMode } from "../../api/types.ts";
-import { defined } from "../../test/defined.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
 import {
   agentDefaults,
@@ -11,6 +10,7 @@ import {
   modelList,
   stuckSettings,
 } from "../../test/fixtures.ts";
+import { radios } from "../../test/options.ts";
 import { openSettings } from "../../test/settings.ts";
 
 const openAccount = (api = fakeApi()) => openSettings("Agents", { api });
@@ -51,6 +51,8 @@ function withEngines(codex = false, api = fakeApi()) {
   return api;
 }
 
+const modelRow = (card: HTMLElement) => within(card).getByRole("button", { name: /^Model: / });
+
 const options = (select: HTMLElement) =>
   within(select)
     .getAllByRole("option")
@@ -62,16 +64,19 @@ describe("agent defaults", () => {
     api.agentDefaults.mockResolvedValue(
       agentDefaults({ model: "opus", effort: "xhigh", permission_mode: "plan", mode: "worktree" }),
     );
-    await openAccount(api);
+    const { user } = await openAccount(api);
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
-      expect(within(card).getByLabelText("Model")).toHaveDisplayValue("Opus 5.5");
+      expect(modelRow(card)).toHaveAccessibleName("Model: Opus 5.5");
     });
-    const model = within(card).getByLabelText("Model");
-    // One engine: no sections.
-    expect(within(model).queryByRole("group")).toBeNull();
-    expect(options(model)).toEqual(["Opus 5.5", "Haiku 4.5", "Opus 4.6"]);
+    await user.click(modelRow(card));
+    expect(radios(screen.getByRole("dialog", { name: "Model" }))).toEqual([
+      "Opus 5.5",
+      "Haiku 4.5",
+      "Opus 4.6",
+    ]);
+    await user.keyboard("{Escape}");
     expect(within(card).getByLabelText("Thinking")).toHaveValue("xhigh");
     expect(options(within(card).getByLabelText("Thinking"))).toEqual([
       "Low",
@@ -107,7 +112,7 @@ describe("agent defaults", () => {
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
-      expect(within(card).getByLabelText("Model")).toHaveDisplayValue("Opus 5.5");
+      expect(modelRow(card)).toHaveAccessibleName("Model: Opus 5.5");
     });
     expect(within(card).getByLabelText("Thinking")).toHaveDisplayValue("Medium");
     expect(within(card).getByLabelText("Permissions")).toHaveDisplayValue("Ask");
@@ -120,29 +125,28 @@ describe("agent defaults", () => {
     );
     const { user } = await openAccount(api);
     const card = await screen.findByRole("region", { name: "New chats" });
-    const model = () => within(card).getByLabelText("Model");
+    const choose = async (name: string) => {
+      await user.click(modelRow(card));
+      await user.click(screen.getByRole("radio", { name }));
+    };
     await waitFor(() => {
-      expect(within(model()).getAllByRole("group")).toHaveLength(2);
+      expect(modelRow(card)).toHaveAccessibleName("Model: Opus 5.5");
     });
-    expect(
-      within(model())
-        .getAllByRole("group")
-        .map((g) => g.getAttribute("label")),
-    ).toEqual(["Claude · Claude Max", "Codex · ChatGPT Plus"]);
-    expect(options(defined(within(model()).getAllByRole("group")[1]))).toEqual([
-      "GPT-5.5",
-      "GPT-5.5 mini",
-    ]);
+    await user.click(modelRow(card));
+    expect(screen.getByRole("group", { name: "Claude" })).toHaveTextContent("Claude Max");
+    const codex = screen.getByRole("group", { name: "Codex" });
+    expect(codex).toHaveTextContent("ChatGPT Plus");
+    expect(radios(codex)).toEqual(["GPT-5.5", "GPT-5.5 mini"]);
+    await user.click(within(codex).getByRole("radio", { name: "GPT-5.5" }));
 
-    await user.selectOptions(model(), "codex gpt-5.5");
-    expect(model()).toHaveDisplayValue("GPT-5.5");
+    expect(modelRow(card)).toHaveAccessibleName("Model: GPT-5.5");
     // Max falls to High, the highest GPT-5.5 takes; Auto to Ask.
     expect(within(card).getByLabelText("Thinking")).toHaveValue("high");
     expect(options(within(card).getByLabelText("Permissions"))).not.toContain("Auto");
-    await user.selectOptions(model(), "codex gpt-5.5-mini");
+    await choose("GPT-5.5 mini");
     expect(within(card).getByLabelText("Thinking")).toBeDisabled();
     expect(within(card).getByLabelText("Thinking")).toHaveDisplayValue("Not available");
-    await user.selectOptions(model(), "claude haiku");
+    await choose("Haiku 4.5");
 
     expect(api.saveAgentDefaults.mock.calls.map(([body]) => body)).toEqual([
       agentDefaults({
@@ -166,30 +170,13 @@ describe("agent defaults", () => {
     ]);
   });
 
-  it("names a signed out engine in its section", async () => {
-    const api = withEngines();
-    api.providers.mockResolvedValue({
-      providers: [claudeProvider({ account: null }), codexProvider({ signed_in: false })],
-    });
-    await openAccount(api);
-    const card = await screen.findByRole("region", { name: "New chats" });
-
-    await waitFor(() => {
-      expect(
-        within(within(card).getByLabelText("Model"))
-          .getAllByRole("group")
-          .map((g) => g.getAttribute("label")),
-      ).toEqual(["Claude", "Codex · Not signed in"]);
-    });
-  });
-
   it("saves thinking, mode and where chats work", async () => {
     const api = withEngines();
     api.agentDefaults.mockResolvedValue(agentDefaults({ model: "opus" }));
     const { user } = await openAccount(api);
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
-      expect(within(card).getByLabelText("Model")).toHaveDisplayValue("Opus 5.5");
+      expect(modelRow(card)).toHaveAccessibleName("Model: Opus 5.5");
     });
 
     await user.selectOptions(within(card).getByLabelText("Thinking"), "max");
@@ -251,7 +238,7 @@ describe("agent defaults", () => {
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
-      expect(within(card).getByLabelText("Model")).toHaveDisplayValue("claude-x");
+      expect(modelRow(card)).toHaveAccessibleName("Model: claude-x");
     });
     expect(within(card).getByLabelText("Thinking")).toHaveValue("low");
     // The list does not say claude-x takes Auto; the saved mode still shows.
@@ -291,7 +278,7 @@ describe("agent defaults", () => {
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
-      expect(within(card).getByLabelText("Model")).toHaveDisplayValue("Model");
+      expect(modelRow(card)).toHaveAccessibleName("Model: Model");
     });
     expect(options(within(card).getByLabelText("Thinking"))).toHaveLength(5);
     await user.click(within(card).getByRole("button", { name: "New worktree" }));
