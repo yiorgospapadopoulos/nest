@@ -1,7 +1,7 @@
 // The rows and headings of the details panel and its pages (PixieDetails.swift's
 // DetailHeading, DrillInRow, PickerRow, DangerRow, DetailNote and PixieFilePage.swift's
 // PanelPageHeader), in the panel's 8 point inset.
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Button } from "../ui/controls.tsx";
 import { Menu } from "../ui/Menu.tsx";
 import type { MenuEntry } from "../ui/menuItems.ts";
@@ -88,7 +88,22 @@ export function DangerRow({
   );
 }
 
-/** A title on the left and the value on the right; a click opens the choices below it. */
+/** A title on the left and the value on the right, which opens its choices. */
+export function PickerButton({
+  title,
+  value,
+  ...rest
+}: ComponentProps<"button"> & { title: string; value: string }) {
+  return (
+    <button {...rest} className="pd-picker" aria-label={`${title}: ${value}`}>
+      <span className="pd-picker-t">{title}</span>
+      <span className="pd-picker-v">{value}</span>
+      <PxGlyph name="upDown" className="pd-updown" />
+    </button>
+  );
+}
+
+/** A picker row whose choices are a menu below it. */
 export function PickerRow({
   title,
   value,
@@ -102,18 +117,7 @@ export function PickerRow({
 }) {
   return (
     <Menu label={title} items={items} align="end">
-      {(trigger) => (
-        <button
-          {...trigger}
-          className="pd-picker"
-          aria-label={`${title}: ${value}`}
-          disabled={!enabled}
-        >
-          <span className="pd-picker-t">{title}</span>
-          <span className="pd-picker-v">{value}</span>
-          <PxGlyph name="upDown" className="pd-updown" />
-        </button>
-      )}
+      {(trigger) => <PickerButton {...trigger} title={title} value={value} disabled={!enabled} />}
     </Menu>
   );
 }

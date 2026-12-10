@@ -486,14 +486,14 @@
   font-size: 11.5px;
   text-align: left;
 }
-.dks-drop > span {
+.dks-drop > span:not(.op-mark) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.dks-drop svg {
+.dks-dropc {
   flex: none;
   width: 9px;
   height: 9px;

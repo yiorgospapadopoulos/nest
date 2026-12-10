@@ -1,7 +1,7 @@
 // The pickers of a pixie's details (PixieDetails.swift's PixieSettings, PixieModelPicker):
-// Model with a section per engine, so choosing a model chooses its engine (B91), and
-// Thinking and Permissions following that engine's models, with no Default entries (B94).
-import type { Effort, PermissionMode, Pixie, UpdatePixieBody } from "../../api/types.ts";
+// Thinking and Permissions follow the model's engine, with no Default entries (B94). Model
+// itself is the composer's list (PixieDetails.tsx).
+import type { Effort, Pixie, UpdatePixieBody } from "../../api/types.ts";
 import {
   COMPACT_AT,
   COMPACT_AT_TITLE,
@@ -15,22 +15,11 @@ import {
   pixieSandboxPick,
   SANDBOX_TITLE,
 } from "../../screens/chat/options.ts";
-import { isSelected, supportsAuto, thinkingLevels } from "../../store/catalog.ts";
-import {
-  catalogFor,
-  modelSections,
-  modelTitle,
-  pixieCanRunOn,
-  supportsFeature,
-} from "../../store/selectors.ts";
+import { supportsAuto, thinkingLevels } from "../../store/catalog.ts";
+import { catalogFor, supportsFeature } from "../../store/selectors.ts";
 import type { State } from "../../store/state.ts";
 import type { MenuEntry } from "../ui/menuItems.ts";
 import { AUTONOMY, PROJECT_ACCESS } from "./words.ts";
-
-// The Mac's words for the permission modes, where they differ from the phone's.
-const PERMISSION_SUMMARY: Partial<Record<PermissionMode, string>> = {
-  auto: "Asks only when Claude Code judges an action risky",
-};
 
 type Save = (body: UpdatePixieBody) => void;
 
@@ -42,7 +31,7 @@ export interface PixieRow {
 }
 
 /**
- * Model, Thinking, Compact at (where the engine takes it), Permissions, Project files and
+ * Thinking, Compact at (where the engine takes it), Permissions, Project files and
  * Autonomy, each a value opening its choices.
  */
 export function settingsRows(state: State, pixie: Pixie, save: Save): PixieRow[] {
@@ -53,12 +42,6 @@ export function settingsRows(state: State, pixie: Pixie, save: Save): PixieRow[]
   const auto = supportsAuto(catalog, runs);
   const permission = PERMISSIONS.find((o) => o.value === pixie.permission_mode);
   return [
-    {
-      title: "Model",
-      value: modelTitle(state, pixie.model, pixie.provider),
-      enabled: true,
-      items: () => modelItems(state, pixie, save),
-    },
     {
       title: "Thinking",
       value:
@@ -107,7 +90,7 @@ export function settingsRows(state: State, pixie: Pixie, save: Save): PixieRow[]
         { type: "section", title: "Permission mode" },
         ...PERMISSIONS.filter((o) => auto || o.value !== "auto").map((option) => ({
           title: option.label,
-          detail: PERMISSION_SUMMARY[option.value] ?? option.hint ?? "",
+          detail: option.hint ?? "",
           checked: pixie.permission_mode === option.value,
           onSelect: () => {
             save({ permission_mode: option.value });
@@ -167,36 +150,4 @@ export function settingsRows(state: State, pixie: Pixie, save: Save): PixieRow[]
       ],
     },
   ];
-}
-
-/**
- * Each engine's section with its plan or that it is not signed in, then its real models;
- * a list not loaded says models are unavailable. Another engine's model names it too.
- */
-export function modelItems(state: State, pixie: Pixie, save: Save): MenuEntry[] {
-  return modelSections(state, pixie.provider, true).flatMap((section): MenuEntry[] => {
-    const mine = section.provider === pixie.provider;
-    const choosable = pixieCanRunOn(state, section.provider);
-    const head: MenuEntry[] = [{ type: "section", title: section.title }];
-    if (section.detail !== "") head.push({ type: "note", text: section.detail });
-    if (section.catalog.models.length === 0) {
-      head.push({ title: "Models unavailable", disabled: true, onSelect: () => undefined });
-    }
-    return [
-      ...head,
-      ...section.catalog.models.map((option) => ({
-        title: option.display_name,
-        detail: option.description,
-        warns: section.weak?.includes(option.value) === true,
-        checked: mine && isSelected(section.catalog, option, pixie.model),
-        // A stopped server's local models show, not choosable (B116).
-        disabled: !choosable || section.unavailable?.includes(option.value) === true,
-        onSelect: () => {
-          save(
-            mine ? { model: option.value } : { provider: section.provider, model: option.value },
-          );
-        },
-      })),
-    ];
-  });
 }
