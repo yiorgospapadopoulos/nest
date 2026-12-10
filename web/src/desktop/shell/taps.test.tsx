@@ -4,7 +4,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Actions } from "../../store/actions.ts";
-import { StoreContext } from "../../store/context.ts";
+import { ProvideStore } from "../../store/ProvideStore.tsx";
 import { initialState } from "../../store/state.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
 import { repo, session } from "../../test/fixtures.ts";
@@ -40,12 +40,12 @@ function setup() {
   const actions = { loadAccounts: vi.fn(), onEvent: () => () => undefined } as unknown as Actions;
   render(
     <ApiContext value={fakeApi()}>
-      <StoreContext value={{ state, actions, address: "127.0.0.1:8765" }}>
+      <ProvideStore value={{ state, actions, address: "127.0.0.1:8765" }}>
         <ShellContext value={shell}>
           <TabStrip />
           <Sidebar />
         </ShellContext>
-      </StoreContext>
+      </ProvideStore>
     </ApiContext>,
   );
   return shell;

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ArtifactContent } from "../../api/types.ts";
 import { withCsp } from "../../screens/artifacts/html.ts";
 import type { Actions } from "../../store/actions.ts";
-import { StoreContext } from "../../store/context.ts";
+import { ProvideStore } from "../../store/ProvideStore.tsx";
 import { initialState } from "../../store/state.ts";
 import { artifactContent } from "../../test/fixtures.ts";
 import { ArtifactFrame } from "./ArtifactFrame.tsx";
@@ -19,7 +19,7 @@ function show(content: ArtifactContent) {
   } as unknown as Actions;
   const frame = createRef<HTMLIFrameElement>();
   render(
-    <StoreContext value={{ state: initialState, actions, address: "127.0.0.1:8765" }}>
+    <ProvideStore value={{ state: initialState, actions, address: "127.0.0.1:8765" }}>
       <ArtifactFrame
         frame={frame}
         content={content}
@@ -29,7 +29,7 @@ function show(content: ArtifactContent) {
         onChangedElsewhere={vi.fn()}
         onAsk={vi.fn()}
       />
-    </StoreContext>,
+    </ProvideStore>,
   );
   const page = () => {
     const window = frame.current?.contentWindow;

@@ -33,6 +33,8 @@ import {
   type NewChatChoices,
 } from "../../store/catalog.ts";
 import { useStore } from "../../store/context.ts";
+import { useGrowingField } from "../ui/useGrowingField.ts";
+import { useDraft } from "../../store/drafts.ts";
 import { repoNamed } from "../../store/general.ts";
 import {
   localModelOf,
@@ -46,12 +48,11 @@ import {
   chatModel,
   memberCall,
   memoryFile,
-  modelSections,
   openingChoices,
   signInHint,
   supportsFeature,
 } from "../../store/selectors.ts";
-import { draftKey, NO_DRAFT } from "../../store/state.ts";
+import { draftKey } from "../../store/state.ts";
 import type { DraftModel } from "../layout/project.ts";
 import { bashBlocks } from "../../transcript/build.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
@@ -69,7 +70,7 @@ import { Confirm } from "../sheets/Alert.tsx";
 import { withSpoken } from "../../screens/chat/voice/spoken.ts";
 import { dictateTitle, spokenAt, useDictation } from "../../screens/chat/voice/useDictation.ts";
 import { PendingMessages } from "./Bars.tsx";
-import { ModelPicker } from "./ModelPicker.tsx";
+import { ChangeModelMenu } from "./ChangeModelMenu.tsx";
 import { PlaceButton } from "./WorkOn.tsx";
 import { placeBody, selectedChoice, type NewChatChoice } from "./placePicker.ts";
 import { Sheet } from "./Sheet.tsx";
@@ -137,7 +138,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
         ? { repo: repoName }
         : { session: session.id },
   );
-  const { text, files } = state.drafts[key] ?? NO_DRAFT;
+  const { text, files } = useDraft(key);
   const pilot = useAutopilot(session);
   const [refused, setRefused] = useState<string | null>(null);
   const [elsewhere, setElsewhere] = useState(false);
@@ -165,7 +166,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
   const setText = (next: string) => {
     setRefused(null);
     setElsewhere(false);
-    actions.setDraftText(key, next);
+    actions.drafts.setText(key, next);
   };
 
   // The mic (B154): what was said goes into the draft as it is now.
@@ -198,13 +199,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
     el.setSelectionRange(at, at);
   }, [text]);
 
-  // Grows with its text up to 160 px, then scrolls.
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (el === null) return;
-    el.style.height = "0px";
-    el.style.height = `${String(Math.min(el.scrollHeight, 160))}px`;
-  }, [text]);
+  useGrowingField(field, text, key);
 
   const unknownChoices = state.modelLists[CLAUDE] === undefined || state.agentDefaults === null;
   useEffect(() => {
@@ -318,7 +313,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
     setMemory(false);
     const typed = text;
     const saved = await actions.remember(session.id, typed.slice(1).trim(), scope);
-    if (saved !== null) actions.draftSent(key, typed, []);
+    if (saved !== null) actions.drafts.sent(key, typed, []);
   };
 
   const send = async () => {
@@ -326,7 +321,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
     if (mode === "bash" && session !== undefined) {
       const command = text.slice(1).trim();
       if (command === "") return;
-      actions.draftSent(key, text, []);
+      actions.drafts.sent(key, text, []);
       void actions.runShell(session.id, command);
       return;
     }
@@ -343,7 +338,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
     if (target.kind === "pixie") {
       const sent = (await actions.sendToPixie(target.pixie, prompt)) !== null;
       setSending(false);
-      if (sent) actions.draftSent(key, typed, []);
+      if (sent) actions.drafts.sent(key, typed, []);
       return;
     }
     if (target.kind !== "chat") {
@@ -365,7 +360,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
       });
       setSending(false);
       if (created === null) return;
-      actions.draftSent(key, typed, ids, draftKey({ session: created.id }));
+      actions.drafts.sent(key, typed, ids, draftKey({ session: created.id }));
       target.onCreated(created);
       return;
     }
@@ -378,7 +373,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
     setElsewhere(result === "elsewhere");
     setRefused(typeof result === "object" ? result.refused : null);
     if (result === "sent") {
-      actions.draftSent(key, typed, ids);
+      actions.drafts.sent(key, typed, ids);
       ids.forEach(dropThumbnail);
       if (done.length > 0)
         actions.bashSent(
@@ -620,7 +615,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
                   key={file.id}
                   file={file}
                   onRemove={() => {
-                    actions.removeDraftFile(key, file.id);
+                    actions.drafts.removeFile(key, file.id);
                     dropThumbnail(file.id);
                   }}
                 />
@@ -1063,44 +1058,5 @@ function SuggestionList({
         </div>
       )}
     </div>
-  );
-}
-
-/** "Change model" as a button that opens the chat's model list, for a local chat's bars. */
-export function ChangeModelMenu({
-  session,
-  kind = "soft",
-  onPick,
-  provider,
-  model,
-}: {
-  session: Session | undefined;
-  kind?: "soft" | "plain";
-  // A new chat's choice; an open chat's model changes on the chat.
-  onPick?: (model: string, provider: string) => void;
-  provider?: string;
-  model?: string | null;
-}) {
-  const { state, actions } = useStore();
-  const own = provider ?? session?.provider ?? CLAUDE;
-  const current = model ?? (session === undefined ? null : chatModel(state, session));
-  return (
-    <ModelPicker
-      label="Change model"
-      sections={() => modelSections(state, own, session === undefined)}
-      provider={own}
-      model={current}
-      side="above"
-      onPick={(picked, engine) => {
-        if (onPick !== undefined) onPick(picked, engine);
-        else if (session !== undefined) void actions.update(session.id, { model: picked });
-      }}
-    >
-      {(trigger) => (
-        <button {...trigger} className={`dk-btn k-${kind}`}>
-          Change model
-        </button>
-      )}
-    </ModelPicker>
   );
 }

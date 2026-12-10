@@ -17,7 +17,7 @@ import {
   UNITS,
 } from "../../../screens/settings/usageText.ts";
 import { useUsage } from "../../../screens/settings/useUsage.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { engineName } from "../../../store/selectors.ts";
 import { limitGroups, SELECTED } from "../../../store/usageMeter.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
@@ -160,7 +160,7 @@ function Chart({
 
 /** "as of 14:05" with its refresh mark, dimmed once the limits are 10 minutes old. */
 function Refresh({ windows, now }: { windows: AccountWindow[]; now: Date }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [refreshing, setRefreshing] = useState(false);
   const reported = windows
     .map((w) => new Date(w.updated_at))

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Artifact, ArtifactContent } from "../../api/types.ts";
 import { PRINT } from "../../screens/artifacts/bridge.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { useBridge } from "../context.ts";
 import { Button } from "../ui/controls.tsx";
@@ -27,7 +27,7 @@ interface Props {
  * Delete, then the document.
  */
 export function ArtifactReader({ artifact, version }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const bridge = useBridge();
   const now = useNow(30_000);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -233,7 +233,7 @@ export function ArtifactReader({ artifact, version }: Props) {
 
 /** The version shown, read once per version; `retry` reads it again after a failure. */
 function useVersion(id: string, version: number) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [read, setRead] = useState<{ key: string; content: ArtifactContent | null } | null>(null);
   const [tries, setTries] = useState(0);
   const key = `${id}:${String(version)}:${String(tries)}`;

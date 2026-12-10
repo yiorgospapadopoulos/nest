@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import { GENERAL, projectName } from "../../../store/general.ts";
 import { draftKey } from "../../../store/state.ts";
 import { Icon } from "../../../ui/Icon.tsx";
@@ -56,7 +56,7 @@ export function ProjectHeader({ map }: { map: LoadedMap | null }) {
 }
 
 function ProjectMenu() {
-  const { actions } = useStore();
+  const actions = useActions();
   const shell = useShell();
   const { repo } = shell;
   return (
@@ -132,7 +132,7 @@ function BranchLabel({
 
 /** A plain folder's place for the branch: a new chat that sets it up with git. */
 function InitButton() {
-  const { actions } = useStore();
+  const actions = useActions();
   const shell = useShell();
   return (
     <button
@@ -140,7 +140,7 @@ function InitButton() {
       title="Set this folder up as a git repository"
       aria-label="Init: set this folder up as a git repository"
       onClick={() => {
-        actions.setDraftText(draftKey({ repo: shell.repo.name }), GIT_INIT);
+        actions.drafts.setText(draftKey({ repo: shell.repo.name }), GIT_INIT);
         shell.newChat();
       }}
     >

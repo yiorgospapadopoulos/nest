@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import type { RepoConfig, RepoPatch } from "../../api/types.ts";
 import { PIXIE_COLORS } from "../../generated/mascots.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
+import { useArchivedChats } from "../../store/useLookups.ts";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 import { ArtifactsSheet } from "../artifacts/ArtifactsSheet.tsx";
 import { projectScopes } from "../artifacts/view.ts";
@@ -94,7 +95,7 @@ function General({ repo }: { repo: RepoConfig }) {
 }
 
 function Git({ repo }: { repo: RepoConfig }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [branches, setBranches] = useState<string[] | null>(null);
   // The address typed, waiting for the user to confirm it.
   const [editing, setEditing] = useState(false);
@@ -179,6 +180,7 @@ function removal(chats: number): string {
 function RemoveProject({ repo }: { repo: RepoConfig }) {
   const { state, actions } = useStore();
   const [asking, setAsking] = useState(false);
+  useArchivedChats();
   // Open and archived chats; the daemon deletes them with the project.
   const chats = Object.values(state.sessions)
     .filter((s) => s.repo === repo.name)
@@ -226,7 +228,7 @@ function RemoveProject({ repo }: { repo: RepoConfig }) {
 }
 
 function Chats({ repo }: { repo: RepoConfig }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [busy, setBusy] = useState(false);
   return (
     <Section title="New chats in this project">
@@ -248,7 +250,7 @@ function Chats({ repo }: { repo: RepoConfig }) {
 }
 
 function Worktrees({ repo }: { repo: RepoConfig }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const save = (patch: RepoPatch) => actions.updateRepo(repo, patch);
   const minutes = Math.round(repo.worktree.setup_timeout_seconds / 60);
   return (
@@ -315,7 +317,7 @@ function Worktrees({ repo }: { repo: RepoConfig }) {
 }
 
 function Look({ repo }: { repo: RepoConfig }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const save = (patch: RepoPatch) => void actions.updateRepo(repo, patch);
   const color = repo.icon_color ?? SPRITE_COLOR;
   return (
@@ -382,7 +384,7 @@ function Look({ repo }: { repo: RepoConfig }) {
 }
 
 function Artifacts({ repo }: { repo: RepoConfig }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [count, setCount] = useState<number | null | undefined>(undefined);
   const [open, setOpen] = useState(false);
   useEffect(() => {

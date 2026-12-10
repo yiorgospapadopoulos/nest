@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import type { Session } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
+import { useArchivedChats } from "../../store/useLookups.ts";
 import { chatList, type ChatEntry } from "../../store/selectors.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { useKeysText } from "../layout/useShortcuts.ts";
@@ -65,7 +66,7 @@ export function Sidebar() {
 type Menus = ReturnType<typeof useChatMenus>;
 
 function DeleteChat({ session, onDone }: { session: Session; onDone: () => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const shell = useShell();
   return (
     <Confirm
@@ -88,6 +89,7 @@ function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; men
   const shell = useShell();
   const project = shell.repo.name;
   const [archived, setArchived] = useState(() => archivedOpen.has(project));
+  const known = useArchivedChats(archived);
   const lists = chatList(state, project);
 
   const row = (entry: ChatEntry, inArchive: boolean) =>
@@ -122,7 +124,8 @@ function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; men
       </Fragment>
     );
 
-  const empty = lists.pinned.length + lists.chats.length + lists.archived.length === 0;
+  const none = lists.archived.length === 0;
+  const empty = lists.pinned.length + lists.chats.length === 0 && none;
   const pinned = lists.pinned.length > 0;
   return (
     <div className="dk-scroll">
@@ -148,12 +151,13 @@ function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; men
           {lists.chats.map((entry) => row(entry, false))}
         </section>
       )}
-      {lists.archived.length > 0 && (
+      {/* Not loaded until opened, so whether there are any is not known before. */}
+      {(!none || !known || archived) && (
         <section aria-label="Archived">
           <button
             className="dk-h dk-fold fr-h"
             aria-expanded={archived}
-            aria-label={`Archived, ${String(lists.archived.length)}`}
+            aria-label={known ? `Archived, ${String(lists.archived.length)}` : "Archived"}
             onClick={() => {
               if (archived) archivedOpen.delete(project);
               else archivedOpen.add(project);
@@ -161,9 +165,10 @@ function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; men
             }}
           >
             <Icon name="chevr" />
-            Archived{archived && <span>{lists.archived.length}</span>}
+            Archived{archived && known && <span>{lists.archived.length}</span>}
           </button>
           {archived && lists.archived.map((entry) => row(entry, true))}
+          {archived && known && none && <p className="dk-empty">No archived chats</p>}
         </section>
       )}
     </div>

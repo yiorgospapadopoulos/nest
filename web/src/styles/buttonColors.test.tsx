@@ -8,7 +8,7 @@ import { openPixie } from "../test/pixies.ts";
 import { renderApp } from "../test/render.tsx";
 
 // The app's own stylesheets: jsdom resolves which rule wins, though not the variables.
-const styles = ["base.css", "screens.css", "chat.css"].map((name) => {
+const styles = ["base.css", "screens.css", "content.css", "chat.css"].map((name) => {
   const style = document.createElement("style");
   style.textContent = readFileSync(`src/styles/${name}`, "utf8");
   return style;

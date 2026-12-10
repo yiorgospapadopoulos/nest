@@ -7,7 +7,7 @@ import type {
   ComputerStatus,
   ComputerUseSettings,
 } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { useComputerFrame } from "../../store/streams.ts";
 import { heldTargets, type HeldTarget } from "../../transcript/computer.ts";
 
@@ -23,7 +23,7 @@ export function useHeld(sessionId: string | undefined): readonly HeldTarget[] {
  * URL it replaces, and the last one when the screen goes, are let go.
  */
 export function useFrame(sessionId: string): string | null {
-  const { actions } = useStore();
+  const actions = useActions();
   const seq = useComputerFrame(actions.streams, sessionId)?.seq ?? 0;
   const [url, setUrl] = useState<string | null>(null);
   const current = useRef<string | null>(null);

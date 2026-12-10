@@ -12,7 +12,7 @@ import {
   supportsAuto,
   thinkingLevels,
 } from "../../../store/catalog.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { catalogFor, modelSections } from "../../../store/selectors.ts";
 import {
   COMPACT_AT,
@@ -198,7 +198,7 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
 
 /** How many chats one chat may have working at once (B177.8.1); 0 is off. */
 function StartedChatsRow({ limits }: { limits: LimitSettings | null }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const value = limits?.max_spawned_chats ?? 0;
   return (
     <SettingsRow label={STARTED_CHATS_TITLE} help={STARTED_CHATS_HELP}>
@@ -226,7 +226,7 @@ function StartedChatsRow({ limits }: { limits: LimitSettings | null }) {
 
 /** Whether the computer stays awake while any chat works (B177.1). */
 function KeepAwakeRow({ limits }: { limits: LimitSettings | null }) {
-  const { actions } = useStore();
+  const actions = useActions();
   return (
     <SwitchRow
       label={KEEP_AWAKE_TITLE}
@@ -241,7 +241,7 @@ function KeepAwakeRow({ limits }: { limits: LimitSettings | null }) {
 
 /** When the daemon flags a running chat as stuck (D036). */
 function StuckSection({ settings }: { settings: StuckSettings | null }) {
-  const { actions } = useStore();
+  const actions = useActions();
   return (
     <SettingsSection title="Stuck chats">
       {STUCK_THRESHOLDS.map((threshold) => {

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { BankedCredit, EngineAccount } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { engineTitle } from "../../store/usageMeter.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActionSheet, Sheet } from "../../ui/Sheet.tsx";
@@ -228,7 +228,7 @@ function AccountActions({
   optional: boolean;
   onClose: () => void;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [step, setStep] = useState<"menu" | "rename" | "signOut" | "remove">("menu");
   const detail = accountDetail(account);
   const signedIn = account.signed_in === true;

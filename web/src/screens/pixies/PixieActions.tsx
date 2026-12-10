@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Pixie, PixieTeam } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Icon, type IconName } from "../../ui/Icon.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 import { ChoiceSheet } from "./ChoiceSheet.tsx";
@@ -25,7 +25,7 @@ interface Props {
  * Hide or Show, and Delete once confirmed.
  */
 export function PixieActions({ pixie, teams, onMoveUp, onMoveDown, onOpen, onClose }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [step, setStep] = useState<"menu" | "team" | "delete">("menu");
 
   if (step === "team") {

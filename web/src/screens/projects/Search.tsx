@@ -95,7 +95,8 @@ export function SearchResultsList({ query, onOpenChat, onOpenClaudeChat, onOpenP
   useEffect(() => {
     let current = true;
     const timer = window.setTimeout(() => {
-      void actions.search(wanted).then((found) => {
+      // A hit may be in an archived chat.
+      void Promise.all([actions.search(wanted), actions.loadArchived()]).then(([found]) => {
         if (current) setResults({ query: wanted, found });
       });
     }, SEARCH_DELAY_MS);

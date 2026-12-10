@@ -17,7 +17,6 @@ import { useOptionWords, type ChatOptions } from "./chatOptions.ts";
 import { ContextRing } from "./ContextRing.tsx";
 import { ModelList, ModelMark } from "./ModelList.tsx";
 import { moveFocus } from "./moveFocus.ts";
-import "../../styles/options.css";
 
 interface Props {
   options: ChatOptions;

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import type { PlacesOf } from "../api/types.ts";
-import { useStore } from "../store/context.ts";
+import { useActions } from "../store/context.ts";
 import type { ReadFile } from "./openFile.ts";
 import { PlaceBook } from "./places.ts";
 import type { FileSource } from "./useFileView.tsx";
@@ -23,7 +23,7 @@ export function useNamedFiles({ session = null, claude = null, folder }: NamedIn
   read: ReadFile | null;
   close: () => void;
 } {
-  const { actions } = useStore();
+  const actions = useActions();
   const [viewing, setViewing] = useState<NamedSource | null>(null);
   const book = useMemo(() => {
     const chat: PlacesOf | null =

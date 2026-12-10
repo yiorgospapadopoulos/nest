@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { CopyPreview, EngineId } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { copyIntro, copySections, copyTitle, replaceWarning } from "./configText.ts";
 
@@ -34,7 +34,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
  * servers are added, the instructions replaced unless kept, with Compare (B102 item 31).
  */
 export function CopySheet({ engine, name, preview, onDone, onClose }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [keep, setKeep] = useState(false);
   const [compare, setCompare] = useState<{ engine: string; shared: string } | null>(null);
   const [busy, setBusy] = useState(false);

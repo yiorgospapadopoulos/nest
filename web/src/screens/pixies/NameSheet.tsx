@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 
 interface Props {
@@ -30,7 +30,7 @@ export function NameSheet({
   onSave,
   onClose,
 }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const id = useId();
   const [text, setText] = useState(initial);
   const save = () => {

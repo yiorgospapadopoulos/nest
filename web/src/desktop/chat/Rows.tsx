@@ -4,8 +4,7 @@
 // place, pixie calls, and the approvals answered where they ask.
 import { memo, use, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { GroupEntry, Pixie, PixieTeam, TeamMember } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
-import { senderChat } from "../../store/selectors.ts";
+import { useNamedChat } from "../../store/useLookups.ts";
 import {
   summarizeTools,
   thoughtLabel,
@@ -219,11 +218,12 @@ function FromPixie({ id }: { id: string }) {
   );
 }
 
+/** Who sent a message from another chat (B177.8.1): its title, once it is known. */
 function FromChat({ id }: { id: string }) {
-  const { state } = useStore();
+  const { chat } = useNamedChat(id);
   return (
     <div className="dc-from">
-      <span>from {senderChat(state, id)}</span>
+      <span>from {chat?.title ?? "another chat"}</span>
     </div>
   );
 }

@@ -7,7 +7,6 @@ import { LOCAL_ENGINE_TITLE, LOCAL_TITLE } from "../../store/local.ts";
 import { sectionKey, type ModelSection } from "../../store/selectors.ts";
 import { Icon } from "../Icon.tsx";
 import { localEngineName } from "../../screens/settings/accountText.ts";
-import "../../styles/options.css";
 
 const LOCAL_ENGINES: LocalEngine[] = ["claude", "codex"];
 

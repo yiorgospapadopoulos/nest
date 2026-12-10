@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Pixie, PixieActivity } from "../../api/types.ts";
 import { activityTime } from "../../format.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
+import { useArchivedChats } from "../../store/useLookups.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { toolWords } from "./options.ts";
 
@@ -13,7 +14,7 @@ interface Props {
 
 /** What the pixie did in chats (B41): time, tool, the chat and a summary, newest first. */
 export function ActivityPage({ pixie, onClose, onOpenChat }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { id } = pixie;
   // Undefined while loading, null when it could not load.
   const [log, setLog] = useState<PixieActivity[] | null | undefined>(undefined);
@@ -47,6 +48,7 @@ function Entry({
 }) {
   const { state } = useStore();
   const chatId = entry.session_id;
+  const known = useArchivedChats(chatId !== null);
   const chat = chatId === null ? undefined : state.sessions[chatId];
   return (
     <li className="srow">
@@ -66,7 +68,7 @@ function Entry({
             {chat.title}
           </button>
         ) : (
-          chatId !== null && <small>A chat no longer listed</small>
+          known && chatId !== null && <small>A chat no longer listed</small>
         )}
       </span>
     </li>

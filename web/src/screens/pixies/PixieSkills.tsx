@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { Pixie, PixieSkill, UpdatePixieBody } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { AddHeading } from "./AddHeading.tsx";
@@ -18,7 +18,7 @@ interface Props {
  * on the first, not on the list the Mac has not answered for yet.
  */
 export function PixieSkills({ pixie, save }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [skills, setSkills] = usePending(pixie.skills, (next) => save({ skills: next }));
   // Open from Add: null while the skills load.
   const [sheet, setSheet] = useState<{ offered: PixieSkill[] | null } | null>(null);

@@ -20,7 +20,7 @@ import { renderApp } from "../test/render.tsx";
 import { openSettings } from "../test/settings.ts";
 
 // The app's own stylesheets: jsdom has no layout, but it applies their declared sizes.
-const SHEETS = ["base.css", "screens.css", "chat.css"].map((name) =>
+const SHEETS = ["base.css", "screens.css", "content.css", "chat.css"].map((name) =>
   readFileSync(`src/styles/${name}`, "utf8"),
 );
 

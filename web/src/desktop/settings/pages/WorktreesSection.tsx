@@ -1,12 +1,12 @@
 import type { WorktreeSettings } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import { ownText } from "../project/worktree.ts";
 import { TextRow } from "../project/parts.tsx";
 import { SettingsSection, SwitchRow } from "../rows.tsx";
 
 /** How Nest makes and tidies worktrees in every project (B141); a project can choose its own. */
 export function WorktreesSection({ settings }: { settings: WorktreeSettings | null }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const save = (change: Partial<WorktreeSettings>) => {
     if (settings !== null)
       void actions.saveSection("worktrees", { ...settings, ...change }, settings);

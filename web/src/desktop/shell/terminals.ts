@@ -1,10 +1,11 @@
-// Every terminal pane's shell and screen, by pane id (toolSessions.ts), made with xterm.js.
+// Makes each terminal pane's shell and screen (toolSessions.ts) with xterm.js, so only an
+// open terminal pane loads this.
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { ptyId, type Bridge } from "../bridge.ts";
 import { linesFor } from "./terminalLines.ts";
 import { connectTerminal, TerminalSession, terminalKeys } from "./terminalSession.ts";
-import { ToolSessions } from "./toolSessions.ts";
+import { terminals } from "./toolSessions.ts";
 
 /** The terminal's colours from the window's tokens, so it follows light and dark. */
 export function themeOf(element: Element): ITheme {
@@ -19,13 +20,11 @@ export function themeOf(element: Element): ITheme {
   };
 }
 
-class PaneTerminal extends TerminalSession<Terminal> {
+export class PaneTerminal extends TerminalSession<Terminal> {
   fit = new FitAddon();
   // Says that the shell cannot start in its folder, through the view showing it now.
   gone: () => void = () => undefined;
 }
-
-export const terminals = new ToolSessions<PaneTerminal>();
 
 export function sessionFor(id: string, folder: string | null, bridge: Bridge, element: Element) {
   return terminals.session(id, () => {

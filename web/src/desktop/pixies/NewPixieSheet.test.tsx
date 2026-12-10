@@ -11,6 +11,9 @@ import { memoryStorage } from "../../test/render.tsx";
 import { browserBridge } from "../bridge.ts";
 import { ApprovalCard } from "../chat/ApprovalCard.tsx";
 import { DesktopApp } from "../DesktopApp.tsx";
+import { NewPixieSheet } from "../screens.ts";
+
+beforeAll(NewPixieSheet.preload);
 
 beforeAll(() => {
   // jsdom has none; the workspace measures itself with one.

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError } from "../../api/client.ts";
 import type { ArtifactAnswer, ArtifactContent, ArtifactStorageChange } from "../../api/types.ts";
 import { resetLabel, sizeText } from "../../format.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import {
   BridgeError,
   linkMessage,
@@ -95,7 +95,7 @@ export function usePageBridge({
   onChangedElsewhere,
   onAsk,
 }: PageBridge) {
-  const { actions } = useStore();
+  const actions = useActions();
   const bridge = useBridge();
   const [asking, setAsking] = useState<Asking | null>(null);
   // Set at once, so a second request in the same tick is refused too.

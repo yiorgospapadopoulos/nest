@@ -8,6 +8,9 @@ import { memoryStorage } from "../../../test/render.tsx";
 import { browserBridge } from "../../bridge.ts";
 import { DesktopApp } from "../../DesktopApp.tsx";
 import { EMPTY_DESK, saveDesk } from "../../shell/desk.ts";
+import { SettingsView } from "../../screens.ts";
+
+beforeAll(SettingsView.preload);
 
 beforeAll(() => {
   // jsdom has none; the workspace measures itself with one.
@@ -49,6 +52,6 @@ describe("Open Artifacts view", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Artifacts" }));
     fireEvent.click(await screen.findByRole("button", { name: "Open Artifacts view" }));
     const main = await screen.findByRole("main", { name: "notes" });
-    expect(within(main).getByText("Select an artifact to read it")).toBeInTheDocument();
+    expect(await within(main).findByText("Select an artifact to read it")).toBeInTheDocument();
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState, type PointerEvent } from "react";
 import type { AccountWindow, UsageSettings } from "../../api/types.ts";
 import { clockTime } from "../../format.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import {
   limitGroups,
   meterEntries,
@@ -119,7 +119,7 @@ export function UsageLimits({ onDetails }: { onDetails: () => void }) {
 }
 
 function Checks({ settings }: { settings: UsageSettings }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const save = (change: Partial<UsageSettings>) =>
     void actions.saveSection("usage", { ...settings, ...change }, settings);
   const warn = settings.warn_percent;

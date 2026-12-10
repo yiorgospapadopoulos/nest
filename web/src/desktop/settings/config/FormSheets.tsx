@@ -5,7 +5,7 @@ import {
   isValidSkillName,
   type ServerForm,
 } from "../../../screens/settings/configText.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import { SheetFrame } from "../../sheets/SheetFrame.tsx";
 import { Button, TextField } from "../../ui/controls.tsx";
 import type { EditTarget } from "./modals.ts";
@@ -31,7 +31,7 @@ interface ServerProps {
 
 /** Add server or Edit: a command with its arguments and environment, or a URL with headers. */
 export function ServerFormSheet({ initial, isNew, repo, onClose }: ServerProps) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [form, setForm] = useState(initial);
   const [removing, setRemoving] = useState(false);
   const spec = formServer(form);
@@ -206,7 +206,7 @@ interface SkillProps {
 
 /** New skill: a name and a line saying when to use it; the new SKILL.md opens next. */
 export function SkillFormSheet({ repo, folder, onClose, onCreated }: SkillProps) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const valid = isValidSkillName(name);

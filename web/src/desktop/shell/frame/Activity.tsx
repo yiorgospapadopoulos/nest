@@ -10,7 +10,7 @@ import {
   lineText,
   stuckLine,
 } from "../../../screens/inbox/needsLine.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import {
   goalEntries,
   inboxGroups,
@@ -216,7 +216,7 @@ function Actions({ children }: { children: ReactNode }) {
 
 /** The pull request's review comments, each sendable alone, then Send all (B101). */
 function CommentsDetail({ approval }: { approval: Approval }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [sending, setSending] = useState<string | null>(null);
   const view = reviewCommentsOf(approval);
   const send = async (key: string, ids?: string[]) => {

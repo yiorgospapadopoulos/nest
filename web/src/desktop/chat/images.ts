@@ -2,7 +2,7 @@
 // (B59): each one's object URL, or null when it could not be had, fetched once per page.
 import { useEffect, useState } from "react";
 import type { Actions } from "../../store/actions.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 
 const loaded = new Map<string, Promise<string | null>>();
 
@@ -17,7 +17,7 @@ function urlOf(actions: Actions, id: string): Promise<string | null> {
 
 /** Loading (undefined), unavailable (null) or its URL. */
 export function useImage(id: string): string | null | undefined {
-  const { actions } = useStore();
+  const actions = useActions();
   const [url, setUrl] = useState<{ id: string; url: string | null } | null>(null);
   useEffect(() => {
     let live = true;

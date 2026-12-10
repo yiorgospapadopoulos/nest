@@ -12,7 +12,7 @@ import {
   limitResetTitle,
   used,
 } from "../../../screens/settings/accountText.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { engineTitle } from "../../../store/usageMeter.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
@@ -84,7 +84,7 @@ function AccountRow({
   accounts: EngineAccount[];
   optional: boolean;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [renaming, setRenaming] = useState(false);
   const engine = engineTitle(account.provider);
   const activate = (id: string) => void actions.activateAccount(id);
@@ -187,7 +187,7 @@ function AccountControls({
   onRename: () => void;
 }) {
   const api = useApi();
-  const { actions } = useStore();
+  const actions = useActions();
   const { signIn } = useSignIn();
   const change = useSettingsChange();
   const [confirming, setConfirming] = useState<"signOut" | "remove" | null>(null);
@@ -331,7 +331,7 @@ function AccountLimits({ account }: { account: EngineAccount }) {
  * asks first, then opens Claude Code there, which uses the reset itself if there is one.
  */
 function LimitResetRows({ accounts }: { accounts: EngineAccount[] }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [using, setUsing] = useState<EngineAccount | null>(null);
   const offered = accounts.filter((a) => a.limit_reset);
   if (offered.length === 0) return null;

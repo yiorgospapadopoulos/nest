@@ -1,8 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api/client.ts";
 import { fakeApi } from "../test/fakeApi.ts";
 import { detail, repo, session } from "../test/fixtures.ts";
 import { memoryStorage, renderApp } from "../test/render.tsx";
+import { Drafts, SAVE_AFTER_MS } from "./drafts.ts";
 import { DRAFTS_KEY, loadDrafts, saveDrafts } from "./devicePrefs.ts";
 
 const attachment = {
@@ -31,6 +33,53 @@ async function openChat(storage: Storage) {
   return rendered;
 }
 
+describe("a draft book", () => {
+  const file = (id: string) => ({ ...attachment, id });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("saves once the user pauses, not on every key, and at once when the field is left", () => {
+    vi.useFakeTimers();
+    const storage = memoryStorage();
+    const save = vi.spyOn(storage, "setItem");
+    const drafts = new Drafts(() => storage);
+    for (const text of ["H", "Ha", "Hal", "Half"]) drafts.setText("session:s1", text);
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(SAVE_AFTER_MS);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(loadDrafts(() => storage)["session:s1"]?.text).toBe("Half");
+
+    drafts.setText("session:s1", "Half a thought");
+    drafts.flush();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(loadDrafts(() => storage)["session:s1"]?.text).toBe("Half a thought");
+    // Nothing waits any more, so neither the timer nor another flush saves again.
+    vi.advanceTimersByTime(SAVE_AFTER_MS);
+    drafts.flush();
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes only what was sent out of a draft", () => {
+    const drafts = new Drafts(null);
+    drafts.setText("k", "Sent part and more");
+    drafts.addFile("k", file("a"));
+    drafts.addFile("k", file("b"));
+
+    drafts.sent("k", "Sent part", ["a"]);
+    expect(drafts.get("k")).toEqual({ text: "and more", files: [file("b")] });
+    // A sent part edited while it went out: all the text stays.
+    drafts.sent("k", "Other", []);
+    expect(drafts.get("k").text).toBe("and more");
+    // A new chat takes what is left of its first message's draft.
+    drafts.sent("k", "and", [], "session:new");
+    expect(drafts.keys()).toEqual(["session:new"]);
+    expect(drafts.get("session:new")).toEqual({ text: "more", files: [file("b")] });
+    drafts.sent("session:new", "more", ["b"]);
+    expect(drafts.keys()).toEqual([]);
+  });
+});
+
 describe("saved drafts", () => {
   it("keep a chat's message and attachments when the app is opened again", async () => {
     const storage = memoryStorage();
@@ -53,15 +102,26 @@ describe("saved drafts", () => {
     const draft = { text: "x", files: [] };
     saveDrafts(() => storage, {
       "session:s1": draft,
+      "session:archived": draft,
       "session:deleted": draft,
       "new:todo-ui": draft,
       "new:removed": draft,
     });
 
-    await renderApp({ api: chatApi(), storage });
+    const api = chatApi();
+    api.session.mockImplementation((id) =>
+      id === "deleted"
+        ? Promise.reject(new ApiError(404, "unknown session"))
+        : Promise.resolve(detail(session({ id }))),
+    );
+    await renderApp({ api, storage });
 
     await waitFor(() => {
-      expect(Object.keys(loadDrafts(() => storage))).toEqual(["session:s1", "new:todo-ui"]);
+      expect(Object.keys(loadDrafts(() => storage))).toEqual([
+        "session:s1",
+        "session:archived",
+        "new:todo-ui",
+      ]);
     });
   });
 

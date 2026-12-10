@@ -3,6 +3,8 @@
 // switching tabs, views or projects, moving or maximising a pane keeps them; closing the
 // pane or removing its project ends them.
 
+import type { PaneTerminal } from "./terminals.ts";
+
 export interface Ending {
   end(): void;
 }
@@ -70,6 +72,9 @@ export class BrowserSession implements Ending {
     this.label = null;
   }
 }
+
+// Every terminal pane's shell and screen; terminals.ts, which loads xterm.js, makes them.
+export const terminals = new ToolSessions<PaneTerminal>();
 
 export const browsers = new ToolSessions<BrowserSession>();
 

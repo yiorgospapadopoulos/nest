@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useShell } from "../shell/context.ts";
-import { SettingsView } from "./SettingsView.tsx";
+import { SettingsView } from "../screens.ts";
+import "./panel.css";
 
 /** Gives the keyboard back on closing: the field that had it, else the focused pane's composer. */
 function useFocusBack() {

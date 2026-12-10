@@ -1,0 +1,416 @@
+/* What a chat's text and files look like on every screen: Markdown, sent files, the file
+   viewer and selected text. The phone's chat, the desktop window and a Mac pane share it;
+   a Mac pane loads this without the rest of the phone's chat (B177.8.17). */
+/* Selected text in your own message: the Mac's classic blue highlight with its own text
+   colour, solid so it shows on any bubble colour. `:root` puts it above the desktop's
+   general `html.desk ::selection`. */
+:root .m-u::selection,
+:root .m-u *::selection,
+:root .dc-ubub::selection,
+:root .dc-ubub *::selection {
+  background: var(--mac-text-highlight);
+  color: var(--mac-text-on-highlight);
+}
+
+.md {
+  font-size: 0.8235rem;
+  line-height: 1.5;
+  color: var(--t1);
+  overflow-wrap: anywhere;
+}
+.md > * {
+  margin: 0 0 8px;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md h3,
+.md h4 {
+  font-size: 0.8824rem;
+  font-weight: 700;
+}
+.md h5,
+.md h6 {
+  font-size: 0.8235rem;
+  font-weight: 650;
+}
+.md ul,
+.md ol {
+  margin-left: 0;
+  padding-left: 19px;
+  display: grid;
+  gap: 3px;
+}
+.md li::marker {
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.md li > ul,
+.md li > ol {
+  margin-top: 3px;
+}
+.md li > p,
+.md li > pre,
+.md blockquote > * {
+  margin: 0 0 8px;
+}
+.md li > :last-child,
+.md blockquote > :last-child {
+  margin-bottom: 0;
+}
+.md ul.contains-task-list {
+  padding-left: 0;
+}
+.md li.task-list-item {
+  list-style: none;
+}
+.md li.task-list-item > .md-box {
+  display: inline-block;
+  margin: 0 7px 0 0;
+  vertical-align: -2px;
+}
+.md-img {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 480px;
+  vertical-align: top;
+  border-radius: var(--radius-mac-card);
+}
+.md-imgask {
+  padding: 4px 10px;
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--t2);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.md-img.wait {
+  width: 120px;
+  height: 80px;
+  background: var(--soft);
+}
+.md .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.md-box {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-top: 0.2em;
+  border: 1px solid var(--t3);
+  border-radius: 4px;
+  font-size: 0.6471rem;
+  line-height: 12px;
+  text-align: center;
+}
+.md-box.on::after {
+  content: "\2713";
+}
+.md del {
+  color: var(--t3);
+}
+.md blockquote {
+  padding: 8px 12px;
+  border-radius: var(--radius-mac-card);
+  background: var(--soft);
+  color: var(--t2);
+}
+/* A table in its soft box. On the phone a wide one scrolls in here and the message never
+   does; the desktop app's cells wrap to the pane instead, and only a word too long to wrap
+   scrolls. */
+.md-tw {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: var(--radius-mac-card);
+  background: var(--soft);
+}
+.md table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.7647rem;
+  line-height: 1.45;
+}
+html.desk .md table {
+  width: 100%;
+}
+.md th,
+.md td {
+  max-width: 16rem;
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+html.desk .md th,
+html.desk .md td {
+  max-width: none;
+}
+.md th {
+  font-weight: 600;
+  background: var(--soft);
+}
+.md td {
+  border-top: 1px solid var(--hair);
+}
+.md th.r,
+.md td.r {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.md th.c,
+.md td.c {
+  text-align: center;
+}
+.md code,
+.md pre {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  background: var(--raised);
+  border-radius: 6px;
+}
+.md code {
+  padding: 1px 4px;
+}
+.md pre {
+  padding: 8px 10px;
+  overflow: auto;
+  white-space: pre;
+}
+/* A code block with its copy button in the corner (B144). */
+.md .md-code {
+  position: relative;
+}
+.md .md-code > pre {
+  margin: 0;
+  padding-right: 56px;
+}
+.md-copy {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--t3);
+  font: inherit;
+  font-size: 0.6471rem;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.md-copy:hover,
+.md-copy:focus-visible {
+  color: var(--t1);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--hair);
+}
+.md a {
+  color: var(--link);
+}
+/* Also outside Markdown, in a command's output and a pixie's report (B177.8.11). */
+a.md-file,
+a.md-web {
+  color: var(--link);
+  cursor: pointer;
+  text-decoration: underline;
+}
+/* A long press shows its menu, so iOS must not select the text or show its own. */
+@media (pointer: coarse) {
+  a.md-file {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+a.md-file:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+.md .code-comment {
+  color: var(--code-comment);
+}
+.md .code-string {
+  color: var(--code-string);
+}
+.md .code-keyword {
+  color: var(--code-keyword);
+}
+.md .code-number {
+  color: var(--code-number);
+}
+.md .code-added {
+  color: var(--code-added);
+}
+.md .code-removed {
+  color: var(--code-removed);
+}
+
+/* A message's images and files, on their own above its bubble. The image box is fixed, as
+   messages store no sizes and the transcript must not jump when one loads. */
+.sf {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.sf-imgs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 100%;
+}
+.sf-img {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 240px;
+  height: 150px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-mac-card);
+  background: var(--soft);
+  overflow: hidden;
+  font-size: 0.7059rem;
+  color: var(--t3);
+}
+button.sf-img {
+  cursor: zoom-in;
+}
+.sf-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sf-img.gone {
+  height: 64px;
+  border: 1px dashed var(--hair);
+  background: none;
+}
+.sf-file {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 280px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-mac-card);
+  background: var(--soft);
+  color: var(--t1);
+  text-align: left;
+}
+button.sf-file {
+  cursor: pointer;
+}
+.sf-file.gone {
+  opacity: 0.55;
+}
+.sf-tile {
+  flex: none;
+  width: 28px;
+  height: 32px;
+  border-radius: 4px;
+  background: var(--hair);
+  font-size: 0.5294rem;
+  font-weight: 600;
+  line-height: 32px;
+  text-align: center;
+  color: var(--t3);
+}
+.sf-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.7647rem;
+}
+.sf-size {
+  flex: none;
+  font-size: 0.7059rem;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The file viewer (B144): a sheet over the window on the desktop, full screen on the phone. */
+.fv-meta {
+  color: var(--t3);
+  font-size: 0.7059rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+p.fv-meta {
+  margin: 0 0 8px;
+}
+.fv-empty {
+  margin: 48px 0;
+  color: var(--t3);
+  text-align: center;
+}
+.fv-text.md pre {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 0.7059rem;
+  line-height: 1.6;
+  white-space: pre;
+  border-radius: var(--radius-mac-card);
+}
+.fv-ln {
+  display: block;
+  padding-right: 12px;
+}
+.fv-ln.fv-on {
+  background: color-mix(in srgb, var(--link) 14%, transparent);
+}
+.fv-no {
+  display: inline-block;
+  min-width: 3.5em;
+  padding-right: 12px;
+  color: var(--t3);
+  text-align: right;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fv-note {
+  margin: 8px 0 0;
+  color: var(--t3);
+  font-size: 0.7059rem;
+}
+.fv-pdf {
+  display: grid;
+  gap: 16px;
+  max-width: 860px;
+  margin: 0 auto;
+}
+.fv-page {
+  display: block;
+  width: 100%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+.fv-video,
+.fv-image {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 160px);
+  margin: 0 auto;
+  border-radius: var(--radius-mac-card);
+}

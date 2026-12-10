@@ -4,7 +4,7 @@
 // changes side and lands with a burst, folds into the +N, and fades up and away when it
 // leaves, or pops when a click sent it away. Times are milliseconds and lengths CSS pixels,
 // x from the pill's centre and y from its top. The per-state poses (hops, blinks, the done
-// spin) stay CSS animations on each sprite (desktop.css).
+// spin) stay CSS animations on each sprite (pill.css).
 import { macEase, OPEN_RATE } from "./pillMotion.ts";
 
 // IslandLayout and IslandScene.

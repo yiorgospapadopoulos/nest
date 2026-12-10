@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { FoundModel, OtherModel } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { startLabel } from "../../store/local.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 import {
@@ -36,7 +36,7 @@ export function AddLocalModel({
   onClose: () => void;
   address?: string | null;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const sheet = useAddLocal(onClose, address);
   const { found } = sheet;
   return (

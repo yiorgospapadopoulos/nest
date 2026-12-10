@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Approval, Session } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import type { CiFailure } from "../../store/selectors.ts";
 import { useCiFailure, useMerge, useRestack } from "../approvals/hooks.ts";
 import { FoldRow } from "./FoldRow.tsx";
@@ -53,7 +53,7 @@ export function MergeDetail({
 
 /** A stacked branch to move onto where the branch under it went (B149), or Dismiss. */
 export function RestackDetail({ approval }: { approval: Approval }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { view, title, action, busy, restack } = useRestack(approval);
   return (
     <>

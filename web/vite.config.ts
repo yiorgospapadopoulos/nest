@@ -1,13 +1,15 @@
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { bundleBudget } from "./build/budget.ts";
+import { prefetchScreens } from "./build/lazyAssets.ts";
 import { pwa } from "./build/pwa.ts";
 
 const tokens = fileURLToPath(new URL("./src/generated/tokens.css", import.meta.url));
 const icons = fileURLToPath(new URL("./build/icons", import.meta.url));
 
 export default defineConfig({
-  plugins: [react(), pwa(tokens, icons)],
+  plugins: [react(), pwa(tokens, icons), prefetchScreens(), bundleBudget()],
   build: {
     rolldownOptions: {
       input: {
@@ -16,6 +18,8 @@ export default defineConfig({
         desktop: fileURLToPath(new URL("./desktop.html", import.meta.url)),
         // A Mac pane's one transcript (B124), apart so it loads none of the window (B177.0.2).
         transcript: fileURLToPath(new URL("./transcript.html", import.meta.url)),
+        // The pixie pill's window in the Linux app, apart as well (B177.8.17).
+        pill: fileURLToPath(new URL("./pill.html", import.meta.url)),
         sw: fileURLToPath(new URL("./src/pwa/sw.ts", import.meta.url)),
       },
       output: {

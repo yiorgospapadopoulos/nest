@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { IssueList, IssueRef, IssueShow, IssueSummary } from "../../api/types.ts";
 import { issueLine, ISSUES_EVERY_MS } from "./start.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { useRowGestures } from "../projects/rowGestures.ts";
 
 // The list shows this many rows, then "N more", as Waiting on you.
@@ -11,7 +11,7 @@ const FIRST = 3;
  * when the page becomes visible again; null until read, or while GitHub cannot be read.
  */
 function useIssues(repo: string) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [list, setList] = useState<IssueList | null>(null);
   const [reads, setReads] = useState(0);
   useEffect(() => {

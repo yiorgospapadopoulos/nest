@@ -3,12 +3,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { BranchMapBranch, RemoteBranch, RepoConfig } from "../../../api/types.ts";
 import type { ChatPlace } from "../../../screens/chat/place.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { chatStatus, pendingFor } from "../../../store/selectors.ts";
 import {
   holdPicks,
   loadBranchMap,
   picksHeld,
+  reloadBranchMap,
   useBranchMap,
   type LoadedMap,
 } from "../../chat/branchMaps.ts";
@@ -38,21 +39,27 @@ export function useProjectMap(): LoadedMap | null {
     () =>
       actions.onEvent((event) => {
         if (event.type === "repo.branches_changed" && event.payload.name === name) {
-          void loadBranchMap(api, name);
+          void reloadBranchMap(api, name);
           void actions.refreshRepo(name);
         }
       }),
     [actions, api, name],
   );
+  // Read by `useBranchMap` when it first shows; again only once the events were lost.
+  const lost = useRef(false);
   useEffect(() => {
-    if (git && !reconnecting) void loadBranchMap(api, name);
+    if (reconnecting) lost.current = true;
+    else if (lost.current) {
+      lost.current = false;
+      if (git) void reloadBranchMap(api, name);
+    }
   }, [api, name, git, reconnecting]);
   return map;
 }
 
 /** Reads the map and the project's branch again each time `open` turns on. */
 export function useFreshWhenOpen(repo: string, git: boolean, open: boolean): void {
-  const { actions } = useStore();
+  const actions = useActions();
   const api = useApi();
   useEffect(() => {
     if (!git || !open) return;
@@ -111,7 +118,7 @@ export interface MapActions {
 
 /** What the map's rows do, the same across renders so the rows need not draw again. */
 export function useMapActions(onLanded: () => void): MapActions {
-  const { actions } = useStore();
+  const actions = useActions();
   const shell = useShell();
   const api = useApi();
   const latest = useRef({ actions, shell, api, onLanded });
@@ -125,7 +132,7 @@ export function useMapActions(onLanded: () => void): MapActions {
       const repo = project();
       const made = await actions.trackRemoteBranch(repo, remote.remote, remote.name);
       if (made === null) return;
-      await Promise.all([loadBranchMap(api, repo), actions.selectPlace(repo, { branch: made })]);
+      await Promise.all([reloadBranchMap(api, repo), actions.selectPlace(repo, { branch: made })]);
       latest.current.onLanded();
     };
     const select = async (branch: BranchMapBranch) => {

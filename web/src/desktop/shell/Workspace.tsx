@@ -42,9 +42,8 @@ import { PANE_DRAG } from "./bits.tsx";
 import { useShell, type Shell } from "./context.ts";
 import { paneTarget } from "./panes.ts";
 import { perFrame } from "./perFrame.ts";
-import { PixiePane } from "../pixies/PixiePane.tsx";
+import { PixiePane, TerminalPane } from "../screens.ts";
 import { PixiesEmpty } from "./PixiesEmpty.tsx";
-import { TerminalPane } from "./TerminalPane.tsx";
 import { BrowserPane, RunPane } from "./ToolPanes.tsx";
 
 // A pane dragged by its header swaps places rather than splitting.

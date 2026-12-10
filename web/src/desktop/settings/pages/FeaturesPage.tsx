@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Feature, FeatureGroup, FeaturesCatalog } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { newIds } from "../../../screens/settings/featureNew.ts";
 import { textRuns } from "../../../screens/settings/featureText.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
@@ -44,7 +44,7 @@ export function FeaturesPage() {
 }
 
 function Groups({ catalog }: { catalog: FeaturesCatalog }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { visitNew, setVisitNew } = useSettingsVisit();
   // Fixed while the page shows, so the report that ends "New" on the daemon changes nothing.
   const [fresh] = useState(() => newIds(catalog, visitNew));

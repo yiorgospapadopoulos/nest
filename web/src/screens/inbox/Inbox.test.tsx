@@ -7,6 +7,7 @@ import { fakeApi } from "../../test/fakeApi.ts";
 import {
   approval,
   check,
+  detail,
   diff,
   mergeApproval,
   pixie,
@@ -26,6 +27,13 @@ function withItems(items: Approval[], sessions = [session()]) {
   api.repos.mockResolvedValue([repo("narwhal"), repo("todo-ui")]);
   api.sessions.mockImplementation((archived) => Promise.resolve(archived ? [] : sessions));
   api.approvals.mockResolvedValue(items);
+  // A chat in no list may be archived, so the store asks for it.
+  api.session.mockImplementation((id) => {
+    const chat = sessions.find((s) => s.id === id);
+    return chat === undefined
+      ? Promise.reject(new ApiError(404, "unknown session"))
+      : Promise.resolve(detail(chat));
+  });
   api.resolveApproval.mockImplementation((id) =>
     Promise.resolve({ ...defined(items.find((a) => a.id === id)), status: "resolved" }),
   );

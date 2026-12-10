@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { Pixie } from "../../api/types.ts";
 import type { FileState } from "../../store/actions.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 
 interface Props {
@@ -17,7 +17,7 @@ interface Props {
  * pixie made meanwhile is never overwritten without the user choosing to (D072).
  */
 export function FilePage({ pixie, name, title, onClose }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   // As read; null while loading.
   const [file, setFile] = useState<FileState | null>(null);
   const [text, setText] = useState("");

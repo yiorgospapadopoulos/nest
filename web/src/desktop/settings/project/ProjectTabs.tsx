@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import type { Mascot, RepoConfig, WorktreeConfig } from "../../../api/types.ts";
 import { PIXIE_COLORS } from "../../../generated/mascots.ts";
 import { MASCOTS } from "../../../screens/pixies/options.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import { Icon } from "../../../ui/Icon.tsx";
 import { useApi } from "../../context.ts";
 import { Sprite } from "../../pixies/Sprite.tsx";
@@ -63,7 +63,7 @@ export function ChatsTab({ repo, save }: { repo: RepoConfig; save: SaveProject }
 }
 
 export function WorktreesTab({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const api = useApi();
   const config = repo.worktree;
   // Each change applies to the settings as last saved, not as this view shows them.
@@ -302,7 +302,7 @@ export function LookTab({ repo, save }: { repo: RepoConfig; save: SaveProject })
 
 /** How many artifacts the project's chats saved, and the Artifacts view (B79). */
 export function ArtifactsTab({ repo }: { repo: RepoConfig }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const shell = useShell();
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Restore, SharedRewindFile } from "../../api/types.ts";
 import { rewindWarning } from "../../screens/approvals/shared.ts";
 import type { RestoreOutcome } from "../../screens/chat/rewind.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Button, Toggle } from "../ui/controls.tsx";
 import { Glyph } from "./glyphs.tsx";
@@ -36,7 +36,7 @@ interface Props {
  * opens it only when files changed since the message.
  */
 export function RewindSheet({ sessionId, event, purpose, onClose, onRestore }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [code, setCode] = useState<Loaded>(undefined);
   const [talk, setTalk] = useState<Loaded>(undefined);
   const [picked, setPicked] = useState<Restore | null>(null);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { CodexMarketplace, CodexPlugin, CodexPlugins } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 
 interface Props {
@@ -23,7 +23,7 @@ export function CodexPluginsPart({
   onCloseBrowse,
   onCloseMarkets,
 }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [listed, setListed] = useState<CodexPlugins | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -114,7 +114,7 @@ function CodexBrowse({
   onChange: (plugin: CodexPlugin) => Promise<CodexPlugins | null>;
   onClose: () => void;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<CodexPlugins | null>(null);
 
@@ -167,7 +167,7 @@ function CodexBrowse({
 
 /** Codex's marketplaces, with Remove and a field to add one. */
 function CodexMarketplaces({ onClose }: { onClose: () => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [markets, setMarkets] = useState<CodexMarketplace[] | null>(null);
   const [source, setSource] = useState("");
 

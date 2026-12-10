@@ -63,6 +63,7 @@ import type {
   SelectPlaceBody,
   SendAwayBody,
   Session,
+  SessionDetail,
   SetAutopilot,
   SessionDiff,
   SideChatBringBackBody,
@@ -90,14 +91,15 @@ import {
   saveUsageBarHidden,
 } from "./devicePrefs.ts";
 import { CLAUDE } from "./catalog.ts";
+import { Drafts } from "./drafts.ts";
 import { mergeOf, storageChangeOf } from "../api/payloads.ts";
 import { isoDay } from "../format.ts";
 import { filterKey } from "./artifacts.ts";
-import { nudgeText } from "./selectors.ts";
+import { isPixieRepo, nudgeText } from "./selectors.ts";
 import { accountActions } from "./accountActions.ts";
 import { voiceActions } from "./voiceActions.ts";
 import { localActions } from "./localActions.ts";
-import { needsClaudeChats, type PaneOf } from "./pane.ts";
+import type { PaneOf } from "./pane.ts";
 import { STREAM_EVENTS, Streams } from "./streams.ts";
 import { settingsActions } from "./settingsActions.ts";
 import { updateActions } from "./updateActions.ts";
@@ -163,6 +165,32 @@ const RESTORED: Record<Restore, string> = {
   both: "Rewound, and the files restored",
 };
 
+/** A chat as it opens: its detail, and a page of its stored events. */
+type ChatRead = Promise<[SessionDetail, NestEvent[]]>;
+
+/** Runs `call` once for each key, however often it is asked for. */
+function once(
+  asked: Map<string, Promise<void>>,
+  key: string,
+  call: () => Promise<void>,
+): Promise<void> {
+  const before = asked.get(key);
+  if (before !== undefined) return before;
+  const run = call();
+  asked.set(key, run);
+  return run;
+}
+
+function nullOnMissing(error: unknown): null {
+  if (error instanceof ApiError && error.status === 404) return null;
+  throw error;
+}
+
+function noneOnMissing(error: unknown): never[] {
+  nullOnMissing(error);
+  return [];
+}
+
 function goneOnMissing(error: unknown): "gone" {
   if (error instanceof ApiError && error.status === 404) return "gone";
   throw error;
@@ -218,6 +246,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
   let toastId = 0;
   // What each chat streams now, outside the state so a token renders only its chat.
   const streams = new Streams();
+  // Unsent messages, outside the state so typing renders only its composer (B177.8.17).
+  const drafts = new Drafts(pane === undefined ? storage : null);
   // Numbers the `!` commands run on this page.
   let bashRuns = 0;
   let showAutomated = loadShowAutomated(storage);
@@ -230,6 +260,13 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
   let loaded = false;
   // Where the first socket starts: the newest event before the first snapshot.
   let startCursor: number | null = null;
+  // Whether the archived chats are in, or asked for: they load when first needed (B177.8.17).
+  let archived: Promise<void> | null = null;
+  // What a pane read of its chat before opening it, so opening reads nothing twice.
+  const early = new Map<string, ChatRead>();
+  // The chats and projects looked up one by one, as a pane knows no list of them.
+  const chatLookups = new Map<string, Promise<void>>();
+  const repoLookups = new Map<string, Promise<void>>();
   // Whether the daemon pages a chat from its newest events; one before B177.8.2 answers
   // `newest` with the oldest page, so its chats load whole, as they did.
   let paged = false;
@@ -328,22 +365,58 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     }
   }
 
+  /** Drafts of pixies deleted while the app was closed go with them. */
+  function forgetPixieDrafts(pixies: Pixie[]): void {
+    const known = new Set(pixies.map((p) => draftKey({ pixie: p.id })));
+    for (const key of drafts.keys()) {
+      if (key.startsWith(draftKey({ pixie: "" })) && !known.has(key)) drafts.forget(key);
+    }
+  }
+
+  /**
+   * Drops the drafts of chats and projects removed while the app was closed; after the first
+   * load, the live events do. A chat not in the list may be archived, so the daemon says.
+   */
+  async function forgetGoneDrafts(repos: RepoConfig[], sessions: Session[]): Promise<void> {
+    const projects = new Set(repos.map((r) => draftKey({ repo: r.name })));
+    const open = new Set(sessions.map((s) => draftKey({ session: s.id })));
+    const chat = draftKey({ session: "" });
+    await Promise.all(
+      drafts.keys().map(async (key) => {
+        if (key.startsWith(draftKey({ repo: "" })) && !projects.has(key)) drafts.forget(key);
+        if (!key.startsWith(chat) || open.has(key)) return;
+        const id = key.slice(chat.length);
+        const found = await quietly(() => api.session(id).then(() => "there", goneOnMissing));
+        if (found === "gone") drafts.forget(key);
+      }),
+    );
+  }
+
   async function loadPixies(): Promise<void> {
     const [pixies, teams] = await Promise.all([
       quietly(() => api.pixies()),
       quietly(() => api.teams()),
     ]);
-    if (pixies !== null) dispatch({ type: "pixies", pixies });
+    if (pixies !== null) {
+      dispatch({ type: "pixies", pixies });
+      forgetPixieDrafts(pixies);
+    }
     if (teams !== null) dispatch({ type: "teams", teams });
+    // A report card in a pane comes from its chat's own events (transcript/pixieReports.ts).
+    if (pane !== undefined) return;
     // Read ones too: a report card in a pixie's chat shows any report (B42).
     const reports = await quietly(() => api.pixieReports(false));
     if (reports !== null) dispatch({ type: "reports", reports });
   }
 
-  /** Every chat's pixies, and the agents of the chats at work, for the chat list (B46). */
-  async function loadChatAgents(sessions: Session[]): Promise<void> {
+  /** Every chat's pixies, for the chat list and a chat's calls (B46). */
+  async function loadPixieGroups(): Promise<void> {
     const groups = await quietly(() => api.pixieGroups());
     if (groups !== null) dispatch({ type: "pixieGroups", groups });
+  }
+
+  /** The agents of the chats at work, for the chat list (B46). */
+  async function loadChatAgents(sessions: Session[]): Promise<void> {
     const working = sessions.filter((s) => BUSY.has(s.state));
     await Promise.all(
       working.map(({ id }) =>
@@ -376,10 +449,12 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
   async function loadOtherModels(providers: ProviderInfo[]): Promise<void> {
     // An engine not installed has no models to ask for yet; `engine.state` says when it has.
     otherEngines = providers.filter((p) => p.name !== CLAUDE && p.state === "ready");
-    for (const { name } of otherEngines) {
-      const list = await quietly(() => api.models(name));
-      if (list !== null) dispatch({ type: "modelList", provider: name, list });
-    }
+    await Promise.all(
+      otherEngines.map(async ({ name }) => {
+        const list = await quietly(() => api.models(name));
+        if (list !== null) dispatch({ type: "modelList", provider: name, list });
+      }),
+    );
   }
 
   /** Claude Code's models; one the Mac cannot give keeps its last list. */
@@ -416,7 +491,11 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
   }
 
   async function reloadArtifacts(): Promise<void> {
-    await Promise.all([loadUnseenArtifacts(), ...[...artifactLists.values()].map(loadArtifacts)]);
+    await Promise.all([
+      // A pane shows no project list, whose counts these are.
+      pane === undefined ? loadUnseenArtifacts() : null,
+      ...[...artifactLists.values()].map(loadArtifacts),
+    ]);
   }
 
   async function lookUpArtifact(id: string): Promise<void> {
@@ -431,8 +510,14 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     }
   }
 
+  /** The outside chats shown: their list, or a pane's one. */
+  function readClaudeChats(): Promise<ClaudeChat[]> {
+    if (pane === undefined || !("claude" in pane)) return api.claudeChats(showAutomated);
+    return api.claudeChat(pane.claude).then((chat) => [chat], noneOnMissing);
+  }
+
   async function loadClaudeChats(): Promise<void> {
-    const chats = await attempt(() => api.claudeChats(showAutomated));
+    const chats = await attempt(readClaudeChats);
     if (chats !== null) dispatch({ type: "claudeChats", chats });
   }
 
@@ -461,13 +546,16 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     }
   }
 
+  function readChat(id: string): ChatRead {
+    const page = paged ? { limit: PAGE, newest: true } : undefined;
+    return Promise.all([api.session(id), api.sessionEvents(id, page)]);
+  }
+
   function loadChat(id: string, stale: boolean): Promise<void> {
+    const read = early.get(id);
+    early.delete(id);
     return snapshot(
-      () =>
-        Promise.all([
-          api.session(id),
-          api.sessionEvents(id, paged ? { limit: PAGE, newest: true } : undefined),
-        ]),
+      () => read ?? readChat(id),
       ([found, events]) => {
         // The detail is a session too; its task list and agents go to tracking.
         dispatch({ type: "session", session: found });
@@ -521,6 +609,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
 
   function sessionRemoved(id: string): void {
     streams.clear(id);
+    drafts.forget(draftKey({ session: id }));
     dispatch({ type: "sessionRemoved", id });
   }
 
@@ -534,6 +623,16 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
   function sideChatRead(view: SideChatView): void {
     streams.setSideChat(view);
     dispatch({ type: "sideChat", view });
+  }
+
+  /** The draft of a chat or a pixie deleted anywhere goes with it. */
+  function draftsEvent({ type, payload }: NestEvent): void {
+    const { session_id: chat, pixie_id: pixie } = payload;
+    if (type === "session.deleted" && typeof chat === "string") {
+      drafts.forget(draftKey({ session: chat }));
+    } else if (type === "pixie.deleted" && typeof pixie === "string") {
+      drafts.forget(draftKey({ pixie }));
+    }
   }
 
   function sideChatClosed(id: string): void {
@@ -550,8 +649,147 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     else sideChatRead(found.view);
   }
 
-  async function load(): Promise<void> {
+  /** Reads one chat the store may not know, such as one a card names (B177.8.17). */
+  function lookUpSession(id: string): Promise<void> {
+    return once(chatLookups, id, async () => {
+      const read = await quietly(async () => ({
+        session: await api.session(id).catch(nullOnMissing),
+      }));
+      // A read that failed says nothing of the chat: it is asked for again.
+      if (read === null) chatLookups.delete(id);
+      else if (read.session !== null) dispatch({ type: "session", session: read.session });
+    });
+  }
+
+  /** Reads one project a pane's card names. */
+  function lookUpRepo(name: string): Promise<void> {
+    return once(repoLookups, name, async () => {
+      const repo = await quietly(() => api.repo(name));
+      if (repo !== null) dispatch({ type: "repo", repo });
+    });
+  }
+
+  /** The archived chats, read once, when they are opened, searched or counted. */
+  function loadArchived(): Promise<void> {
+    if (archived !== null) return archived;
+    const reading = quietly(() =>
+      snapshot(
+        () => api.sessions(true),
+        (sessions) => {
+          dispatch({ type: "archived", sessions });
+        },
+      ).then(() => true),
+    ).then((done) => {
+      // Asked again the next time they are needed.
+      if (done === null && archived === reading) archived = null;
+    });
+    archived = reading;
+    return reading;
+  }
+
+  /**
+   * The archived chats something still waits on: without them the app would take what they
+   * hold for work that needs the user (B160). A pixie's chats are in no list, as always.
+   */
+  async function archivedWaiting(open: Session[], approvals: Approval[]): Promise<Session[]> {
+    const listed = new Set(open.map((s) => s.id));
+    const missing = approvals
+      .filter((a) => a.status === "pending" && !isPixieRepo(a.repo) && !listed.has(a.session_id))
+      .map((a) => a.session_id);
+    const found = await Promise.all(
+      [...new Set(missing)].map((id) => quietly(() => api.session(id))),
+    );
+    return found.filter((s) => s !== null);
+  }
+
+  /** The window's and the phone's first load, and again after a gap in the events. */
+  async function loadAll(): Promise<void> {
+    const first = !loaded;
+    let projects: RepoConfig[] = [];
     let sessions: Session[] = [];
+    const known = archived !== null;
+    await snapshot(
+      async () => {
+        const [repos, open, old, approvals, chats] = await Promise.all([
+          api.repos(),
+          api.sessions(false),
+          known ? api.sessions(true) : null,
+          api.approvals(),
+          readClaudeChats(),
+        ]);
+        const waiting = old ?? (await archivedWaiting(open, approvals));
+        return { repos, open, waiting, whole: old !== null, approvals, chats };
+      },
+      ({ repos, open, waiting, whole, approvals, chats }) => {
+        const all = [...open, ...waiting];
+        dispatch({ type: "loaded", repos, sessions: all, archived: whole, approvals });
+        dispatch({ type: "claudeChats", chats });
+        projects = repos;
+        sessions = all;
+      },
+    );
+    loaded = true;
+    // Apart, so the app still opens when only these cannot load.
+    await Promise.all([
+      loadUnseenArtifacts(),
+      loadPixies(),
+      loadPixieGroups(),
+      loadChatAgents(sessions),
+      first ? forgetGoneDrafts(projects, sessions) : null,
+    ]);
+  }
+
+  /** A pane's load: its one chat and what its rows show, never a list (B177.8.17). */
+  async function loadPane(of: PaneOf): Promise<void> {
+    // A side chat shows its messages alone; an outside chat has no calls to pixies.
+    const pixies = "side" in of ? null : loadPixies();
+    const groups = "chat" in of ? loadPixieGroups() : null;
+    await snapshot(
+      () =>
+        Promise.all([readPaneChat(of), "chat" in of ? api.approvals() : [], readPaneClaude(of)]),
+      ([chat, approvals, claude]) => {
+        const sessions = chat === null ? [] : [chat];
+        dispatch({ type: "loaded", repos: null, sessions, archived: false, approvals });
+        if (claude !== null) dispatch({ type: "claudeChats", chats: claude });
+      },
+    );
+    // Read again after a gap in the events, with the chat itself.
+    const lookedUp = [...chatLookups.keys()];
+    chatLookups.clear();
+    repoLookups.clear();
+    loaded = true;
+    await Promise.all([pixies, groups, ...lookedUp.map(lookUpSession)]);
+  }
+
+  /** The pane's chat; its newest events come with it, for `openChat`. */
+  function readPaneChat(of: PaneOf): Promise<Session | null> {
+    if ("claude" in of) return Promise.resolve(null);
+    if ("side" in of) return api.session(of.side).catch(nullOnMissing);
+    // Open already: whatever asked for this load reads the chat itself, too.
+    if (onScreen.has(of.chat)) return api.session(of.chat).catch(nullOnMissing);
+    const read = readChat(of.chat);
+    early.set(of.chat, read);
+    // Events that fail are for the open chat to say; here only the chat itself matters.
+    return read.then(
+      ([found]) => found,
+      () => {
+        early.delete(of.chat);
+        return api.session(of.chat).catch(nullOnMissing);
+      },
+    );
+  }
+
+  function readPaneClaude(of: PaneOf): Promise<ClaudeChat[]> | null {
+    return "claude" in of ? readClaudeChats() : null;
+  }
+
+  /** The next load is a first one again: the socket starts from before it. */
+  function startOver(): void {
+    loaded = false;
+    startCursor = null;
+  }
+
+  async function load(): Promise<void> {
     // Read before the first snapshot, so the socket starts after it and nothing from the
     // snapshot on is missed or loaded twice (B177.8.2). An older daemon has none.
     if (!loaded && startCursor === null) {
@@ -560,27 +798,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       paged ||= last !== null;
     }
     try {
-      await snapshot(
-        () =>
-          Promise.all([
-            api.repos(),
-            api.sessions(false),
-            api.sessions(true),
-            api.approvals(),
-            needsClaudeChats(pane) ? api.claudeChats(showAutomated) : null,
-          ]),
-        ([repos, open, archived, approvals, chats]) => {
-          dispatch({ type: "loaded", repos, sessions: [...open, ...archived], approvals });
-          if (chats !== null) dispatch({ type: "claudeChats", chats });
-          sessions = open;
-        },
-      );
-      loaded = true;
-      // A pane shows no project list, and its own chat's agents come with the chat.
-      if (pane === undefined) await loadUnseenArtifacts();
-      // Apart, so the app still opens when only the pixies cannot load.
-      await loadPixies();
-      await loadChatAgents(pane === undefined ? sessions : []);
+      await (pane === undefined ? loadAll() : loadPane(pane));
     } catch (error) {
       if (error instanceof ApiError && error.unauthorized) {
         dispatch({ type: "auth", auth: "unpaired" });
@@ -639,6 +857,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     ...voiceActions(api, { attempt, quietly }),
     /** What each chat streams now; read with `useChatStream`. */
     streams,
+    /** Unsent messages; read with `useDraft`. */
+    drafts,
 
     /** The first socket's cursor, once: null when it must load everything again. */
     takeStartCursor(): number | null {
@@ -652,6 +872,9 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       dispatch({ type: "toast", toast: null });
     },
     load,
+    loadArchived,
+    lookUpSession,
+    lookUpRepo,
 
     loadPixies,
     loadGoals,
@@ -692,6 +915,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     async deletePixie(id: string): Promise<boolean> {
       const done = await attempt(() => api.deletePixie(id).then(() => true));
       if (done === null) return false;
+      drafts.forget(draftKey({ pixie: id }));
       dispatch({ type: "pixieRemoved", id });
       return true;
     },
@@ -878,6 +1102,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       }
       const stateNeeds = streams.apply(event);
       if (stateNeeds || !STREAM_EVENTS.has(event.type)) dispatch({ type: "event", event });
+      draftsEvent(event);
       local.receiveLocal(event);
       accounts.accountEvent(event);
       updates.updatesEvent(event);
@@ -894,9 +1119,12 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       if (event.type === "configuration.changed") void settings.configurationChanged(event.payload);
     },
 
+    /** Loads from the start, as a page that just opened does. */
     retry: async () => {
+      startOver();
       dispatch({ type: "auth", auth: "loading" });
-      await Promise.all([load(), learnMachine()]);
+      // The daemon's name shows in the settings, never in a pane.
+      await Promise.all([load(), pane === undefined ? learnMachine() : null]);
     },
 
     learnMachine,
@@ -914,6 +1142,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         }
         return "Could not reach your Mac.";
       }
+      startOver();
       dispatch({ type: "auth", auth: "loading" });
       await load();
       return null;
@@ -1119,12 +1348,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       const forked = await attempt(() => api.fork(sessionId, eventId));
       if (forked === null) return null;
       dispatch({ type: "session", session: forked.session });
-      dispatch({
-        type: "draftFilled",
-        key: draftKey({ session: forked.session.id }),
-        text: forked.text,
-        files: asDraftFiles(forked.attachments),
-      });
+      const key = draftKey({ session: forked.session.id });
+      drafts.fill(key, forked.text, asDraftFiles(forked.attachments));
       return forked;
     },
 
@@ -1467,11 +1692,6 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       return (await quietly(() => api.attachmentThere(id).catch(goneOnMissing))) === "gone";
     },
 
-    /** Puts a message taken back into a draft, replacing it. */
-    fillDraft(key: string, text: string, files: Attachment[]): void {
-      dispatch({ type: "draftFilled", key, text, files });
-    },
-
     /** The chat's slash commands, or the project's last known ones before the chat exists. */
     commands(target: { session: string } | { repo: string }): Promise<CommandList | null> {
       return quietly(() =>
@@ -1567,26 +1787,10 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       return true;
     },
 
-    setDraftText(key: string, text: string): void {
-      dispatch({ type: "draftText", key, text });
-    },
-
-    removeDraftFile(key: string, fileId: string): void {
-      dispatch({ type: "draftFileRemoved", key, fileId });
-    },
-
-    /**
-     * Takes what was sent out of the draft, keeping anything added while it was sending,
-     * under `to` when the message created a new chat.
-     */
-    draftSent(key: string, text: string, fileIds: string[], to?: string): void {
-      dispatch({ type: "draftSent", key, text, fileIds, ...(to === undefined ? {} : { to }) });
-    },
-
     /** Uploads a file into the draft it was chosen for, even if another chat is open by then. */
     async attachToDraft(key: string, file: File): Promise<Attachment | null> {
       const uploaded = await attempt(() => api.uploadAttachment(file));
-      if (uploaded !== null) dispatch({ type: "draftFileAdded", key, file: uploaded });
+      if (uploaded !== null) drafts.addFile(key, uploaded);
       return uploaded;
     },
 
@@ -1876,7 +2080,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
 
     /** After a reconnect: side chat events are not stored, so each on screen is read again. */
     async reloadSideChats(): Promise<void> {
-      await Promise.all([...onScreen].map(loadSideChat));
+      const side = pane !== undefined && "side" in pane ? [pane.side] : [];
+      await Promise.all([...onScreen, ...side].map(loadSideChat));
     },
 
     /** The side chat is open on this screen: its answers are read, and its dot goes. */

@@ -54,6 +54,8 @@ describe("a snapshot that loads while live events arrive", () => {
     api.sessions.mockImplementation((archived) =>
       Promise.resolve(archived ? [] : [session({ state: "running" })]),
     );
+    // Without a cursor the first connect loads everything again.
+    api.lastEventId.mockRejectedValue(new Error("Request failed (404)"));
     const { sockets, push } = await renderApp({ api });
     // The resync's snapshot still lists q8, which is answered while it loads.
     const answered = approval({ id: "q8", payload: { tool: "Bash", input: { command: "ls" } } });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SetupReport } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { page } from "../../../store/page.ts";
 import {
   readyUpdate,
@@ -131,7 +131,7 @@ function VoiceSection() {
 
 /** The editor Open in's shortcut opens (B152), while any editor is installed. */
 function EditorSection() {
-  const { actions } = useStore();
+  const actions = useActions();
   const { editors, setDefaultEditor } = useShell();
   if (editors === null || editors.installed.length === 0) return null;
   const current = editors.installed.find((editor) => editor.id === editors.default);
@@ -186,7 +186,7 @@ function SetupSection() {
 
 /** A bug report, read in full before anything else. */
 function HelpSection() {
-  const { actions } = useStore();
+  const actions = useActions();
   const api = useApi();
   const bridge = useBridge();
   const [reporting, setReporting] = useState(false);
@@ -228,7 +228,7 @@ function HelpSection() {
  * unless the user chooses to delete them too.
  */
 function UninstallSection() {
-  const { actions } = useStore();
+  const actions = useActions();
   const bridge = useBridge();
   const [released, setReleased] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -336,7 +336,7 @@ function LinuxSection() {
 }
 
 function VersionRow() {
-  const { actions } = useStore();
+  const actions = useActions();
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -359,7 +359,7 @@ function VersionRow() {
  * again once it answers; when it does not come back, the page says so.
  */
 function RestartRow() {
-  const { actions } = useStore();
+  const actions = useActions();
   const [confirming, setConfirming] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [failed, setFailed] = useState(false);

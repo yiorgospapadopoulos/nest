@@ -1,4 +1,4 @@
-import { PixieList } from "../pixies/PixieList.tsx";
+import { PixieList } from "../screens.ts";
 import { useShell } from "./context.ts";
 import { ResizableSide } from "./ResizableSide.tsx";
 import { UpdateRailDot, UpdateStrip } from "./UpdateStrip.tsx";

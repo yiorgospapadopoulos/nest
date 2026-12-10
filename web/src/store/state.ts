@@ -193,6 +193,8 @@ export interface State {
   machine: string | null;
   repos: RepoConfig[];
   sessions: Record<string, Session>;
+  // Whether every archived chat is among them: they load when first needed (B177.8.17).
+  archivedLoaded: boolean;
   // The user's pixies by id; their chats are sessions with a pixie_id.
   pixies: Record<string, Pixie>;
   // Teams of pixies by id (B40).
@@ -226,7 +228,6 @@ export interface State {
   sideChats: Record<string, SideChatView>;
   // The chats whose side chat is open on this screen, kept across tab switches (B177.8.5).
   sideChatsOpen: Record<string, true>;
-  drafts: Record<string, Draft>;
   // Each chat's `!` commands since its last message, oldest first (B59).
   bash: Record<string, BashRun[]>;
   connectors: Connector[] | null;
@@ -273,6 +274,7 @@ export const initialState: State = {
   machine: null,
   repos: [],
   sessions: {},
+  archivedLoaded: false,
   pixies: {},
   teams: {},
   reports: {},
@@ -290,7 +292,6 @@ export const initialState: State = {
   queued: {},
   sideChats: {},
   sideChatsOpen: {},
-  drafts: {},
   bash: {},
   connectors: null,
   limits: null,
@@ -319,7 +320,16 @@ export type Action =
   | { type: "reconnecting"; on: boolean }
   | { type: "updates"; change: Partial<UpdatesState> }
   | { type: "machine"; machine: string }
-  | { type: "loaded"; repos: RepoConfig[]; sessions: Session[]; approvals: Approval[] }
+  // `repos` null: a pane's load, which knows no list, so what it knew stays. `archived`:
+  // whether `sessions` holds every archived chat too.
+  | {
+      type: "loaded";
+      repos: RepoConfig[] | null;
+      sessions: Session[];
+      archived: boolean;
+      approvals: Approval[];
+    }
+  | { type: "archived"; sessions: Session[] }
   | { type: "repo"; repo: RepoConfig }
   | { type: "repoRemoved"; name: string }
   | { type: "session"; session: Session }
@@ -363,14 +373,6 @@ export type Action =
   | { type: "event"; event: NestEvent }
   // Stored events applied again after a snapshot that may predate them.
   | { type: "replayed"; events: NestEvent[] }
-  | { type: "draftText"; key: string; text: string }
-  | { type: "draftFileAdded"; key: string; file: Attachment }
-  | { type: "draftFileRemoved"; key: string; fileId: string }
-  // A message taken back (a pending one edited, a rewind, a fork) put in the draft.
-  | { type: "draftFilled"; key: string; text: string; files: Attachment[] }
-  // A message from the draft went out: what was typed or attached since stays.
-  // `to`: the new chat the first message created, which takes what is left of the draft.
-  | { type: "draftSent"; key: string; text: string; fileIds: string[]; to?: string }
   | { type: "bashStarted"; id: string; runId: number; command: string }
   | { type: "bashFinished"; id: string; runId: number; result?: ShellResult; error?: string }
   // A message carried these runs to Claude, or they ended in an error before it.

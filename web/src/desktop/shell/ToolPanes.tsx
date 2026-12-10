@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ansiSpans } from "../../screens/chat/ansi.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { useRunOutput } from "../../store/streams.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -20,7 +20,7 @@ import { browsers, BrowserSession } from "./toolSessions.ts";
 function useBrowser(pane: ToolPane) {
   const bridge = useBridge();
   const shell = useShell();
-  const { actions } = useStore();
+  const actions = useActions();
   const session = browsers.session(pane.id, () => new BrowserSession());
   // Cleared when its window closes, while the pane is out of view too (DesktopShell).
   const label = useSyncExternalStore(session.subscribe, () => session.label);
@@ -251,7 +251,7 @@ function LocalServerList({ onPick }: { onPick: (url: string) => void }) {
 
 /** A folder's dev server output (B108), live from the daemon. */
 export function RunPane({ pane }: { pane: ToolPane }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const folder = pane.folder ?? "";
   const session = pane.session ?? "";
   const text = useRunOutput(actions.streams, folder);

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { AppUpdate } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import {
   appChange,
   firstNotes,
@@ -30,7 +30,7 @@ export function UpdateStrip() {
 }
 
 function Notice({ text }: { text: string }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const box = useHeightVar("--update-strip");
   return (
     <div ref={box} className="fr-update">
@@ -50,7 +50,7 @@ function Notice({ text }: { text: string }) {
 }
 
 function Ready({ strip }: { strip: Extract<Strip, { kind: "ready" }> }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const box = useHeightVar("--update-strip");
   const offer = useRef<HTMLDivElement>(null);
   const relaunch = useRelaunch();

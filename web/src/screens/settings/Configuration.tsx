@@ -6,7 +6,7 @@ import type {
   EngineSection,
   SkillItem,
 } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { ClaudeBrowse, ClaudeMarketplaces, ClaudePluginRows } from "./ClaudePlugins.tsx";
@@ -335,7 +335,7 @@ function Shared({ page, open }: { page: ConfigurationPage; open: Open }) {
 }
 
 function EditServer({ name, open }: { name: string; open: Open }) {
-  const { actions } = useStore();
+  const actions = useActions();
   return (
     <button
       className="b"
@@ -352,7 +352,7 @@ function EditServer({ name, open }: { name: string; open: Open }) {
 }
 
 function SkillRow({ skill, codexIn, open }: { skill: SkillItem; codexIn: boolean; open: Open }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [removing, setRemoving] = useState(false);
   const id = useId();
   const detail = skillDetail(skill);
@@ -436,7 +436,7 @@ interface EngineProps {
 }
 
 function Engine({ engine, open, done, onToggle, onCopy, onUndone }: EngineProps) {
-  const { actions } = useStore();
+  const actions = useActions();
   const note =
     missingNote(engine.missing_from_shared) ??
     (done === null ? null : `Shared matches ${engine.name}`);

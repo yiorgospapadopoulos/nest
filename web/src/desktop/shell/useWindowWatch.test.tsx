@@ -4,7 +4,7 @@ import { act, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NestEvent } from "../../api/types.ts";
 import type { Actions } from "../../store/actions.ts";
-import { StoreContext } from "../../store/context.ts";
+import { ProvideStore } from "../../store/ProvideStore.tsx";
 import { initialState } from "../../store/state.ts";
 import { approval, session } from "../../test/fixtures.ts";
 import { browserBridge, type Bridge, type OpenTarget } from "../bridge.ts";
@@ -44,9 +44,9 @@ it("opens the approval's Needs you row on the pill's needs-you click", () => {
   }
   render(
     <BridgeContext value={bridge}>
-      <StoreContext value={{ state, actions, address: "127.0.0.1:8765" }}>
+      <ProvideStore value={{ state, actions, address: "127.0.0.1:8765" }}>
         <Probe />
-      </StoreContext>
+      </ProvideStore>
     </BridgeContext>,
   );
   expect(rowOpen).toBe(false);
@@ -83,9 +83,9 @@ describe("a notice while the window is minimised", () => {
     }
     render(
       <BridgeContext value={bridge}>
-        <StoreContext value={{ state: initialState, actions, address: "127.0.0.1:8765" }}>
+        <ProvideStore value={{ state: initialState, actions, address: "127.0.0.1:8765" }}>
           <Probe />
-        </StoreContext>
+        </ProvideStore>
       </BridgeContext>,
     );
     const finish = async () => {

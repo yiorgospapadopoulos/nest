@@ -1,15 +1,18 @@
+// In this order: where two rules weigh the same, the later one wins.
+import "./styles/options.css";
+import "./generated/tokens.css";
+import "./styles/base.css";
+import "./styles/chat.css";
+import "./styles/content.css";
+import "./styles/screens.css";
+import "./styles/settings.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { HttpApi } from "./api/client.ts";
 import type { SocketLike } from "./api/events.ts";
 import { App } from "./App.tsx";
-import "./generated/tokens.css";
 import { preventZoom } from "./pwa/noZoom.ts";
 import { registerServiceWorker } from "./pwa/register.ts";
-import "./styles/base.css";
-import "./styles/chat.css";
-import "./styles/screens.css";
-import "./styles/settings.css";
 
 const rootElement = document.getElementById("root");
 if (rootElement === null) {

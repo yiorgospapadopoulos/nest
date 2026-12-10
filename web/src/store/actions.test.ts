@@ -176,13 +176,13 @@ describe("pixie actions", () => {
     const { api, dispatched, actions } = setup();
     api.pixies.mockRejectedValueOnce(new Error("no pixies"));
     await actions.load();
-    expect(dispatched.map((a) => a.type)).toEqual([
-      "loaded",
+    expect(dispatched.map((a) => a.type).sort()).toEqual([
       "claudeChats",
-      "unseenArtifacts",
-      "teams",
-      "reports",
+      "loaded",
       "pixieGroups",
+      "reports",
+      "teams",
+      "unseenArtifacts",
     ]);
   });
 

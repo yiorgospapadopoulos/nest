@@ -85,13 +85,14 @@ describe("Projects", () => {
     expect(row(/Pinned one, Idle/).querySelector(".dot")).not.toBeNull();
 
     const archived = screen.getByRole("button", { name: /Archived/ });
-    // The count shows only once it is open; a screen reader hears it either way.
+    // Archived chats load, and are counted, only once it is open (B177.8.17).
     expect(archived).toHaveTextContent(/^Archived$/);
-    expect(archived).toHaveAccessibleName("Archived, 1");
+    expect(archived).toHaveAccessibleName("Archived");
     expect(archived).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Shelved")).not.toBeInTheDocument();
     await user.click(archived);
     expect(archived).toHaveTextContent("Archived1");
+    expect(archived).toHaveAccessibleName("Archived, 1");
     expect(screen.getByText("Shelved")).toBeInTheDocument();
   });
 

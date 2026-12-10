@@ -5,16 +5,14 @@ import { browserPushEnv } from "../pwa/push.ts";
 import { reportVisibility } from "../pwa/visibility.ts";
 import { createActions } from "./actions.ts";
 import {
-  loadDrafts,
   loadFoldedTeams,
   loadMachine,
   loadShowAutomated,
   loadUsageBarHidden,
   loadUsageMeter,
   loadWeakDismissed,
-  saveDrafts,
 } from "./devicePrefs.ts";
-import { StoreContext } from "./context.ts";
+import { ProvideStore } from "./ProvideStore.tsx";
 import { deviceStorage } from "./legacyKeys.ts";
 import { needsClaudeChats, paneChat, type PaneOf } from "./pane.ts";
 import { reduce } from "./reducer.ts";
@@ -44,7 +42,6 @@ export function StoreProvider({
     showAutomated: loadShowAutomated(from),
     foldedTeams: loadFoldedTeams(from),
     usageBarHidden: loadUsageBarHidden(from),
-    drafts: loadDrafts(from),
     machine: loadMachine(from),
     local: { ...initialState.local, weakDismissed: loadWeakDismissed(from) },
     settings: { ...initialState.settings, usageMeter: loadUsageMeter(from) },
@@ -53,22 +50,37 @@ export function StoreProvider({
   const claudeChats = needsClaudeChats(pane);
   const streamOf = pane === undefined ? undefined : paneChat(pane);
   const ready = state.auth === "ready";
-  const drafts = state.drafts;
 
+  // Text typed a moment ago is saved as soon as its field, the page or the app is left.
   useEffect(() => {
-    saveDrafts(storage, drafts);
-  }, [storage, drafts]);
+    const { drafts } = actions;
+    const flush = () => {
+      drafts.flush();
+    };
+    // `blur` does not bubble: caught on its way to the field.
+    window.addEventListener("blur", flush, true);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("blur", flush, true);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [actions]);
 
   useEffect(() => {
     void actions.load();
-    void actions.learnMachine();
-  }, [actions]);
+    // The daemon's name shows in the settings, never in a pane.
+    if (pane === undefined) void actions.learnMachine();
+  }, [actions, pane]);
 
   useEffect(() => {
     if (!ready) return;
     // Half of a busy pane's work would be the streaming of chats it never shows: the
     // daemon leaves it out.
     const url = (after: number | null) => eventsUrl(location, after, streamOf);
+    // Whether the next open only continues the load before it: it resumes from just before
+    // that load's snapshot, so there is nothing to read again (B177.8.17).
+    let first = true;
     const stream = new EventStream(connect, url, {
       onEvent: (event) => {
         actions.receive(event);
@@ -76,11 +88,16 @@ export function StoreProvider({
       },
       onOpen: (resumed) => {
         dispatch({ type: "reconnecting", on: false });
-        void actions.loadUpdates();
+        // The app around a pane shows updates and their notes (B175), never a pane.
+        if (pane === undefined) {
+          void actions.loadUpdates();
+          void actions.loadReleaseNotes();
+        }
+        const continues = first && resumed;
+        first = false;
+        if (continues) return;
         // Side chats send only events that are not kept, so a gap is never resumed.
         void actions.reloadSideChats();
-        // The app around a pane shows the notes of an update (B175), never a pane.
-        if (pane === undefined) void actions.loadReleaseNotes();
         // Without a cursor, events between the snapshot and the socket may be missing,
         // including those of the chat on screen. The Claude Code chat list changes with
         // ephemeral events only, so it reloads either way, as does a chat on screen whose
@@ -95,6 +112,7 @@ export function StoreProvider({
         }
       },
       onLost: () => {
+        first = false;
         dispatch({ type: "reconnecting", on: true });
       },
       onClosed: (reason) => {
@@ -141,6 +159,5 @@ export function StoreProvider({
   }, [ready, actions, pane]);
 
   const address = location.host;
-  const value = useMemo(() => ({ state, actions, address }), [state, actions, address]);
-  return <StoreContext value={value}>{children}</StoreContext>;
+  return <ProvideStore value={{ state, actions, address }}>{children}</ProvideStore>;
 }

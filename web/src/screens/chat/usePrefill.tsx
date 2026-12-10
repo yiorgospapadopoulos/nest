@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Attachment } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
+import { useDraft } from "../../store/drafts.ts";
 import { NO_DRAFT, type Draft } from "../../store/state.ts";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 
@@ -23,17 +24,17 @@ function focusComposer() {
  * message added after it.
  */
 export function usePrefill(key: string): { fill: (taken: TakenBack) => void; ask: ReactNode } {
-  const { state, actions } = useStore();
+  const actions = useActions();
   const [asking, setAsking] = useState<TakenBack | null>(null);
   // The draft as it is when the message comes back, after an await.
   const draft = useRef<Draft>(NO_DRAFT);
-  const current = state.drafts[key] ?? NO_DRAFT;
+  const current = useDraft(key);
   useEffect(() => {
     draft.current = current;
   }, [current]);
 
   const put = ({ text, files }: TakenBack) => {
-    actions.fillDraft(key, text, files);
+    actions.drafts.fill(key, text, files);
     focusComposer();
   };
 

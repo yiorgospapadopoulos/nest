@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { McpServer, McpTransport } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { formServer, isValidSkillName, type ServerForm } from "./configText.ts";
@@ -71,7 +71,7 @@ interface ServerProps {
 
 /** Add server or Edit: a command with its arguments and environment, or a URL with headers. */
 export function ServerFormSheet({ initial, isNew, repo, onClose }: ServerProps) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [form, setForm] = useState(initial);
   const [removing, setRemoving] = useState(false);
   const server = formServer(form);
@@ -227,7 +227,7 @@ interface SkillProps {
 
 /** New skill: a name and a line saying when to use it; its SKILL.md opens next. */
 export function SkillFormSheet({ repo, onCreated, onClose }: SkillProps) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const valid = isValidSkillName(name);

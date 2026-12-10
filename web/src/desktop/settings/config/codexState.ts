@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CodexMarketplace, CodexPlugin } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 
 // Codex's own plugins and marketplaces (B97), as ConfigurationStore's: one list serves the
 // installed rows and Browse.
@@ -18,7 +18,7 @@ export interface CodexState {
 
 /** Codex's plugins as last listed, the search they match, and the marketplaces. */
 export function useCodexPlugins(): CodexState {
-  const { actions } = useStore();
+  const actions = useActions();
   const [plugins, setPlugins] = useState<CodexPlugin[] | null>(null);
   const [marketplaces, setMarketplaces] = useState<CodexMarketplace[]>([]);
   const [busy, setBusy] = useState<string[]>([]);

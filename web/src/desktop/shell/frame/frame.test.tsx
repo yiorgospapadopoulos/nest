@@ -13,7 +13,7 @@ import type {
   Session,
 } from "../../../api/types.ts";
 import type { Actions } from "../../../store/actions.ts";
-import { StoreContext } from "../../../store/context.ts";
+import { ProvideStore } from "../../../store/ProvideStore.tsx";
 import { initialState, NO_BACKGROUND, type State } from "../../../store/state.ts";
 import { fakeApi } from "../../../test/fakeApi.ts";
 import {
@@ -119,14 +119,14 @@ function setup(
   render(
     <BridgeContext value={bridge}>
       <ApiContext value={api}>
-        <StoreContext value={{ state, actions, address: "127.0.0.1:8765" }}>
+        <ProvideStore value={{ state, actions, address: "127.0.0.1:8765" }}>
           <ShellContext value={shell}>
             <TabStrip />
             <Sidebar />
             <RightPanel />
             <StatusBar />
           </ShellContext>
-        </StoreContext>
+        </ProvideStore>
       </ApiContext>
     </BridgeContext>,
   );
@@ -500,9 +500,9 @@ describe("a selected place that is gone (B131)", () => {
     selected_place_gone: name,
   });
   const shown = (repos: RepoConfig[], actions: Actions) => (
-    <StoreContext value={{ state: { ...initialState, repos }, actions, address: "" }}>
+    <ProvideStore value={{ state: { ...initialState, repos }, actions, address: "" }}>
       <Watch />
-    </StoreContext>
+    </ProvideStore>
   );
   const watcher = () => {
     const toast = vi.fn();
@@ -785,7 +785,7 @@ describe("the chats a chat started (B177.8.1)", () => {
 
   it("counts the archived chats only while they are open, and always to a screen reader", () => {
     const shelved = session({ id: "s2", archived_at: "2026-12-01T00:00:00Z" });
-    setup({ state: { sessions: { s2: shelved } } });
+    setup({ state: { sessions: { s2: shelved }, archivedLoaded: true } });
     const archived = screen.getByRole("button", { name: "Archived, 1" });
     expect(archived).toHaveTextContent(/^Archived$/);
     fireEvent.click(archived);

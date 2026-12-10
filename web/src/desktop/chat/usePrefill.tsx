@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Attachment } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
+import { useDraft } from "../../store/drafts.ts";
 import { NO_DRAFT, type Draft } from "../../store/state.ts";
 import { Button } from "../ui/controls.tsx";
 import { focusComposer } from "./composerFocus.ts";
@@ -18,17 +19,17 @@ export interface TakenBack {
  * the message before the draft.
  */
 export function usePrefill(key: string): { fill: (taken: TakenBack) => void; ask: ReactNode } {
-  const { state, actions } = useStore();
+  const actions = useActions();
   const [asking, setAsking] = useState<TakenBack | null>(null);
   const draft = useRef<Draft>(NO_DRAFT);
-  const current = state.drafts[key] ?? NO_DRAFT;
+  const current = useDraft(key);
   useEffect(() => {
     draft.current = current;
   }, [current]);
 
   const put = useCallback(
     ({ text, files }: TakenBack) => {
-      actions.fillDraft(key, text, files);
+      actions.drafts.fill(key, text, files);
       focusComposer(key);
     },
     [actions, key],

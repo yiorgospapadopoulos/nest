@@ -5,7 +5,6 @@ import { useOptionWords, type ChatOptions } from "./chatOptions.ts";
 import { ContextRing } from "./ContextRing.tsx";
 import { ModelMark } from "./ModelList.tsx";
 import { useSummaryFit } from "./summaryFit.ts";
-import "../../styles/options.css";
 
 interface Props {
   options: ChatOptions;

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Actions } from "../../../store/actions.ts";
-import { StoreContext } from "../../../store/context.ts";
+import { ProvideStore } from "../../../store/ProvideStore.tsx";
 import { initialState } from "../../../store/state.ts";
 import { fakeApi } from "../../../test/fakeApi.ts";
 import { repo } from "../../../test/fixtures.ts";
@@ -17,7 +17,7 @@ function setup(registered = repo("todo-ui")) {
   const actions = { refreshRepo: vi.fn(), toast: vi.fn() };
   const state = { ...initialState, repos: [{ ...repo("nest"), path: "/home/me/nest" }] };
   render(
-    <StoreContext
+    <ProvideStore
       value={{ state, actions: actions as unknown as Actions, address: "127.0.0.1:8765" }}
     >
       <ApiContext value={api}>
@@ -27,7 +27,7 @@ function setup(registered = repo("todo-ui")) {
           </ShellContext>
         </BridgeContext>
       </ApiContext>
-    </StoreContext>,
+    </ProvideStore>,
   );
   const add = (path: string) => {
     fireEvent.change(screen.getByRole("textbox", { name: "Folder" }), {

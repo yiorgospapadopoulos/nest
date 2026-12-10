@@ -1,5 +1,5 @@
 import type { ClaudeChat } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 
@@ -10,7 +10,7 @@ interface Props {
 
 /** Archive or unarchive a Claude Code or Codex chat Nest does not own. */
 export function ClaudeChatActions({ chat, onClose }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const archive = async () => {
     if (await actions.archiveClaudeChat(chat, !chat.archived)) onClose();
   };

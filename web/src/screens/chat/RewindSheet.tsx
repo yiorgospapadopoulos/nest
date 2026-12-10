@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Restore, RewindPreview, SharedRewindFile } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 import { rewindWarning } from "../approvals/shared.ts";
 import { changes, changesFiles, type RestoreOutcome } from "./rewind.ts";
@@ -31,7 +31,7 @@ function codeLine(preview: Loaded): string {
  * preview says it can be done.
  */
 export function RewindSheet({ sessionId, eventId, onClose, onRestore }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [code, setCode] = useState<Loaded>(undefined);
   const [talk, setTalk] = useState<Loaded>(undefined);
   const asking = useSharedAsk(onRestore, onClose);

@@ -1,7 +1,7 @@
 import { createContext, use } from "react";
 import type { Session } from "../../api/types.ts";
 import type { Stopper } from "../../screens/chat/useStopTask.ts";
-import { StoreContext } from "../../store/context.ts";
+import { ActionsContext, StateContext } from "../../store/context.ts";
 import type { State } from "../../store/state.ts";
 import type { FolderData } from "../shell/frame/terminal.ts";
 
@@ -83,9 +83,9 @@ export const RowsDataContext = createContext<RowsData | null>(null);
 export function useRowsData(): RowsData {
   const given = use(RowsDataContext);
   if (given !== null) return given;
-  const store = use(StoreContext);
-  if (store === null) throw new Error("rows need a StoreProvider");
-  const { state, actions } = store;
+  const state = use(StateContext);
+  const actions = use(ActionsContext)?.actions;
+  if (state === null || actions === undefined) throw new Error("rows need a StoreProvider");
   return {
     pixies: state.pixies,
     teams: state.teams,

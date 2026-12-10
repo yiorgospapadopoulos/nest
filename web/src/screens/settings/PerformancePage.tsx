@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { PerfMetric, PerfSection, PerfSeries, PerfTone, PerfView } from "../../api/types.ts";
 import { activityTime } from "../../format.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { barWidths, durationText } from "./perfText.ts";
 import { Loading, Section } from "./rows.tsx";
@@ -17,7 +17,7 @@ const PART_LINES = 2;
  * or the Mac, reloads the page.
  */
 export function PerformancePage() {
-  const { actions } = useStore();
+  const actions = useActions();
   const [view, setView] = useState<PerfView | null>(null);
   const [failed, setFailed] = useState(false);
   // A run or clear asked for and not answered yet.

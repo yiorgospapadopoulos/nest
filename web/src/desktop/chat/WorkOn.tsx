@@ -4,7 +4,7 @@
 // map loads, a menu offers the folder or a new worktree from its branch.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { BranchMapBranch, RemoteBranch, RepoConfig } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { useApi } from "../context.ts";
 import { BranchRow, DetachedRow } from "../shell/frame/BranchRow.tsx";
 import { revealSelected, rowLane, type BranchChat } from "../shell/frame/branchLanes.ts";
@@ -13,7 +13,13 @@ import { FindField } from "../shell/frame/MapBar.tsx";
 import { useBranchChats, useFreshWhenOpen } from "../shell/frame/projectMap.ts";
 import { Menu } from "../ui/Menu.tsx";
 import { Popover } from "../ui/Popover.tsx";
-import { holdPicks, loadBranchMap, picksHeld, useBranchMap, type LoadedMap } from "./branchMaps.ts";
+import {
+  holdPicks,
+  picksHeld,
+  reloadBranchMap,
+  useBranchMap,
+  type LoadedMap,
+} from "./branchMaps.ts";
 import { Glyph } from "./glyphs.tsx";
 import {
   branchChoice,
@@ -42,7 +48,7 @@ interface Props {
 const REMOTE_ROWS = 40;
 
 export function PlaceButton({ repo, choice, onChoose, quiet }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const loaded = useBranchMap(repo.name, repo.git);
   // The folder's branch may have changed in a terminal since the list was read.
   useEffect(() => {
@@ -174,7 +180,7 @@ function PlaceList({
   choice: NewChatChoice;
   onChoose: (choice: NewChatChoice) => void;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const api = useApi();
   const { picker, map } = loaded;
   const chats = useBranchChats(repo, loaded);
@@ -187,7 +193,7 @@ function PlaceList({
     holdPicks(repo.name, async () => {
       const made = await actions.trackRemoteBranch(repo.name, remote, name);
       if (made === null) return;
-      await loadBranchMap(api, repo.name);
+      await reloadBranchMap(api, repo.name);
       onChoose({ kind: "onBranch", branch: made });
     });
   const pick = (branch: BranchMapBranch) => {

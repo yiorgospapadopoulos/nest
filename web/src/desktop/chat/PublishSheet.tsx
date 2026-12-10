@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Approval, Session } from "../../api/types.ts";
 import { COMMIT_TITLE, type Review } from "../../screens/approvals/hooks.ts";
 import { alsoEdited, takenNote, waitingNote } from "../../screens/approvals/shared.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { useApi } from "../context.ts";
 import { Button, Toggle } from "../ui/controls.tsx";
@@ -52,7 +52,7 @@ interface Props {
 
 export function PublishSheet({ approval, session, review, commitOnly, onClose }: Props) {
   const api = useApi();
-  const { actions } = useStore();
+  const actions = useActions();
   const [form, setForm] = useState(() => publishForm(approval, session, commitOnly));
   const [progress, setProgress] = useState<PublishProgress | null>(null);
   const open = useRef(true);

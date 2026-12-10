@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const css = ["base.css", "screens.css", "chat.css"]
+const css = ["base.css", "screens.css", "content.css", "chat.css"]
   .map((name) => readFileSync(`src/styles/${name}`, "utf8"))
   .join("\n");
 

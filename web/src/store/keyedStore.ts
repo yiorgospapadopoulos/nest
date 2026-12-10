@@ -26,6 +26,10 @@ export class KeyedStore<T> {
     return this.values.get(key);
   }
 
+  entries(): Iterable<[string, T]> {
+    return this.values.entries();
+  }
+
   /** Keeps the value and tells at once, with whatever waited for a frame. */
   set(key: string, value: T): void {
     this.values.set(key, value);

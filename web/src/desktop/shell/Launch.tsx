@@ -1,4 +1,4 @@
-// Before the daemon first answers, in the window and in a Mac pane.
+// Before the daemon first answers, in the window.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { InstallState } from "../bridge.ts";
 import { useBridge } from "../context.ts";
@@ -31,9 +31,9 @@ const wait = (ms: number) =>
  * line: `update.json` is read before the first try, so it shows at once (fix 30a), and the
  * screen stays a while after it clears, until the daemon answers (fix 30b). Otherwise the
  * app first starts the service once by itself, and only if the daemon is still down shows
- * the line, or what stops it when the Tauri side can tell. A small window stays empty.
+ * the line, or what stops it when the Tauri side can tell.
  */
-export function Launch({ pill, found }: { pill: boolean; found: () => Promise<boolean> }) {
+export function Launch({ found }: { found: () => Promise<boolean> }) {
   const bridge = useBridge();
   const [problem, setProblem] = useState<string | null>(null);
   const [install, setInstall] = useState<InstallState | null>(null);
@@ -96,7 +96,6 @@ export function Launch({ pill, found }: { pill: boolean; found: () => Promise<bo
   // Kept once shown, as Try again starts the retries over.
   const [down, setDown] = useState(false);
   if (!down && started && update === null && daemonDown(reconnect.connection)) setDown(true);
-  if (pill) return null;
   return (
     <div className="dk">
       <WindowFrame>

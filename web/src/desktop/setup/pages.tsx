@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { AccountProvider, EngineAccount, PairingCode, SetupCheck } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import type { DraftModel } from "../layout/project.ts";
 import { otherEngines } from "../settings/accounts/engineSetup.ts";
 import { AddLocalSheet } from "../settings/accounts/AddLocalSheet.tsx";
@@ -176,7 +176,7 @@ function Line({ mark, children }: { mark: Mark; children: string }) {
 
 /** Sharing Nest on the tailnet, which the daemon runs itself: no Terminal (B130). */
 function ShareButton({ onShared }: { onShared: (check: SetupCheck) => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const api = useApi();
   const [sharing, setSharing] = useState(false);
   const share = () => {
@@ -207,7 +207,7 @@ export const PAIRED_POLL_MS = 2000;
  * shared, then the pairing code in place, never before Nest is reachable.
  */
 export function TailscalePage({ check, checking, onCheck }: CheckedProps) {
-  const { actions } = useStore();
+  const actions = useActions();
   // The share's own answer, which can carry Tailscale's link to turn HTTPS on; a newer
   // check from the guide replaces it.
   const [shared, setShared] = useState<{ after: SetupCheck | undefined; answer: SetupCheck }>();

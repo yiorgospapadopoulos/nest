@@ -2,23 +2,14 @@
 // (`transcript.html`, B177.0.2): nothing of the window around it is loaded.
 import { useEffect, useMemo } from "react";
 import type { Api } from "../api/client.ts";
-import type { SocketFactory } from "../api/events.ts";
-import { AppearanceProvider } from "../appearance/AppearanceProvider.tsx";
 import { useStore } from "../store/context.ts";
 import type { PaneOf } from "../store/pane.ts";
-import { StoreProvider } from "../store/StoreProvider.tsx";
+import { AppFrame, type FrameProps } from "./AppFrame.tsx";
 import type { Bridge, DaemonConnection } from "./bridge.ts";
 import { TranscriptPage } from "./chat/TranscriptPage.tsx";
 import type { TranscriptTarget } from "./chat/transcriptTarget.ts";
-import { ApiContext, BridgeContext } from "./context.ts";
-import {
-  httpDaemon,
-  useDaemon,
-  useDaemonReconnect,
-  type Daemon,
-  type Refresh,
-} from "./shell/daemon.ts";
-import { Launch } from "./shell/Launch.tsx";
+import { httpDaemon, useDaemonReconnect, type Daemon, type Refresh } from "./shell/daemon.ts";
+import { useDiscovery } from "./shell/useDiscovery.ts";
 
 /** A pane from launch: it finds the daemon by itself, and shows nothing until then. */
 export function PaneRoot({
@@ -33,14 +24,8 @@ export function PaneRoot({
   open?: (found: DaemonConnection) => Daemon;
   storage?: () => Storage;
 }) {
-  const { app, refresh, found } = useDaemon(bridge, open);
-  if (app === null) {
-    return (
-      <BridgeContext value={bridge}>
-        <Launch pill found={found} />
-      </BridgeContext>
-    );
-  }
+  const { app, refresh } = useDiscovery(bridge, open, true);
+  if (app === null) return null;
   return (
     <PaneApp
       key={app.key}
@@ -55,51 +40,25 @@ export function PaneRoot({
   );
 }
 
-interface Props {
-  bridge: Bridge;
-  api: Api;
-  connect: SocketFactory;
-  location: { protocol: string; host: string };
-  target: TranscriptTarget;
-  storage?: () => Storage;
-  refresh?: Refresh;
-}
-
 const same: Refresh = () => Promise.resolve("same");
 
 export function PaneApp({
-  bridge,
-  api,
-  connect,
-  location,
   target,
-  storage,
   refresh = same,
-}: Props) {
+  ...frame
+}: FrameProps & { target: TranscriptTarget; refresh?: Refresh }) {
   const pane = useMemo(() => paneOf(target), [target]);
   return (
-    <BridgeContext value={bridge}>
-      <ApiContext value={api}>
-        <AppearanceProvider {...(storage === undefined ? {} : { storage })}>
-          <StoreProvider
-            api={api}
-            connect={connect}
-            location={location}
-            pane={pane}
-            {...(storage === undefined ? {} : { storage })}
-          >
-            <Pane target={target} api={api} refresh={refresh} />
-          </StoreProvider>
-        </AppearanceProvider>
-      </ApiContext>
-    </BridgeContext>
+    <AppFrame {...frame} pane={pane}>
+      <Pane target={target} api={frame.api} refresh={refresh} />
+    </AppFrame>
   );
 }
 
 /** What the store loads and listens to for a pane: one Nest chat, or a Claude Code chat. */
 const paneOf = (target: TranscriptTarget): PaneOf => {
   if ("chat" in target) return { chat: target.chat };
-  if ("side" in target) return { chat: target.side };
+  if ("side" in target) return { side: target.side };
   return "claude" in target ? { claude: target.claude } : { chat: target.work.session };
 };
 

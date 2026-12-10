@@ -84,7 +84,7 @@ function colorOf(entry: IslandEntry, pixies: Record<string, Pixie>): string {
 }
 
 /**
- * The pixie pill's own window (desktop.html?view=pill), always shown while Nest runs, as the
+ * The pixie pill's own window (pill.html), always shown while Nest runs, as the
  * Mac's island in the menu bar (B114): working pixies hop on the left, or Nightshade sits
  * there (and hops while a normal chat works, and sleeps when all is quiet); pixies that
  * finished or need the user wait on the right until their chat is seen. Hovering opens the
@@ -545,7 +545,7 @@ function Art({ fig, still, flying }: { fig: Fig; still: boolean; flying: boolean
         color={NIGHTSHADE}
         size={SPRITE}
         working={!still && fig.mode === "working"}
-        // Asleep its eyes stay shut (desktop.css).
+        // Asleep its eyes stay shut (pill.css).
         blink={fig.mode !== "working"}
       />
     );

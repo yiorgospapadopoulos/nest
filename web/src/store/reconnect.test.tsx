@@ -36,6 +36,7 @@ describe("a reconnect that cannot resume", () => {
     // the daemon replays nothing; meanwhile the turn went on and ended.
     api.sessionEvents.mockResolvedValue([said(1, "First"), said(2, "Second"), said(3, "Third")]);
     api.session.mockResolvedValue(detail(session({ state: "idle" })));
+    api.sessions.mockResolvedValue([session({ state: "idle" })]);
     reconnect();
 
     expect(sockets.last().url).toBe("wss://mac.ts.net/api/events");
@@ -139,7 +140,11 @@ describe("the first connect (B177.8.2)", () => {
       expect(api.updates).toHaveBeenCalled();
     });
     expect(api.repos).toHaveBeenCalledTimes(1);
-    expect(api.sessions).toHaveBeenCalledTimes(2);
+    // The archived chats wait until they are opened or searched.
+    expect(api.sessions.mock.calls).toEqual([[false]]);
+    // Nothing was missed, so nothing that an open reads after a gap is read (B177.8.17).
+    expect(api.claudeChats).toHaveBeenCalledTimes(1);
+    expect(api.artifactsUnseen).toHaveBeenCalledTimes(1);
     // The chats shown are the ones whose streaming comes over the socket: none yet.
     expect(sockets.last().sent).toEqual([{ subscribe: [] }]);
   });

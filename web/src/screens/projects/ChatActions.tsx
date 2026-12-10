@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Session } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Icon, type IconName } from "../../ui/Icon.tsx";
 import { ActionSheet, Sheet } from "../../ui/Sheet.tsx";
 
@@ -13,7 +13,7 @@ interface Props {
 
 /** Pin, rename, archive and delete a chat, from the list or the chat header. */
 export function ChatActions({ session, onClose, onGone }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [step, setStep] = useState<"menu" | "rename" | "delete">("menu");
   const [title, setTitle] = useState(session.title);
   const archived = session.archived_at !== null;

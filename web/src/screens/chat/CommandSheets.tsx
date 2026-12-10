@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { ConnectorGroups } from "../settings/ConnectorsCard.tsx";
 import { SearchField, SearchResultsList } from "../projects/Search.tsx";
@@ -13,7 +13,7 @@ export interface ChatNav {
 
 /** `/mcp`: the MCP servers and connectors, with how to sign in to those that need it. */
 export function ConnectorsSheet({ onClose }: { onClose: () => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   useEffect(() => {
     void actions.loadConnectors();
   }, [actions]);

@@ -7,7 +7,7 @@ import {
   sessionPlace,
   type ChatPlace,
 } from "../../../screens/chat/place.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { repoNamed } from "../../../store/general.ts";
 import { shownTitle, type ChatStatus } from "../../../store/selectors.ts";
 import { Icon } from "../../../ui/Icon.tsx";
@@ -139,7 +139,7 @@ function RowFrame({
 
 /** The inline name field in the row's place, as the Mac's renameField. */
 function RenameRow({ session }: { session: Session }) {
-  const { actions } = useStore();
+  const actions = useActions();
   return (
     <div className="fr-renamerow">
       <RenameField

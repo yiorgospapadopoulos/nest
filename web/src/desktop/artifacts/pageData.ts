@@ -2,7 +2,7 @@
 // (screens/artifacts/ArtifactReader.tsx): what they stored, and their asks of Claude.
 import { useCallback, useEffect, useState } from "react";
 import type { ArtifactAnswer } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import type { AskCount } from "./text.ts";
 
 /**
@@ -10,7 +10,7 @@ import type { AskCount } from "./text.ts";
  * change made elsewhere; a write of the page shown sets it from the reply.
  */
 export function useStoredSize(id: string) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [stored, setStored] = useState<{ id: string; size: number } | null>(null);
   const [reads, setReads] = useState(0);
   useEffect(() => {
@@ -43,7 +43,7 @@ const ASK_LIMIT = 20;
  * today, then from each answer and finished ask.
  */
 export function useAsks(id: string) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [running, setRunning] = useState(0);
   const [elsewhere, setElsewhere] = useState(false);
   const [count, setCount] = useState<AskCount | null>(null);

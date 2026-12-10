@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 // Text follows the iPhone's text size (Dynamic Type): sizes are in rem, and the root takes
 // the system body size where the browser knows it.
-const SHEETS = ["base.css", "screens.css", "chat.css"].map((name) => ({
+const SHEETS = ["base.css", "screens.css", "content.css", "chat.css"].map((name) => ({
   name,
   text: readFileSync(`src/styles/${name}`, "utf8"),
 }));

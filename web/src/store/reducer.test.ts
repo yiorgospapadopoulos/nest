@@ -37,6 +37,7 @@ function loaded(): State {
     type: "loaded",
     repos: [repo("todo-ui")],
     sessions: [session(), session({ id: "s2", title: "Other" })],
+    archived: true,
     approvals: [approval(), review({ status: "resolved" })],
   });
 }
@@ -62,34 +63,11 @@ describe("reduce", () => {
       type: "loaded",
       repos: [],
       sessions: [session({ id: "s2" })],
+      archived: true,
       approvals: [],
     });
 
     expect(Object.keys(reloaded.sessions).sort()).toEqual(["c1", "s2"]);
-  });
-
-  it("drops saved drafts of chats and projects gone while the app was closed", () => {
-    const draft = { text: "x", files: [] };
-    const saved = {
-      "session:s1": draft,
-      "session:gone": draft,
-      "new:todo-ui": draft,
-      "new:removed": draft,
-      // Pixies arrive after the snapshot, so their drafts stay.
-      "pixie:p1": draft,
-    };
-    const snapshot = {
-      type: "loaded" as const,
-      repos: [repo("todo-ui")],
-      sessions: [session()],
-      approvals: [],
-    };
-
-    const first = reduce({ ...initialState, drafts: saved }, snapshot);
-    expect(Object.keys(first.drafts)).toEqual(["session:s1", "new:todo-ui", "pixie:p1"]);
-    // Later snapshots, after a reconnect, leave drafts to the live events.
-    const later = reduce({ ...first, drafts: saved }, snapshot);
-    expect(later.drafts).toBe(saved);
   });
 
   it("tracks a reconnect until the socket opens or the device has to pair again", () => {
@@ -169,29 +147,6 @@ describe("reduce", () => {
     expect(reduce(state, { type: "historyFailed", id: "s1" })).toBe(state);
     expect(reduce(state, { type: "historyFailed", id: "s2" })).toBe(state);
     expect(reduce(state, { type: "transcriptClosed", id: "s1" }).history).toEqual({});
-  });
-
-  it("takes only what was sent out of a draft", () => {
-    const file = (id: string) => ({
-      id,
-      filename: id,
-      media_type: "text/plain",
-      size: 1,
-      created_at: NOW,
-    });
-    let state = reduce(initialState, { type: "draftText", key: "k", text: "Sent part and more" });
-    state = reduce(state, { type: "draftFileAdded", key: "k", file: file("a") });
-    state = reduce(state, { type: "draftFileAdded", key: "k", file: file("b") });
-
-    state = reduce(state, { type: "draftSent", key: "k", text: "Sent part", fileIds: ["a"] });
-    expect(state.drafts.k).toEqual({ text: "and more", files: [file("b")] });
-    // A sent part edited while it went out: all the text stays.
-    const edited = reduce(state, { type: "draftSent", key: "k", text: "Other", fileIds: [] });
-    expect(edited.drafts.k?.text).toBe("and more");
-    const all = reduce(state, { type: "draftSent", key: "k", text: "and more", fileIds: ["b"] });
-    expect(all.drafts).toEqual({});
-    // The chat went away while its message was sent: nothing to take out.
-    expect(reduce(all, { type: "draftSent", key: "k", text: "x", fileIds: [] }).drafts).toEqual({});
   });
 
   it("stores connectors, limits and toasts", () => {
@@ -424,6 +379,7 @@ describe("live events", () => {
       type: "loaded",
       repos: [repo("todo-ui"), plain],
       sessions: [],
+      archived: true,
       approvals: [],
     });
     const now = { ...repo("notes"), git: true, default_branch: "main" };
@@ -473,6 +429,7 @@ describe("live events", () => {
       type: "loaded",
       repos: [repo("alpha"), repo("beta"), repo("gamma"), repo("delta")],
       sessions: [],
+      archived: true,
       approvals: [],
     });
 
@@ -571,14 +528,6 @@ describe("live events", () => {
     expect(state.bash.s2).toBeUndefined();
   });
 
-  it("fill a draft with a message taken back", () => {
-    const file = { id: "a1", filename: "a.png", media_type: "image/png", size: 3, created_at: "" };
-    let state = reduce(loaded(), { type: "draftText", key: "session:s1", text: "old" });
-    state = reduce(state, { type: "draftFilled", key: "session:s1", text: "Again", files: [file] });
-
-    expect(state.drafts["session:s1"]).toEqual({ text: "Again", files: [file] });
-  });
-
   it("track the context window of known sessions", () => {
     const context = { percent: 41.4, used: 82_000, limit: 200_000 };
     let state = apply(loaded(), event({ type: "session.context", payload: { context } }));
@@ -626,19 +575,6 @@ describe("live events", () => {
     expect(Object.keys(state.pixies)).toEqual(["b"]);
   });
 
-  it("drops a removed pixie's saved draft, however it goes", () => {
-    const draft = { text: "hi", files: [] };
-    let state = reduce(initialState, {
-      type: "pixies",
-      pixies: [pixie({ id: "a" }), pixie({ id: "b", position: 1 })],
-    });
-    state = { ...state, drafts: { "pixie:a": draft, "pixie:b": draft, "session:s1": draft } };
-    state = reduce(state, { type: "pixieRemoved", id: "a" });
-    expect(Object.keys(state.drafts)).toEqual(["pixie:b", "session:s1"]);
-    state = apply(state, event({ type: "pixie.deleted", payload: { pixie_id: "b" } }));
-    expect(Object.keys(state.drafts)).toEqual(["session:s1"]);
-  });
-
   it("keeps teams from loads and events, and frees the pixies of a deleted team", () => {
     let state = reduce(initialState, {
       type: "pixies",
@@ -672,15 +608,6 @@ describe("live events", () => {
     expect(state.foldedTeams).toEqual(["t1", "t2"]);
     state = reduce(state, { type: "teamFolded", id: "t1", folded: false });
     expect(state.foldedTeams).toEqual(["t2"]);
-  });
-
-  it("drops the drafts of pixies deleted while the app was closed once pixies load", () => {
-    const draft = { text: "hi", files: [] };
-    const state = reduce(
-      { ...initialState, drafts: { "pixie:a": draft, "pixie:gone": draft, "session:s1": draft } },
-      { type: "pixies", pixies: [pixie({ id: "a" })] },
-    );
-    expect(Object.keys(state.drafts)).toEqual(["pixie:a", "session:s1"]);
   });
 
   it("keeps reports, adds new ones and marks them read (B42)", () => {

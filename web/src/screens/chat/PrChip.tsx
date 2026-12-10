@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CheckState, PrState, PrStatus, Session } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
+import { useNamedChat } from "../../store/useLookups.ts";
 import type { Tone } from "../../store/selectors.ts";
 import { Dot } from "../../ui/bits.tsx";
 import { Fireflies } from "../../ui/Fireflies.tsx";
@@ -151,6 +152,8 @@ function PrSheet({
   const autoSend = session.review?.auto_send ?? false;
   const mergeOn = mergesWhenReady(session);
   const mergeLine = mergeWhenReadyLine(session);
+  // The chat under this one may be archived, so it is asked for by name.
+  useNamedChat(session.stack?.parent ?? null);
   const parent = stackParent(state, session);
   const onTop = onTopBranch(session);
   const guide = pr !== null && offersGuide(state, session, pr);
@@ -283,7 +286,7 @@ function PrSheet({
 
 /** Where a stacked chat's branch has to move, with the one button that moves it (B149). */
 function RestackRow({ session }: { session: Session }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [busy, setBusy] = useState(false);
   const restack = session.stack?.restack ?? null;
   if (restack === null) return null;

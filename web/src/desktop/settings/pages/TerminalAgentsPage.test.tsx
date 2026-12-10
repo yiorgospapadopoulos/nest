@@ -9,6 +9,9 @@ import { socketFactory } from "../../../test/fakeSocket.ts";
 import { memoryStorage } from "../../../test/render.tsx";
 import { browserBridge } from "../../bridge.ts";
 import { DesktopApp } from "../../DesktopApp.tsx";
+import { SettingsView } from "../../screens.ts";
+
+beforeAll(SettingsView.preload);
 
 const NEST = "/Users/me/.local/bin/nest";
 

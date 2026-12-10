@@ -21,7 +21,7 @@ pub const PILL: &str = "pill";
 /// cannot call any command.
 pub const BROWSER_PREFIX: &str = "browser-";
 const MAIN_PAGE: &str = "desktop.html";
-const PILL_PAGE: &str = "desktop.html?view=pill";
+const PILL_PAGE: &str = "pill.html";
 /// What the pill page asked for (web/src/desktop/pillSize.ts), in logical px: its shape,
 /// which takes clicks, centred at the top of the window, and the window's height, never
 /// less than the shape's. The window keeps its height while the pill eases closed, and the
@@ -778,10 +778,7 @@ mod tests {
     #[test]
     fn only_the_bundled_ui_counts_as_the_app() {
         let url = |text: &str| text.parse::<Url>().unwrap();
-        assert!(is_app_url(
-            &url("tauri://localhost/desktop.html?view=pill"),
-            None
-        ));
+        assert!(is_app_url(&url("tauri://localhost/pill.html"), None));
         assert!(is_app_url(
             &url("http://tauri.localhost/desktop.html"),
             None

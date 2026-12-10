@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mergeOf, permissionOf, planOf, restackOf, reviewOf } from "../../api/payloads.ts";
 import type { Approval, ApproveBody, PlanMode, Session, SessionDiff } from "../../api/types.ts";
 import type { RemotePrompt } from "../../store/actions.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { planModes } from "../chat/options.ts";
 import { committableFiles, sharedFilesOf, waitingFilesOf } from "./shared.ts";
 import { restackAction, restackTitle } from "../chat/prWork.ts";
@@ -23,7 +23,7 @@ function useBusy() {
 }
 
 export function usePermission(approval: Approval, session: Session | undefined) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { busy, run } = useBusy();
   const view = permissionOf(approval, workRoot(session));
   const decide = (behavior: "allow" | "deny", always = false) => {
@@ -40,7 +40,7 @@ export function usePermission(approval: Approval, session: Session | undefined) 
 
 /** A chat's new pixie (B171): Create pixie or Don't create. */
 export function usePixieAsk(approval: Approval) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { busy, run } = useBusy();
   const decide = (behavior: "allow" | "deny") => {
     const done = behavior === "deny" ? "Not created" : "Creating the pixie";
@@ -51,7 +51,7 @@ export function usePixieAsk(approval: Approval) {
 
 /** A chat's chats to start (B177.8.1): Start or Don't start, never for good. */
 export function useStartChats(approval: Approval) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { busy, run } = useBusy();
   const decide = (behavior: "allow" | "deny") => {
     const done = behavior === "deny" ? "Not started" : "Starting";
@@ -62,7 +62,7 @@ export function useStartChats(approval: Approval) {
 
 /** A computer use card's answers (B150): Allow (for this chat) or Deny. */
 export function useComputerAsk(approval: Approval) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { busy, run } = useBusy();
   const decide = (behavior: "allow" | "deny") => {
     const done = behavior === "deny" ? "Denied" : "Allowed";
@@ -111,7 +111,7 @@ interface DiffAnswer {
  * diff stays on screen while it loads, and a failed load drops it.
  */
 function useDiff(approval: Approval, session: Session | undefined) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [reloads, setReloads] = useState(0);
   const request = useMemo(() => ({ approval, session, reloads }), [approval, session, reloads]);
   const [answer, setAnswer] = useState<DiffAnswer>({ request: null, diff: null, failed: false });
@@ -173,7 +173,7 @@ export function replyNote(session: Session | undefined): string | null {
 export const COMMIT_TITLE = "Approve and commit";
 
 export function useReview(approval: Approval, session: Session | undefined) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { busy, run } = useBusy();
   const { diff, loading, failed, loadDiff, replaceDiff } = useDiff(approval, session);
   // The shared files whose pick is being saved; each pick on its own (B177.3.1).
@@ -295,7 +295,7 @@ export function useReview(approval: Approval, session: Session | undefined) {
 export type Review = ReturnType<typeof useReview>;
 
 export function useMerge(approval: Approval) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { busy, run } = useBusy();
   const view = mergeOf(approval);
   return {
@@ -308,7 +308,7 @@ export function useMerge(approval: Approval) {
 
 /** A stacked branch to move (B149): the rebase, push or both, as the PR details offer it. */
 export function useRestack(approval: Approval) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { busy, run } = useBusy();
   const view = restackOf(approval);
   const action = restackAction(view.rebased, view.number !== null);
@@ -323,14 +323,14 @@ export function useRestack(approval: Approval) {
 
 /** "Send to agent" for failed checks; the card goes away once the agent starts. */
 export function useCiFailure(session: Session) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { busy, run } = useBusy();
   return { busy, send: () => run(() => actions.sendCiFailure(session)) };
 }
 
 /** Interrupt or nudge a stuck chat; the card goes away once the turn ends. */
 export function useStuck(sessionId: string, details: string) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { busy, run } = useBusy();
   return {
     busy,

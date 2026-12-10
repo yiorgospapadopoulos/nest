@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { sizeText } from "../format.ts";
-import { useStore } from "../store/context.ts";
+import { useActions } from "../store/context.ts";
 import { kindOf, type FileKind } from "./fileKind.ts";
 import { PdfView } from "./PdfView.tsx";
 import { TextLines } from "./TextLines.tsx";
@@ -28,7 +28,7 @@ export function nameOf(source: FileSource): string {
 }
 
 function useLoaded(source: FileSource): Loaded {
-  const { actions } = useStore();
+  const actions = useActions();
   // What was loaded, and for which source: another source is loading until it arrives.
   const [loaded, setLoaded] = useState<{ source: FileSource; loaded: Loaded } | null>(null);
   useEffect(() => {

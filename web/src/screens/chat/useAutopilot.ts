@@ -10,7 +10,7 @@ import type {
   TrackedTask,
   WeeklyCap,
 } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { elapsed } from "../../transcript/activity.ts";
 import type { Option } from "./options.ts";
 
@@ -84,7 +84,7 @@ interface Choice extends AutopilotBudget {
 
 /** Autopilot for the open chat, or with no chat for the new chat being written. */
 export function useAutopilot(session: Session | undefined): AutopilotControl {
-  const { actions } = useStore();
+  const actions = useActions();
   const chat = session?.id ?? null;
   const [choice, setChoice] = useState<Choice>({ chat, on: false, ...UNTIL_DONE });
   const chosen = choice.chat === chat ? choice : { chat, on: false, ...UNTIL_DONE };

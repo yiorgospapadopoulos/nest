@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import type { ClaudeChat, RepoConfig, Session } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
+import { useArchivedChats } from "../../store/useLookups.ts";
 import { chatList, type ChatEntry } from "../../store/selectors.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ChatActions } from "./ChatActions.tsx";
@@ -10,7 +11,7 @@ import { ClaudeChatActions } from "./ClaudeChatActions.tsx";
 import { ClaudeChatRow } from "./ClaudeChatRow.tsx";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { SearchField, SearchResultsList } from "./Search.tsx";
-import { PixieSection } from "../pixies/PixieSection.tsx";
+import { PixieSection } from "../lazy.tsx";
 import type { PixieTab } from "../pixies/PixieView.tsx";
 import { ReleaseNoteCard } from "../ReleaseNoteCard.tsx";
 
@@ -52,6 +53,7 @@ export function Projects({
 }: Props) {
   const { state, actions } = useStore();
   const [showArchived, setShowArchived] = useState(false);
+  const archivedKnown = useArchivedChats(showArchived);
   const [acting, setActing] = useState<Session | null>(null);
   const [actingChat, setActingChat] = useState<ClaudeChat | null>(null);
   const [query, setQuery] = useState("");
@@ -107,27 +109,32 @@ export function Projects({
 
   const chatsView = (name: string) => {
     const lists = chatList(state, name);
-    const empty = lists.pinned.length + lists.chats.length + lists.archived.length === 0;
+    const none = lists.archived.length === 0;
+    const empty = lists.pinned.length + lists.chats.length === 0 && none;
     return (
       <>
         {empty && <div className="sempty">No chats yet</div>}
         {section("chats-pinned", "Pinned", lists.pinned)}
         {section("chats-all", "Chats", lists.chats)}
-        {lists.archived.length > 0 && (
+        {/* Not loaded until opened, so whether there are any is not known before. */}
+        {(!none || !archivedKnown || showArchived) && (
           <>
             <button
               className="lbl folded"
               aria-expanded={showArchived}
-              aria-label={`Archived, ${String(lists.archived.length)}`}
+              aria-label={archivedKnown ? `Archived, ${String(lists.archived.length)}` : "Archived"}
               onClick={() => {
                 setShowArchived(!showArchived);
               }}
             >
               <Icon name="chev" className="cv" />
               Archived
-              {showArchived && <span className="c">{lists.archived.length}</span>}
+              {showArchived && archivedKnown && <span className="c">{lists.archived.length}</span>}
             </button>
-            {showArchived && <div className="lgrp">{lists.archived.map(row)}</div>}
+            {showArchived && !none && <div className="lgrp">{lists.archived.map(row)}</div>}
+            {showArchived && archivedKnown && none && (
+              <div className="sempty">No archived chats</div>
+            )}
           </>
         )}
         <div className="srow pauto">

@@ -5,7 +5,7 @@ import type {
   Marketplace,
   PluginDetails,
 } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { useContextMenu } from "../../ui/contextMenu.tsx";
 import { Button, TextField, Toggle } from "../../ui/controls.tsx";
@@ -87,7 +87,7 @@ const PAGE = 10;
 
 /** Browse: the plugins the marketplaces offer, each with what it brings, and Install. */
 export function BrowseSection() {
-  const { actions } = useStore();
+  const actions = useActions();
   const change = useSettingsChange();
   const [all, setAll] = useState<AvailablePlugin[] | null>(null);
   const [installed, setInstalled] = useState<string[]>([]);

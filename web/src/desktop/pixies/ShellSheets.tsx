@@ -6,7 +6,7 @@ import { Fireflies } from "../../ui/Fireflies.tsx";
 import { TranscriptRow } from "../chat/Rows.tsx";
 import { RowsContext, useRows, type ChatRows } from "../chat/rowsContext.ts";
 import { PixieWork, SubagentWork } from "../chat/WorkViews.tsx";
-import { NewPixieSheet } from "./NewPixieSheet.tsx";
+import { NewPixieSheet } from "../screens.ts";
 import { SheetFrame } from "../sheets/SheetFrame.tsx";
 import { useShell, type WorkTarget } from "../shell/context.ts";
 import { FileLinks } from "../chat/FileLinks.tsx";

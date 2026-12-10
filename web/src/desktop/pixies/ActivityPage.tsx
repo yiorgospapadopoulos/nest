@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Pixie, PixieActivity } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
+import { useArchivedChats } from "../../store/useLookups.ts";
 import { useShell } from "../shell/context.ts";
 import { useNow } from "./useNow.ts";
 import { clockTime } from "./habitText.ts";
@@ -53,6 +54,7 @@ export function ActivityPage({ pixie, open }: { pixie: Pixie; open: (page: Pixie
 
 function ActivityRow({ entry }: { entry: PixieActivity }) {
   const { state } = useStore();
+  const known = useArchivedChats(entry.session_id !== null);
   const shell = useShell();
   const now = useNow();
   const session = entry.session_id === null ? undefined : state.sessions[entry.session_id];
@@ -71,6 +73,7 @@ function ActivityRow({ entry }: { entry: PixieActivity }) {
             {session.title}
           </button>
         ) : (
+          known &&
           entry.session_id !== null && <span className="pd-activity-gone">A removed chat</span>
         )}
         <span className="pd-time">{clockTime(entry.ts, now)}</span>

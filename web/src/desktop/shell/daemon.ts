@@ -33,8 +33,13 @@ export async function answers(api: Api): Promise<boolean> {
 /**
  * The daemon the platform names, once it answers: its API and socket, built again whenever
  * the daemon gives a new token. `found` tries once; `refresh` asks for the token again.
+ * With `trust`, a connection that comes with a token is taken without asking the daemon.
  */
-export function useDaemon(bridge: Bridge, open: (found: DaemonConnection) => Daemon) {
+export function useDaemon(
+  bridge: Bridge,
+  open: (found: DaemonConnection) => Daemon,
+  trust = false,
+) {
   const [daemon, setDaemon] = useState<DaemonConnection | null>(null);
   const current = useRef<DaemonConnection | null>(null);
   const adopt = useCallback((found: DaemonConnection) => {
@@ -50,10 +55,11 @@ export function useDaemon(bridge: Bridge, open: (found: DaemonConnection) => Dae
   );
   const found = useCallback(async () => {
     const next = await bridge.daemon();
-    if (!(await answers(open(next).api))) return false;
+    const trusted = trust && next.token !== null;
+    if (!trusted && !(await answers(open(next).api))) return false;
     adopt(next);
     return true;
-  }, [bridge, adopt, open]);
+  }, [bridge, adopt, open, trust]);
   const app = useMemo(() => {
     if (daemon === null) return null;
     const url = new URL(daemon.base);

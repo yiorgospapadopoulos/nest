@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import { useBridge } from "../../context.ts";
 
 /**
@@ -7,7 +7,7 @@ import { useBridge } from "../../context.ts";
  * settingsChange does.
  */
 export function useSettingsChange() {
-  const { actions } = useStore();
+  const actions = useActions();
   return useCallback(
     (failure: string, work: () => Promise<unknown>) => {
       work().catch((error: unknown) => {

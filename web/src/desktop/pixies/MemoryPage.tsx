@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Pixie, PixieSearchHit } from "../../api/types.ts";
 import type { FileState } from "../../store/actions.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { PxGlyph } from "./glyphs.tsx";
 import type { PixiePage } from "./panel.ts";
 import {
@@ -19,7 +19,7 @@ import { addingFact, factDay, facts, removingLine } from "./words.ts";
  * a search over both, inside the details panel.
  */
 export function MemoryPage({ pixie, open }: { pixie: Pixie; open: (page: PixiePage) => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [file, setFile] = useState<FileState | null>(null);
   const [fact, setFact] = useState("");
   // The Add fact field shows, from Add at the right of Facts.

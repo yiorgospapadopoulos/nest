@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { useApi, useBridge } from "../../context.ts";
 import { folderChoice } from "./menus.ts";
 
@@ -38,7 +38,7 @@ export function useAddFolder(
 
 /** The system's folder dialog; null when cancelled, or when it could not open (a toast). */
 export function usePickFolder(): () => Promise<string | null> {
-  const { actions } = useStore();
+  const actions = useActions();
   const bridge = useBridge();
   return async () => {
     try {

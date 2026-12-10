@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReleaseNotes } from "../../api/types.ts";
 import { releaseDay } from "../../format.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 
 /**
@@ -18,7 +18,7 @@ export function ReleaseNotesList() {
 }
 
 function Versions({ notes }: { notes: ReleaseNotes }) {
-  const { actions } = useStore();
+  const actions = useActions();
   // Fixed while the page shows, so the report that ends "New" changes nothing here.
   const [fresh] = useState(() => notes.releases.find((release) => release.new)?.version ?? null);
   const [open, setOpen] = useState<Record<string, boolean>>(() =>

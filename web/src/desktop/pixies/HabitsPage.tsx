@@ -2,7 +2,7 @@
 // and Edit, and each habit's history with its runs' transcripts.
 import { useEffect, useState } from "react";
 import type { Habit, HabitRun, Pixie } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { CheckBox } from "../settings/rows.tsx";
 import { Confirm } from "../sheets/Alert.tsx";
 import { useShell } from "../shell/context.ts";
@@ -49,7 +49,7 @@ type Open = (page: PixiePage) => void;
 
 /** Loads the pixie's habits; false once they could not be read. */
 function useHabits(pixie: string): boolean {
-  const { actions } = useStore();
+  const actions = useActions();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let current = true;
@@ -136,7 +136,7 @@ export function HabitsPage({ pixie, open }: { pixie: Pixie; open: Open }) {
 }
 
 function HabitRow({ habit, open, onDelete }: { habit: Habit; open: Open; onDelete: () => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const now = useNow();
   const [menuOpen, setMenuOpen] = useState(false);
   const setEnabled = (enabled: boolean) =>

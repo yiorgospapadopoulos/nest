@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { UsageSettings } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { meterEntries, movedTo } from "../../../store/usageMeter.ts";
 import { EngineMark } from "../../../ui/EngineMark.tsx";
 import { useShell } from "../../shell/context.ts";
@@ -161,7 +161,7 @@ function TopBarSection() {
 
 /** How often the daemon asks for the limits (D031), and the warning before them. */
 function UsageLimitsSection({ settings }: { settings: UsageSettings | null }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const shell = useShell();
   const save = (change: Partial<UsageSettings>) => {
     if (settings !== null) void actions.saveSection("usage", { ...settings, ...change }, settings);
