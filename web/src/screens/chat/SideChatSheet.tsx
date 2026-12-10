@@ -2,7 +2,9 @@
 // that stay out of it, unless an answer is brought to the chat.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useStore } from "../../store/context.ts";
+import { useSideChatText } from "../../store/streams.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
+import { heldPlace } from "../../ui/heldPlace.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Markdown, StreamingMarkdown } from "../../ui/Markdown.tsx";
 import { NamedFiles } from "./NamedFiles.tsx";
@@ -26,8 +28,9 @@ export function SideChatSheet({ sessionId, onClose }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
 
   const messages = view?.messages ?? [];
+  const questions = messages.filter((message) => message.role === "user").length;
   const running = view?.state === "running";
-  const streaming = view?.streaming_text ?? "";
+  const streaming = useSideChatText(actions.streams, sessionId);
   const error = view?.state === "error" ? view.error : null;
   const hasContent = messages.length > 0 || running || error !== null;
   const unread = view?.unread === true;
@@ -41,11 +44,12 @@ export function SideChatSheet({ sessionId, onClose }: Props) {
     if (unread) void actions.readSideChat(sessionId);
   }, [actions, sessionId, unread]);
 
+  // The list stays at its end by itself as an answer grows; a new question goes back to it.
   useEffect(() => {
     if (typeof endRef.current?.scrollIntoView === "function") {
       endRef.current.scrollIntoView({ block: "end" });
     }
-  }, [messages.length, streaming, running]);
+  }, [questions]);
 
   const submit = async () => {
     const trimmed = text.trim();
@@ -133,47 +137,50 @@ export function SideChatSheet({ sessionId, onClose }: Props) {
     >
       <NamedFiles session={sessionId}>
         <div className="sc-list">
-          {messages.map((message) =>
-            message.role === "user" ? (
-              <div key={message.id} className="sc-u">
-                <div className="sc-ub">{message.text}</div>
-              </div>
-            ) : (
-              <div key={message.id} className="sc-a">
-                <Markdown text={message.text} />
-                <div className="sc-af">
-                  {message.brought_back ? (
-                    <span className="sc-brought">
-                      <Icon name="check" />
-                      Brought to chat
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="sc-bring"
-                      disabled={bringing !== null}
-                      onClick={() => void onBringBack(message.id)}
-                    >
-                      {bringing === message.id && <Fireflies size={10} />}
-                      Bring to chat
-                    </button>
-                  )}
+          {/* One list, so a finished answer keeps its element and `heldPlace` its count. */}
+          {[
+            ...messages.map((message, at) =>
+              message.role === "user" ? (
+                <div key={at} className="sc-u">
+                  <div className="sc-ub">{message.text}</div>
                 </div>
+              ) : (
+                <div key={at} ref={at === messages.length - 1 ? heldPlace : null} className="sc-a">
+                  <Markdown text={message.text} />
+                  <div className="sc-af">
+                    {message.brought_back ? (
+                      <span className="sc-brought">
+                        <Icon name="check" />
+                        Brought to chat
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="sc-bring"
+                        disabled={bringing !== null}
+                        onClick={() => void onBringBack(message.id)}
+                      >
+                        {bringing === message.id && <Fireflies size={10} />}
+                        Bring to chat
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ),
+            ),
+            running && (
+              <div key={messages.length} ref={heldPlace} className="sc-a">
+                {streaming !== "" ? (
+                  <StreamingMarkdown text={streaming} />
+                ) : (
+                  <div className="sc-wait">
+                    <Fireflies size={12} />
+                    <span>Working...</span>
+                  </div>
+                )}
               </div>
             ),
-          )}
-          {running && (
-            <div className="sc-a">
-              {streaming !== "" ? (
-                <StreamingMarkdown text={streaming} />
-              ) : (
-                <div className="sc-wait">
-                  <Fireflies size={12} />
-                  <span>Working...</span>
-                </div>
-              )}
-            </div>
-          )}
+          ]}
           {error !== null && <p className="sc-err">{error}</p>}
           <div ref={endRef} />
         </div>
