@@ -24,6 +24,11 @@ public enum SandboxDefault: String, Codable, Sendable, Hashable, CaseIterable {
         }
     }
 
+    /// Whether a new chat runs in it; `alone` on Autopilot.
+    public func covers(alone: Bool) -> Bool {
+        self == .every || (self == .alone && alone)
+    }
+
     /// What the sandbox changes and what it stops, from B177.2's checks of each engine.
     public static let help =
         "Shell commands run in the engine's own sandbox and write only in the chat's folder; "

@@ -137,6 +137,8 @@ public struct Session: Codable, Sendable, Hashable, Identifiable {
     /// The tokens at which the engine compacts the context by itself, nil for Auto
     /// (`CompactAt`, B146); applies when the agent run next opens.
     public var compactAt: Int?
+    /// Its commands run in the engine's own sandbox (B177.2); missing on daemons before it.
+    public var sandbox: Bool?
     /// Why the running chat looks stuck, while it does (D036).
     public var stuck: StuckFlag?
     /// The pixie this chat belongs to; such chats stay out of project lists (D072).
@@ -201,7 +203,7 @@ public struct Session: Codable, Sendable, Hashable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case id, repo, title, prompt, mode, cwd, model, effort, provider, state, branch, pinned
-        case pr, issue, review, stack
+        case pr, issue, review, stack, sandbox
         case mergeWhenReady = "merge_when_ready"
         case prGuide = "pr_guide"
         case tasks, agents, background, context, queued, stuck

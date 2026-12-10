@@ -470,6 +470,10 @@ public final class SessionsStore {
         try await update(id, UpdateSessionRequest(compactAt: compactAt))
     }
 
+    public func setSandbox(_ id: String, _ on: Bool) async throws {
+        try await update(id, UpdateSessionRequest(sandbox: on))
+    }
+
     /// Deletes the session for good, with its worktree and history; its branch stays.
     public func delete(_ id: String) async throws {
         try await api.deleteSession(id)

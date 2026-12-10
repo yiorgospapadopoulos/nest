@@ -26,13 +26,15 @@ public struct CreateSessionRequest: Encodable, Sendable, Hashable {
     public var issue: Int?
     /// Starts the chat on Autopilot, in a worktree unless `mode` says otherwise (B120).
     public var autopilot: SetAutopilotRequest?
+    /// In the engine's sandbox; nil: as the agent defaults say (B177.2).
+    public var sandbox: Bool?
 
     public init(
         repo: String, prompt: String, title: String? = nil, mode: SessionMode? = nil,
         model: String? = nil, effort: Effort? = nil, permissionMode: PermissionMode? = nil,
         attachmentIDs: [String] = [], base: String? = nil, branch: String? = nil,
         provider: String? = nil, worktreePath: String? = nil, onBranch: String? = nil,
-        issue: Int? = nil, autopilot: SetAutopilotRequest? = nil
+        issue: Int? = nil, autopilot: SetAutopilotRequest? = nil, sandbox: Bool? = nil
     ) {
         self.repo = repo
         self.prompt = prompt
@@ -49,10 +51,12 @@ public struct CreateSessionRequest: Encodable, Sendable, Hashable {
         self.onBranch = onBranch
         self.issue = issue
         self.autopilot = autopilot
+        self.sandbox = sandbox
     }
 
     enum CodingKeys: String, CodingKey {
         case repo, prompt, title, mode, model, effort, base, branch, provider, issue, autopilot
+        case sandbox
         case permissionMode = "permission_mode"
         case attachmentIDs = "attachment_ids"
         case worktreePath = "worktree_path"
@@ -68,6 +72,8 @@ public struct UpdateSessionRequest: Encodable, Sendable, Hashable {
     public var permissionMode: PermissionMode?
     /// Applies when the agent run next opens, like effort.
     public var compactAt: CompactAt?
+    /// Applies from the chat's next message.
+    public var sandbox: Bool?
     public var title: String?
     public var pinned: Bool?
     /// True archives the session and closes its agent run; false restores it.
@@ -75,20 +81,21 @@ public struct UpdateSessionRequest: Encodable, Sendable, Hashable {
 
     public init(
         model: String? = nil, effort: Effort? = nil, permissionMode: PermissionMode? = nil,
-        compactAt: CompactAt? = nil, title: String? = nil, pinned: Bool? = nil,
-        archived: Bool? = nil
+        compactAt: CompactAt? = nil, sandbox: Bool? = nil, title: String? = nil,
+        pinned: Bool? = nil, archived: Bool? = nil
     ) {
         self.model = model
         self.effort = effort
         self.permissionMode = permissionMode
         self.compactAt = compactAt
+        self.sandbox = sandbox
         self.title = title
         self.pinned = pinned
         self.archived = archived
     }
 
     enum CodingKeys: String, CodingKey {
-        case model, effort, title, pinned, archived
+        case model, effort, sandbox, title, pinned, archived
         case permissionMode = "permission_mode"
         case compactAt = "compact_at"
     }
