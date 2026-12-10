@@ -57,10 +57,7 @@ struct StatusBar: View {
                 Button {
                     shell.openProjectTerminal()
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: Icon.terminal).font(.system(size: 11))
-                        Text("Terminal")
-                    }
+                    Image(systemName: Icon.terminal).font(.system(size: 11))
                 }
                 .buttonStyle(FooterButtonStyle())
                 .help("Open a terminal where the focused chat works")

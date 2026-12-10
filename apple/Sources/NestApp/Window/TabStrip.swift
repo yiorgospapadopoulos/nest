@@ -14,8 +14,8 @@ struct TabStrip: View {
     /// A project or Pixies tab's height: most of the strip, so its name sits about
     /// halfway between the window's top and the line under the strip.
     static let tabHeight = 30.0
-    /// The search field's and the strip's icon buttons' height.
-    static let fieldHeight = 24.0
+    /// The strip's icon buttons' height.
+    static let iconHeight = 24.0
     /// Lifts what is shorter than a tab so its middle lines up with the tabs' names.
     static func centred(on height: Double) -> Double { (tabHeight - height) / 2 }
     /// Lifts something so its middle sits halfway up the strip, as the usage chip (B84).
@@ -69,7 +69,7 @@ struct TabStrip: View {
                 )
                 .highPriorityGesture(reorder(name, at: index, count: tabs.count))
             }
-            addButton.padding(.bottom, Self.centred(on: Self.fieldHeight))
+            addButton.padding(.bottom, Self.centred(on: Self.iconHeight))
             Spacer(minLength: 12)
             // The meter and search keep their size; the project tabs shrink first.
             UsageButton()
@@ -77,7 +77,7 @@ struct TabStrip: View {
                 .padding(.trailing, 6)
             SearchButton()
                 .fixedSize()
-                .padding(.bottom, Self.centred(on: Self.fieldHeight))
+                .padding(.bottom, Self.centred(on: Self.iconHeight))
         }
         .padding(.leading, fullScreen ? Self.fullScreenInset : Self.leadingInset)
         .padding(.trailing, 10)
@@ -573,18 +573,10 @@ private struct SearchButton: View {
         Button {
             shell.show(.palette)
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: Icon.search).font(.system(size: 11, weight: .regular))
-                Text("Search")
-                Spacer(minLength: 0)
-                Text(shell.shortcuts.shortcut(for: .palette).display).font(.ui(10.5))
-            }
-            .font(.ui(TypeSize.ui))
-            .foregroundStyle(Palette.t3)
-            .padding(.horizontal, 9)
-            .frame(width: 190)
+            Image(systemName: Icon.search).font(.system(size: 12, weight: .regular))
         }
-        .buttonStyle(StripFieldStyle())
+        .buttonStyle(StripIconStyle())
+        .help("Search (\(shell.shortcuts.shortcut(for: .palette).display))")
         .accessibilityLabel("Search chats and commands")
     }
 }
@@ -693,33 +685,14 @@ struct MenuRow: View {
     }
 }
 
-/// The strip's field-like buttons: search on a soft fill, usage bare until hovered.
-struct StripFieldStyle: ButtonStyle {
-    var filled = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        HoverReader { hovering in
-            configuration.label
-                .frame(height: TabStrip.fieldHeight)
-                .background(
-                    hovering || configuration.isPressed
-                        ? Palette.selection : filled ? Palette.soft : .clear,
-                    in: .rounded(Radius.row)
-                )
-                .contentShape(Rectangle())
-                .pointerStyle(.link)
-        }
-    }
-}
-
-/// The strip's square icon buttons, such as add project.
+/// The strip's square icon buttons: add project and search.
 struct StripIconStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         HoverReader { hovering in
             configuration.label
                 .foregroundStyle(hovering ? Palette.t1 : Palette.t3)
-                .frame(width: TabStrip.fieldHeight, height: TabStrip.fieldHeight)
+                .frame(width: TabStrip.iconHeight, height: TabStrip.iconHeight)
                 .background(hovering ? Palette.soft : .clear, in: .rounded(Radius.row))
                 .contentShape(Rectangle())
                 .pointerStyle(.link)
