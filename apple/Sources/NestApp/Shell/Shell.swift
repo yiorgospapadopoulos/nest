@@ -294,7 +294,14 @@ final class Shell {
 
     var project: String? { app.currentProject }
     var projectState: ProjectState { project.map(app.state(of:)) ?? ProjectState() }
+    /// The current project's side bars, cards and view, for what does not show its panes.
+    var chrome: ProjectChrome { app.chrome(of: project ?? "") }
     var repo: Repo? { project.flatMap(app.repo) }
+
+    /// How the chat's row shows in the current project's sidebar.
+    func rowState(of chat: String) -> PaneRowState {
+        app.rowState(of: chat, in: project ?? "")
+    }
 
     /// The workspace on screen: the Pixies tab's (its panes are pixies) or the current
     /// project's. The pane views and their actions work on this one.
@@ -969,7 +976,7 @@ final class Shell {
 
     /// Focus sidebar: opens it if squeezed and gives its first control the keyboard.
     func focusSidebar() {
-        if !pixiesOpen, projectState.leftCollapsed {
+        if !pixiesOpen, chrome.leftCollapsed {
             update { $0.leftCollapsed = false }
         }
         sidebarFocusPending = true
@@ -1294,7 +1301,7 @@ final class Shell {
     /// inside takes the click (text views and terminals keep theirs from SwiftUI).
     private func focusPane(at point: CGPoint) {
         let showsWorkspace =
-            pixiesOpen ? !pixies.pixies.isEmpty : project != nil && projectState.view == .workspace
+            pixiesOpen ? !pixies.pixies.isEmpty : project != nil && chrome.view == .workspace
         guard overlay == nil, showsWorkspace, let frame = workspaceFrame else { return }
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
         if let pane = workspaceState.layout.pane(at: local, in: frame.size) {

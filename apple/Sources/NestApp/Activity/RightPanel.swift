@@ -12,7 +12,7 @@ struct RightPanel: View {
     @Environment(\.reducedMotion) private var reduceMotion
 
     var body: some View {
-        let state = shell.projectState
+        let state = shell.chrome
         let counts = shell.panelSummary(of: shell.project ?? "")
         ZStack(alignment: .topTrailing) {
             if state.rightCollapsed {
@@ -70,7 +70,7 @@ struct PanelSummary: Equatable {
     init(project: String, shell: Shell?) {
         guard let shell else { return }
         let sessions = shell.sessions.sessions(in: project)
-        let open = shell.app.state(of: project).layout.leaves.filter {
+        let open = shell.app.panes(of: project).sorted().filter {
             PaneKind(paneID: $0) == .chat && !shell.isDraft($0) && !shell.isClaudeChatPane($0)
         }
         needs = shell.sessions.attention(of: project)

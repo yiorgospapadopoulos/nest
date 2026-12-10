@@ -105,7 +105,7 @@ private struct ChatTreeLine: View {
     /// row only on hover.
     private var fill: Color {
         if let spawned {
-            switch shell.projectState.layout.rowState(of: spawned.id) {
+            switch shell.rowState(of: spawned.id) {
             case .focused: return Palette.sidebarRowFocused
             case .open: return Palette.sidebarRowOpen
             case .closed: break
@@ -242,7 +242,7 @@ private struct ChatTreeLine: View {
                     .frame(width: Self.icon)
                 Text(spawned.session.shownTitle)
                     .foregroundStyle(
-                        shell.projectState.layout.rowState(of: spawned.session.id).titleColor)
+                        shell.rowState(of: spawned.session.id).titleColor)
             }
         case .subagent(let agent):
             HStack(spacing: 6) {

@@ -14,7 +14,7 @@ struct Sidebar: View {
     @Environment(\.reducedMotion) private var reduceMotion
 
     var body: some View {
-        let collapsed = shell.projectState.leftCollapsed
+        let collapsed = shell.chrome.leftCollapsed
         ZStack(alignment: .leading) {
             if collapsed {
                 SidebarRail().frame(width: Self.railWidth).transition(.opacity)
@@ -257,14 +257,13 @@ private struct SidebarRail: View {
 
     var body: some View {
         let project = shell.project ?? ""
-        let state = shell.projectState
         let rows = shell.sidebarGroups(in: project)
             .filter { $0.kind != .archived }
             .flatMap(\.rows)
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(rows, id: \.self) { id in
-                    RailEntry(id: id, isOpen: state.layout.contains(id))
+                    RailEntry(id: id)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -286,12 +285,11 @@ private struct SidebarRail: View {
 
 private struct RailEntry: View {
     let id: String
-    let isOpen: Bool
     @Environment(Shell.self) private var shell
 
     var body: some View {
         if let entry = shell.sidebarEntry(id) {
-            RailChat(entry: entry, isOpen: isOpen)
+            RailChat(entry: entry, isOpen: shell.rowState(of: id) != .closed)
         }
     }
 }

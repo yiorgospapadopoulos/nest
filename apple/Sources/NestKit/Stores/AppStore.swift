@@ -252,7 +252,7 @@ public final class AppStore {
     /// Open project tabs by repo name, in the repos' shared order (D090) once they load.
     public private(set) var openProjects: [String]
     public private(set) var currentProject: String?
-    public var projects: [String: ProjectState] = [:]
+    private let states = ProjectStates()
     /// The Pixies tab's workspace (B37): its panes are pixies, by pixie id, each showing
     /// the pixie's one ongoing chat. It is kept apart from the projects', so repo reloads,
     /// `openPanes` and `forgetChat` never touch it; its open pixies are saved in reading
@@ -306,8 +306,8 @@ public final class AppStore {
         repos.forEach(tellGone)
         let names = Set(repos.map(\.name) + [Repo.generalName])
         openProjects.removeAll { !names.contains($0) }
-        for name in projects.keys where !names.contains(name) {
-            projects[name] = nil
+        for name in states.names where !names.contains(name) {
+            states[name] = nil
             saveTools([], of: name)
         }
         if openProjects.isEmpty {
@@ -387,7 +387,7 @@ public final class AppStore {
             openProjects.append(name)
             sortOpenProjects()
         }
-        if projects[name] == nil {
+        if states[name] == nil {
             restoreTools(of: name)
         }
         currentProject = name
@@ -483,8 +483,37 @@ public final class AppStore {
         update(project) { $0.openChat(chat, in: size, grid: grid) }
     }
 
+    /// Every project's whole state. A view reads only the part it shows, below, so that it
+    /// does not follow every pane's move.
+    public var projects: [String: ProjectState] {
+        Dictionary(uniqueKeysWithValues: states.names.map { ($0, states.cell($0).state) })
+    }
+
+    /// The projects with a state, open tabs or not.
+    public var projectNames: Set<String> { states.names }
+
     public func state(of project: String) -> ProjectState {
-        projects[project] ?? ProjectState()
+        states.cell(project).state
+    }
+
+    /// The project's side bars, cards and view.
+    public func chrome(of project: String) -> ProjectChrome {
+        states.cell(project).chrome
+    }
+
+    /// The panes in the project's workspace, in no order.
+    public func panes(of project: String) -> Set<String> {
+        states.cell(project).panes
+    }
+
+    /// The pane the user is on in the project: the maximized one, else the focused one.
+    public func shownPane(of project: String) -> String? {
+        states.cell(project).shownPane
+    }
+
+    /// How the chat's row shows in the project's sidebar.
+    public func rowState(of chat: String, in project: String) -> PaneRowState {
+        states.cell(project).row(of: chat)
     }
 
     /// Changes a project's state; the current project's when none is named.
@@ -493,7 +522,7 @@ public final class AppStore {
         var state = state(of: name)
         let tools = state.openTools
         change(&state)
-        projects[name] = state
+        states[name] = state
         if state.openTools != tools {
             saveTools(state.openTools, of: name)
         }
@@ -501,13 +530,13 @@ public final class AppStore {
 
     /// The panes every project's workspace shows, open tabs or not.
     public var openPanes: Set<String> {
-        Set(projects.values.flatMap(\.layout.leaves))
+        states.names.reduce(into: []) { $0.formUnion(states.cell($1).panes) }
     }
 
     /// A deleted chat leaves every workspace.
     public func forgetChat(_ id: String) {
-        for name in projects.keys {
-            projects[name]?.forget(id)
+        for name in states.names {
+            states[name]?.forget(id)
         }
     }
 
@@ -717,7 +746,7 @@ public final class AppStore {
         for pane in panes {
             state.openTool(pane, in: Self.restoreSize, grid: grid())
         }
-        projects[project] = state
+        states[project] = state
     }
 
     private func saveTools(_ panes: [ToolPane], of project: String) {
