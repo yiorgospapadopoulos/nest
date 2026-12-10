@@ -582,9 +582,13 @@ async def test_a_call_is_a_subagent_row_with_its_work_and_report(scene: Scene) -
     await scene.called.finish(turn, "All 12 pass.")
 
     assert await soon(calling) == "All 12 pass."
-    row = await scene.row("tu1")
-    assert row is not None
-    assert (row["name"], row["status"]) == ("coder", "done")
+
+    # The call has its answer a moment before the chat has the call's result.
+    async def done() -> bool:
+        row = await scene.row("tu1")
+        return row is not None and (row["name"], row["status"]) == ("coder", "done")
+
+    await until(done)
     [work] = (
         await scene.api.http.get(
             f"/api/sessions/{scene.caller.chat_id}/pixies/{scene.pixie_id}/calls"
