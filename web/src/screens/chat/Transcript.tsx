@@ -25,7 +25,8 @@ import type {
 } from "../../api/types.ts";
 import { asDraftFiles } from "../../store/actions.ts";
 import { useStore } from "../../store/context.ts";
-import { senderChat, supportsFeature } from "../../store/selectors.ts";
+import { useNamedChat } from "../../store/useLookups.ts";
+import { supportsFeature } from "../../store/selectors.ts";
 import { draftKey, type BashRun, type HistoryStatus } from "../../store/state.ts";
 import { useChatStream } from "../../store/streams.ts";
 import { elapsed, summarizeTools, thoughtLabel, toolKind } from "../../transcript/activity.ts";
@@ -901,11 +902,12 @@ function FromPixie({ id }: { id: string }) {
   );
 }
 
+/** Who sent a message from another chat (B177.8.1): its title, once it is known. */
 function FromChat({ id }: { id: string }) {
-  const { state } = useStore();
+  const { chat } = useNamedChat(id);
   return (
     <div className="m-from">
-      <span>from {senderChat(state, id)}</span>
+      <span>from {chat?.title ?? "another chat"}</span>
     </div>
   );
 }

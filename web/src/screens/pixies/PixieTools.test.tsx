@@ -129,7 +129,9 @@ describe("Pixie Nest tools in its details (B41)", () => {
     ]);
     expect(within(defined(rows[0])).getByText("Started a check")).toBeInTheDocument();
     // Unknown chats are named without a link; a call without a chat names none.
-    expect(within(defined(rows[1])).getByText("A chat no longer listed")).toBeInTheDocument();
+    expect(
+      await within(defined(rows[1])).findByText("A chat no longer listed"),
+    ).toBeInTheDocument();
     expect(within(defined(rows[2])).queryByRole("button")).not.toBeInTheDocument();
 
     await user.click(within(page).getByRole("button", { name: "Validate contact form" }));

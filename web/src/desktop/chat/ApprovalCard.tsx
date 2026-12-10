@@ -21,7 +21,8 @@ import {
   workRoot,
 } from "../../screens/approvals/hooks.ts";
 import { waitingNote } from "../../screens/approvals/shared.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
+import { useNamedRepo } from "../../store/useLookups.ts";
 import { engineName } from "../../store/selectors.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Markdown } from "../../ui/Markdown.tsx";
@@ -389,7 +390,7 @@ function PlanBody({ approval, style }: { approval: Approval; style: CardStyle })
 
 /** Merge (squash), with the choice to delete the chat's branch too, off by default (B96). */
 function MergeBody({ approval }: { approval: Approval }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { view, busy, merge } = useMerge(approval);
   const [deleteBranch, setDeleteBranch] = useState(false);
   const pr = mergeOf(approval);
@@ -425,7 +426,7 @@ function MergeBody({ approval }: { approval: Approval }) {
 
 /** A stacked branch to move onto where the branch under it went, then Dismiss (B149). */
 function RestackBody({ approval }: { approval: Approval }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { view, title, action, busy, restack } = useRestack(approval);
   return (
     <>
@@ -459,7 +460,7 @@ function ReviewBody({ approval, style }: { approval: Approval; style: CardStyle 
   const review = useReview(approval, session);
   const [sheet, setSheet] = useState<"diff" | "publish" | "commit" | null>(null);
   const [feedback, setFeedback] = useState("");
-  const git = state.repos.find((r) => r.name === approval.repo)?.git !== false;
+  const git = useNamedRepo(approval.repo)?.git !== false;
   const agent = engineName(state, session?.provider);
   const close = () => {
     setSheet(null);

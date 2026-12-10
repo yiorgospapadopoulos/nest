@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RepoConfig } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
+import { useArchivedChats } from "../../../store/useLookups.ts";
 import { useApi } from "../../context.ts";
 import { Button } from "../../ui/controls.tsx";
 import { SettingsRow, SettingsSection, Value } from "../rows.tsx";
@@ -17,6 +18,7 @@ export function GeneralTab({ repo, save }: { repo: RepoConfig; save: SaveProject
   const { state, actions } = useStore();
   const change = useSettingsChange();
   const [removing, setRemoving] = useState(false);
+  useArchivedChats();
   // Open and archived chats; the daemon deletes them with the project.
   const chats = Object.values(state.sessions)
     .filter((s) => s.repo === repo.name)
@@ -71,7 +73,7 @@ export function GeneralTab({ repo, save }: { repo: RepoConfig; save: SaveProject
 }
 
 function GitSection({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [branches, setBranches] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   useEffect(() => {

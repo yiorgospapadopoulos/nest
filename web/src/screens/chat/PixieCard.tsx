@@ -1,5 +1,6 @@
 import type { Session } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
+import { useNamedChat } from "../../store/useLookups.ts";
 import { pendingFor, STARTED_TONES, STARTED_WORDS, startedState } from "../../store/selectors.ts";
 import type { CardItem } from "../../transcript/build.ts";
 import { ChoicesCard, ReportCard, SuggestionCard } from "./HabitCards.tsx";
@@ -52,7 +53,7 @@ interface ChatCardProps {
  */
 export function ChatCard({ card, sessionId, ev, onOpenChat }: ChatCardProps) {
   const { state, actions } = useStore();
-  const session = state.sessions[sessionId];
+  const { chat: session } = useNamedChat(sessionId);
   const working =
     card === "session" &&
     session !== undefined &&

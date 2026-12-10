@@ -1,11 +1,11 @@
 // The cards a pixie posts in its own chat (B41, B42), as the Mac's PixieCards.swift: a
 // chat it started, that chat's pull request, a report, reply choices, a suggested habit.
 // Any chat that starts chats (B177.8.1) gets the first of them.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { PixieReport, Session } from "../../api/types.ts";
 import { SEVERITIES, scheduleText, triggersText } from "../../screens/pixies/habits.ts";
 import { prView } from "../../screens/chat/prView.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import {
   pendingFor,
   STARTED_TONES,
@@ -13,7 +13,10 @@ import {
   startedState,
   type StartedState,
 } from "../../store/selectors.ts";
+import type { State } from "../../store/state.ts";
+import { useNamedChat } from "../../store/useLookups.ts";
 import type { CardItem, SuggestedHabit } from "../../transcript/build.ts";
+import { pixieReports, type ShownReport } from "../../transcript/pixieReports.ts";
 import { Dot } from "../../ui/bits.tsx";
 import { Button } from "../ui/controls.tsx";
 import { Disclosure, Glyph } from "./glyphs.tsx";
@@ -59,8 +62,9 @@ function ChatCard({
 }) {
   const { state, actions } = useStore();
   const { openChat } = useRows();
-  const session = state.sessions[sessionId];
+  const { chat: session, looking } = useNamedChat(sessionId);
   const at = session === undefined ? null : startedState(session, pendingFor(state, session.id));
+  if (session === undefined && looking) return null;
   if (session === undefined)
     return (
       <p className="dc-sys" data-ev={ev}>
@@ -159,7 +163,15 @@ function PrBody({ session }: { session: Session }) {
 
 function ReportCard({ reportId, ev }: { reportId: string; ev: string }) {
   const { state } = useStore();
-  const report = state.reports[reportId];
+  const { chat } = useRows();
+  const kept = state.reports[reportId];
+  const events = state.transcripts[chat];
+  // In a Mac pane, and once the daemon lists it no more, from the chat's own events.
+  const said = useMemo(
+    () => (kept === undefined ? pixieReports(events ?? []).get(reportId) : undefined),
+    [kept, events, reportId],
+  );
+  const report = kept === undefined ? said : { ...kept, habit: habitName(state, kept) };
   if (report === undefined)
     return (
       <p className="dc-sys" data-ev={ev}>
@@ -169,13 +181,15 @@ function ReportCard({ reportId, ev }: { reportId: string; ev: string }) {
   return <KnownReport report={report} ev={ev} />;
 }
 
+/** The habit a report came from by name: empty while its name is not known, null for none. */
+function habitName(state: State, { habit_id: id, pixie_id: pixie }: PixieReport): string | null {
+  if (id === null) return null;
+  return state.habits[pixie]?.find((h) => h.id === id)?.name ?? "";
+}
+
 /** A report: its severity mark, title, body, link and the habit it came from. */
-function KnownReport({ report, ev }: { report: PixieReport; ev: string }) {
-  const { state } = useStore();
-  const habit =
-    report.habit_id === null
-      ? null
-      : (state.habits[report.pixie_id]?.find((h) => h.id === report.habit_id)?.name ?? "");
+function KnownReport({ report, ev }: { report: ShownReport; ev: string }) {
+  const { habit } = report;
   const link = report.link !== null && /^https?:\/\//i.test(report.link) ? report.link : null;
   return (
     <div
@@ -224,7 +238,7 @@ function ChoicesCard({
   pixie: string;
   ev: string;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [sent, setSent] = useState<string | null>(null);
   const spent = answered || sent !== null;
   return (

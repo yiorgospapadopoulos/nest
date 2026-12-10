@@ -166,7 +166,9 @@ export function Palette() {
   useEffect(() => {
     if (!searching) return;
     const timer = window.setTimeout(() => {
-      void actions.search(query.trim()).then((results) => {
+      const reading = [actions.search(query.trim()), actions.loadArchived()] as const;
+      // A hit may be in an archived chat, which opens in its own project once known.
+      void Promise.all(reading).then(([results]) => {
         if (results === null) return;
         const kinds = new Map<string, Hit>();
         const found: PaletteItem[] = results.hits.map((hit) => {

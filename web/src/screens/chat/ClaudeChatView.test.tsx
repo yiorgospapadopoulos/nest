@@ -249,7 +249,6 @@ describe("Claude Code chats", () => {
     );
     const folder = screen.getByRole("button", { name: /Archived/ });
     expect(folder).toHaveAttribute("aria-expanded", "false");
-    expect(folder).toHaveAccessibleName("Archived, 1");
     expect(screen.queryByText("Old idea")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Actions for Tune the hero section" }));
@@ -260,9 +259,9 @@ describe("Claude Code chats", () => {
     expect(await screen.findByText("Archived Tune the hero section")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2, name: /^Chats/ })).not.toBeInTheDocument();
-    expect(folder).toHaveAccessibleName("Archived, 2");
 
     await user.click(folder);
+    expect(folder).toHaveAccessibleName("Archived, 2");
     fireEvent.contextMenu(screen.getByRole("button", { name: /Old idea, Claude Code chat/ }));
     await user.click(screen.getByRole("menuitem", { name: "Unarchive" }));
 
@@ -285,13 +284,16 @@ describe("Claude Code chats", () => {
   });
 
   it("move to Archived when another device archives one", async () => {
-    const { api, push } = await setup();
+    const { api, push, user } = await setup();
     api.claudeChats.mockResolvedValue([claudeChat({ archived: true })]);
 
     push({ type: "claude_chats.updated", payload: { repos: ["todo-ui"] } });
 
+    await waitFor(() => {
+      expect(screen.queryByText("Tune the hero section")).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: "Archived" }));
     expect(await screen.findByRole("button", { name: "Archived, 1" })).toBeInTheDocument();
-    expect(screen.queryByText("Tune the hero section")).not.toBeInTheDocument();
   });
 });
 
