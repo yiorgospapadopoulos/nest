@@ -102,6 +102,21 @@ public struct ModelSection: Sendable, Hashable, Identifiable {
     /// Models whose line is a warning: weak at tools.
     public var weak: Set<String> = []
 
+    public init(
+        provider: String, title: String, detail: String, catalog: ModelCatalog,
+        local: Bool = false, engineLocal: Bool = false, unavailable: Set<String> = [],
+        weak: Set<String> = []
+    ) {
+        self.provider = provider
+        self.title = title
+        self.detail = detail
+        self.catalog = catalog
+        self.local = local
+        self.engineLocal = engineLocal
+        self.unavailable = unavailable
+        self.weak = weak
+    }
+
     public var id: String { local ? "local" : engineLocal ? "local:\(provider)" : provider }
 
     /// Whether the chat on `provider` (nil: Claude) with `model` is on this entry; a local
