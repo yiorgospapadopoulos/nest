@@ -15,14 +15,24 @@ export interface ChatFit {
   showsDetailsLabel: boolean;
 }
 
+// The widths where a fit changes; every width from one to the next has the same fit.
+const STEPS = [0, 360, 380, 400, 420, 480];
+const fits = new Map<number, ChatFit>();
+
+/** The same object for every width of a step, so a resize redraws a pane only between steps. */
 export function chatFit(width: number): ChatFit {
-  return {
-    showsPullRequest: width >= 420,
-    showsAllPorts: width >= 400,
-    showsHeaderDetails: width >= 360,
-    compact: width < 380,
-    showsDetailsLabel: width >= 480,
+  const step = STEPS.findLast((from) => width >= from) ?? 0;
+  const known = fits.get(step);
+  if (known !== undefined) return known;
+  const fit = {
+    showsPullRequest: step >= 420,
+    showsAllPorts: step >= 400,
+    showsHeaderDetails: step >= 360,
+    compact: step < 380,
+    showsDetailsLabel: step >= 480,
   };
+  fits.set(step, fit);
+  return fit;
 }
 
 const WIDE = chatFit(1000);

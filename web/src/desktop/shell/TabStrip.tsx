@@ -21,6 +21,7 @@ import { ProjectMark } from "./bits.tsx";
 import { AddProjectButton } from "./frame/AddProject.tsx";
 import "./frame/frame.css";
 import { UsageChip } from "./frame/UsageChip.tsx";
+import { perFrame } from "./perFrame.ts";
 import { TAP_SLOP } from "./tap.ts";
 import { useShell } from "./context.ts";
 import { usePillGap } from "./usePillGap.ts";
@@ -204,13 +205,15 @@ function useStripFit(
 }
 
 /**
- * Marks the tab under the pointer with data-hover, worked out from every pointer move and
- * cleared when the pointer leaves the window or it loses focus. WebKitGTK keeps :hover on
+ * Marks the tab under the pointer with data-hover, worked out from the pointer's moves over
+ * the strip and cleared when it leaves the strip or the window loses focus. WebKitGTK keeps :hover on
  * a tab the pointer left when tabs moved under a still pointer or the pointer left the
  * window fast; the strip's CSS (frame.css) shows a tab's hover only while it is marked.
  */
 function useHoverMarks(strip: RefObject<HTMLElement | null>) {
   useEffect(() => {
+    const header = strip.current;
+    if (header === null) return;
     let marked: Element | null = null;
     const mark = (tab: Element | null) => {
       if (tab === marked) return;
@@ -220,21 +223,17 @@ function useHoverMarks(strip: RefObject<HTMLElement | null>) {
     };
     const onMove = (event: globalThis.PointerEvent) => {
       const target = event.target;
-      const tab = target instanceof Element ? target.closest(".dk-tab") : null;
-      mark(tab !== null && strip.current?.contains(tab) === true ? tab : null);
-    };
-    const onOut = (event: globalThis.PointerEvent) => {
-      if (event.relatedTarget === null) mark(null);
+      mark(target instanceof Element ? target.closest(".dk-tab") : null);
     };
     const clear = () => {
       mark(null);
     };
-    window.addEventListener("pointermove", onMove, { capture: true, passive: true });
-    document.addEventListener("pointerout", onOut, true);
+    header.addEventListener("pointermove", onMove, { passive: true });
+    header.addEventListener("pointerleave", clear);
     window.addEventListener("blur", clear);
     return () => {
-      window.removeEventListener("pointermove", onMove, true);
-      document.removeEventListener("pointerout", onOut, true);
+      header.removeEventListener("pointermove", onMove);
+      header.removeEventListener("pointerleave", clear);
       window.removeEventListener("blur", clear);
       mark(null);
     };
@@ -319,12 +318,14 @@ function ProjectTab({ name, index, repo, current, width, narrow, step, offset, o
     const y = event.clientY;
     let dx = 0;
     let moved = false;
+    const live = perFrame(onDrag);
     const move = (next: globalThis.PointerEvent) => {
       dx = next.clientX - x;
       if (!moved && name !== GENERAL && Math.abs(dx) > TAP_SLOP) moved = true;
-      if (moved) onDrag(dx);
+      if (moved) live.next(dx);
     };
     const end = () => {
+      live.stop();
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);

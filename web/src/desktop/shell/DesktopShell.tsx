@@ -33,7 +33,7 @@ import { closeTopOverlay } from "../ui/overlays.ts";
 import type { Bridge } from "../bridge.ts";
 import { Board } from "./Board.tsx";
 import { ShellContext, type Shell } from "./context.ts";
-import { loadDesk, saveDesk, type Desk } from "./desk.ts";
+import { deskSaver, loadDesk, type Desk } from "./desk.ts";
 import { Palette } from "./Palette.tsx";
 import { ReleaseNote } from "./ReleaseNote.tsx";
 import type { NewChatChoice } from "../chat/placePicker.ts";
@@ -93,9 +93,21 @@ export function DesktopShell() {
     [saved, repoNames],
   );
 
+  const saver = useMemo(() => deskSaver(storage), [storage]);
   useEffect(() => {
-    saveDesk(storage, desk);
-  }, [storage, desk]);
+    saver.save(desk);
+  }, [saver, desk]);
+  useEffect(() => {
+    // After the release's own change, such as a resize's final size, is in.
+    const onRelease = () => setTimeout(saver.flush, 0);
+    window.addEventListener("pointerup", onRelease);
+    window.addEventListener("pagehide", saver.flush);
+    return () => {
+      window.removeEventListener("pointerup", onRelease);
+      window.removeEventListener("pagehide", saver.flush);
+      saver.flush();
+    };
+  }, [saver]);
 
   // Until the daemon says whether this is a first run, the window cannot tell whether the
   // guide shows: it stays blank, so the projects never flash before the guide (B130). One
