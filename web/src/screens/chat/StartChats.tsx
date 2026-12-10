@@ -4,7 +4,8 @@ import type { Approval } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 import { Dot } from "../../ui/bits.tsx";
 import { useStartChats } from "../approvals/hooks.ts";
-import { startFacts, startLabel, useModelNames } from "./startFacts.ts";
+import { startFacts, startLabel } from "./startFacts.ts";
+import { useModelNames } from "../../store/useLookups.ts";
 
 /** A start_chat card in the transcript (B177.8.1). */
 export function StartChatsCard({ approval, ask }: { approval: Approval; ask: StartChatsAsk }) {

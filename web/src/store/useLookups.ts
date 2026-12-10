@@ -1,7 +1,8 @@
 // What the store reads only when something shows it (B177.8.17): a chat named by another,
-// the archived chats, and in a pane the project of a card.
+// the archived chats, the engines' models, and in a pane the project of a card.
 import { useEffect, useState } from "react";
 import type { RepoConfig, Session } from "../api/types.ts";
+import { CLAUDE } from "./catalog.ts";
 import { useStore } from "./context.ts";
 
 /**
@@ -24,6 +25,15 @@ export function useNamedChat(id: string | null): { chat: Session | undefined; lo
     };
   }, [actions, id, missing]);
   return { chat, looking: missing && asked !== id };
+}
+
+/** Loads the engines' models once, so a screen outside a chat names what its chats run on. */
+export function useModelNames(): void {
+  const { state, actions } = useStore();
+  const unknown = state.modelLists[CLAUDE] === undefined;
+  useEffect(() => {
+    if (unknown) void actions.loadChoices();
+  }, [unknown, actions]);
 }
 
 /** Whether the archived chats are in, read when `wanted`. */

@@ -1,7 +1,5 @@
-import { useEffect } from "react";
 import type { ChatToStart, StartChatsAsk } from "../../api/payloads.ts";
-import { CLAUDE, modelLabel } from "../../store/catalog.ts";
-import { useStore } from "../../store/context.ts";
+import { modelLabel } from "../../store/catalog.ts";
 import { catalogFor, engineName } from "../../store/selectors.ts";
 import type { State } from "../../store/state.ts";
 import { effortLabel, PERMISSIONS } from "./options.ts";
@@ -25,15 +23,6 @@ export function startFacts(state: State, chat: ChatToStart): string[] {
     ...(chat.effort === null ? [] : [`Thinking: ${effortLabel(chat.effort)}`]),
     `Permissions: ${mode ?? chat.permission_mode}`,
   ].filter((fact) => fact !== "");
-}
-
-/** Loads the engines' models once, so a card opened outside a chat names its models. */
-export function useModelNames(): void {
-  const { state, actions } = useStore();
-  const unknown = state.modelLists[CLAUDE] === undefined;
-  useEffect(() => {
-    if (unknown) void actions.loadChoices();
-  }, [unknown, actions]);
 }
 
 /** The card's yes: "Start chat" for one, "Start" for several. */
