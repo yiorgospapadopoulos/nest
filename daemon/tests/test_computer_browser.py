@@ -17,7 +17,7 @@ from nestd.computer.backends.browser import (
     map_ax_tree,
     profile_for,
 )
-from nestd.computer.models import Action, SecureFieldError
+from nestd.computer.models import Action, SecureFieldError, WindowFrame
 
 type Json = dict[str, Any]
 
@@ -97,6 +97,11 @@ class FakeCdp:
                 return {"node": {"attributes": ATTRIBUTES.get(params["backendNodeId"], [])}}
             case "DOM.getBoxModel":
                 return {"model": {"content": [100, 200, 180, 200, 180, 240, 100, 240]}}
+            case "Browser.getWindowForTarget":
+                return {
+                    "windowId": 1,
+                    "bounds": {"left": -85, "top": -1080, "width": 1200, "height": 900},
+                }
             case _:
                 return {}
 
@@ -156,6 +161,17 @@ async def test_press_clicks_the_centre_of_the_element(
         ("mousePressed", 140, 220),
         ("mouseReleased", 140, 220),
     ]
+
+
+async def test_a_view_says_where_the_window_is(tmp_path: Path, cdp: tuple[FakeCdp, int]) -> None:
+    """The Mac's glow needs it to show on the browser's screen, not the main one."""
+    _, port = cdp
+    backend = BrowserBackend(
+        running_profile(tmp_path), executable=tmp_path / "chrome", transport=devtools(port)
+    )
+    view = await backend.view("browser", None, screenshot=False)
+
+    assert view.frame == WindowFrame(x=-85, y=-1080, width=1200, height=900)
 
 
 async def test_secret_fields_are_never_typed_into(tmp_path: Path, cdp: tuple[FakeCdp, int]) -> None:

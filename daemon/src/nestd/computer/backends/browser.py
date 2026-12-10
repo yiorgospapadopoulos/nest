@@ -29,6 +29,7 @@ from nestd.computer.models import (
     TargetInfo,
     TargetKind,
     View,
+    WindowFrame,
 )
 
 CHROME_LINK = "https://www.google.com/chrome/"
@@ -480,13 +481,27 @@ class BrowserBackend:
             mapped = map_ax_tree(nodes, secure_ids, address_ids)
             self._refs[tab.id] = mapped.refs
             image = await self._screenshot(cdp, tab.id) if screenshot else None
+            frame = await self._window_frame(cdp)
         return View(
             title=mapped.title or tab.title or tab.url,
             window=tab.id,
             elements=mapped.elements,
             truncated=mapped.truncated,
             image=image,
+            frame=frame,
         )
+
+    async def _window_frame(self, cdp: Cdp) -> WindowFrame | None:
+        """Where the tab's window is on the screens; None when the browser does not say."""
+        try:
+            bounds: Json = (await cdp.send("Browser.getWindowForTarget")).get("bounds", {})
+        except TargetError:
+            return None
+        values = [bounds.get(k) for k in ("left", "top", "width", "height")]
+        if not all(isinstance(v, int | float) for v in values):
+            return None
+        x, y, width, height = (float(cast(float, v)) for v in values)
+        return WindowFrame(x=x, y=y, width=width, height=height)
 
     async def _field_kinds(self, cdp: Cdp, nodes: Sequence[Json]) -> tuple[set[int], set[int]]:
         secure: set[int] = set()
