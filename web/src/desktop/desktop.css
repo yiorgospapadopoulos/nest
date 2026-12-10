@@ -508,7 +508,7 @@ html.desk button {
 .dk-cu-mark {
   width: 11px;
   height: 11px;
-  color: var(--run);
+  color: var(--signal-in-use);
   margin-left: 4px;
 }
 .dk-note {

@@ -64,7 +64,7 @@ struct ChatRow: View {
                     if !shell.model.computer.targets(of: session.id).isEmpty {
                         Image(systemName: Icon.pointer)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Palette.link)
+                            .foregroundStyle(Palette.inUse)
                             .help("Using an app")
                             .accessibilityLabel("Using an app")
                     }

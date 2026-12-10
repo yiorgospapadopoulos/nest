@@ -942,7 +942,7 @@ a.b {
 }
 /* Computer use (B150): the chat is using an app right now. */
 .rsub .ic.rcu {
-  color: var(--run);
+  color: var(--signal-in-use);
 }
 /* "main · Started by Tester": a dot before a mark that follows another. */
 .rsub > .rby:not(:first-child)::before,
