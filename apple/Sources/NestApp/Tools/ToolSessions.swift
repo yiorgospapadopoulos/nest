@@ -88,6 +88,17 @@ final class PaneContentView: NSView {
 
     override func layout() {
         super.layout()
+        fillWithContent()
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        fillWithContent()
+    }
+
+    /// A new container has no size before its first layout. The content keeps its own until
+    /// then: a chat's page squeezed to nothing and back loses its place (B177.8.16).
+    private func fillWithContent() {
+        guard !bounds.isEmpty else { return }
         for subview in subviews where subview.frame != bounds {
             subview.frame = bounds
         }
@@ -106,9 +117,9 @@ final class PaneContentView: NSView {
         guard content.superview != self else { return }
         subviews.forEach { $0.removeFromSuperview() }
         content.translatesAutoresizingMaskIntoConstraints = true
-        content.frame = bounds
-        content.autoresizingMask = [.width, .height]
+        content.autoresizingMask = []
         addSubview(content)
+        fillWithContent()
     }
 
     /// The size SwiftUI offers, never the content's own (a web view or terminal would
