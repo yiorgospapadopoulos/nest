@@ -35,6 +35,16 @@ struct ChatTreeView: View {
             // The tree's line starts under the centre of the chat's status mark slot.
             .padding(.leading, SidebarRowMetrics.inset + 1.5)
             .padding(.bottom, 2)
+            .task(id: otherRepos(spawned)) {
+                await shell.branchMaps.loadMissing(otherRepos(spawned))
+            }
+        }
+    }
+
+    /// The other projects with git the started chats work in, for their branches' colours.
+    private func otherRepos(_ spawned: [SpawnedChat]) -> [String] {
+        spawned.map(\.session.repo).filter {
+            $0 != shell.project && shell.app.repo($0)?.git == true
         }
     }
 
@@ -54,25 +64,31 @@ private struct ChatTreeLine: View {
     @FocusState private var focus: RowFocus?
     /// The width of a row's sprite, spinner or team icon, so names line up.
     private static let icon = 16.0
+    /// A started chat's title line, whose middle is where any row's icon has its own.
+    private static let titleLine = 18.0
 
     var body: some View {
         let group = isGroup
         let controls =
-            (hovering || reveal || focus != nil)
+            showsControls
             && (sendAway != nil || stoppable != nil || spawned != nil)
         HStack(spacing: 0) {
-            TreeGuides(guides: row.guides, isLast: row.isLast)
+            TreeGuides(guides: row.guides, isLast: row.isLast, middle: group ? 10 : 12)
                 .frame(width: TreeGuides.step * Double(row.depth + 1))
             content
                 .font(.ui(TypeSize.ui))
                 .lineLimit(1)
                 .padding(.horizontal, group ? 3 : 5)
-                .padding(.trailing, controls ? 20 : 0)
+                .padding(.trailing, controls && spawned == nil ? 20 : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(fill, in: .rounded(Radius.row))
-                .overlay(alignment: .trailing) {
+                .overlay(alignment: spawned == nil ? .trailing : .topTrailing) {
                     if controls {
-                        if sendAway != nil || spawned != nil {
+                        if let spawned {
+                            RowActionsMenu(title: title) { ChatActions(session: spawned) }
+                                .focused($focus, equals: .control)
+                                .padding(SidebarRowMetrics.menuInsets)
+                        } else if sendAway != nil {
                             RowActionsMenu(title: title) { actions }
                                 .focused($focus, equals: .control)
                                 .padding(.trailing, 2)
@@ -90,7 +106,7 @@ private struct ChatTreeLine: View {
                 .keyboardActivatable(activatable, perform: open)
                 .focused($focus, equals: .row)
         }
-        .frame(height: group ? 20 : 24)
+        .frame(height: group ? 20 : spawned == nil ? 24 : 38)
         .contextMenu { actions }
         .modifier(SpawnedChatDrag(session: spawned))
         .accessibilityElement(children: .ignore)
@@ -100,6 +116,8 @@ private struct ChatTreeLine: View {
         .accessibilityActions { actions }
         .help(help)
     }
+
+    private var showsControls: Bool { hovering || reveal || focus != nil }
 
     /// A started chat open in a pane fills as its own chat row would (D234); any other
     /// row only on hover.
@@ -237,13 +255,22 @@ private struct ChatTreeLine: View {
                     .foregroundStyle(Palette.t3)
             }
         case .chat(let spawned):
-            HStack(spacing: 6) {
-                StatusMark(tone: spawned.tone, slot: false)
-                    .frame(width: Self.icon)
-                Text(spawned.session.shownTitle)
-                    .foregroundStyle(
-                        shell.rowState(of: spawned.session.id).titleColor)
+            // As the chat's row in the list, its second line starting under its title.
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    StatusMark(tone: spawned.tone, slot: false)
+                        .frame(width: Self.icon)
+                    ChatRowTitle(
+                        session: spawned.session,
+                        color: shell.rowState(of: spawned.session.id).titleColor)
+                }
+                .frame(height: Self.titleLine)
+                // Room for the "...", which sits on the title's line.
+                .padding(.trailing, showsControls ? 20 : 0)
+                ChatLine(session: spawned.session)
+                    .padding(.leading, Self.icon + 6)
             }
+            .padding(.trailing, SidebarRowMetrics.inset - 5)
         case .subagent(let agent):
             HStack(spacing: 6) {
                 Fireflies(height: 9)
@@ -312,7 +339,7 @@ private struct ChatTreeLine: View {
         case .subagent(let agent): "Subagent \(agent.name), working"
         case .chats(let title, let open): "\(title), \(open ? "open" : "folded")"
         case .chat(let spawned):
-            "\(spawned.session.title), \(shell.statusLabel(of: spawned.session))"
+            shell.rowAccessibility(of: spawned.session)
         }
     }
 
@@ -373,11 +400,13 @@ struct TreeGuides: View {
     static let step = 12.0
     let guides: [Bool]
     let isLast: Bool
+    /// How far down the row its icon's centre sits, which the elbow meets.
+    let middle: Double
 
     var body: some View {
         Canvas { context, size in
             var path = Path()
-            let middle = (size.height / 2).rounded() + 0.5
+            let middle = middle + 0.5
             for (level, continues) in guides.enumerated() where continues {
                 let x = Self.step * Double(level) + 4.5
                 path.move(to: CGPoint(x: x, y: 0))
