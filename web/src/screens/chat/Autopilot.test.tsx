@@ -12,6 +12,7 @@ import {
   repo,
   session,
 } from "../../test/fixtures.ts";
+import { optionGroup, summary } from "../../test/options.ts";
 import { renderApp } from "../../test/render.tsx";
 import { stepLine } from "./useAutopilot.ts";
 
@@ -89,9 +90,15 @@ describe("Autopilot on a chat (B120)", () => {
   });
 
   it("keeps the mode control on Bypass and locked during a run", async () => {
-    await openChat(session({ autopilot: autopilotRun(), permission_mode: "default" }));
+    const { user } = await openChat(
+      session({ autopilot: autopilotRun(), permission_mode: "default" }),
+    );
 
-    expect(screen.getByRole("button", { name: "Permission mode: Bypass" })).toBeDisabled();
+    expect(summary()).toHaveAccessibleName(/, Permission mode: Bypass$/);
+    const modes = within(await optionGroup(user, "Permission mode"));
+    expect(modes.getByRole("radio", { name: /^Bypass/ })).toBeChecked();
+    for (const mode of modes.getAllByRole("radio")) expect(mode).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Sandbox" })).toBeDisabled();
   });
 
   it("shows the running bar with Turn off", async () => {
@@ -165,7 +172,7 @@ describe("Autopilot on a chat (B120)", () => {
     await user.click(screen.getByRole("switch", { name: "Autopilot" }));
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(await screen.findByRole("button", { name: /New worktree$/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Permission mode: Bypass" })).toBeDisabled();
+    expect(summary()).toHaveAccessibleName(/, Permission mode: Bypass$/);
     await user.type(screen.getByLabelText("Message"), "Fix it");
     await user.click(screen.getByRole("button", { name: "Send" }));
 

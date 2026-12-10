@@ -133,16 +133,20 @@ public final class ProvidersStore {
         local.model(session?.model)
     }
 
-    /// The model menu's sections (B91): a new chat's every engine, each under its name with
-    /// its plan or that it is not signed in, so choosing a model chooses the engine; a chat
-    /// that exists only its own engine's. With one engine, one Model section as before. A
-    /// new chat cannot choose an engine not ready or signed out where Nest checks it: its
-    /// models are greyed under what it waits on (B107).
+    /// The model menu's sections (B91): a new chat's every connected engine with models, each
+    /// under its name with its plan, so choosing a model chooses the engine; a chat that
+    /// exists only its own engine's. With one engine, one Model section. The engine in use
+    /// shows whatever its state, so the menu always has the model now; its models are greyed
+    /// when a new chat cannot run on it (B107).
     public func modelSections(claude: ModelCatalog, provider: String?, isDraft: Bool)
         -> [ModelSection]
     {
         let own = provider ?? ProviderInfo.claude
-        let listed = providers.filter { isDraft || $0.name == own }
+        let listed = providers.filter { info in
+            info.name == own
+                || isDraft && info.connected
+                    && !catalog(for: info.name, claude: claude).models.isEmpty
+        }
         let engines =
             offersChoice
             ? listed.map { info in
@@ -158,14 +162,16 @@ public final class ProvidersStore {
                 ModelSection(
                     provider: ProviderInfo.claude, title: "Model", detail: "", catalog: claude)
             ]
-        return engines.map(hostedPart) + engines.compactMap(localPart)
+        return engines.compactMap(hostedPart) + engines.compactMap(localPart)
             + localSection(engine: isDraft ? local.engine : own)
     }
 
-    private func hostedPart(of section: ModelSection) -> ModelSection {
+    /// The engine's own models; none when all it has are local.
+    private func hostedPart(of section: ModelSection) -> ModelSection? {
         guard section.catalog.models.contains(where: \.local) else { return section }
         var catalog = section.catalog
         catalog.models.removeAll(where: \.local)
+        guard !catalog.models.isEmpty else { return nil }
         return ModelSection(
             provider: section.provider, title: section.title, detail: section.detail,
             catalog: catalog, unavailable: section.unavailable)

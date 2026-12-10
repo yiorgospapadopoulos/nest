@@ -6,9 +6,16 @@ import { MASCOTS } from "../../screens/pixies/options.ts";
 import { artifactList } from "../../store/artifacts.ts";
 import { CLAUDE } from "../../store/catalog.ts";
 import { useStore } from "../../store/context.ts";
-import { pixieWorking, supportsFeature } from "../../store/selectors.ts";
+import {
+  modelSections,
+  modelTitle,
+  pixieCanRunOn,
+  pixieWorking,
+  supportsFeature,
+} from "../../store/selectors.ts";
 import { when } from "../artifacts/text.ts";
 import { useOpenArtifact } from "../artifacts/viewState.ts";
+import { ModelPicker } from "../chat/ModelPicker.tsx";
 import { Confirm } from "../sheets/Alert.tsx";
 import { useShell } from "../shell/context.ts";
 import { Toggle } from "../ui/controls.tsx";
@@ -23,6 +30,7 @@ import {
   DetailNote,
   DrillInRow,
   HeadingAddMenu,
+  PickerButton,
   PickerRow,
   RemoveButton,
   SectionBreak,
@@ -80,6 +88,24 @@ export function PixieDetails({ pixie, open }: Props) {
       <Identity pixie={pixie} />
       <Look pixie={pixie} save={save} />
       <SectionBreak />
+      <ModelPicker
+        label="Model"
+        sections={() => modelSections(state, pixie.provider, true)}
+        provider={pixie.provider}
+        model={pixie.model}
+        canRunOn={(engine) => pixieCanRunOn(state, engine)}
+        onPick={(model, provider) => {
+          save(provider === pixie.provider ? { model } : { provider, model });
+        }}
+      >
+        {(trigger) => (
+          <PickerButton
+            {...trigger}
+            title="Model"
+            value={modelTitle(state, pixie.model, pixie.provider)}
+          />
+        )}
+      </ModelPicker>
       {settingsRows(state, pixie, save).map((row) => (
         <PickerRow
           key={row.title}

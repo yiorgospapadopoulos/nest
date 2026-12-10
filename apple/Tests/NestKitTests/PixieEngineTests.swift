@@ -15,6 +15,7 @@ import Testing
                 .providers
             $0.providerModels = ["codex": ProviderDecodingTests.codexModels]
             $0.providerDefaults = ["codex": "gpt-5.5-codex"]
+            $0.providers[1].signedIn = true
         }
     }
 
@@ -56,7 +57,6 @@ import Testing
 
         #expect(picker.sections.map(\.title) == ["Claude", "Codex"])
         #expect(picker.sections.map(\.id) == ["claude", "codex"])
-        #expect(picker.sections.map(\.detail) == ["", "Not signed in"])
         // Real models only (B94); a pixie without a model yet shows its engine's default.
         let claude = picker.sections[0].entries
         #expect(claude.map(\.title) == ["Opus", "Haiku"])
@@ -90,8 +90,8 @@ import Testing
         #expect(onDefault.runningModel == "gpt-5.5-codex")
     }
 
-    /// With one engine, one Model section as before; an engine whose list is not loaded
-    /// says so.
+    /// With one engine, one Model section as before; the pixie's own engine says so when
+    /// its list is not loaded, and another leaves the menu.
     @Test func oneEngineKeepsOneModelSection() async {
         let alone = await picker(pixie(model: "haiku"), loaded: false)
         #expect(alone.sections.map(\.title) == ["Model"])
@@ -100,7 +100,9 @@ import Testing
         #expect(alone.value == "Haiku")
 
         api.set { $0.providerModels = [:] }
-        let unloaded = await picker(pixie())
+        let onClaude = await picker(pixie())
+        #expect(onClaude.sections.map(\.id) == ["claude"])
+        let unloaded = await picker(pixie(provider: "codex"))
         #expect(unloaded.sections[1].entries.isEmpty)
         #expect(unloaded.sections[1].unavailable)
     }

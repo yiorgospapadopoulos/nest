@@ -1,11 +1,6 @@
-import { Fragment } from "react";
-import type {
-  AgentDefaults,
-  Effort,
-  ModelOption,
-  PermissionMode,
-  SessionMode,
-} from "../../api/types.ts";
+import { useState } from "react";
+import { isLocalModel } from "../../api/payloads.ts";
+import type { AgentDefaults, Effort, PermissionMode, SessionMode } from "../../api/types.ts";
 import {
   CLAUDE,
   effortAfterSwitching,
@@ -13,10 +8,12 @@ import {
   standardEffort,
   supportsAuto,
   thinkingLevels,
-  type ModelCatalog,
 } from "../../store/catalog.ts";
 import { useStore } from "../../store/context.ts";
-import { catalogFor, modelSections, sectionKey } from "../../store/selectors.ts";
+import { catalogFor, modelSections } from "../../store/selectors.ts";
+import { Icon } from "../../ui/Icon.tsx";
+import { ModelSheet } from "../chat/ModelSheet.tsx";
+import { ModelMark } from "../../ui/options/ModelList.tsx";
 import {
   COMPACT_AT_PICKS,
   COMPACT_AT_TITLE,
@@ -57,9 +54,6 @@ export function AgentsPage() {
   );
 }
 
-// A model's choice in the menu: its engine and its value, which has no spaces.
-const choiceOf = (provider: string, model: string) => `${provider} ${model}`;
-
 /**
  * What new chats start with (B94, B102 items 27, 28): real choices only. The model menu has
  * a section per engine, and the model chosen picks the engine new chats run on; Thinking
@@ -67,24 +61,18 @@ const choiceOf = (provider: string, model: string) => `${provider} ${model}`;
  */
 function Choices({ defaults }: { defaults: AgentDefaults }) {
   const { state, actions } = useStore();
+  const [choosing, setChoosing] = useState(false);
   const provider = defaults.provider ?? CLAUDE;
   const catalog = catalogFor(state, provider);
   const model = defaults.model ?? catalog.defaultModel;
-  const sections = modelSections(state, provider, true);
   const levels = thinkingLevels(catalog, model);
   const effort = defaults.effort ?? standardEffort(levels);
   const permission = defaults.permission_mode ?? "default";
   const modes = PERMISSIONS.filter((o) => o.value !== "auto" || supportsAuto(catalog, model));
-  const listed = sections.some(
-    (section) => section.provider === provider && isListed(section.catalog, model),
-  );
   const save = (change: Partial<AgentDefaults>) => {
     void actions.saveAgentDefaults({ ...defaults, ...change }, defaults);
   };
-  const choose = (value: string) => {
-    const at = value.indexOf(" ");
-    const engine = value.slice(0, at);
-    const chosen = value.slice(at + 1);
+  const choose = (chosen: string, engine: string) => {
     const own = catalogFor(state, engine);
     save({
       provider: engine,
@@ -93,51 +81,34 @@ function Choices({ defaults }: { defaults: AgentDefaults }) {
       permission_mode: permission === "auto" && !supportsAuto(own, chosen) ? "default" : permission,
     });
   };
-  // A stopped server's local models show, not choosable (B116).
-  const items = (models: ModelOption[], engine: string, unavailable: string[] = []) =>
-    models.map((m) => (
-      <option
-        key={m.value}
-        value={choiceOf(engine, m.value)}
-        disabled={unavailable.includes(m.value)}
-      >
-        {m.display_name}
-      </option>
-    ));
   return (
     <Section title="New chats">
-      <div className="srow">
-        <label htmlFor="default-model">Model</label>
-        <select
-          id="default-model"
-          className="ssel"
-          value={choiceOf(provider, model ?? "")}
-          onChange={(event) => {
-            choose(event.target.value);
+      <button
+        className="srow pxset"
+        aria-haspopup="dialog"
+        aria-label={`Model: ${modelLabel(catalog, model)}`}
+        onClick={() => {
+          setChoosing(true);
+        }}
+      >
+        <span>Model</span>
+        <span className="pxv">
+          <ModelMark provider={provider} local={isLocalModel(model)} />
+          {modelLabel(catalog, model)}
+          <Icon name="chevr" className="chv" />
+        </span>
+      </button>
+      {choosing && (
+        <ModelSheet
+          sections={modelSections(state, provider, true)}
+          provider={provider}
+          model={model}
+          onPick={choose}
+          onClose={() => {
+            setChoosing(false);
           }}
-        >
-          {sections.map((section) =>
-            sections.length === 1 ? (
-              <Fragment key={sectionKey(section)}>
-                {items(section.catalog.models, section.provider)}
-              </Fragment>
-            ) : (
-              <optgroup
-                key={sectionKey(section)}
-                disabled={!section.available}
-                label={
-                  section.detail === "" ? section.title : `${section.title} · ${section.detail}`
-                }
-              >
-                {items(section.catalog.models, section.provider, section.unavailable)}
-              </optgroup>
-            ),
-          )}
-          {!listed && (
-            <option value={choiceOf(provider, model ?? "")}>{modelLabel(catalog, model)}</option>
-          )}
-        </select>
-      </div>
+        />
+      )}
       <div className="srow">
         <label htmlFor="default-effort">Thinking</label>
         {levels.length === 0 ? (
@@ -265,8 +236,4 @@ function KeepAwakeRow() {
       }}
     />
   );
-}
-
-function isListed(catalog: ModelCatalog, model: string | null): boolean {
-  return catalog.models.some((m) => m.value === model);
 }

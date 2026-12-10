@@ -1446,7 +1446,7 @@ final class Shell {
             base: place.base, branch: place.branch,
             provider: draft.provider ?? ProviderInfo.claude, worktreePath: place.worktreePath,
             onBranch: place.onBranch, issue: draft.issue?.number,
-            autopilot: draft.autopilot.request)
+            autopilot: draft.autopilot.request, sandbox: draft.sandbox)
         let session = try await sessions.create(request)
         // What was typed or attached meanwhile stays in the chat's composer.
         drafts.move(draftID, to: session.id)
@@ -1821,6 +1821,23 @@ final class Shell {
             run("Could not change the permission mode") {
                 try await self.sessions.setPermissionMode(chat, mode)
             }
+        }
+    }
+
+    /// The chat's sandbox switch (B177.2), or a new chat's as the agent defaults say until
+    /// it is changed; nil on an engine without a sandbox.
+    func sandbox(forChat chat: String) -> Bool? {
+        guard supports(.sandbox, chat: chat) else { return nil }
+        guard isDraft(chat) else { return sessions.session(chat)?.sandbox == true }
+        let draft = draft(for: chat)
+        return draft.sandbox ?? agents.current.sandbox.covers(alone: draft.autopilot.on)
+    }
+
+    func setSandbox(_ on: Bool, for chat: String) {
+        if isDraft(chat) {
+            draft(for: chat).sandbox = on
+        } else {
+            run("Could not change the sandbox") { try await self.sessions.setSandbox(chat, on) }
         }
     }
 
@@ -2717,6 +2734,8 @@ final class ComposerDraft {
     var model: String?
     var effort: Effort?
     var permission = PermissionMode.default
+    /// Nil: as the agent defaults say.
+    var sandbox: Bool?
     /// The place the user chose for this one chat, and the mode the defaults set.
     var chosenPlace: NewChatChoice?
     var defaultMode: SessionMode?

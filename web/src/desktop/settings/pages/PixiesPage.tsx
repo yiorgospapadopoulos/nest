@@ -5,22 +5,28 @@ import {
   PIXIE_HELP,
   PROJECT_ACCESS,
 } from "../../../screens/pixies/options.ts";
-import { CLAUDE, isSelected, modelLabel } from "../../../store/catalog.ts";
+import { CLAUDE, modelLabel } from "../../../store/catalog.ts";
 import { useStore } from "../../../store/context.ts";
-import { catalogFor, pixieList } from "../../../store/selectors.ts";
+import { catalogFor, engineName, pixieList } from "../../../store/selectors.ts";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Sprite } from "../../pixies/Sprite.tsx";
 import { useShell } from "../../shell/context.ts";
 import { Button, Segmented } from "../../ui/controls.tsx";
-import type { MenuEntry } from "../../ui/menuItems.ts";
-import { Dropdown } from "../rows.tsx";
+import { ModelDropdown } from "../ModelDropdown.tsx";
 import {
   HABIT_USAGE_CHOICES,
   MAX_PER_DAY_CHOICES,
   MAX_RUNNING_CHOICES,
   choicesWith,
 } from "../parts3/pixieChoices.ts";
-import { Note, SettingsListRow, SettingsRow, SettingsSection, SwitchRow } from "../rows.tsx";
+import {
+  Dropdown,
+  Note,
+  SettingsListRow,
+  SettingsRow,
+  SettingsSection,
+  SwitchRow,
+} from "../rows.tsx";
 import "../parts3/parts3.css";
 
 // What the page shows until the daemon's settings are read, as PixieSettings().
@@ -124,19 +130,6 @@ function PixieDefaultsSections() {
   };
   // Claude's models: new pixies run on Claude, with no default entry (B94).
   const catalog = catalogFor(state, CLAUDE);
-  const modelItems = (): MenuEntry[] => [
-    { type: "section", title: "Model" },
-    ...(catalog.models.length === 0
-      ? [{ title: "Models unavailable", disabled: true, onSelect: () => undefined }]
-      : catalog.models.map((info) => ({
-          title: info.display_name,
-          detail: info.description,
-          checked: isSelected(catalog, info, settings.model),
-          onSelect: () => {
-            change({ model: info.value });
-          },
-        }))),
-  ];
   const numbers = (
     label: string,
     help: string,
@@ -167,11 +160,23 @@ function PixieDefaultsSections() {
     <>
       <SettingsSection title="New pixies start with">
         <SettingsRow label="Model" help={PIXIE_HELP.model}>
-          <Dropdown
-            label="Model"
+          <ModelDropdown
             title={modelLabel(catalog, settings.model)}
+            provider={CLAUDE}
+            model={settings.model}
+            sections={() => [
+              {
+                provider: CLAUDE,
+                title: engineName(state, CLAUDE),
+                detail: "",
+                catalog,
+                available: true,
+              },
+            ]}
             disabled={disabled}
-            items={modelItems}
+            onPick={(model) => {
+              change({ model });
+            }}
           />
         </SettingsRow>
         <SettingsRow label="Autonomy" help={PIXIE_HELP.autonomy}>

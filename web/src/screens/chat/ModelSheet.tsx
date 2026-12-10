@@ -1,71 +1,32 @@
-import { isSelected } from "../../store/catalog.ts";
-import { useStore } from "../../store/context.ts";
-import { modelSections, sectionKey } from "../../store/selectors.ts";
-import { Icon } from "../../ui/Icon.tsx";
+import type { ModelSection } from "../../store/selectors.ts";
 import { ActionSheet } from "../../ui/Sheet.tsx";
+import { ModelList } from "../../ui/options/ModelList.tsx";
+import { moveFocus } from "../../ui/options/moveFocus.ts";
+import { PICKER_TITLES } from "./options.ts";
 
 interface Props {
-  // The chat's engine and model; a new chat's (`isDraft`) as chosen so far.
+  sections: ModelSection[];
+  // The engine and model now.
   provider: string;
   model: string | null;
-  isDraft: boolean;
   onPick: (model: string, provider: string) => void;
+  canRunOn?: (provider: string) => boolean;
   onClose: () => void;
 }
 
-/**
- * The composer's one model menu, as the Mac's (B91, B94): a new chat lists each engine's
- * models under its name, with its plan or why it cannot run ("Not signed in", "Not
- * installed"; its models then not choosable, B107), and choosing a model chooses its
- * engine; an open chat lists only its own engine's. Real models only, no default entry.
- * The local models follow under "Local" (B116): a stopped server's greyed with why, the
- * ones weak at tools with a warning.
- */
-export function ModelSheet({ provider, model, isDraft, onPick, onClose }: Props) {
-  const { state } = useStore();
-  const sections = modelSections(state, provider, isDraft);
+/** The options panel's model list in a sheet of its own; choosing a model closes it. */
+export function ModelSheet({ onPick, onClose, ...list }: Props) {
   return (
-    <ActionSheet label="Model" onClose={onClose}>
-      {sections.map((section) => (
-        <div key={sectionKey(section)} className="asec" role="group" aria-label={section.title}>
-          <div className="ash" aria-hidden="true">
-            <b>{section.title}</b>
-            {section.detail !== "" && <small>{section.detail}</small>}
-          </div>
-          {section.catalog.models.length === 0 && (
-            <button className="asi" role="menuitem" disabled>
-              Models unavailable
-            </button>
-          )}
-          {section.catalog.models.map((option) => {
-            const checked =
-              section.provider === provider && isSelected(section.catalog, option, model);
-            const weak = section.weak?.includes(option.value) === true;
-            return (
-              <button
-                key={option.value}
-                className="asi"
-                role="menuitemradio"
-                aria-checked={checked}
-                disabled={!section.available || section.unavailable?.includes(option.value)}
-                data-autofocus={checked ? true : undefined}
-                onClick={() => {
-                  onPick(option.value, section.provider);
-                  onClose();
-                }}
-              >
-                <span>
-                  <span>{option.display_name}</span>
-                  {option.description !== "" && (
-                    <small className={weak ? "wn" : undefined}>{option.description}</small>
-                  )}
-                </span>
-                <Icon name="check" className="ck2" />
-              </button>
-            );
-          })}
-        </div>
-      ))}
+    <ActionSheet label={PICKER_TITLES.model} panel onClose={onClose}>
+      <div className="op-scroll" onKeyDown={moveFocus}>
+        <ModelList
+          {...list}
+          onPick={(model, provider) => {
+            onPick(model, provider);
+            onClose();
+          }}
+        />
+      </div>
     </ActionSheet>
   );
 }

@@ -641,6 +641,11 @@ export function engineReady(provider: ProviderInfo): boolean {
   return provider.sign_in === "browser" || provider.signed_in !== false;
 }
 
+/** Whether an engine is connected: installed, and not signed out. */
+function engineConnected(provider: ProviderInfo): boolean {
+  return provider.state === "ready" && provider.signed_in !== false;
+}
+
 const ENGINE_STATE: Record<Exclude<ProviderInfo["state"], "ready">, string> = {
   not_installed: "Not installed",
   installing: "Installing...",
@@ -736,10 +741,10 @@ function localSection(state: State, engine: string): ModelSection[] {
 }
 
 /**
- * The model menu's sections: a new chat's (`isDraft`) every engine Nest supports, so
- * choosing a model chooses the engine, one not installed or signed out shown but not
- * choosable; a chat that exists only its own engine's (`provider`, none is Claude). With
- * one engine, one Model section.
+ * The model menu's sections: a new chat's (`isDraft`) every connected engine with models,
+ * so choosing a model chooses the engine, and the engine it is on whatever its state, so
+ * the menu always shows the model now; a chat that exists only its own engine's
+ * (`provider`, none is Claude). With one engine, one Model section.
  */
 export function modelSections(
   state: State,
@@ -749,7 +754,7 @@ export function modelSections(
   const own = provider ?? CLAUDE;
   const local = localSection(state, isDraft ? (state.local.list?.engine ?? CLAUDE) : own);
   const engines = engineSections(state, own, isDraft);
-  return [...engines.map(hostedPart), ...engines.flatMap(localPart), ...local];
+  return [...engines.flatMap(hostedPart), ...engines.flatMap(localPart), ...local];
 }
 
 /** A section's unique key: an engine's name can head its local models' section too. */
@@ -758,9 +763,10 @@ export function sectionKey(section: ModelSection): string {
   return section.engineLocal === true ? `local:${section.provider}` : section.provider;
 }
 
-function hostedPart(section: ModelSection): ModelSection {
+function hostedPart(section: ModelSection): ModelSection[] {
   const models = section.catalog.models.filter((m) => m.local !== true);
-  return { ...section, catalog: { ...section.catalog, models } };
+  if (models.length === 0 && section.catalog.models.length > 0) return [];
+  return [{ ...section, catalog: { ...section.catalog, models } }];
 }
 
 function localPart(section: ModelSection): ModelSection[] {
@@ -801,13 +807,17 @@ function engineSections(state: State, own: string, isDraft: boolean): ModelSecti
       },
     ];
   }
-  return engineList(state).map((p) => ({
-    provider: p.name,
-    title: p.display_name,
-    detail: engineDetail(p),
-    catalog: catalogFor(state, p.name),
-    available: engineReady(p),
-  }));
+  return engineList(state)
+    .filter(
+      (p) => p.name === own || (engineConnected(p) && catalogFor(state, p.name).models.length > 0),
+    )
+    .map((p) => ({
+      provider: p.name,
+      title: p.display_name,
+      detail: engineDetail(p),
+      catalog: catalogFor(state, p.name),
+      available: engineReady(p),
+    }));
 }
 
 /** A model's name, after its engine's off Claude, such as "Codex · GPT-5.5". */

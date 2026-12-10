@@ -10,7 +10,6 @@ import Testing
         #expect(fit.showsHeaderDetails)
         #expect(fit.showsStatusLabel)
         #expect(fit.showsPullRequest)
-        #expect(fit.context == .full)
         #expect(!fit.compact)
     }
 
@@ -38,26 +37,11 @@ import Testing
         #expect(!PaneFit(width: 379).showsStatusLabel)
     }
 
-    @Test func theComposerShortensThenHidesTheContext() {
-        #expect(PaneFit(width: 460).context == .full)
-        #expect(PaneFit(width: 459).context == .percent)
-        #expect(PaneFit(width: 360).context == .percent)
-        #expect(PaneFit(width: 359).context == .hidden)
-        #expect(PaneFit(width: 280).context == .hidden)
-    }
-
     @Test func narrowPanesUseCompactControls() {
         #expect(!PaneFit(width: 380).compact)
         #expect(PaneFit(width: 379).compact)
         #expect(PaneFit.shortModel("Sonnet 5.5") == "Sonnet")
         #expect(PaneFit.shortModel("Opus") == "Opus")
         #expect(PaneFit.shortModel("") == "")
-    }
-
-    @Test func contextLabelsFollowTheFit() {
-        let context = SessionContext(percent: 41.4, used: 82_800, limit: 200_000)
-        #expect(PaneFit.ContextStyle.full.label(context) == "context 41%")
-        #expect(PaneFit.ContextStyle.percent.label(context) == "41%")
-        #expect(PaneFit.ContextStyle.hidden.label(context) == nil)
     }
 }

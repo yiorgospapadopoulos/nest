@@ -4,21 +4,8 @@ import Foundation
 /// name first (B60): it drops the run's extra ports (B108) and the pull request chip, then
 /// shortens who started the chat.
 /// A pixie's header shortens its Details button to the icon, then drops its status word
-/// and @slug. The composer shortens, then hides, the context and shortens the model's
-/// name; attach, dictation and send always stay.
+/// and @slug. The composer's summary fits itself with the short labels below.
 public struct PaneFit: Sendable, Equatable {
-    public enum ContextStyle: Sendable, Equatable {
-        case full, percent, hidden
-
-        public func label(_ context: SessionContext) -> String? {
-            switch self {
-            case .full: context.label
-            case .percent: "\(Int(context.percent.rounded()))%"
-            case .hidden: nil
-            }
-        }
-    }
-
     /// The word beside the icon of a pixie's Details button.
     public let showsDetailsLabel: Bool
     /// Who started a chat in full and a pixie's @slug, in a header.
@@ -29,9 +16,7 @@ public struct PaneFit: Sendable, Equatable {
     /// A run's port chips beyond the first (B108); narrower headers keep the first and
     /// stop.
     public let showsAllPorts: Bool
-    public let context: ContextStyle
-    /// Tighter composer selectors with short labels: "Sonnet" for "Sonnet 5.5", "Med"
-    /// for "Medium", "Edits" for "Accept edits".
+    /// Tighter header and composer controls.
     public let compact: Bool
 
     public init(width: Double) {
@@ -40,7 +25,6 @@ public struct PaneFit: Sendable, Equatable {
         showsAllPorts = width >= 400
         showsHeaderDetails = width >= 360
         showsStatusLabel = width >= 380
-        context = width >= 460 ? .full : width >= 360 ? .percent : .hidden
         compact = width < 380
     }
 
@@ -51,7 +35,7 @@ public struct PaneFit: Sendable, Equatable {
 }
 
 extension Effort {
-    /// The compact composer's label.
+    /// The composer summary's label in a narrow pane.
     public var shortLabel: String {
         switch self {
         case .medium: "Med"
@@ -62,7 +46,7 @@ extension Effort {
 }
 
 extension PermissionMode {
-    /// The compact composer's label.
+    /// The composer summary's label in a narrow pane.
     public var shortLabel: String {
         self == .acceptEdits ? "Edits" : label
     }

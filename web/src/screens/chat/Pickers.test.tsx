@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ModelList, Session } from "../../api/types.ts";
 import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
-import { defined } from "../../test/defined.ts";
 import {
   applied,
   acpProvider,
@@ -14,6 +13,17 @@ import {
   repo,
   session,
 } from "../../test/fixtures.ts";
+import {
+  closeOptions,
+  findSummary,
+  openModels,
+  openOptions,
+  optionGroup,
+  pickModel,
+  pickOption,
+  radios,
+  summary,
+} from "../../test/options.ts";
 import { renderApp } from "../../test/render.tsx";
 
 // Codex's models (B91): its own default and no thinking levels of Claude's.
@@ -72,29 +82,23 @@ async function newChat(api: FakeApi = fakeApi()) {
   const rendered = await renderApp({ api });
   await rendered.user.click(screen.getByRole("tab", { name: "Chats" }));
   await rendered.user.click(screen.getByRole("button", { name: "New chat in todo-ui" }));
-  await screen.findByRole("button", { name: /^Model: / });
+  await findSummary();
   return rendered;
 }
 
-const options = (dialog: HTMLElement) =>
-  within(dialog)
-    .getAllByRole("menuitemradio")
-    .map((item) => item.textContent);
+const reads = async (name: RegExp) => {
+  expect(await screen.findByRole("button", { name })).toBe(summary());
+};
 
 describe("model selector", () => {
-  it("lists the engine's real models with descriptions and checks the chat's model", async () => {
+  it("lists the engine's real models and checks the chat's model", async () => {
     const { user } = await openChat(session({ model: "opus" }));
 
-    await user.click(await screen.findByRole("button", { name: "Model: Opus 5.5" }));
-    const sheet = screen.getByRole("dialog", { name: "Model" });
+    const sheet = await openModels(user);
 
     // No "Default" entry (B94).
-    expect(options(sheet)).toEqual([
-      "Opus 5.5Most capable for complex work",
-      "Haiku 4.5Fastest for quick answers",
-      "Opus 4.6Previous Opus",
-    ]);
-    expect(within(sheet).getByRole("menuitemradio", { name: /^Opus 5.5/ })).toHaveAttribute(
+    expect(radios(sheet)).toEqual(["Opus 5.5", "Haiku 4.5", "Opus 4.6"]);
+    expect(within(sheet).getByRole("radio", { name: /^Opus 5.5/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -109,9 +113,10 @@ describe("model selector", () => {
     });
     const { user } = await openChat(session({ model: "opus" }), api);
 
-    await user.click(await screen.findByRole("button", { name: "Model: Opus 5.5" }));
+    await reads(/^Model: Opus 5.5,/);
+    await openModels(user);
 
-    expect(screen.getByRole("menuitemradio", { name: /^Opus 5.5/ })).toHaveAttribute(
+    expect(screen.getByRole("radio", { name: /^Opus 5.5/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -122,9 +127,10 @@ describe("model selector", () => {
     api.models.mockResolvedValue(modelList({ default_model: "opus" }));
     const { user } = await openChat(session({ model: null }), api);
 
-    await user.click(await screen.findByRole("button", { name: "Model: Opus 5.5" }));
+    await reads(/^Model: Opus 5.5,/);
+    await openModels(user);
 
-    expect(screen.getByRole("menuitemradio", { name: /^Opus 5.5/ })).toHaveAttribute(
+    expect(screen.getByRole("radio", { name: /^Opus 5.5/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -136,10 +142,11 @@ describe("model selector", () => {
     api.agentDefaults.mockRejectedValue(new Error("offline"));
     const { user } = await openChat(session({ model: "opus" }), api);
 
-    await user.click(screen.getByRole("button", { name: "Model: opus" }));
+    await reads(/^Model: opus,/);
+    const sheet = await openModels(user);
 
-    expect(screen.queryAllByRole("menuitemradio")).toEqual([]);
-    expect(screen.getByRole("menuitem", { name: "Models unavailable" })).toBeDisabled();
+    expect(within(sheet).queryAllByRole("radio")).toEqual([]);
+    expect(within(sheet).getByText("Models unavailable")).toBeInTheDocument();
     expect(screen.queryByText("offline")).not.toBeInTheDocument();
   });
 
@@ -150,14 +157,9 @@ describe("model selector", () => {
     );
     const { user } = await newChat(api);
 
-    expect(screen.getByRole("button", { name: "Model: Opus 5.5" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thinking: High" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Permission mode: Accept edits" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Model: Opus 5.5" }));
-    expect(options(screen.getByRole("dialog", { name: "Model" }))).not.toContainEqual(
-      expect.stringMatching(/Default/),
-    );
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await reads(/^Model: Opus 5.5, Thinking: High, Permission mode: Accept edits$/);
+    expect(radios(await openModels(user))).not.toContainEqual(expect.stringMatching(/Default/));
+    await closeOptions(user);
     await user.type(screen.getByLabelText("Message"), "Go{Enter}");
 
     expect(api.createSession).toHaveBeenCalledWith({
@@ -206,27 +208,24 @@ describe("engines in the model menu (B91)", () => {
     twoEngines(api);
     const { user } = await newChat(api);
 
-    await user.click(await screen.findByRole("button", { name: "Model: Opus 5.5" }));
-    const sheet = screen.getByRole("dialog", { name: "Model" });
+    const sheet = await openModels(user);
     const claude = within(sheet).getByRole("group", { name: "Claude" });
     const codex = within(sheet).getByRole("group", { name: "Codex" });
     expect(claude).toHaveTextContent(/^ClaudeClaude Max/);
     expect(codex).toHaveTextContent(/^CodexChatGPT Plus/);
-    expect(options(codex)).toEqual(["GPT-5.5 CodexTuned for coding", "GPT-5.5 mini"]);
-    expect(within(codex).getByRole("menuitemradio", { name: /^GPT-5.5 Codex/ })).toHaveAttribute(
+    expect(radios(codex)).toEqual(["GPT-5.5 Codex", "GPT-5.5 mini"]);
+    expect(within(codex).getByRole("radio", { name: /^GPT-5.5 Codex/ })).toHaveAttribute(
       "aria-checked",
       "false",
     );
-    await user.click(within(codex).getByRole("menuitemradio", { name: /^GPT-5.5 Codex/ }));
+    await user.click(within(codex).getByRole("radio", { name: /^GPT-5.5 Codex/ }));
 
     // Its thinking and modes follow the engine's model: Medium, and no Auto.
-    expect(screen.getByRole("button", { name: "Model: GPT-5.5 Codex" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thinking: Medium" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Permission mode: Ask" }));
-    expect(options(screen.getByRole("dialog", { name: "Permission mode" }))).not.toContain(
+    await reads(/^Model: GPT-5.5 Codex, Thinking: Medium, Permission mode: Ask$/);
+    expect(radios(await optionGroup(user, "Permission mode"))).not.toContain(
       "AutoClaude decides what needs asking",
     );
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await closeOptions(user);
     await user.type(screen.getByLabelText("Message"), "Go{Enter}");
 
     expect(api.createSession).toHaveBeenCalledWith(
@@ -237,18 +236,18 @@ describe("engines in the model menu (B91)", () => {
   it("says when the chosen engine is not signed in", async () => {
     const api = fakeApi();
     twoEngines(api, codexProvider({ signed_in: false, sign_in_hint: "Run codex login." }));
+    api.agentDefaults.mockResolvedValue(
+      agentDefaults({ provider: "codex", model: "gpt-5.5-codex" }),
+    );
     const { user } = await newChat(api);
 
-    await user.click(await screen.findByRole("button", { name: "Model: Opus 5.5" }));
-    const codex = within(screen.getByRole("dialog", { name: "Model" })).getByRole("group", {
-      name: "Codex",
-    });
+    const codex = within(await openModels(user)).getByRole("group", { name: "Codex" });
     expect(codex).toHaveTextContent(/^CodexNot signed in/);
-    expect(screen.queryByText("Run codex login.")).not.toBeInTheDocument();
-    await user.click(within(codex).getByRole("menuitemradio", { name: /^GPT-5.5 mini/ }));
+    await user.click(within(codex).getByRole("radio", { name: /^GPT-5.5 mini/ }));
 
     expect(screen.getByText("Run codex login.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thinking: No thinking" })).toBeDisabled();
+    expect(screen.getByText("Not available for this model")).toBeInTheDocument();
+    await closeOptions(user);
     // A model without thinking sends no level.
     await user.type(screen.getByLabelText("Message"), "Go{Enter}");
     expect(api.createSession.mock.calls[0]?.[0]).toEqual(
@@ -257,28 +256,29 @@ describe("engines in the model menu (B91)", () => {
     expect(api.createSession.mock.calls[0]?.[0]).not.toHaveProperty("effort");
   });
 
-  it("does not offer a new chat an engine signed out or not installed (B107)", async () => {
+  it("leaves out an engine signed out, not installed or without models", async () => {
     const api = fakeApi();
     api.providers.mockResolvedValue({
       providers: [
         claudeProvider(),
         acpProvider({ name: "cursor", display_name: "Cursor agent", signed_in: false }),
         acpProvider({ name: "gemini", display_name: "Gemini CLI", state: "not_installed" }),
+        acpProvider({ name: "grok", display_name: "Grok Build" }),
       ],
     });
     api.models.mockImplementation((provider) =>
-      Promise.resolve(provider === "cursor" ? CODEX : modelList({ default_model: "opus" })),
+      provider === "grok"
+        ? Promise.reject(new Error("No models"))
+        : Promise.resolve(provider === "cursor" ? CODEX : modelList({ default_model: "opus" })),
     );
     const { user } = await newChat(api);
 
-    await user.click(await screen.findByRole("button", { name: "Model: Opus 5.5" }));
-    const sheet = screen.getByRole("dialog", { name: "Model" });
-    const cursor = within(sheet).getByRole("group", { name: "Cursor agent" });
-    expect(cursor).toHaveTextContent(/^Cursor agentNot signed in/);
-    expect(within(cursor).getByRole("menuitemradio", { name: /^GPT-5.5 mini/ })).toBeDisabled();
-    expect(within(sheet).getByRole("group", { name: "Gemini CLI" })).toHaveTextContent(
-      /^Gemini CLINot installed/,
-    );
+    const sheet = await openModels(user);
+    expect(within(sheet).getByRole("group", { name: "Claude" })).toBeInTheDocument();
+    for (const name of ["Cursor agent", "Gemini CLI", "Grok Build"]) {
+      expect(within(sheet).queryByRole("group", { name })).not.toBeInTheDocument();
+    }
+    expect(within(sheet).queryByText("Models unavailable")).not.toBeInTheDocument();
   });
 
   it("sets a new chat's model with /model, by name", async () => {
@@ -288,7 +288,7 @@ describe("engines in the model menu (B91)", () => {
 
     await user.type(screen.getByLabelText("Message"), "/model haiku 4.5{Enter}");
 
-    expect(await screen.findByRole("button", { name: "Model: Haiku 4.5" })).toBeInTheDocument();
+    await reads(/^Model: Haiku 4.5, Thinking: not available,/);
   });
 
   it("lists only the open chat's own engine", async () => {
@@ -296,11 +296,10 @@ describe("engines in the model menu (B91)", () => {
     twoEngines(api);
     const { user } = await openChat(session({ provider: "codex", model: null }), api);
 
-    await user.click(await screen.findByRole("button", { name: "Model: GPT-5.5 Codex" }));
-    const sheet = screen.getByRole("dialog", { name: "Model" });
+    const sheet = await openModels(user);
 
     expect(within(sheet).queryByRole("group", { name: "Claude" })).not.toBeInTheDocument();
-    await user.click(within(sheet).getByRole("menuitemradio", { name: /^GPT-5.5 mini/ }));
+    await user.click(within(sheet).getByRole("radio", { name: /^GPT-5.5 mini/ }));
     expect(api.updateSession).toHaveBeenCalledWith("s1", { model: "gpt-5.5-mini" });
   });
 });
@@ -309,48 +308,47 @@ describe("thinking selector", () => {
   it("shows only the levels of the chat's model", async () => {
     const { user } = await openChat(session({ model: "claude-opus-4-6", effort: "high" }));
 
-    await user.click(screen.getByRole("button", { name: "Thinking: High" }));
+    const levels = await optionGroup(user, "Thinking");
 
-    expect(options(screen.getByRole("dialog", { name: "Thinking" }))).toEqual([
-      "Low",
-      "Medium",
-      "High",
-      "Max",
-    ]);
+    expect(
+      within(levels)
+        .getAllByRole("radio")
+        .map((level) => level.ariaLabel),
+    ).toEqual(["Low", "Medium", "High", "Max"]);
   });
 
   it("shows every level, Extra high and Max included, for a model the list lacks", async () => {
     const { user } = await openChat(session({ model: "claude-next", effort: null }));
 
-    await user.click(screen.getByRole("button", { name: "Thinking: Thinking" }));
+    const levels = await optionGroup(user, "Thinking");
 
-    expect(options(screen.getByRole("dialog", { name: "Thinking" }))).toEqual([
-      "Low",
-      "Medium",
-      "High",
-      "Extra high",
-      "Max",
-    ]);
+    expect(
+      within(levels)
+        .getAllByRole("radio")
+        .map((level) => level.ariaLabel),
+    ).toEqual(["Low", "Medium", "High", "Extra high", "Max"]);
   });
 
   it("names a mode this app does not know yet as the Mac sends it", async () => {
     const chat = session({ model: "opus", permission_mode: "dontAsk" as never });
     await openChat(chat);
 
-    expect(screen.getByRole("button", { name: "Permission mode: dontAsk" })).toBeInTheDocument();
+    await reads(/, Permission mode: dontAsk$/);
   });
 
   it("is not available for Haiku", async () => {
-    await openChat(session({ model: "haiku", effort: null }));
+    const { user } = await openChat(session({ model: "haiku", effort: null }));
 
-    expect(screen.getByRole("button", { name: "Thinking: No thinking" })).toBeDisabled();
+    await reads(/, Thinking: not available,/);
+    const panel = await openOptions(user);
+    expect(within(panel).getByText("Not available for this model")).toBeInTheDocument();
+    expect(within(panel).queryByRole("radiogroup", { name: "Thinking" })).not.toBeInTheDocument();
   });
 
   it("applies a level to an open chat", async () => {
     const { user, api } = await openChat(session({ model: "opus", effort: "low" }));
 
-    await user.click(screen.getByRole("button", { name: "Thinking: Low" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "Max" }));
+    await pickOption(user, "Thinking", /^Max$/);
 
     expect(api.updateSession).toHaveBeenCalledWith("s1", { effort: "max" });
   });
@@ -359,17 +357,14 @@ describe("thinking selector", () => {
     const api = fakeApi();
     api.agentDefaults.mockResolvedValue(agentDefaults({ model: "opus" }));
     const { user } = await newChat(api);
-    const pick = async (selector: string, option: RegExp) => {
-      await user.click(screen.getByRole("button", { name: selector }));
-      await user.click(screen.getByRole("menuitemradio", { name: option }));
-    };
 
-    await pick("Thinking: Medium", /Extra high/);
-    await pick("Model: Opus 5.5", /^Opus 4.6/);
-    expect(screen.getByRole("button", { name: "Thinking: High" })).toBeInTheDocument();
-    await pick("Model: Opus 4.6", /^Haiku/);
-    expect(screen.getByRole("button", { name: "Thinking: No thinking" })).toBeDisabled();
-    await pick("Model: Haiku 4.5", /^Opus 5.5/);
+    await pickOption(user, "Thinking", /^Extra high$/);
+    await pickModel(user, /^Opus 4.6/);
+    await reads(/^Model: Opus 4.6, Thinking: High,/);
+    await pickModel(user, /^Haiku/);
+    await reads(/^Model: Haiku 4.5, Thinking: not available,/);
+    await pickModel(user, /^Opus 5.5/);
+    await closeOptions(user);
     await user.type(screen.getByLabelText("Message"), "Go{Enter}");
 
     expect(api.createSession).toHaveBeenCalledWith(
@@ -382,29 +377,24 @@ describe("permission mode selector", () => {
   it("offers Auto for a model that takes it", async () => {
     const { user, api } = await openChat(session({ model: "opus", permission_mode: "default" }));
 
-    await user.click(screen.getByRole("button", { name: "Permission mode: Ask" }));
-    const sheet = screen.getByRole("dialog", { name: "Permission mode" });
-    expect(options(sheet)).toEqual([
+    const sheet = await optionGroup(user, "Permission mode");
+    expect(radios(sheet)).toEqual([
       "AskAsks before edits and commands",
       "Accept editsEdits files without asking",
       "PlanReads and plans only",
       "BypassRuns everything without asking",
       "AutoClaude decides what needs asking",
     ]);
-    await user.click(within(sheet).getByRole("menuitemradio", { name: /^Auto/ }));
+    await user.click(within(sheet).getByRole("radio", { name: /^Auto/ }));
 
     expect(api.updateSession).toHaveBeenCalledWith("s1", { permission_mode: "auto" });
-    expect(
-      await screen.findByRole("button", { name: "Permission mode: Auto" }),
-    ).toBeInTheDocument();
+    await reads(/, Permission mode: Auto$/);
   });
 
   it("leaves Auto out for a model that does not take it", async () => {
     const { user } = await openChat(session({ model: "haiku" }));
 
-    await user.click(screen.getByRole("button", { name: "Permission mode: Ask" }));
-
-    expect(options(screen.getByRole("dialog", { name: "Permission mode" }))).not.toContain(
+    expect(radios(await optionGroup(user, "Permission mode"))).not.toContain(
       "AutoClaude decides what needs asking",
     );
   });
@@ -413,25 +403,17 @@ describe("permission mode selector", () => {
     const api = fakeApi();
     api.agentDefaults.mockResolvedValue(agentDefaults({ model: "haiku" }));
     const { user } = await newChat(api);
-    const permissions = async () => {
-      await user.click(screen.getByRole("button", { name: /^Permission mode:/ }));
-      const found = options(screen.getByRole("dialog", { name: "Permission mode" }));
-      await user.click(screen.getByRole("button", { name: "Cancel" }));
-      return found;
-    };
+    const modes = async () => radios(await optionGroup(user, "Permission mode"));
 
-    expect(await permissions()).toHaveLength(4);
-    await user.click(screen.getByRole("button", { name: "Model: Haiku 4.5" }));
-    await user.click(screen.getByRole("menuitemradio", { name: /^Opus 5.5/ }));
-    expect(await permissions()).toHaveLength(5);
-    await user.click(screen.getByRole("button", { name: "Permission mode: Ask" }));
-    await user.click(screen.getByRole("menuitemradio", { name: /^Auto/ }));
-    await user.click(screen.getByRole("button", { name: "Model: Opus 5.5" }));
-    await user.click(screen.getByRole("menuitemradio", { name: /^Haiku/ }));
+    expect(await modes()).toHaveLength(4);
+    await pickModel(user, /^Opus 5.5/);
+    expect(await modes()).toHaveLength(5);
+    await pickOption(user, "Permission mode", /^Auto/);
+    await reads(/, Permission mode: Auto$/);
+    await pickModel(user, /^Haiku/);
     // Haiku does not take Auto: the new chat goes back to the agent default's mode.
-    expect(screen.getByRole("button", { name: "Permission mode: Ask" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Permission mode: Ask" }));
-    await user.click(screen.getByRole("menuitemradio", { name: /^Plan/ }));
-    expect(defined(screen.getByRole("button", { name: "Permission mode: Plan" }))).toBeVisible();
+    await reads(/, Permission mode: Ask$/);
+    await pickOption(user, "Permission mode", /^Plan/);
+    await reads(/, Permission mode: Plan$/);
   });
 });

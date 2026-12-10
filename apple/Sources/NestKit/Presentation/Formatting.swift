@@ -80,7 +80,7 @@ extension PermissionMode {
         case .acceptEdits: "Edits files without asking"
         case .plan: "Reads and plans only"
         case .bypassPermissions: "Runs everything without asking"
-        case .auto: "Asks only when Claude Code judges an action risky"
+        case .auto: "Claude decides what needs asking"
         case .unknown: ""
         }
     }

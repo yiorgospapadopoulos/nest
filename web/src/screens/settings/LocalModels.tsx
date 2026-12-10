@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import type { LocalApp, LocalEngine, LocalModel, LocalServer } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
-import { startLabel } from "../../store/local.ts";
+import { LOCAL_ENGINE_TITLE, startLabel } from "../../store/local.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 import { ChoiceSheet } from "../pixies/ChoiceSheet.tsx";
@@ -87,7 +87,7 @@ export function LocalModels() {
             setChoosing(true);
           }}
         >
-          <span className="slab">Local chats run on</span>
+          <span className="slab">{LOCAL_ENGINE_TITLE}</span>
           <span className="sval">{localEngineName(list.engine)}</span>
           <Icon name="chevr" className="schev" />
         </button>
@@ -125,7 +125,7 @@ export function LocalModels() {
       )}
       {choosing && (
         <ChoiceSheet
-          title="Local chats run on"
+          title={LOCAL_ENGINE_TITLE}
           choices={ENGINES.map((engine) => ({ key: engine, label: localEngineName(engine) }))}
           current={list.engine}
           onPick={(engine) => void actions.setLocalEngine(engine as LocalEngine)}

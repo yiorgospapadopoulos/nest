@@ -1,5 +1,6 @@
 import type {
   AgentDefaults,
+  Effort,
   LimitSettings,
   SessionMode,
   StuckSettings,
@@ -35,9 +36,9 @@ import {
 import { Segmented } from "../../ui/controls.tsx";
 import type { MenuEntry } from "../../ui/menuItems.ts";
 import { choiceItems } from "../parts1/choices.ts";
-import { Dropdown } from "../rows.tsx";
+import { ModelDropdown } from "../ModelDropdown.tsx";
 import { STUCK_THRESHOLDS, stuckChoices, stuckLabel } from "../parts1/words.ts";
-import { SettingsRow, SettingsSection, SwitchRow } from "../rows.tsx";
+import { Dropdown, SettingsRow, SettingsSection, SwitchRow, Value } from "../rows.tsx";
 import { WorktreesSection } from "./WorktreesSection.tsx";
 
 const MODES: { value: SessionMode; label: string }[] = [
@@ -78,45 +79,15 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
     if (defaults !== null) void actions.saveAgentDefaults({ ...defaults, ...change }, defaults);
   };
 
-  const modelItems = (): MenuEntry[] =>
-    modelSections(state, provider, true).flatMap((section): MenuEntry[] => {
-      const head: MenuEntry[] = [{ type: "section", title: section.title }];
-      if (section.detail !== "") head.push({ type: "note", text: section.detail });
-      if (section.catalog.models.length === 0) {
-        head.push({ title: "Models unavailable", disabled: true, onSelect: () => undefined });
-      }
-      return [
-        ...head,
-        ...section.catalog.models.map((info) => ({
-          title: info.display_name,
-          ...(info.description === "" ? {} : { detail: info.description }),
-          checked: section.provider === provider && info.value === model,
-          disabled: !section.available || section.unavailable?.includes(info.value) === true,
-          warns: section.weak?.includes(info.value) === true,
-          onSelect: () => {
-            const own = catalogFor(state, section.provider);
-            save({
-              provider: section.provider,
-              model: info.value,
-              effort: effortAfterSwitching(own, defaults?.effort ?? null, info.value),
-              permission_mode:
-                permission === "auto" && !supportsAuto(own, info.value) ? "default" : permission,
-            });
-          },
-        })),
-      ];
+  const pickModel = (picked: string, engine: string) => {
+    const own = catalogFor(state, engine);
+    save({
+      provider: engine,
+      model: picked,
+      effort: effortAfterSwitching(own, defaults?.effort ?? null, picked),
+      permission_mode: permission === "auto" && !supportsAuto(own, picked) ? "default" : permission,
     });
-
-  const thinkingItems = (): MenuEntry[] => [
-    { type: "section", title: "Thinking" },
-    ...levels.map((level) => ({
-      title: effortLabel(level),
-      checked: defaults?.effort === level,
-      onSelect: () => {
-        save({ effort: level });
-      },
-    })),
-  ];
+  };
 
   const modes = PERMISSIONS.filter((o) => o.value !== "auto" || supportsAuto(catalog, model));
   const permissionItems = (): MenuEntry[] => [
@@ -156,29 +127,34 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
     })),
   ];
 
-  const effort = defaults?.effort ?? null;
   return (
     <SettingsSection title="New chats">
       <SettingsRow
         label="Model"
         help="Local models show in this menu once you add one in Accounts."
       >
-        <Dropdown
-          label="Model"
+        <ModelDropdown
           title={loaded ? modelLabel(catalog, model) : "-"}
-          items={modelItems}
+          provider={provider}
+          model={model}
+          sections={() => modelSections(state, provider, true)}
           disabled={!loaded}
+          onPick={pickModel}
         />
       </SettingsRow>
       <SettingsRow label="Thinking">
-        <Dropdown
-          label="Thinking"
-          title={
-            effort !== null ? effortLabel(effort) : levels.length === 0 ? "Not available" : "-"
-          }
-          items={thinkingItems}
-          disabled={!loaded || levels.length === 0}
-        />
+        {levels.length === 0 ? (
+          <Value text="Not available" />
+        ) : (
+          <Segmented<Effort | "">
+            label="Thinking"
+            value={defaults?.effort ?? ""}
+            options={levels.map((level) => ({ value: level, label: effortLabel(level) }))}
+            onChange={(level) => {
+              if (level !== "") save({ effort: level });
+            }}
+          />
+        )}
       </SettingsRow>
       <SettingsRow label="Permissions">
         <Dropdown

@@ -31,12 +31,14 @@ import Testing
         #expect(sections[0].catalog == claude)
     }
 
-    /// A new chat lists every engine, each under its name with its plan or that it is not
-    /// signed in; a signed-out engine still lists its models.
-    @Test func aNewChatListsEveryEngine() async {
+    /// A new chat lists each connected engine under its name. One signed out leaves, unless
+    /// it is the engine in use, whose model must show.
+    @Test func aNewChatListsConnectedEngines() async {
         let store = ProvidersStore(api: api)
         await store.load()
-        let sections = store.modelSections(claude: claude, provider: nil, isDraft: true)
+        let onClaude = store.modelSections(claude: claude, provider: nil, isDraft: true)
+        #expect(onClaude.map(\.id) == ["claude"])
+        let sections = store.modelSections(claude: claude, provider: "codex", isDraft: true)
         #expect(sections.map(\.title) == ["Claude", "Codex"])
         #expect(sections.map(\.detail) == ["", "Not signed in"])
         #expect(sections[1].catalog.models.map(\.value) == ["gpt-5.5-codex", "gpt-5.5-mini"])

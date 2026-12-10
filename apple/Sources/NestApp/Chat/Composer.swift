@@ -662,9 +662,8 @@ private struct ImageChip: View {
 }
 
 /// Under the field: attach, the mic and where an open chat works (B71), or where the
-/// empty workspace's new chat will (B90), on the left, then Model, Thinking and
-/// Permission, and the context meter for open chats, on the right. A pixie's row has the
-/// mic and the context meter.
+/// empty workspace's new chat will (B90), on the left, then the summary of model, thinking,
+/// mode and context (B177.8.12) on the right. A pixie's row has the mic and the context.
 private struct ControlRow: View {
     /// The draft's key.
     let chat: String
@@ -691,7 +690,7 @@ private struct ControlRow: View {
                         .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(Palette.t3)
                 }
-                .buttonStyle(.nest(.plain, iconOnly: true))
+                .buttonStyle(.composerTool)
                 .help("Attach")
                 .accessibilityLabel("Attach")
             }
@@ -701,27 +700,11 @@ private struct ControlRow: View {
                 AutopilotButton(chat: chat, session: isDraft ? nil : session)
             }
             if start && shell.repo?.git != false {
-                // After the send and model controls, which must stay on screen.
                 StartPlace(draft: draft, repo: shell.repo)
                     .padding(.leading, 4)
-                    .layoutPriority(-1)
             }
-            Spacer(minLength: 4).layoutPriority(start ? -2 : 0)
-            if !pixie {
-                ModelMenu(chat: chat, model: isDraft ? draft.model : session?.model)
-                EffortMenu(
-                    chat: chat, model: isDraft ? draft.model : session?.model,
-                    effort: isDraft ? draft.effort : session?.effort, isOpen: !isDraft)
-                PermissionMenu(
-                    chat: chat, model: isDraft ? draft.model : session?.model,
-                    mode: isDraft ? draft.permission : session?.permissionMode ?? .default,
-                    warnsOnBypass: start, onAutopilot: shell.onAutopilot(chat))
-            }
-            if !isDraft, let live, let context = session?.context,
-                let label = fit.context.label(context)
-            {
-                ContextMeter(chat: live, context: context, label: label)
-            }
+            Spacer(minLength: 4).layoutPriority(-2)
+            OptionsButton(options: ChatOptions(chat: chat, live: live, pixie: pixie, shell: shell))
         }
         .padding(.horizontal, 4)
         .frame(height: 30)
@@ -963,6 +946,8 @@ private struct MicButton: View {
                             PulseRing(color: StatusTone.failed.soft, size: 22)
                         }
                     }
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .pointerStyle(.link)
@@ -974,7 +959,7 @@ private struct MicButton: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.t3)
             }
-            .buttonStyle(.nest(.plain, iconOnly: true))
+            .buttonStyle(.composerTool)
             .help("Dictate")
             .accessibilityLabel("Dictate")
         }
@@ -1061,56 +1046,6 @@ private struct SendButton: View {
         case .send: "Send"
         case .interrupt: "Interrupt (Esc)"
         }
-    }
-}
-
-/// "context 41%" at the end of the row in quiet grey, amber above 80%; opens the numbers
-/// and Compact.
-private struct ContextMeter: View {
-    let chat: String
-    let context: SessionContext
-    /// "context 41%", or "41%" in a narrow pane.
-    let label: String
-    @Environment(Shell.self) private var shell
-    @State private var hovering = false
-
-    var body: some View {
-        Menu {
-            Section(context.detail) {
-                Button("Compact") { shell.compact(chat) }
-                if shell.supports(.compactWindow, chat: chat) {
-                    let current = CompactAt(shell.sessions.session(chat)?.compactAt)
-                    Menu("Compact at") {
-                        ForEach(CompactAt.choices, id: \.self) { choice in
-                            OptionItem(title: choice.label, detail: "", checked: choice == current)
-                            { shell.setCompactAt(choice, for: chat) }
-                        }
-                    }
-                }
-            }
-        } label: {
-            Text(label)
-                .font(.ui(TypeSize.meta))
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .padding(.horizontal, 5)
-                .frame(height: Metrics.buttonHeight)
-                .background(hovering ? Palette.soft : .clear, in: .rounded(Radius.button))
-                .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .pointerStyle(.link)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .onHover { hovering = $0 }
-        .help("Context window: \(context.detail)")
-        .accessibilityLabel("Context \(Int(context.percent.rounded())) percent")
-    }
-
-    private var color: Color {
-        context.isHigh ? StatusTone.waiting.color : hovering ? Palette.t2 : Palette.t3
     }
 }
 

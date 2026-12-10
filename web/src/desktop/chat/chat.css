@@ -2116,11 +2116,23 @@ button.dc-line:disabled {
   align-items: center;
   gap: 2px;
   height: 30px;
-  padding: 0 4px;
+  /* The smallest grid cell leaves the summary 28px, its mark alone. */
+  padding: 0 1px 0 4px;
   min-width: 0;
 }
+.dc-crow > .dk-btn.icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
 .dc-comp.start .dc-crow {
+  /* Between two open side panels the place and the summary go under the buttons. */
+  flex-wrap: wrap;
+  height: auto;
   padding: 0;
+}
+.dc-comp.start .op-fit {
+  flex-basis: 62px;
 }
 .dc-attach {
   color: var(--t3) !important;
@@ -2196,10 +2208,6 @@ button.dc-line:disabled {
   max-width: 128px;
   border-radius: 6px;
   box-shadow: 0 0 0 1px var(--div);
-}
-.dc-crow .dk-quiet:disabled {
-  cursor: default;
-  background: transparent;
 }
 .dc-apop {
   display: flex;
@@ -2338,53 +2346,24 @@ button.dc-line:disabled {
   font-size: var(--dc-meta);
   color: var(--t2);
 }
-/* Labels stay whole (wholeItems.ts): a selector without room leaves the row instead. */
-.dc-crow .dk-quiet {
-  flex: none;
-}
-.dc-crow .dk-quiet-t {
-  overflow: visible;
-  text-overflow: clip;
-}
-.dc-crow {
-  overflow: hidden;
-}
-.dc-dropi {
-  display: inline-flex;
-  flex: none;
-}
-.dc-dropi[data-dropped] {
-  display: none;
-}
-.dc-ctx {
-  flex: none;
-  height: var(--spacing-mac-button-height);
-  padding: 0 5px;
-  border-radius: var(--radius-mac-button);
-  font-size: var(--dc-meta);
-  font-variant-numeric: tabular-nums;
-  color: var(--t3);
-  white-space: nowrap;
-}
-.dc-ctx:hover,
-.dc-ctx[aria-expanded="true"] {
-  background: var(--soft);
-  color: var(--t2);
-}
-.dc-ctx.high {
-  color: var(--wait);
-}
 .dc-startplace {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   margin-left: 4px;
+  /* Beside the summary in a narrow window both give way, and neither is covered. */
+  flex: 1 1 90px;
   min-width: 0;
+  max-width: max-content;
+}
+.dc-startplace:has(.dc-branchf) {
+  flex-basis: 190px;
 }
 
 /* Where a new chat works: the capsule in the pane, plain text in the start view. */
 .dc-workon {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2404,7 +2383,7 @@ button.dc-line:disabled {
 }
 .dc-workon.quiet {
   gap: 4px;
-  height: var(--spacing-mac-button-height);
+  height: 28px;
   padding: 0 6px;
   border-radius: var(--radius-mac-button);
   background: transparent;

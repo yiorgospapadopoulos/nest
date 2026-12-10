@@ -104,6 +104,8 @@ interface ActionSheetProps {
   title?: ReactNode;
   onClose: () => void;
   role?: "dialog" | "alertdialog";
+  // Controls that stay open as they change, over Done, rather than a menu over Cancel.
+  panel?: boolean;
   children: ReactNode;
 }
 
@@ -113,6 +115,7 @@ export function ActionSheet({
   title,
   onClose,
   role = "dialog",
+  panel = false,
   children,
 }: ActionSheetProps) {
   const { ref, onKeyDown } = useModal(onClose);
@@ -128,7 +131,7 @@ export function ActionSheet({
         onKeyDown={onKeyDown}
       >
         {/* The choices scroll within the screen's safe area (asl), Cancel stays below. */}
-        <div className="asg asl" role={role === "dialog" ? "menu" : undefined}>
+        <div className="asg asl" role={role === "dialog" && !panel ? "menu" : undefined}>
           {title !== undefined && <div className="ast">{title}</div>}
           {children}
         </div>
@@ -139,7 +142,7 @@ export function ActionSheet({
             data-autofocus={role === "alertdialog" ? true : undefined}
             onClick={onClose}
           >
-            Cancel
+            {panel ? "Done" : "Cancel"}
           </button>
         </div>
       </div>

@@ -127,9 +127,9 @@ import Testing
         #expect(again.failure == "npm could not be reached")
     }
 
-    /// A new chat lists only engines it can run on as choices: one not ready, or signed out
-    /// where Nest checks it, is greyed under what it waits on.
-    @Test func aNewChatCannotChooseAnEngineNotReady() async {
+    /// A new chat lists only engines it can run on: one not installed, signed out or without
+    /// models leaves. The engine in use stays, greyed under what it waits on.
+    @Test func aNewChatListsOnlyConnectedEngines() async {
         let store = ProvidersStore(api: api)
         await store.load()
         // Models are asked only of ready engines.
@@ -138,14 +138,11 @@ import Testing
                 "modelsFor opencode", "modelsFor gemini",
             ])
         let sections = store.modelSections(claude: claude, provider: nil, isDraft: true)
-        #expect(
-            sections.map(\.id) == ["claude", "opencode", "gemini", "cursor", "later"])
-        let byID = Dictionary(uniqueKeysWithValues: sections.map { ($0.id, $0) })
-        #expect(!byID["opencode"]!.isDisabled(free))
-        #expect(byID["gemini"]!.isDisabled(flash))
-        #expect(byID["gemini"]!.detail == "Not signed in")
-        #expect(byID["cursor"]!.detail == "Not installed")
-        #expect(!byID["claude"]!.isDisabled(Fixture.models[0]))
+        #expect(sections.map(\.id) == ["claude", "opencode"])
+        let inUse = store.modelSections(claude: claude, provider: "gemini", isDraft: true)
+            .first { $0.id == "gemini" }
+        #expect(inUse?.isDisabled(flash) == true)
+        #expect(inUse?.detail == "Not signed in")
 
         // Signed in with a key, Gemini is a choice.
         api.set { $0.providers[2].signedIn = true }
@@ -193,12 +190,12 @@ import Testing
         await store.load()
         var pixie = Fixture.decode(Pixie.self, "pixie")
         let picker = PixieModelPicker(pixie: pixie, providers: store, claude: claude)
-        // Cursor (no git guard, not installed) and an engine in a state this app does not
-        // know are left out.
-        #expect(picker.sections.map(\.id) == ["claude", "opencode", "gemini"])
+        // Gemini (signed out), Cursor (no git guard, not installed) and an engine in a state
+        // this app does not know are left out.
+        #expect(picker.sections.map(\.id) == ["claude", "opencode"])
         pixie.provider = "cursor"
         let onCursor = PixieModelPicker(pixie: pixie, providers: store, claude: claude)
-        #expect(onCursor.sections.map(\.id) == ["claude", "opencode", "gemini", "cursor"])
+        #expect(onCursor.sections.map(\.id) == ["claude", "opencode", "cursor"])
     }
 
     /// An account signed in from Terminal makes the engines' list stale; the same state

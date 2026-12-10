@@ -5,6 +5,7 @@ import type { Approval, NestEvent, Session } from "../../api/types.ts";
 import { defined } from "../../test/defined.ts";
 import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
 import { applied, commandList, detail, event, plan, repo, session } from "../../test/fixtures.ts";
+import { closeOptions, openOptions, optionGroup, pickOption, summary } from "../../test/options.ts";
 import { renderApp, typeAndWait } from "../../test/render.tsx";
 
 interface Setup {
@@ -388,14 +389,12 @@ describe("context meter", () => {
   it("shows how full the context is and compacts on request", async () => {
     const { user, api, field, push } = await openChat({ chat: session({ context }) });
 
-    const meter = screen.getByRole("button", { name: "Context: 41% used" });
-    // Short, as the Mac's, so the place next to the mic keeps its room (B102).
-    expect(meter).toHaveTextContent(/^41%$/);
+    expect(summary()).toHaveAccessibleName(/, Context 41 percent$/);
+    expect(summary()).toHaveTextContent(/41%$/);
     await user.type(field, "Draft");
-    await user.click(meter);
-    const sheet = screen.getByRole("dialog", { name: "Context" });
+    const sheet = await openOptions(user);
     expect(within(sheet).getByText("82k of 200k tokens")).toBeInTheDocument();
-    await user.click(within(sheet).getByRole("menuitem", { name: /^Compact\s?Summarise/ }));
+    await user.click(within(sheet).getByRole("button", { name: "Compact" }));
 
     expect(api.sendMessage).toHaveBeenCalledWith("s1", "/compact", []);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -407,9 +406,9 @@ describe("context meter", () => {
       type: "session.context",
       payload: { context: { percent: 3, used: 6000, limit: 200_000 } },
     });
-    expect(screen.getByRole("button", { name: "Context: 3% used" })).toBeInTheDocument();
+    expect(summary()).toHaveAccessibleName(/, Context 3 percent$/);
     push({ id: 8, session_id: "s1", type: "session.context", payload: { context: null } });
-    expect(screen.queryByRole("button", { name: /^Context/ })).not.toBeInTheDocument();
+    expect(summary()).not.toHaveAccessibleName(/Context/);
   });
 
   it("says when Claude Code has the chat open", async () => {
@@ -419,8 +418,8 @@ describe("context meter", () => {
     );
     const { user } = await openChat({ chat: session({ context }), api });
 
-    await user.click(screen.getByRole("button", { name: "Context: 41% used" }));
-    await user.click(screen.getByRole("menuitem", { name: /^Compact\s?Summarise/ }));
+    const panel = await openOptions(user);
+    await user.click(within(panel).getByRole("button", { name: "Compact" }));
     expect(
       await screen.findByText("This chat is open in Claude Code right now. Close it there first."),
     ).toBeInTheDocument();
@@ -434,24 +433,20 @@ describe("context meter", () => {
     );
     const { user } = await openChat({ chat, api });
 
-    await user.click(screen.getByRole("button", { name: "Context: 41% used" }));
-    await user.click(screen.getByRole("menuitem", { name: "Compact at: 300k" }));
-    const picker = screen.getByRole("dialog", { name: "Compact at" });
-    expect(within(picker).getByRole("menuitemradio", { name: "300k" })).toBeChecked();
-    await user.click(within(picker).getByRole("menuitemradio", { name: "700k" }));
+    const sizes = await optionGroup(user, "Compact at");
+    expect(within(sizes).getByRole("radio", { name: "300k" })).toBeChecked();
+    await user.click(within(sizes).getByRole("radio", { name: "700k" }));
     expect(api.updateSession).toHaveBeenCalledWith("s1", { compact_at: 700_000 });
 
-    await user.click(screen.getByRole("button", { name: "Context: 41% used" }));
-    await user.click(screen.getByRole("menuitem", { name: "Compact at: 700k" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "Auto" }));
+    await pickOption(user, "Compact at", /^Auto$/);
     expect(api.updateSession).toHaveBeenLastCalledWith("s1", { compact_at: "auto" });
   });
 
   it("closes without compacting", async () => {
     const { user, api } = await openChat({ chat: session({ context }) });
 
-    await user.click(screen.getByRole("button", { name: "Context: 41% used" }));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await openOptions(user);
+    await closeOptions(user);
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.sendMessage).not.toHaveBeenCalled();
@@ -459,6 +454,6 @@ describe("context meter", () => {
 
   it("is hidden until a turn reports it", async () => {
     await openChat();
-    expect(screen.queryByRole("button", { name: /^Context/ })).not.toBeInTheDocument();
+    expect(summary()).not.toHaveAccessibleName(/Context/);
   });
 });

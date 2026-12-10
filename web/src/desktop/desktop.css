@@ -100,28 +100,6 @@ html.desk button {
   padding: 0;
 }
 
-/* A pane's fit (layout/paneFit.ts): the composer's place shows its icon only, the context
-   goes, then the selectors take short labels; none ever truncates to a stub. */
-.dk-pane .crow .qt {
-  flex: none;
-}
-.dk-pane[data-fit-place="icon"] .crow .chip > span {
-  display: none;
-}
-.dk-pane[data-fit-context="hidden"] .crow .qt.ctx {
-  display: none;
-}
-.dk-pane[data-fit-pr="hidden"] .ch-h .prchip {
-  display: none;
-}
-.dk-pane[data-fit-compact] .qtl[data-short] {
-  font-size: 0;
-}
-.dk-pane[data-fit-compact] .qtl[data-short]::after {
-  content: attr(data-short);
-  font-size: var(--fs-meta);
-}
-
 /* Tab strip: the window's title bar (frame A). */
 .dk-tabs {
   height: var(--dk-tabs);

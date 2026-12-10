@@ -20,7 +20,7 @@ struct AutopilotButton: View {
                 .font(.system(size: 12, weight: control.on ? .semibold : .regular))
                 .foregroundStyle(control.on ? StatusTone.failed.color : Palette.t3)
         }
-        .buttonStyle(.nest(.plain, iconOnly: true))
+        .buttonStyle(.composerTool)
         .background(control.on ? StatusTone.failed.soft : .clear, in: .rounded(Radius.button))
         .disabled(session?.state == .closed)
         .help(AutopilotText.title)

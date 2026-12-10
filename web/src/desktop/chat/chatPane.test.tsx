@@ -11,6 +11,7 @@ import { defined } from "../../test/defined.ts";
 import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
 import { socketFactory } from "../../test/fakeSocket.ts";
 import { detail, event, repo, runStatus, session } from "../../test/fixtures.ts";
+import { clickSummary } from "../../test/options.ts";
 import { memoryStorage } from "../../test/render.tsx";
 import { browserBridge } from "../bridge.ts";
 import { DesktopApp } from "../DesktopApp.tsx";
@@ -716,17 +717,13 @@ describe("the composer's menus", () => {
     const api = fakeApi();
     await openDesktop({ chats: [session({ title: "Chat" })], panes: ["s1"], api });
     const pane = await screen.findByRole("region", { name: "Chat" });
-    fireEvent.pointerDown(await within(pane).findByRole("button", { name: /^Model:/ }), {
-      button: 0,
-    });
-    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Haiku 4.5" }));
+    const panel = within(await clickSummary(pane));
+    fireEvent.click(panel.getByRole("button", { name: /^Model:/ }));
+    fireEvent.click(panel.getByRole("radio", { name: "Haiku 4.5" }));
     await waitFor(() => {
       expect(api.updateSession).toHaveBeenCalledWith("s1", { model: "haiku" });
     });
-    fireEvent.pointerDown(within(pane).getByRole("button", { name: /^Permission mode:/ }), {
-      button: 0,
-    });
-    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Plan" }));
+    fireEvent.click(panel.getByRole("radio", { name: /^Plan/ }));
     await waitFor(() => {
       expect(api.updateSession).toHaveBeenCalledWith("s1", { permission_mode: "plan" });
     });
@@ -735,14 +732,10 @@ describe("the composer's menus", () => {
   it("starts a new chat with the model and mode chosen before its first message", async () => {
     const api = fakeApi();
     const pane = await newChat(api);
-    fireEvent.pointerDown(await within(pane).findByRole("button", { name: /^Model:/ }), {
-      button: 0,
-    });
-    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Opus 4.6" }));
-    fireEvent.pointerDown(within(pane).getByRole("button", { name: /^Permission mode:/ }), {
-      button: 0,
-    });
-    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Accept edits" }));
+    const panel = within(await clickSummary(pane));
+    fireEvent.click(panel.getByRole("button", { name: /^Model:/ }));
+    fireEvent.click(panel.getByRole("radio", { name: "Opus 4.6" }));
+    fireEvent.click(panel.getByRole("radio", { name: /^Accept edits/ }));
     sendFirst(pane, "Go");
     await waitFor(() => {
       expect(api.createSession).toHaveBeenCalled();
@@ -754,15 +747,41 @@ describe("the composer's menus", () => {
     expect(api.updateSession).not.toHaveBeenCalled();
   });
 
+  it("opens the model list on the picked model, not the first one", async () => {
+    await openDesktop({
+      chats: [session({ title: "Chat", model: "claude-opus-4-6" })],
+      panes: ["s1"],
+      api: fakeApi(),
+    });
+    const pane = await screen.findByRole("region", { name: "Chat" });
+    const panel = within(await clickSummary(pane));
+    fireEvent.click(panel.getByRole("button", { name: /^Model:/ }));
+    expect(panel.getAllByRole("radio")[0]).not.toBeChecked();
+    expect(panel.getByRole("radio", { name: "Opus 4.6" })).toHaveFocus();
+  });
+
+  it("leaves the model list, then the panel, on Escape", async () => {
+    await openDesktop({ chats: [session({ title: "Chat" })], panes: ["s1"], api: fakeApi() });
+    const pane = await screen.findByRole("region", { name: "Chat" });
+    const panel = await clickSummary(pane);
+    fireEvent.click(within(panel).getByRole("button", { name: /^Model:/ }));
+    const row = within(panel).getAllByRole("radio")[0];
+    fireEvent.keyDown(row ?? panel, { key: "Escape" });
+    expect(within(panel).getByRole("button", { name: /^Model:/ })).toHaveFocus();
+    fireEvent.keyDown(within(panel).getByRole("button", { name: /^Model:/ }), { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Chat options" })).not.toBeInTheDocument();
+    });
+  });
+
   // B170: it opened Settings > Agents, which has no way to add one.
   it("opens Add local model from the model list on Settings > Accounts", async () => {
     const api = fakeApi();
     await openDesktop({ chats: [session({ title: "Chat" })], panes: ["s1"], api });
     const pane = await screen.findByRole("region", { name: "Chat" });
-    fireEvent.pointerDown(await within(pane).findByRole("button", { name: /^Model:/ }), {
-      button: 0,
-    });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Add local model…" }));
+    const panel = within(await clickSummary(pane));
+    fireEvent.click(panel.getByRole("button", { name: /^Model:/ }));
+    fireEvent.click(panel.getByRole("button", { name: "Add local model…" }));
     expect(await screen.findByRole("dialog", { name: "Add local model" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Accounts" })).toBeInTheDocument();
   });

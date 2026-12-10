@@ -91,11 +91,23 @@ private struct PixieDefaultsSections: View {
             SettingsSection(title: "New pixies start with") {
                 SettingsRow(label: "Model", help: PixieSettingsText.modelHelp) {
                     // Claude's models: new pixies run on Claude (B94: no default entry).
-                    DropdownMenu(title: shell.agents.label(for: settings.model)) {
-                        ModelItems(current: settings.model) { info in
-                            change { $0.model = info.value }
-                        }
+                    let title = shell.agents.label(for: settings.model)
+                    let claude = ModelSection(
+                        provider: ProviderInfo.claude,
+                        title: shell.providers.displayName(ProviderInfo.claude), detail: "",
+                        catalog: shell.agents.catalog)
+                    ModelPicker(
+                        sections: [ModelListSection(claude, provider: nil, model: settings.model)]
+                    ) { _, entry in
+                        change { $0.model = entry.id }
+                    } label: { _ in
+                        DropdownLabel(
+                            title: title,
+                            mark: ModelMark(provider: ProviderInfo.claude, local: false))
                     }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .accessibilityLabel("Model: \(title)")
                 }
                 SettingsRow(label: "Autonomy", help: PixieSettingsText.autonomyHelp) {
                     DropdownMenu(title: settings.autonomy.label, width: 130) {

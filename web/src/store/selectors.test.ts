@@ -898,7 +898,8 @@ describe("engines (B102 items 22, 25, 27, 28, as NestKit ProvidersStore)", () =>
     expect(new Set(sections.map(sectionKey)).size).toBe(3);
   });
 
-  it("offers a new chat only the engines that can run now (B107)", () => {
+  it("offers a new chat only connected engines with models, and the one in use (B177.8.12)", () => {
+    const list = modelList({ models: [gpt], default_model: "gpt-5.5" });
     const state = engines({
       providers: [
         claudeProvider(),
@@ -906,17 +907,23 @@ describe("engines (B102 items 22, 25, 27, 28, as NestKit ProvidersStore)", () =>
         acpProvider(),
         acpProvider({ name: "gemini", display_name: "Gemini CLI", signed_in: false }),
         acpProvider({ name: "cursor", display_name: "Cursor agent", state: "not_installed" }),
+        acpProvider({ name: "empty", display_name: "Empty" }),
       ],
+      modelLists: {
+        claude: modelList({ default_model: "opus" }),
+        codex: list,
+        opencode: list,
+        gemini: list,
+      },
     });
-    const draft = modelSections(state, null, true);
-    expect(draft.map((s) => [s.provider, s.detail, s.available])).toEqual([
+    const shown = (own: string | null) =>
+      modelSections(state, own, true).map((s) => [s.provider, s.detail, s.available]);
+    expect(shown(null)).toEqual([
       ["claude", "Claude Max", true],
-      // An engine signing in through the browser stays offered signed out, as on the Mac.
-      ["codex", "Not signed in", true],
       ["opencode", "", true],
-      ["gemini", "Not signed in", false],
-      ["cursor", "Not installed", false],
     ]);
+    // The engine in use stays, so the menu always has the model now.
+    expect(shown("gemini")).toContainEqual(["gemini", "Not signed in", false]);
     // A chat that exists keeps its own engine, even one not listed.
     expect(modelSections(state, "cursor", false)[0]?.available).toBe(true);
     expect(modelSections(state, "newengine", false).map((s) => s.title)).toEqual(["Newengine"]);

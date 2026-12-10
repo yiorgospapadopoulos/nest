@@ -299,11 +299,11 @@ import Testing
     @Test func accountsNoteNamesTheEngine() {
         #expect(
             LocalModelText.accountsNote(engine: "claude")
-                == "Chats on a local model run on Claude Code; to use Codex, change Local chats run on in a model menu. No limits apply, so Usage shows token counts only."
+                == "Chats on a local model run on Claude Code; to use Codex, change \"Tools for local models from\" in a model menu. No limits apply, so Usage shows token counts only."
         )
         #expect(
             LocalModelText.accountsNote(engine: "codex")
-                == "Chats on a local model run on Codex; to use Claude Code, change Local chats run on in a model menu. No limits apply, so Usage shows token counts only."
+                == "Chats on a local model run on Codex; to use Claude Code, change \"Tools for local models from\" in a model menu. No limits apply, so Usage shows token counts only."
         )
     }
 

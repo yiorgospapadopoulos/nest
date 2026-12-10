@@ -327,6 +327,15 @@ export function Note({ children }: { children: ReactNode }) {
   return <p className="dks-note">{children}</p>;
 }
 
+/** The chevron at a dropdown's far end. */
+export function DropChevron() {
+  return (
+    <svg className="dks-dropc" viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M2.2 3.8 5 6.6l2.8-2.8" />
+    </svg>
+  );
+}
+
 /**
  * The Mac's DropdownMenu (GeneralPages.swift): a small soft button of a fixed width with
  * the value and a chevron, opening an anchored menu of the choices.
@@ -357,9 +366,7 @@ export function Dropdown({
           disabled={disabled}
         >
           <span>{title}</span>
-          <svg viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M2.2 3.8 5 6.6l2.8-2.8" />
-          </svg>
+          <DropChevron />
         </button>
       )}
     </Menu>

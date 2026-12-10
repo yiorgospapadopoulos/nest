@@ -35,6 +35,32 @@ import Testing
         #expect(ModelCatalog(models: [], defaultModel: "gpt-7").label(for: nil) == "gpt-7")
     }
 
+    /// A chat's full model id showed as it is, with no check, no Auto and every thinking
+    /// level (B177.8.12): it is the listed model it stands for.
+    @Test func aFullModelIdReadsAsItsListedModel() {
+        let list = Fixture.decode(
+            ModelList.self,
+            json: """
+                {"default_model": "opus", "updated_at": null, "models": [
+                  {"value": "opus", "display_name": "Opus 5.5", "description": "",
+                   "effort_levels": ["low", "medium", "high"], "supports_effort": true,
+                   "supports_auto_mode": true, "resolved_model": "claude-opus-5-5"},
+                  {"value": "haiku", "display_name": "Haiku 5.5", "description": "",
+                   "effort_levels": [], "supports_effort": false,
+                   "supports_auto_mode": false, "resolved_model": "claude-haiku-5-5"}]}
+                """)
+        let catalog = ModelCatalog(models: list.models, defaultModel: list.defaultModel)
+        let opus = "claude-opus-5-5"
+        #expect(catalog.label(for: opus) == "Opus 5.5")
+        #expect(list.models.map { catalog.isSelected($0, current: opus) } == [true, false])
+        #expect(catalog.permissionModes(for: opus).contains(.auto))
+        #expect(catalog.thinkingLevels(for: opus) == [.low, .medium, .high])
+        #expect(!catalog.permissionModes(for: "claude-haiku-5-5").contains(.auto))
+        #expect(catalog.thinkingLevels(for: "claude-haiku-5-5").isEmpty)
+        // One no listed model stands for keeps its own name.
+        #expect(catalog.label(for: "claude-opus-4-1") == "claude-opus-4-1")
+    }
+
     @Test func thinkingIsMediumOrTheNearestLevel() {
         #expect(Effort.standard(supported: Effort.selectable) == .medium)
         #expect(Effort.standard(supported: [.low, .high]) == .low)

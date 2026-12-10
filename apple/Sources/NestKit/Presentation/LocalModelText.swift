@@ -11,6 +11,7 @@ public enum LocalModelText {
     public static func menuDetail(engine: String) -> String {
         "Run by \(engine)"
     }
+    public static let runsOnTitle = "Tools for local models from:"
     public static let addTitle = "Add local model"
     public static let findTitle = "Find on this Mac"
     public static let addressTitle = "Enter address"
@@ -29,7 +30,6 @@ public enum LocalModelText {
     public static let keyLabel = "Key, only if the server asks for one"
     public static let noImages = "This model can't read images"
     public static let noWebSearch = "Not available on local models"
-    public static let noThinking = "Thinking: not available"
     public static let notSignedIn = "Not signed in, optional"
     /// The engines a local chat can run on, the default first.
     public static let engines = [ProviderInfo.claude, "codex"]
@@ -278,20 +278,6 @@ public enum LocalModelText {
         engine == ProviderInfo.claude ? "Claude Code" : AccountText.engine(engine)
     }
 
-    /// What a local chat on the engine can do, under its name in the submenu.
-    public static func engineDetail(_ engine: String) -> String {
-        switch engine {
-        case ProviderInfo.claude: "Every Nest chat feature"
-        case "codex": "Smaller tool set; no rewind or fork"
-        default: ""
-        }
-    }
-
-    /// The model menu's submenu title.
-    public static func runsOn(_ engine: String) -> String {
-        "Local chats run on \(engineName(engine))"
-    }
-
     /// The top bar's chip when no account's limits show.
     public static func chip(tokens: Int) -> String {
         "Local · \(UsageText.tokens(tokens)) tokens today"
@@ -301,7 +287,7 @@ public enum LocalModelText {
     public static func accountsNote(engine: String) -> String {
         let other = engine == ProviderInfo.claude ? "codex" : ProviderInfo.claude
         return
-            "Chats on a local model run on \(engineName(engine)); to use \(engineName(other)), change Local chats run on in a model menu. No limits apply, so Usage shows token counts only."
+            "Chats on a local model run on \(engineName(engine)); to use \(engineName(other)), change \"Tools for local models from\" in a model menu. No limits apply, so Usage shows token counts only."
     }
 
     /// A local chat's header line after its Local label: "qwen3-coder-30b · Claude Code".

@@ -616,8 +616,9 @@ import Testing
     @Test func theLocalSectionFollowsTheEngines() async {
         let store = await loaded()
         let sections = store.modelSections(claude: Self.claude, provider: nil, isDraft: true)
-        #expect(sections.map(\.id) == ["claude", "codex", "local"])
-        let local = sections[2]
+        // Codex is signed out, so it leaves; the local models still run on it.
+        #expect(sections.map(\.id) == ["claude", "local"])
+        let local = sections[1]
         #expect(local.title == "Local")
         #expect(local.detail == "On this Mac, free, no limits")
         #expect(local.local)
@@ -644,6 +645,20 @@ import Testing
         #expect(existing[1].provider == "claude")
     }
 
+    /// The list leaves out a stopped server's models, but for the one in use (B177.8.12).
+    @Test func theListLeavesOutStoppedModels() async {
+        let store = await loaded()
+        let local = store.modelSections(claude: Self.claude, provider: nil, isDraft: true)[1]
+        let running = ["local:lm_q", "local:lm_g", "local:lm_w"]
+
+        let other = ModelListSection(local, provider: nil, model: "opus")
+        #expect(other.entries.map(\.id) == running)
+
+        let inUse = ModelListSection(local, provider: nil, model: "local:lm_d")
+        #expect(inUse.entries.map(\.id).contains("local:lm_d"))
+        #expect(inUse.entries.first(where: \.checked)?.note == "Ollama is not running")
+    }
+
     /// With one engine listed, the Model section and the Local one.
     @Test func oneEngineAndLocalModels() async {
         api.set { $0.providers = [] }
@@ -658,7 +673,7 @@ import Testing
         let store = await loaded()
         #expect(
             store.modelSections(claude: Self.claude, provider: nil, isDraft: true).map(\.id)
-                == ["claude", "codex"])
+                == ["claude"])
     }
 
     /// A local chat's header has its own words, so no engine label; and no sign-in nag

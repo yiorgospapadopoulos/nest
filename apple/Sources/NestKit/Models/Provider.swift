@@ -158,6 +158,12 @@ public struct ProviderInfo: Decodable, Sendable, Hashable, Identifiable {
         state == .ready && (signIn == .browser || signedIn != false)
     }
 
+    /// Whether it is connected: installed, and not signed out. Only these show in the model
+    /// menu, with the engine in use (B177.8.12).
+    public var connected: Bool {
+        state == .ready && signedIn != false
+    }
+
     /// Whether a pixie may run on it: ready, and Nest can block its pushes unless the user
     /// lets agents push, which the daemon reports as `gitGuard`; it refuses the others
     /// (B107, D160).

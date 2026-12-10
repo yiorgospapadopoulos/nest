@@ -1,11 +1,12 @@
-// A chat's sandbox switch (B177.2), under the permission modes in the composer's menu.
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+// A chat's sandbox switch (B177.2), in the composer's options panel.
+import { fireEvent, render, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Session } from "../../api/types.ts";
 import { StoreProvider } from "../../store/StoreProvider.tsx";
 import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
 import { socketFactory } from "../../test/fakeSocket.ts";
 import { acpProvider, claudeProvider, session } from "../../test/fixtures.ts";
+import { clickSummary } from "../../test/options.ts";
 import { memoryStorage } from "../../test/render.tsx";
 import { Composer } from "./Composer.tsx";
 
@@ -23,18 +24,12 @@ function renderChat(api: FakeApi, chat: Session) {
   );
 }
 
-async function openPermissions() {
-  fireEvent.pointerDown(await screen.findByRole("button", { name: /^Permission mode:/ }), {
-    button: 0,
-  });
-}
-
 describe("Sandbox", () => {
   it("switches a chat into its engine's sandbox and back", async () => {
     const api = fakeApi();
     renderChat(api, session());
-    await openPermissions();
-    const off = await screen.findByRole("menuitemcheckbox", { name: /^Sandbox/ });
+    const panel = within(await clickSummary());
+    const off = panel.getByRole("switch", { name: "Sandbox" });
     expect(off).toHaveAttribute("aria-checked", "false");
     fireEvent.click(off);
     expect(api.updateSession).toHaveBeenCalledWith("s1", { sandbox: true });
@@ -50,8 +45,8 @@ describe("Sandbox", () => {
     // The engines list arrives after the first render.
     await new Promise((done) => setTimeout(done, 0));
 
-    await openPermissions();
-    expect(await screen.findByRole("menuitemcheckbox", { name: /^Ask/ })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitemcheckbox", { name: /^Sandbox/ })).not.toBeInTheDocument();
+    const panel = within(await clickSummary());
+    expect(panel.getByRole("radio", { name: /^Ask/ })).toBeInTheDocument();
+    expect(panel.queryByRole("switch", { name: "Sandbox" })).not.toBeInTheDocument();
   });
 });

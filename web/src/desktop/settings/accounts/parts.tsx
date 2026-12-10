@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { EngineMark } from "../../shell/frame/marks.tsx";
+import { EngineMark } from "../../../ui/EngineMark.tsx";
 import { Glyph, type GlyphName } from "../config/parts.tsx";
 import { Helped } from "../rows.tsx";
 import "./accounts.css";

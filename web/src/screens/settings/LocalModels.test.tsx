@@ -63,7 +63,7 @@ describe("local models in Accounts (B106, B174)", () => {
     expect(row(/gpt-oss-120b/)).toHaveTextContent("Not loaded");
     expect(row(/gpt-oss-120b/)).toHaveTextContent("Needs about 65 GB of this Mac's 24 GB");
     expect(row(/devstral-small-2/)).not.toHaveTextContent(/Loaded|not running/);
-    expect(row(/Local chats run on/)).toHaveTextContent("Claude Code");
+    expect(row(/Tools for local models from:/)).toHaveTextContent("Claude Code");
   });
 
   it("removes a model after a confirmation, starts its server's app and follows local_models.changed", async () => {
@@ -128,7 +128,7 @@ describe("local models in Accounts (B106, B174)", () => {
     const api = withModels([localModel()]);
     const { user } = await openSettings("Accounts", { api });
 
-    await user.click(await screen.findByRole("button", { name: /Local chats run on/ }));
+    await user.click(await screen.findByRole("button", { name: /Tools for local models from:/ }));
     await user.click(screen.getByRole("menuitemradio", { name: "Codex" }));
 
     expect(api.setLocalEngine).toHaveBeenCalledWith("codex");

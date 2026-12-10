@@ -6,6 +6,7 @@ import { StoreProvider } from "../../store/StoreProvider.tsx";
 import { fakeApi } from "../../test/fakeApi.ts";
 import { socketFactory } from "../../test/fakeSocket.ts";
 import { autopilotDecision, autopilotReport, autopilotRun, session } from "../../test/fixtures.ts";
+import { clickSummary } from "../../test/options.ts";
 import { memoryStorage } from "../../test/render.tsx";
 import { AutopilotReportCard, DecisionLine } from "./Autopilot.tsx";
 import { Composer } from "./Composer.tsx";
@@ -59,7 +60,11 @@ describe("Autopilot on a pane (B120)", () => {
       <Composer target={{ kind: "chat", session: session({ autopilot: autopilotRun() }) }} />,
     );
 
-    expect(await screen.findByRole("button", { name: "Permission mode: Bypass" })).toBeDisabled();
+    const panel = within(await clickSummary());
+    const bypass = panel.getByRole("radio", { name: /^Bypass/ });
+    expect(bypass).toBeChecked();
+    expect(bypass).toBeDisabled();
+    expect(panel.getByRole("radio", { name: /^Ask/ })).toBeDisabled();
   });
 
   it("opens a decision to its options and reason, a plan to its text", () => {

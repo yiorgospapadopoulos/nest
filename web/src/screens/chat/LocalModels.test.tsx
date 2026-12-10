@@ -4,6 +4,7 @@ import { ApiError } from "../../api/client.ts";
 import type { LocalModel, Session } from "../../api/types.ts";
 import { WEAK_DISMISSED_KEY } from "../../store/devicePrefs.ts";
 import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
+import { closeOptions, findSummary, openModels, pickModel, summary } from "../../test/options.ts";
 import { claudeProvider, codexProvider, detail, repo, session } from "../../test/fixtures.ts";
 import { memoryStorage, renderApp } from "../../test/render.tsx";
 
@@ -51,7 +52,7 @@ async function newChat(api: FakeApi) {
   const rendered = await renderApp({ api });
   await rendered.user.click(screen.getByRole("tab", { name: "Chats" }));
   await rendered.user.click(screen.getByRole("button", { name: "New chat in todo-ui" }));
-  await screen.findByRole("button", { name: /^Model: / });
+  await findSummary();
   await waitFor(() => {
     expect(api.localModels).toHaveBeenCalled();
   });
@@ -79,22 +80,42 @@ const downRefusal = () =>
   });
 
 describe("local models in the model sheet", () => {
-  it("lists ready, weak and stopped models; a stopped one cannot be chosen", async () => {
+  it("lists ready and weak models, and leaves out a stopped one", async () => {
     const { user } = await newChat(withLocal(fakeApi()));
 
-    await user.click(screen.getByRole("button", { name: /^Model: / }));
-    const local = await screen.findByRole("group", { name: "Local" });
+    const local = within(await openModels(user)).getByRole("group", { name: "Local" });
 
     expect(within(local).getByText("On this Mac, free, no limits")).toBeInTheDocument();
-    const ready = within(local).getByRole("menuitemradio", { name: /qwen3-coder-30b/ });
-    expect(ready).toHaveTextContent("LM Studio · 64k context");
+    const ready = within(local).getByRole("radio", { name: /qwen3-coder-30b/ });
     expect(ready).toBeEnabled();
-    const weak = within(local).getByRole("menuitemradio", { name: /qwen3-4b/ });
-    expect(weak).toHaveTextContent("Weak at tools: edits may fail");
+    const weak = within(local).getByRole("radio", { name: /qwen3-4b/ });
+    expect(weak).toHaveTextContent("Weak at tools");
     expect(weak).toBeEnabled();
-    const stopped = within(local).getByRole("menuitemradio", { name: /devstral-small-2/ });
+    expect(within(local).queryByRole("radio", { name: /devstral-small-2/ })).toBeNull();
+  });
+
+  it("keeps the model a chat is on when its server stops, and says why", async () => {
+    const api = withLocal(fakeApi());
+    const { user } = await openChat(
+      session({ id: "c1", title: "Contact form", model: "local:lm_stopped" }),
+      api,
+    );
+
+    const stopped = within(await openModels(user)).getByRole("radio", { name: /devstral-small-2/ });
+
     expect(stopped).toHaveTextContent("Ollama is not running");
     expect(stopped).toBeDisabled();
+  });
+
+  it("names the two engines local chats can run on, and nothing more", async () => {
+    const { user } = await newChat(withLocal(fakeApi()));
+
+    const engines = within(await openModels(user)).getByRole("radiogroup", {
+      name: "Tools for local models from:",
+    });
+
+    const names = within(engines).getAllByRole("radio");
+    expect(names.map((name) => name.textContent)).toEqual(["Claude Code", "Codex"]);
   });
 
   it("starts a new chat on the chosen local model, with no thinking to pick", async () => {
@@ -102,11 +123,10 @@ describe("local models in the model sheet", () => {
     api.createSession.mockResolvedValue(session({ id: "new", model: "local:lm_ready" }));
     const { user } = await newChat(api);
 
-    await user.click(screen.getByRole("button", { name: /^Model: / }));
-    await user.click(await screen.findByRole("menuitemradio", { name: /qwen3-coder-30b/ }));
+    await pickModel(user, /qwen3-coder-30b/);
 
-    expect(screen.getByRole("button", { name: "Model: qwen3-coder-30b" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thinking: No thinking" })).toBeDisabled();
+    expect(summary()).toHaveAccessibleName(/^Model: qwen3-coder-30b, Thinking: not available,/);
+    await closeOptions(user);
     await user.type(screen.getByLabelText("Message"), "Validate the form");
     await user.click(screen.getByRole("button", { name: "Send" }));
 
