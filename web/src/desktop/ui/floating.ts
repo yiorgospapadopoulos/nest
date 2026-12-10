@@ -24,7 +24,7 @@ export function usePlaced(
   const latest = useRef(place);
   useLayoutEffect(() => {
     latest.current = place;
-  });
+  }, [place]);
   useLayoutEffect(() => {
     const element = ref.current;
     if (element === null) return;
@@ -61,7 +61,7 @@ export function useDismiss({ inside, onDismiss, swallow }: Dismiss): void {
   const latest = useRef({ inside, onDismiss });
   useLayoutEffect(() => {
     latest.current = { inside, onDismiss };
-  });
+  }, [inside, onDismiss]);
   useEffect(() => {
     let swallowClick: ((event: MouseEvent) => void) | null = null;
     const stopSwallowing = () => {
@@ -208,7 +208,7 @@ export function useMisdirectedPress(box: () => HTMLElement | null): void {
   const latest = useRef(box);
   useLayoutEffect(() => {
     latest.current = box;
-  });
+  }, [box]);
   useEffect(() => {
     let pressed: Element | null = null;
     const inside = (event: PointerEvent) => {
@@ -249,7 +249,7 @@ export function useOverlay(close: () => void): void {
   const latest = useRef(close);
   useLayoutEffect(() => {
     latest.current = close;
-  });
+  }, [close]);
   useEffect(
     () =>
       openOverlay(() => {

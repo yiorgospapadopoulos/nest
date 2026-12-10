@@ -1,5 +1,13 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { TranscriptItem } from "../../transcript/build.ts";
 import type { ScrollFollow } from "./scrollFollow.ts";
 import { itemIndexAt, nearestItem } from "./virtualRows.ts";
@@ -28,7 +36,12 @@ export function VirtualItems({ items, follow, focus, focused, onHit, renderItem 
   const list = useRef<HTMLDivElement>(null);
   // Found from the list, not passed as a ref: on mount the list's effects run before the
   // transcript's own ref is set.
-  const scroller = () => list.current?.closest<HTMLElement>(".ch-tx") ?? null;
+  // Once found it is kept: the list asks for it at every scroll.
+  const found = useRef<HTMLElement | null>(null);
+  const scroller = useCallback(
+    () => (found.current ??= list.current?.closest<HTMLElement>(".ch-tx") ?? null),
+    [],
+  );
   // Where the list starts in the scrolled content: below the transcript's top padding.
   const [margin, setMargin] = useState(0);
   // eslint-disable-next-line react-hooks/incompatible-library -- not memoised by the compiler
@@ -53,13 +66,13 @@ export function VirtualItems({ items, follow, focus, focused, onHit, renderItem 
     // Nothing else is above the list once a chat is this long.
     const el = scroller();
     if (el !== null) setMargin(Number.parseFloat(getComputedStyle(el).paddingTop) || 0);
-  }, []);
+  }, [scroller]);
 
   // Items measured taller or shorter change the length; a followed chat stays at its end.
   useLayoutEffect(() => {
     const el = scroller();
     if (el !== null && follow.current.contentArrived()) el.scrollTop = el.scrollHeight;
-  }, [total, follow]);
+  }, [total, follow, scroller]);
 
   // A search hit: scroll to its item until it is drawn, then show it as the full list does.
   const asked = useRef<number | null>(null);
@@ -79,7 +92,8 @@ export function VirtualItems({ items, follow, focus, focused, onHit, renderItem 
     }
     focused.current = focus;
     onHit(nearestItem(row, focus) ?? row);
-  });
+    // `rows` too: the item is drawn only once the scrolling brought it near.
+  }, [focus, focused, items, rows, follow, onHit, virtualizer, scroller]);
 
   return (
     <div className="tx-v" ref={list} style={{ height: total }}>

@@ -10,8 +10,10 @@ export function useHeightVar(name: string) {
     const box = element.current;
     const parent = box?.parentElement;
     if (box === null || parent === null || parent === undefined) return;
-    const observer = new ResizeObserver(() => {
-      parent.style.setProperty(name, `${String(box.offsetHeight)}px`);
+    const observer = new ResizeObserver(([entry]) => {
+      // The height as measured already, rather than another layout.
+      const height = entry?.borderBoxSize[0]?.blockSize ?? box.offsetHeight;
+      parent.style.setProperty(name, `${String(height)}px`);
     });
     observer.observe(box);
     return () => {

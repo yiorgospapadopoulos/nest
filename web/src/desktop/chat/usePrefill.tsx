@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Attachment } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 import { NO_DRAFT, type Draft } from "../../store/state.ts";
@@ -26,15 +26,21 @@ export function usePrefill(key: string): { fill: (taken: TakenBack) => void; ask
     draft.current = current;
   }, [current]);
 
-  const put = ({ text, files }: TakenBack) => {
-    actions.fillDraft(key, text, files);
-    focusComposer(key);
-  };
-  const fill = (taken: TakenBack) => {
-    const { text, files } = draft.current;
-    if (text.trim() === "" && files.length === 0) put(taken);
-    else setAsking(taken);
-  };
+  const put = useCallback(
+    ({ text, files }: TakenBack) => {
+      actions.fillDraft(key, text, files);
+      focusComposer(key);
+    },
+    [actions, key],
+  );
+  const fill = useCallback(
+    (taken: TakenBack) => {
+      const { text, files } = draft.current;
+      if (text.trim() === "" && files.length === 0) put(taken);
+      else setAsking(taken);
+    },
+    [put],
+  );
   const close = () => {
     setAsking(null);
   };
