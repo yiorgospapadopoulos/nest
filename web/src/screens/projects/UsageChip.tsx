@@ -1,13 +1,11 @@
 import { useEffect } from "react";
 import { useStore } from "../../store/context.ts";
 import { chipEntries, engineTitle } from "../../store/usageMeter.ts";
-
-// The engines' short marks, as Settings > Accounts shows them.
-const MARKS: Record<string, string> = { claude: "CL", codex: "CX" };
+import { EngineMark } from "../../ui/EngineMark.tsx";
 
 /**
  * The Chats header's usage (B116, option A): the top two accounts "Top bar shows" checks,
- * each as a thin bar and its shortest window ("63% 2h"), as the Mac's tab strip chip. The
+ * each its engine's mark, a thin bar and its shortest window ("63% 2h"), as the Mac's tab strip chip. The
  * second shows only when the header has room. Tapping opens Settings > Usage.
  */
 export function UsageChip({ onOpen }: { onOpen: () => void }) {
@@ -24,9 +22,7 @@ export function UsageChip({ onOpen }: { onOpen: () => void }) {
     <button className="uchip" aria-label={`Usage: ${label}`} onClick={onOpen}>
       {entries.map((entry) => (
         <span key={entry.id} className={`uce ${entry.tone}`} aria-hidden="true">
-          <span className="ucm">
-            {MARKS[entry.provider] ?? entry.provider.slice(0, 2).toUpperCase()}
-          </span>
+          <EngineMark provider={entry.provider} size={12} />
           <span className="ucbar">
             <i style={{ width: `${String(Math.round(entry.used * 100))}%` }} />
           </span>
