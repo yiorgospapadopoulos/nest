@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { questionsOf, type QuestionView } from "../../api/payloads.ts";
 import type { Approval } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 
 type Answer = string | string[];
 
@@ -26,7 +26,7 @@ function answerOf(q: QuestionView, picked: string[], other: string | null): Answ
  * the recommended option starts selected. Answers go back keyed by question text.
  */
 export function QuestionForm({ approval, inline }: { approval: Approval; inline: boolean }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const questions = questionsOf(approval);
   const [answers, setAnswers] = useState<Record<string, Answer>>(() =>
     Object.fromEntries(questions.map((q) => [q.question, answerOf(q, recommended(q), null)])),

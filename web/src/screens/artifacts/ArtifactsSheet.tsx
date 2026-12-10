@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Artifact, ArtifactFilter } from "../../api/types.ts";
 import { activityTime } from "../../format.ts";
 import { artifactList, filterKey } from "../../store/artifacts.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
@@ -144,7 +144,7 @@ export function ArtifactsSheet({ scopes, open, onClose }: Props) {
 
 /** The version shown, read once per version; `retry` reads it again after a failure. */
 function useVersion(shown: Shown | null): { loaded: LoadedVersion | undefined; retry: () => void } {
-  const { actions } = useStore();
+  const actions = useActions();
   const [read, setRead] = useState<(LoadedVersion & { key: string }) | null>(null);
   const [tries, setTries] = useState(0);
   const id = shown?.id;

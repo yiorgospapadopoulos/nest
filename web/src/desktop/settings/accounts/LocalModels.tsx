@@ -9,7 +9,7 @@ import {
   serverState,
   serverTitle,
 } from "../../../screens/settings/accountText.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { startLabel } from "../../../store/local.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
@@ -181,7 +181,7 @@ function ServerRows({ server, models }: { server: LocalServer; models: LocalMode
 }
 
 function LocalModelRow({ model }: { model: LocalModel }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [removing, setRemoving] = useState(false);
   const status = modelState(model);
   return (

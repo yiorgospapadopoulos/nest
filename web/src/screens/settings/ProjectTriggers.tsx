@@ -7,7 +7,7 @@ import type {
   TriggerMode,
 } from "../../api/types.ts";
 import { activityTime } from "../../format.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import {
   activityText,
   AUTHORS,
@@ -33,7 +33,7 @@ type Editing = { trigger: ChatTrigger | null } | null;
 
 /** A project's GitHub triggers (B148): each starts a chat here when its events happen. */
 export function ProjectTriggers({ repo }: { repo: RepoConfig }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [editing, setEditing] = useState<Editing>(null);
   const [activity, setActivity] = useState<Record<string, TriggerActivity>>({});
   const triggers = repo.triggers ?? [];
@@ -118,7 +118,7 @@ function TriggerEditor({
   onClose: () => void;
 }) {
   const id = useId();
-  const { actions } = useStore();
+  const actions = useActions();
   const [draft, setDraft] = useState<TriggerDraft>(() =>
     trigger === null ? newTriggerDraft() : triggerDraftOf(trigger),
   );

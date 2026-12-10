@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Actions } from "../../store/actions.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import type { ResultImage, SentFile } from "../../transcript/build.ts";
 import { SentFiles, type ImageViewer } from "../../ui/SentFiles.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
@@ -21,7 +21,7 @@ function urlOf(actions: Actions, id: string): Promise<string | null> {
 
 /** Loading (undefined), unavailable (null) or its URL. */
 function useImage(id: string): string | null | undefined {
-  const { actions } = useStore();
+  const actions = useActions();
   const [url, setUrl] = useState<{ id: string; url: string | null } | null>(null);
   useEffect(() => {
     void urlOf(actions, id).then((found) => {

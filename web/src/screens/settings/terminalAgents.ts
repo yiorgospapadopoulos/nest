@@ -1,7 +1,7 @@
 // Settings > Terminal agents (B151) for both clients: the outside clients and their levels.
 import { useCallback, useEffect, useState } from "react";
 import type { OutsideAccess, OutsideClient, OutsideClientKind } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 
 export const ACCESS_CHOICES: readonly { value: OutsideAccess; label: string; detail: string }[] = [
   {
@@ -46,7 +46,7 @@ export function commandLine(client: OutsideClient): string | null {
  * can be half done (off in Nest, still in the app's config).
  */
 export function useTerminalAgents() {
-  const { actions } = useStore();
+  const actions = useActions();
   const [clients, setClients] = useState<OutsideClient[] | null>(null);
   const [busy, setBusy] = useState<OutsideClientKind | null>(null);
   const reload = useCallback(async () => {

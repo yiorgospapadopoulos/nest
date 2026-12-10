@@ -1,7 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef } from "react";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { useBridge } from "../context.ts";
 import type { ToolPane } from "../layout/tools.ts";
 import { GONE_MESSAGE } from "./frame/terminal.ts";
@@ -15,7 +15,7 @@ import { sessionFor, themeOf } from "./terminals.ts";
  */
 export function TerminalPane({ pane, focused }: { pane: ToolPane; focused: boolean }) {
   const bridge = useBridge();
-  const { actions } = useStore();
+  const actions = useActions();
   const box = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const { id, folder } = pane;

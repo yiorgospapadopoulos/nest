@@ -1,7 +1,7 @@
 import { useState, type PointerEvent } from "react";
 import type { PeriodUnit, UsagePeriod } from "../../api/types.ts";
 import { tokens } from "../../format.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { LinkRow, Row, Section } from "./rows.tsx";
 import {
@@ -19,7 +19,7 @@ import { useUsage } from "./useUsage.ts";
 
 /** The tokens Nest counted: a day, week, month or year at a time, as bars and totals (B84). */
 export function UsagePeriodCard({ onDetails }: { onDetails: () => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const today = new Date();
   const { unit, date, period } = useUsage(today);
   // Until the Mac answers, this phone's calendar says whether the period is the current one.

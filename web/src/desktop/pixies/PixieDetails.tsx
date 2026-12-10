@@ -5,7 +5,7 @@ import { KIND_LABELS } from "../../screens/artifacts/view.ts";
 import { MASCOTS } from "../../screens/pixies/options.ts";
 import { artifactList } from "../../store/artifacts.ts";
 import { CLAUDE } from "../../store/catalog.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import {
   modelSections,
   modelTitle,
@@ -409,7 +409,7 @@ function CustomColor({
  * means every skill.
  */
 function Skills({ pixie, save }: { pixie: Pixie; save: (body: UpdatePixieBody) => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [choices, setChoices] = useState<Awaited<ReturnType<typeof actions.pixieSkills>>>(null);
   useEffect(() => {
     let current = true;

@@ -5,7 +5,7 @@ import type { ComputerAsk } from "../../api/payloads.ts";
 import type { Approval, Session } from "../../api/types.ts";
 import { useComputerAsk } from "../../screens/approvals/hooks.ts";
 import { useFrame, useHeld, useWaiting } from "../../screens/chat/useComputer.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Button } from "../ui/controls.tsx";
 import { Glyph } from "./glyphs.tsx";
@@ -19,7 +19,7 @@ export function ComputerStrip({ session }: { session: Session }) {
 }
 
 function LiveStrip({ session, name }: { session: Session; name: string }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const url = useFrame(session.id);
   const waiting = useWaiting(session.id);
   const [large, setLarge] = useState(false);

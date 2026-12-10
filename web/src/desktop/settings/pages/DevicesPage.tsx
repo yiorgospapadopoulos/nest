@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ListedDevice, PairingCode } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { useApi } from "../../context.ts";
@@ -25,7 +25,7 @@ import "../parts3/parts3.css";
  * desktop app talks only to the daemon on this computer.
  */
 export function DevicesPage() {
-  const { actions } = useStore();
+  const actions = useActions();
   const api = useApi();
   const shell = useShell();
   const [devices, setDevices] = useState<ListedDevice[] | null>(null);

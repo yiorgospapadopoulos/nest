@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { sizeText } from "../format.ts";
-import { useStore } from "../store/context.ts";
+import { useActions } from "../store/context.ts";
 import type { SentFile } from "../transcript/build.ts";
 import type { FileSource } from "./useFileView.tsx";
 import { isImage, typeTag, useSentImage } from "./sentFile.ts";
@@ -79,7 +79,7 @@ function SentImage({ file, Viewer }: { file: SentFile; Viewer: Props["Viewer"] }
 }
 
 function FileRow({ file, FileViewer }: { file: SentFile; FileViewer: Props["FileViewer"] }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { id } = file;
   const [gone, setGone] = useState(false);
   const [source, setSource] = useState<FileSource | null>(null);

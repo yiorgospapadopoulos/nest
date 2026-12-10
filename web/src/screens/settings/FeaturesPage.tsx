@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Feature, FeatureGroup, FeaturesCatalog } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { newIds } from "./featureNew.ts";
 import { textRuns } from "./featureText.ts";
@@ -40,7 +40,7 @@ export function FeaturesPage(props: Props) {
 }
 
 function Groups({ catalog, visitNew, onShow }: Props & { catalog: FeaturesCatalog }) {
-  const { actions } = useStore();
+  const actions = useActions();
   // Fixed while the page shows, so the report that ends "New" on the Mac changes nothing here.
   const [fresh] = useState(() => newIds(catalog, visitNew));
   const [open, setOpen] = useState<Open>(() => {

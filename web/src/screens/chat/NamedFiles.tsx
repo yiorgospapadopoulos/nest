@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { Place } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { useNamedFiles } from "../../ui/namedFiles.ts";
 import { ReadFileContext } from "../../ui/openFile.ts";
 import { ChatLinksContext, type ChatLinks } from "../../ui/places.ts";
@@ -53,7 +53,7 @@ export function NamedFiles({ session, children }: { session: string; children: R
 }
 
 function PathActions({ path, onClose }: { path: string; onClose: () => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   return (
     <ActionSheet label="Path" title={path} onClose={onClose}>
       <button

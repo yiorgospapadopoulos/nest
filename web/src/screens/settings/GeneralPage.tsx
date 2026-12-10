@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { page } from "../../store/page.ts";
 import {
   readyUpdate,
@@ -76,7 +76,7 @@ function VoiceSection() {
 
 /** The version, and Restart: the daemon restarts, then the page loads again. */
 function NestSection() {
-  const { actions } = useStore();
+  const actions = useActions();
   const [version, setVersion] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const restarting = phase === "restarting";

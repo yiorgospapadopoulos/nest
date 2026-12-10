@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ChatTrigger, RepoConfig, TriggerActivity } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import {
   activityText,
   AUTHORS,
@@ -31,7 +31,7 @@ import { Note, SettingsListRow, SettingsSection, WarningLine } from "../rows.tsx
 type Editing = { trigger: ChatTrigger | null } | null;
 
 export function TriggersTab({ repo }: { repo: RepoConfig }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [editing, setEditing] = useState<Editing>(null);
   const [activity, setActivity] = useState<Record<string, TriggerActivity>>({});
   const triggers = repo.triggers ?? [];
@@ -123,7 +123,7 @@ function TriggerSheet({
   trigger: ChatTrigger | null;
   onClose: () => void;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [draft, setDraft] = useState<TriggerDraft>(() =>
     trigger === null ? newTriggerDraft() : triggerDraftOf(trigger),
   );

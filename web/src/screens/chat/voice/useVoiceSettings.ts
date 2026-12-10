@@ -2,7 +2,7 @@
 // removing it.
 import { useEffect, useState } from "react";
 import type { VoiceModelId, VoiceStatus } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 
 const POLL_MS = 2000;
 
@@ -38,7 +38,7 @@ export function modelChoices(status: VoiceStatus): { value: VoiceModelId; label:
 }
 
 export function useVoiceSettings() {
-  const { actions } = useStore();
+  const actions = useActions();
   const [status, setStatus] = useState<VoiceStatus | null>(null);
   const keep = (found: VoiceStatus | null) => {
     if (found !== null) setStatus(found);

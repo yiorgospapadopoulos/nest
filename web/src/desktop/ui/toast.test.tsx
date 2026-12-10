@@ -3,7 +3,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actions } from "../../store/actions.ts";
-import { StoreContext } from "../../store/context.ts";
+import { ProvideStore } from "../../store/ProvideStore.tsx";
 import { initialState } from "../../store/state.ts";
 import { DESKTOP_TOAST_MS, DesktopToast } from "./Toast.tsx";
 
@@ -16,7 +16,7 @@ describe("the desktop's toast", () => {
     vi.useFakeTimers();
     const dismissToast = vi.fn();
     render(
-      <StoreContext
+      <ProvideStore
         value={{
           state: { ...initialState, toast: { id: 1, text: "Could not save", tone: "error" } },
           actions: { dismissToast } as unknown as Actions,
@@ -24,7 +24,7 @@ describe("the desktop's toast", () => {
         }}
       >
         <DesktopToast />
-      </StoreContext>,
+      </ProvideStore>,
     );
     expect(screen.getByText("Could not save")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();

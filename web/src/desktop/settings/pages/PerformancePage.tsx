@@ -6,7 +6,7 @@ import type {
   PerfTone,
   PerfView,
 } from "../../../api/types.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import { barWidths } from "../../../screens/settings/perfText.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
@@ -21,7 +21,7 @@ import "../parts1/parts1.css";
  * sections are measured on the Mac only, so they have no Run here.
  */
 export function PerformancePage() {
-  const { actions } = useStore();
+  const actions = useActions();
   const [view, setView] = useState<PerfView | null>(null);
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(false);

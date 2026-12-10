@@ -5,7 +5,7 @@ import type {
   Marketplace,
   PluginDetails,
 } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { NameSheet } from "../pixies/NameSheet.tsx";
@@ -158,7 +158,7 @@ export function ClaudeMarketplaces({ onClose }: { onClose: () => void }) {
 
 /** The plugins the marketplaces offer; one opens its details, with Install. */
 export function ClaudeBrowse({ onClose }: { onClose: () => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [available, setAvailable] = useState<AvailablePlugin[] | null>(null);
   const [open, setOpen] = useState<AvailablePlugin | null>(null);
   // Installed here since the list loaded.
@@ -229,7 +229,7 @@ function Details({
   onBack: () => void;
   onInstalled: () => void;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [details, setDetails] = useState<PluginDetails | null>(null);
   const [asking, setAsking] = useState(false);
 

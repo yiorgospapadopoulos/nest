@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ComputerAsk } from "../../api/payloads.ts";
 import type { Approval, Session } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Dot } from "../../ui/bits.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { useComputerAsk } from "../approvals/hooks.ts";
@@ -17,7 +17,7 @@ export function ComputerStrip({ session }: { session: Session }) {
 }
 
 function LiveStrip({ session, name }: { session: Session; name: string }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const url = useFrame(session.id);
   const waiting = useWaiting(session.id);
   const [large, setLarge] = useState(false);

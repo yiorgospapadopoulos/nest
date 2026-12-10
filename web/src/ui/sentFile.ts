@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { QueuedAttachment } from "../api/types.ts";
 import type { Actions } from "../store/actions.ts";
-import { useStore } from "../store/context.ts";
+import { useActions } from "../store/context.ts";
 import type { SentFile } from "../transcript/build.ts";
 
 // The types the daemon serves inline; anything else downloads, so it shows as a file row.
@@ -46,7 +46,7 @@ async function fetchImage(actions: Actions, id: string): Promise<LoadedImage> {
 
 /** A sent image: loading (undefined), its URL, deleted or failed. */
 export function useSentImage(id: string): LoadedImage | undefined {
-  const { actions } = useStore();
+  const actions = useActions();
   const [image, setImage] = useState<{ id: string; loaded: LoadedImage } | null>(null);
   useEffect(() => {
     let live = true;

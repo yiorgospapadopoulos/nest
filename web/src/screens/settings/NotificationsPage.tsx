@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import type { NotificationSettings, QuietHours, ReportSeverity } from "../../api/types.ts";
 import { browserPushEnv, pushStatus, type PushStatus } from "../../pwa/push.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { KINDS } from "./notifyKinds.ts";
 import { Loading, Section, SelectRow, Status, SwitchRow } from "./rows.tsx";
 
@@ -93,7 +93,7 @@ const LEVELS: { value: ReportSeverity; label: string }[] = [
  * every pixie (B85); saved to the Mac at once.
  */
 function Kinds({ settings }: { settings: NotificationSettings }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const save = (change: Partial<NotificationSettings>) => {
     void actions.saveNotifications({ ...settings, ...change }, settings);
   };
@@ -127,7 +127,7 @@ function Kinds({ settings }: { settings: NotificationSettings }) {
 
 /** Quiet hours, by the Mac's clock. */
 function Quiet({ settings }: { settings: NotificationSettings }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const save = (change: Partial<NotificationSettings>) => {
     void actions.saveNotifications({ ...settings, ...change }, settings);
   };

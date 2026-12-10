@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { PixieReport } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import type { SuggestedHabit } from "../../transcript/build.ts";
 import { SEVERITIES, scheduleText, triggersText } from "../pixies/habits.ts";
 import { NamedText } from "../../ui/PlaceLink.tsx";
@@ -75,7 +75,7 @@ interface ChoicesProps {
 
 /** Reply buttons (B42): a tap sends the option as the user's message, once. */
 export function ChoicesCard({ options, answered, pixieId, ev }: ChoicesProps) {
-  const { actions } = useStore();
+  const actions = useActions();
   // While a reply is being sent, and once one was.
   const [busy, setBusy] = useState(false);
   const choose = async (option: string) => {

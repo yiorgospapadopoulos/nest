@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { RunStatus } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { useRunOutput } from "../../store/streams.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
@@ -21,7 +21,7 @@ interface Props {
  * output; while it runs, a stop square. A run that failed says so; it opens the output.
  */
 export function RunButton({ sessionId, status, onOpen }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   if (isAlive(status)) {
     return (
       <button
@@ -102,7 +102,7 @@ export function RunSheet({
   status: RunStatus;
   onClose: () => void;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   // An available run always has its folder.
   const folder = String(status.folder);
   const alive = isAlive(status);

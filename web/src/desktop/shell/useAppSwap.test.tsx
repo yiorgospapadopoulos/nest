@@ -1,7 +1,8 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { StoreContext, type StoreValue } from "../../store/context.ts";
+import { type StoreValue } from "../../store/context.ts";
+import { ProvideStore } from "../../store/ProvideStore.tsx";
 import { browserBridge, type Bridge } from "../bridge.ts";
 import { BridgeContext } from "../context.ts";
 import { useAppSwap } from "./useAppSwap.ts";
@@ -24,7 +25,7 @@ function rig() {
   let value = store("1.0.0");
   const wrapper = ({ children }: { children: ReactNode }) => (
     <BridgeContext value={bridge}>
-      <StoreContext value={value}>{children}</StoreContext>
+      <ProvideStore value={value}>{children}</ProvideStore>
     </BridgeContext>
   );
   const hook = renderHook(useAppSwap, { wrapper });

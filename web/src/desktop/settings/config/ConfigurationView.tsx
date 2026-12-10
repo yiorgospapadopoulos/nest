@@ -25,7 +25,7 @@ import {
   skillsToggle,
   skillTag,
 } from "../../../screens/settings/configText.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { EngineMark } from "../../../ui/EngineMark.tsx";
@@ -260,7 +260,7 @@ function SharedSection({ page }: { page: ConfigurationPage }) {
 }
 
 function SkillRow({ skill, codexIn }: { skill: SkillItem; codexIn: boolean }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const modals = useConfigModals();
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -347,7 +347,7 @@ function SkillRow({ skill, codexIn }: { skill: SkillItem; codexIn: boolean }) {
 }
 
 function ServerRow({ server }: { server: SharedServer }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const modals = useConfigModals();
   return (
     <ConfigSubRow>
@@ -386,7 +386,7 @@ interface EngineProps {
 }
 
 function EngineBox({ engine, open, done, onToggle, onCopy, onUndone }: EngineProps) {
-  const { actions } = useStore();
+  const actions = useActions();
   const missing = missingNote(engine.missing_from_shared);
   const note = missing ?? (done === null ? null : `Shared matches ${engine.name}`);
   return (
@@ -500,7 +500,7 @@ function EngineLine({ engine }: { engine: EngineSection }) {
 }
 
 function UsesShared({ engine }: { engine: EngineSection }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [busy, setBusy] = useState<string[]>([]);
   const captions = SHARED_SWITCHES.flatMap(([item]) =>
     engine.uses_shared[item].fixed ? [fixedCaption(engine.id, item)] : [],

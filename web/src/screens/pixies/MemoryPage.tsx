@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState, type SyntheticEvent } from "react";
 import type { Pixie, PixieSearchHit } from "../../api/types.ts";
 import type { FileState } from "../../store/actions.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { AddHeading } from "./AddHeading.tsx";
@@ -15,7 +15,7 @@ interface Props {
 
 /** What the pixie remembers: the facts of MEMORY.md, its notes and a search over both. */
 export function MemoryPage({ pixie, onClose }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const { id } = pixie;
   const [file, setFile] = useState<FileState | null>(null);
   // The new fact's field, open from Add until Escape.

@@ -10,7 +10,7 @@ import type {
 import { activityTime, resetLabel, sizeText } from "../../format.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { useScheme } from "../../appearance/scheme.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import {
@@ -50,7 +50,7 @@ export function ArtifactReader({ artifact, ...rest }: Props) {
 }
 
 function Reader({ artifact, version, loaded, onStep, onRetry }: Props & { artifact: Artifact }) {
-  const { actions } = useStore();
+  const actions = useActions();
   // The frame shown now: a new version or theme mounts a new one into the same ref.
   const frame = useRef<HTMLIFrameElement>(null);
   const { size, setSize, reread } = useStoredSize(artifact.id);
@@ -180,7 +180,7 @@ function Reader({ artifact, version, loaded, onStep, onRetry }: Props & { artifa
  * change made elsewhere; a write of the page shown sets it from the reply.
  */
 function useStoredSize(id: string) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [stored, setStored] = useState<{ id: string; size: number } | null>(null);
   const [reads, setReads] = useState(0);
   useEffect(() => {
@@ -274,7 +274,7 @@ function askRefusal(error: unknown): BridgeError {
  * asked today, then from each answer and finished ask.
  */
 function useAsks(id: string) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [running, setRunning] = useState(0);
   const [elsewhere, setElsewhere] = useState(false);
   const [count, setCount] = useState<{ remaining: number; limit: number } | null>(null);
@@ -384,7 +384,7 @@ function BridgedFrame({
   onAsk,
   scheme,
 }: FrameProps & { scheme: string }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [asking, setAsking] = useState<Asking | null>(null);
   // Set at once, so a second request in the same tick is refused too.
   const busy = useRef(false);

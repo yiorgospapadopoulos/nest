@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { EngineState, GithubAccount, GithubState, ProviderInfo } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { EngineAccounts, Mark } from "./AccountRows.tsx";
 import { LocalModels } from "./LocalModels.tsx";
 import { Loading, Row, Section, Status, type StatusTone } from "./rows.tsx";
@@ -131,7 +131,7 @@ function EngineAction({
   addingKey: boolean;
   onAddKey: () => void;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [busy, setBusy] = useState(false);
   const name = engine.display_name;
   const run = (action: () => Promise<unknown>) => {
@@ -186,7 +186,7 @@ function EngineAction({
 
 /** A key pasted here goes to the Mac's Keychain. */
 function KeyField({ engine }: { engine: ProviderInfo }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const name = engine.display_name;
@@ -252,7 +252,7 @@ const CODEX_STATE = {
 } as const;
 
 function GitHub({ account }: { account: GithubAccount }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [checking, setChecking] = useState(false);
   const status = GITHUB[account.state];
   return (

@@ -1,5 +1,5 @@
 import { createContext, useMemo, useState } from "react";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 
 /** Stops one background task or subagent of a chat (B59), apart from the composer's Stop. */
 export interface Stopper {
@@ -13,7 +13,7 @@ export interface Stopper {
 type Mark = "stopping" | "hidden";
 
 export function useStopTask(sessionId: string): Stopper {
-  const { actions } = useStore();
+  const actions = useActions();
   const [marks, setMarks] = useState<Readonly<Record<string, Mark>>>({});
   // The same object until a mark changes, so the rows given it are not drawn again.
   return useMemo(() => {

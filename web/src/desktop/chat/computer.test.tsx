@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { useEffect, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { COMPUTER_FRAME, COMPUTER_STATE } from "../../api/events.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { StoreProvider } from "../../store/StoreProvider.tsx";
 import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
 import { socketFactory } from "../../test/fakeSocket.ts";
@@ -14,7 +14,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { Composer } from "./Composer.tsx";
 
 function OpenChat({ children }: { children: ReactNode }) {
-  const { actions } = useStore();
+  const actions = useActions();
   useEffect(() => {
     void actions.openChat("s1");
   }, [actions]);

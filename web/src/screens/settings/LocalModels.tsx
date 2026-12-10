@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import type { LocalApp, LocalEngine, LocalModel, LocalServer } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { LOCAL_ENGINE_TITLE, startLabel } from "../../store/local.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
@@ -250,7 +250,7 @@ function ServerActions({
 
 /** A model's menu: Remove, which asks. */
 function ModelActions({ model, onClose }: { model: LocalModel; onClose: () => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [removing, setRemoving] = useState(false);
   if (removing) {
     return (

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Pixie, PixieTeam } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 import { ChoiceSheet } from "./ChoiceSheet.tsx";
@@ -16,7 +16,7 @@ interface Props {
 
 /** A team header's menu: Rename, Change handle, Set leader and Delete team (B40). */
 export function TeamActions({ team, members, onClose }: Props) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [step, setStep] = useState<"menu" | "rename" | "handle" | "leader" | "delete">("menu");
   const [refused, setRefused] = useState<string | null>(null);
 

@@ -1,7 +1,7 @@
 import { createContext, use, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Pixie } from "../../api/types.ts";
 import { usePending } from "../../screens/pixies/pending.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { pixieWorking, unreadActions } from "../../store/selectors.ts";
 import { leaderColor } from "../../transcript/mentions.ts";
 import { Confirm } from "../sheets/Alert.tsx";
@@ -293,7 +293,7 @@ function TeamHeader({ section, folded }: { section: TeamSection; folded: boolean
 
 /** The pixies with no team; titled No team below teams, where a dropped pixie leaves its team. */
 function LooseGroup({ pixies, titled }: { pixies: Pixie[]; titled: boolean }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const drop = useDropTarget((id) => void actions.updatePixie(id, { team_id: null }));
   return (
     <div className="px-loose" role="group" aria-label={titled ? "No team" : "Pixies"}>

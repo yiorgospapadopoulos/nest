@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Pixie, UpdatePixieBody } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActivityPage } from "./ActivityPage.tsx";
 import { Confirm } from "./Confirm.tsx";
@@ -214,7 +214,7 @@ interface HeaderProps {
 }
 
 function PixieHeader({ pixie, working, save }: HeaderProps) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [editing, setEditing] = useState<"name" | "slug" | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const stop = () => {
@@ -287,7 +287,7 @@ function PixieHeader({ pixie, working, save }: HeaderProps) {
  * read keeps the last one, without a toast.
  */
 function useFactCount(id: string, version: string): number | null {
-  const { actions } = useStore();
+  const actions = useActions();
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
     void actions.peekPixieFile(id, "memory").then((file) => {

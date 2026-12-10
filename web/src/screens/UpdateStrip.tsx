@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useStore } from "../store/context.ts";
+import { useActions, useStore } from "../store/context.ts";
 import {
   restartQuestion,
   updateStrip,
@@ -19,7 +19,7 @@ export function UpdateStrip() {
 }
 
 function Notice({ text }: { text: string }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const box = useHeightVar("--update-strip");
   return (
     <div ref={box} className="upstrip">
@@ -38,7 +38,7 @@ function Notice({ text }: { text: string }) {
 }
 
 function Ready({ strip }: { strip: Extract<Strip, { kind: "ready" }> }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const box = useHeightVar("--update-strip");
   const relaunch = useUpdateRestart("relaunch");
   const [open, setOpen] = useState(false);

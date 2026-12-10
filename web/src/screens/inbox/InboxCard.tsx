@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { commentPlace, computerAskOf, reviewCommentsOf, startChatsOf } from "../../api/payloads.ts";
 import type { Approval, Session } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { DiffStats } from "../../ui/bits.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { ApproveButtons, DiffSheet, ReviewSummary } from "../approvals/DiffSheet.tsx";
@@ -110,7 +110,7 @@ function ApprovalDetail({ approval, session }: DetailProps): ReactNode {
  * with one of the rest, so the row stays with those.
  */
 function ReviewCommentsDetail({ approval }: { approval: Approval }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [sending, setSending] = useState<string | null>(null);
   const view = reviewCommentsOf(approval);
   const send = async (key: string, ids?: string[]) => {

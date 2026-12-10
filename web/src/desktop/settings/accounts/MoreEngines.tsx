@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Button, TextField } from "../../ui/controls.tsx";
 import { SettingsSection } from "../rows.tsx";
@@ -21,7 +21,7 @@ export function MoreEnginesSection({ setups }: { setups: EngineSetup[] }) {
 
 /** The rows themselves, as Settings > Accounts and the setup guide's Engine step show them. */
 export function MoreEngineRows({ setups }: { setups: EngineSetup[] }) {
-  const { actions } = useStore();
+  const actions = useActions();
   // A sign-in in a terminal sends no event, so the engines are asked again on the way back.
   useEffect(() => {
     const back = () => {
@@ -46,7 +46,7 @@ export function MoreEngineRows({ setups }: { setups: EngineSetup[] }) {
  * its state and its one action.
  */
 function MoreEngineRow({ setup }: { setup: EngineSetup }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const change = useSettingsChange();
   const [addingKey, setAddingKey] = useState(false);
   const [key, setKey] = useState("");

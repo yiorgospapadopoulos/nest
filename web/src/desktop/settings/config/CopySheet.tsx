@@ -6,7 +6,7 @@ import {
   copyTitle,
   replaceWarning,
 } from "../../../screens/settings/configText.ts";
-import { useStore } from "../../../store/context.ts";
+import { useActions } from "../../../store/context.ts";
 import { SheetFrame } from "../../sheets/SheetFrame.tsx";
 import { Button } from "../../ui/controls.tsx";
 import { Checkbox } from "./parts.tsx";
@@ -52,7 +52,7 @@ export function CopySheet({
   onDone: (done: CopyDone) => void;
   onClose: () => void;
 }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const change = useSettingsChange();
   const [keep, setKeep] = useState(false);
   const [compare, setCompare] = useState<{ engine: string; shared: string } | null>(null);

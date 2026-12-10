@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { StorageUsage, StoredAttachment } from "../../api/types.ts";
 import { sizeText } from "../../format.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions, useStore } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { Loading, Row, Section, SelectRow, type Choice } from "./rows.tsx";
@@ -130,7 +130,7 @@ function Ledger({ usage }: { usage: StorageUsage }) {
 
 /** The largest attachments, each deleted only after a confirmation. */
 function LargeAttachments({ onClose }: { onClose: () => void }) {
-  const { actions } = useStore();
+  const actions = useActions();
   const [items, setItems] = useState<StoredAttachment[] | null>(null);
   const [asking, setAsking] = useState<StoredAttachment | null>(null);
   // Deleted here since the list loaded.
