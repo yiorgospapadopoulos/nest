@@ -28,7 +28,7 @@ import {
 import { useStore } from "../../../store/context.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
-import { EngineMark } from "../../shell/frame/marks.tsx";
+import { EngineMark } from "../../../ui/EngineMark.tsx";
 import { useContextMenu } from "../../ui/contextMenu.tsx";
 import { Button, Toggle } from "../../ui/controls.tsx";
 import { Failure } from "../rows.tsx";

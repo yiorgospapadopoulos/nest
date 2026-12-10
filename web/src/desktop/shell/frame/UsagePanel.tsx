@@ -24,7 +24,7 @@ import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Button, Segmented } from "../../ui/controls.tsx";
 import { useMinute } from "./clock.ts";
-import { EngineMark } from "./marks.tsx";
+import { EngineMark } from "../../../ui/EngineMark.tsx";
 
 // Limits reported longer ago than this read as old on Refresh.
 const STALE_MS = 10 * 60_000;

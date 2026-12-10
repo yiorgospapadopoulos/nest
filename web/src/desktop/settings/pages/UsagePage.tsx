@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { UsageSettings } from "../../../api/types.ts";
 import { useStore } from "../../../store/context.ts";
 import { meterEntries, movedTo } from "../../../store/usageMeter.ts";
-import { EngineMark } from "../../shell/frame/marks.tsx";
+import { EngineMark } from "../../../ui/EngineMark.tsx";
 import { useShell } from "../../shell/context.ts";
 import { UsagePanel } from "../../shell/frame/UsagePanel.tsx";
 import { Toggle } from "../../ui/controls.tsx";

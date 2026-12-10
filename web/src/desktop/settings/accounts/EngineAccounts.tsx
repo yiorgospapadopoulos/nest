@@ -17,7 +17,7 @@ import { engineTitle } from "../../../store/usageMeter.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { useApi } from "../../context.ts";
-import { EngineMark } from "../../shell/frame/marks.tsx";
+import { EngineMark } from "../../../ui/EngineMark.tsx";
 import { Button } from "../../ui/controls.tsx";
 import { Menu } from "../../ui/Menu.tsx";
 import type { MenuEntry } from "../../ui/menuItems.ts";

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../../../store/context.ts";
 import { Popover } from "../../ui/Popover.tsx";
-import { EngineMark } from "./marks.tsx";
+import { EngineMark } from "../../../ui/EngineMark.tsx";
 import { meterLines, meterTooltip, type MeterLine, type UsageChip as Chip } from "./usage.ts";
 import { useMinute } from "./clock.ts";
 import { UsagePanel } from "./UsagePanel.tsx";
