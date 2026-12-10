@@ -1,9 +1,17 @@
-"""Per-device tokens and one-time pairing codes. Only SHA-256 hashes are stored."""
+"""Per-device tokens and one-time pairing codes. Only SHA-256 hashes are stored.
+
+Every request authenticates, so active devices are kept in memory by their token's hash and
+when they were last seen is stored once in a while (B177.8.14): a request of a known device
+touches the database not at all. Anything that changes a device empties that memory.
+"""
 
 import asyncio
 import hashlib
+import logging
 import sqlite3
 from collections import deque
+from collections.abc import Generator
+from contextlib import contextmanager, suppress
 from datetime import datetime, timedelta
 from secrets import choice, token_urlsafe
 from uuid import uuid4
@@ -12,6 +20,8 @@ from nestd.auth.models import Device, PairingCode
 from nestd.auth.secrets import SecretStore
 from nestd.clock import Clock
 from nestd.storage.db import Database
+
+logger = logging.getLogger(__name__)
 
 LOCAL_DEVICE_NAME = "This Mac"
 LOCAL_DEVICE_ACCOUNT = "local-device-token"
@@ -23,6 +33,8 @@ CODE_LENGTH = 8
 MAX_FAILURES = 5
 MAX_TOTAL_FAILURES = 20
 FAILURE_WINDOW = timedelta(minutes=5)
+# When devices were last seen is stored at most this often.
+SEEN_INTERVAL = timedelta(seconds=60)
 
 
 class InvalidPairingCodeError(Exception):
@@ -44,6 +56,7 @@ class DeviceService:
         clock: Clock,
         secrets: SecretStore,
         local_name: str = LOCAL_DEVICE_NAME,
+        seen_interval: timedelta = SEEN_INTERVAL,
     ) -> None:
         """`local_name` names the device of the machine the daemon runs on."""
         self._db = db
@@ -57,6 +70,14 @@ class DeviceService:
         # Redemptions run one at a time, so each failure counts before the next lockout
         # check; otherwise concurrent guesses all pass the check (D051).
         self._redeeming = asyncio.Lock()
+        # Active devices by token hash, as the database has them plus when they were last
+        # seen; `_changes` counts what emptied it, so a read begun before is not kept.
+        self._active: dict[str, Device] = {}
+        self._changes = 0
+        # When devices were seen since it was last stored, by id, and the task that will.
+        self._seen: dict[str, datetime] = {}
+        self._seen_interval = seen_interval
+        self._storing: asyncio.Task[None] | None = None
 
     async def ensure_local_device(self) -> str:
         """Return a valid token for this Mac, creating or rotating it as needed."""
@@ -72,17 +93,18 @@ class DeviceService:
         ):
             return stored
         token = token_urlsafe(32)
-        if row is None:
-            await self._db.execute(
-                "INSERT INTO devices (id, name, token_hash, is_local, created_at)"
-                " VALUES (?, ?, ?, 1, ?)",
-                (uuid4().hex, self._local_name, _hash(token), self._clock.now().isoformat()),
-            )
-        else:
-            await self._db.execute(
-                "UPDATE devices SET token_hash = ?, revoked_at = NULL WHERE id = ?",
-                (_hash(token), row["id"]),
-            )
+        with self._changing():
+            if row is None:
+                await self._db.execute(
+                    "INSERT INTO devices (id, name, token_hash, is_local, created_at)"
+                    " VALUES (?, ?, ?, 1, ?)",
+                    (uuid4().hex, self._local_name, _hash(token), self._clock.now().isoformat()),
+                )
+            else:
+                await self._db.execute(
+                    "UPDATE devices SET token_hash = ?, revoked_at = NULL WHERE id = ?",
+                    (_hash(token), row["id"]),
+                )
         self._secrets.set(LOCAL_DEVICE_ACCOUNT, token)
         return token
 
@@ -101,7 +123,8 @@ class DeviceService:
     ) -> tuple[Device, str]:
         """Redeem a code for a new device; `client` is the address failures count against."""
         async with self._redeeming:
-            return await self._redeem(code, device_name, client)
+            with self._changing():
+                return await self._redeem(code, device_name, client)
 
     async def _redeem(self, code: str, device_name: str, client: str) -> tuple[Device, str]:
         now = self._clock.now()
@@ -140,33 +163,90 @@ class DeviceService:
         return device, token
 
     async def authenticate(self, token: str) -> Device | None:
-        """Return the active device for a token and record that it was seen."""
-        now = self._clock.now()
-        async with self._db.transaction() as tx:
-            row = await tx.fetch_one(
-                "SELECT * FROM devices WHERE token_hash = ? AND revoked_at IS NULL",
-                (_hash(token),),
+        """Return the active device for a token and note that it was seen."""
+        token_hash = _hash(token)
+        device = self._active.get(token_hash)
+        while device is None:
+            changes = self._changes
+            row = await self._db.fetch_one(
+                "SELECT * FROM devices WHERE token_hash = ? AND revoked_at IS NULL", (token_hash,)
             )
+            # One revoked or rotated meanwhile may still be in what was read: read again.
+            if changes != self._changes:
+                continue
             if row is None:
                 return None
-            await tx.execute(
-                "UPDATE devices SET last_seen_at = ? WHERE id = ?", (now.isoformat(), row["id"])
-            )
-        return _device(row).model_copy(update={"last_seen_at": now})
+            device = _device(row)
+        now = self._clock.now()
+        device = device.model_copy(update={"last_seen_at": now})
+        self._active[token_hash] = device
+        self._seen[device.id] = now
+        if self._storing is None:
+            self._storing = asyncio.create_task(self._store_seen_later())
+        return device
+
+    async def stop(self) -> None:
+        """Store when devices were last seen now instead of later."""
+        task, self._storing = self._storing, None
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        await self._store_seen()
+
+    async def _store_seen_later(self) -> None:
+        await asyncio.sleep(self._seen_interval.total_seconds())
+        try:
+            await self._store_seen()
+        except Exception:
+            logger.exception("storing when devices were last seen failed")
+        finally:
+            # The next request starts the next wait.
+            if self._storing is asyncio.current_task():
+                self._storing = None
+
+    async def _store_seen(self) -> None:
+        if not self._seen:
+            return
+        seen = dict(self._seen)
+        async with self._db.transaction() as tx:
+            for device_id, at in seen.items():
+                await tx.execute(
+                    "UPDATE devices SET last_seen_at = ? WHERE id = ?", (at.isoformat(), device_id)
+                )
+        # What was seen again meanwhile waits for the next time.
+        self._seen = {i: at for i, at in self._seen.items() if seen.get(i) != at}
+
+    @contextmanager
+    def _changing(self) -> Generator[None]:
+        """Around a write that changes a device: what is in memory is read again after it,
+        even when the caller was cancelled, as the write may have happened."""
+        try:
+            yield
+        finally:
+            self._changes += 1
+            self._active.clear()
 
     async def list_devices(self) -> list[Device]:
         """Active (not revoked) devices, oldest first."""
         rows = await self._db.fetch_all(
             "SELECT * FROM devices WHERE revoked_at IS NULL ORDER BY created_at, rowid"
         )
-        return [_device(row) for row in rows]
+        devices = [_device(row) for row in rows]
+        return [
+            device.model_copy(update={"last_seen_at": self._seen[device.id]})
+            if device.id in self._seen
+            else device
+            for device in devices
+        ]
 
     async def revoke(self, device_id: str) -> bool:
         """Revoke an active device. Returns False if it is unknown or already revoked."""
-        changed = await self._db.execute(
-            "UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
-            (self._clock.now().isoformat(), device_id),
-        )
+        with self._changing():
+            changed = await self._db.execute(
+                "UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+                (self._clock.now().isoformat(), device_id),
+            )
         return changed == 1
 
     def _check_lockout(self, now: datetime, client: str) -> None:

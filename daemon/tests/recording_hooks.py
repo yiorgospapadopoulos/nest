@@ -1,7 +1,10 @@
+from collections.abc import Mapping
+
 from nestd.providers.base import (
     CommandCatalog,
     EngineDetails,
     McpServer,
+    MessageBlock,
     ResultInfo,
     TokenUsage,
     UsageInfo,
@@ -38,7 +41,9 @@ class RecordingHooks:
     async def turn_starting(self, session: Session) -> None:
         self.starts.append((session.id, session.state))
 
-    async def message(self, session_id: str) -> None:
+    async def message(
+        self, session_id: str, blocks: Mapping[int, list[MessageBlock]] | None = None
+    ) -> None:
         self.messages.append(session_id)
 
     async def turn_result(self, session_id: str, info: ResultInfo) -> None:

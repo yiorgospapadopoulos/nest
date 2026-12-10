@@ -137,8 +137,9 @@ class SessionSink:
                 "the tool result images",
                 keep_images(blocks, self._attachments, self._session_id),
             )
-        await self._isolated(
+        stored = await isolated_or(
             "the message event",
+            self._session_id,
             self._bus.publish(
                 types.SESSION_MESSAGE,
                 {
@@ -147,6 +148,7 @@ class SessionSink:
                 },
                 self._session_id,
             ),
+            None,
         )
         if self._calls is not None:
             await self._isolated(
@@ -155,7 +157,8 @@ class SessionSink:
                     self._session_id, self._live.run_agents, blocks, parent_tool_use_id
                 ),
             )
-        await self._isolated("the message hooks", self._hooks.message(self._session_id))
+        fresh = {} if stored is None or stored.id is None else {stored.id: blocks}
+        await self._isolated("the message hooks", self._hooks.message(self._session_id, fresh))
         if self._bridge is not None:
             await self._isolated(
                 "the called pixies",

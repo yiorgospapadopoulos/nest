@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated
 
@@ -9,7 +10,8 @@ from nestd.api.deps import Context, RequireDevice
 from nestd.api.routes.attachments import SAFE_HEADERS
 from nestd.api.schemas import FileList, SessionDetail
 from nestd.autopilot.models import SetAutopilot
-from nestd.events.models import Event
+from nestd.events.bus import AFTER_EVERY_EVENT
+from nestd.events.models import Event, StoredEvent
 from nestd.sessions.commands import CommandList
 from nestd.sessions.errors import PixieChatError
 from nestd.sessions.models import (
@@ -30,7 +32,6 @@ from nestd.sessions.side_chat import SideChatBringBack, SideChatSend, SideChatVi
 
 router = APIRouter(prefix="/api/sessions", dependencies=[RequireDevice])
 # Higher than any event id, so a page "before" it is the newest.
-_AFTER_EVERY_EVENT = 2**62
 
 
 @router.get("")
@@ -59,7 +60,7 @@ async def get_session(session_id: str, ctx: Context) -> SessionDetail:
     )
 
 
-@router.get("/{session_id}/events")
+@router.get("/{session_id}/events", response_model=list[Event])
 async def session_events(
     session_id: str,
     ctx: Context,
@@ -67,7 +68,7 @@ async def session_events(
     before: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int | None, Query(ge=1, le=1000)] = None,
     newest: bool = False,
-) -> list[Event]:
+) -> Response:
     """The persisted transcript, oldest first; live updates (including text deltas) come
     over /api/events. Events with after < id < before; with `limit`, the ones nearest
     `before` when it is given, else nearest `after`, so a client can page both ways.
@@ -78,13 +79,20 @@ async def session_events(
     """
     await ctx.sessions.get(session_id)
     if not (newest and limit is not None and before is None):
-        return await ctx.bus.session_events(session_id, after, before, limit)
-    page = await ctx.bus.session_events(session_id, after, _AFTER_EVERY_EVENT, limit)
-    if len(page) < limit or page[0].id is None:
-        return page
+        return _as_stored(await ctx.bus.session_stored(session_id, after, before, limit))
+    page = await ctx.bus.session_stored(session_id, after, AFTER_EVERY_EVENT, limit)
+    if len(page) < limit:
+        return _as_stored(page)
     start = page[0].id
     kept = sorted(i for i in await ctx.bus.anchors(session_id) if after < i < start)
-    return (await ctx.bus.events_by_id(session_id, kept) if kept else []) + page
+    return _as_stored([*(await ctx.bus.stored_by_id(session_id, kept) if kept else []), *page])
+
+
+def _as_stored(events: Sequence[StoredEvent]) -> Response:
+    """The events as JSON around their stored payloads, which are not read: a long chat's
+    are tens of megabytes (B177.8.14)."""
+    body = ",".join(event.wire_json for event in events)
+    return Response(f"[{body}]", media_type="application/json")
 
 
 @router.post("/{session_id}/messages", status_code=status.HTTP_202_ACCEPTED)

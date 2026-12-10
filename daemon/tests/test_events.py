@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sqlite3
 from collections.abc import AsyncIterator, Sequence
 from contextlib import aclosing
@@ -8,8 +9,8 @@ import pytest
 from pydantic import JsonValue
 
 from nestd.events import types
-from nestd.events.bus import EventBus, SubscriptionOverflowError
-from nestd.events.models import Event
+from nestd.events.bus import AFTER_EVERY_EVENT, EventBus, SubscriptionOverflowError
+from nestd.events.models import Event, EventHead
 from nestd.storage.db import Database, Params
 from tests.fakes import FakeClock
 
@@ -458,7 +459,7 @@ async def test_events_a_subscriber_does_not_accept_never_fill_its_queue(
     stored_before = await bus.publish("skipped.stored", {})
     wanted = await bus.publish("wanted", {})
 
-    def accepts(event: Event) -> bool:
+    def accepts(event: EventHead) -> bool:
         return event.type == "wanted"
 
     async with aclosing(bus.subscribe(0, accepts)) as events:
@@ -470,3 +471,80 @@ async def test_events_a_subscriber_does_not_accept_never_fill_its_queue(
         last = await bus.publish("wanted", {})
         assert await waiting == last
     assert stored_before.id is not None
+
+
+async def test_side_chat_tokens_are_joined_too(db: Database, clock: FakeClock) -> None:
+    bus = EventBus(db, clock, delta_window=60.0)
+    async with aclosing(bus.subscribe()) as events:
+        start = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0)
+        for text in ("Be", "cau", "se"):
+            await bus.publish_ephemeral(types.SIDE_CHAT_DELTA, {"text": text}, "a")
+        bus.send_waiting()
+        delta = await start
+
+    assert (delta.type, delta.payload) == (types.SIDE_CHAT_DELTA, {"text": "Because"})
+
+
+AWKWARD: dict[str, JsonValue] = {
+    "nothing": None,
+    "text": 'quote " slash \\ newline \n accent \u00e9 emoji \U0001f9e1 "NaN"',
+    "nested": {"list": [1, 2.5, True, None, {"a": []}]},
+}
+
+
+async def test_a_stored_event_goes_out_as_its_model_would_write_it(
+    db: Database, clock: FakeClock
+) -> None:
+    """B177.8.14: the payload's stored text is passed on unread, also the spaced, escaped
+    text stored before orjson."""
+    bus = EventBus(db, clock)
+    published = await bus.publish("a.b", AWKWARD, "s")
+    for chat, text in (("s", json.dumps(AWKWARD)), (None, json.dumps({"n": 1}))):
+        await db.execute(
+            "INSERT INTO events (type, ts, session_id, payload) VALUES ('old', ?, ?, ?)",
+            (clock.now().isoformat(), chat, text),
+        )
+    async with aclosing(bus.stream(0)) as stream:
+        stored = [await anext(stream) for _ in range(3)]
+    async with aclosing(bus.subscribe(0)) as stream:
+        events = [await anext(stream) for _ in range(3)]
+
+    assert events[0] == published
+    assert published.wire_json == published.model_dump_json()
+    assert stored[0].wire_json == published.model_dump_json()
+    for raw, event in zip(stored, events, strict=True):
+        assert json.loads(raw.wire_json) == json.loads(event.model_dump_json())
+
+
+@pytest.mark.parametrize("text", ['{"n": NaN}', '{"n": -Infinity}'])
+async def test_a_number_no_client_can_read_is_sent_as_null(
+    db: Database, clock: FakeClock, text: str
+) -> None:
+    await db.execute(
+        "INSERT INTO events (type, ts, session_id, payload) VALUES ('old', ?, 's', ?)",
+        (clock.now().isoformat(), text),
+    )
+    (stored,) = await EventBus(db, clock).session_stored("s")
+
+    assert json.loads(stored.wire_json)["payload"] == {"n": None}
+
+
+async def test_half_an_emoji_is_stored_and_sent(db: Database, clock: FakeClock) -> None:
+    """A command's output cut inside a character must not fail the turn."""
+    bus = EventBus(db, clock)
+    event = await bus.publish("a.b", {"text": "cut \ud83e"}, "s")
+
+    (stored,) = await bus.session_stored("s")
+    assert event.wire_json == stored.wire_json
+    assert stored.payload == {"text": "cut \ud83e"}
+    assert stored.wire_json.encode()
+
+
+async def test_session_events_of_some_types(db: Database, clock: FakeClock) -> None:
+    bus = EventBus(db, clock)
+    published = [await bus.publish(kind, {}, "s") for kind in ("a", "b", "a", "c", "a")]
+
+    assert await bus.session_events("s", types=("a", "c")) == [published[i] for i in (0, 2, 3, 4)]
+    newest = await bus.session_events("s", before_id=AFTER_EVERY_EVENT, limit=2, types=("a",))
+    assert newest == [published[2], published[4]]

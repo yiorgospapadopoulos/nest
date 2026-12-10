@@ -14,7 +14,8 @@ from pydantic import BaseModel
 from nestd.config.models import RepoConfig
 from nestd.gitops.hardened import remote_names, run_hardened_git
 from nestd.gitops.remotes import REMOTE
-from nestd.repos.service import BRANCH_REF, REMOTE_REF
+from nestd.repos.git_files import BRANCH_REF
+from nestd.repos.service import REMOTE_REF
 from nestd.worktrees.options import claude_worktrees_dir
 from nestd.worktrees.ownership import is_nest_worktree
 

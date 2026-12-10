@@ -19,7 +19,7 @@ from nestd.clock import Clock
 from nestd.config.models import NotificationSettings
 from nestd.errors import ConflictError
 from nestd.events import types
-from nestd.events.bus import EventBus, SubscriptionOverflowError
+from nestd.events.bus import EventBus, SubscriptionOverflowError, only
 from nestd.notifications.messages import TEST_NOTICE, Notice, notice_from_event
 from nestd.notifications.ntfy import NtfyChannel
 from nestd.notifications.rules import in_quiet_hours, should_send
@@ -142,12 +142,13 @@ class NotificationDelivery:
     async def _follow(self, after: int) -> None:
         while True:
             try:
-                async with aclosing(self._bus.subscribe(after)) as events:
+                async with aclosing(
+                    self._bus.subscribe(after, accepts=only(types.NOTIFY))
+                ) as events:
                     while True:
                         event = await anext(events)
                         after = event.id if event.id is not None else after
-                        if event.type == types.NOTIFY:
-                            self._spawn(self._guarded(self.deliver(event.payload)))
+                        self._spawn(self._guarded(self.deliver(event.payload)))
             except SubscriptionOverflowError:
                 # Fell behind: subscribe again and replay what was missed.
                 continue

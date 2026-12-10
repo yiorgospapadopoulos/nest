@@ -1305,6 +1305,7 @@ class AppContext:
         await self.claude_code.stop()
         await self.modules.stop_all()
         await self.notifications.close()
+        await self.devices.stop()
         await self.db.close()
 
 

@@ -4,6 +4,8 @@ a chat or the project folder.
 """
 
 import asyncio
+import json
+import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -12,7 +14,8 @@ from nestd.errors import InvalidInputError
 from nestd.gitops.hardened import run_hardened_git
 from nestd.gitops.runner import GitError
 from nestd.repos.branch_map import Checkout, checkouts
-from nestd.repos.service import BRANCH_REF, PlaceReading, RepoUnreadableError, SelectedPlace
+from nestd.repos.git_files import BRANCH_REF, has_branch, worktree_branch
+from nestd.repos.service import PlaceReading, RepoUnreadableError, SelectedPlace
 from nestd.storage.db import Database
 
 
@@ -24,8 +27,20 @@ class PlaceBook:
     def __init__(self, db: Database) -> None:
         self._db = db
 
-    async def current(self, repo: RepoConfig) -> PlaceReading:
-        """The repo's selected place. One that is gone is marked so here, and only here, so
+    async def current(self, repos: Sequence[RepoConfig]) -> dict[str, PlaceReading]:
+        """The selected place of each of `repos` that has one, by the repo's name."""
+        rows = await self._db.fetch_all(
+            "SELECT repo, branch, worktree_path, gone FROM selected_places"
+            " WHERE repo IN (SELECT value FROM json_each(?))",
+            (json.dumps([repo.name for repo in repos]),),
+        )
+        stored = {row["repo"]: row for row in rows}
+        chosen = [(repo, stored[repo.name]) for repo in repos if repo.name in stored]
+        readings = await asyncio.gather(*(self._reading(repo, row) for repo, row in chosen))
+        return {repo.name: reading for (repo, _), reading in zip(chosen, readings, strict=True)}
+
+    async def _reading(self, repo: RepoConfig, row: sqlite3.Row) -> PlaceReading:
+        """The place `row` holds. One that is gone is marked so here, and only here, so
         "gone" has one meaning, and it stays reported, however often this is read and even
         if the branch comes back, until `select` or `forget`: no client may have been
         watching when it went. A worktree that moved to another branch stays selected, with
@@ -33,11 +48,6 @@ class PlaceBook:
 
         Stored changes name what was read, so a click made meanwhile stays.
         """
-        row = await self._db.fetch_one(
-            "SELECT branch, worktree_path, gone FROM selected_places WHERE repo = ?", (repo.name,)
-        )
-        if row is None:
-            return PlaceReading()
         if row["gone"]:
             return PlaceReading(gone=row["branch"])
         stored = SelectedPlace(branch=row["branch"], worktree_path=row["worktree_path"])
@@ -102,8 +112,14 @@ class PlaceBook:
 
 
 async def _still_there(repo: RepoConfig, place: SelectedPlace) -> SelectedPlace | None:
+    """Git is asked only where its files do not plainly show the place (B177.8.14)."""
     if place.worktree_path is None:
+        if await asyncio.to_thread(has_branch, repo.path, place.branch):
+            return place
         return place if await _has_branch(repo, place.branch) else None
+    branch = await asyncio.to_thread(worktree_branch, repo.path, place.worktree_path)
+    if branch is not None:
+        return SelectedPlace(branch=branch, worktree_path=place.worktree_path)
     found = await _linked(repo, place.worktree_path)
     if found is None or found.branch is None:
         return None

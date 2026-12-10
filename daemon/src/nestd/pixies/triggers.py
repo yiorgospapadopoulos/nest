@@ -11,7 +11,7 @@ from contextlib import aclosing, suppress
 from pydantic import JsonValue
 
 from nestd.events import types
-from nestd.events.bus import EventBus, SubscriptionOverflowError
+from nestd.events.bus import EventBus, SubscriptionOverflowError, only
 from nestd.events.models import Event
 from nestd.pixies.habit_models import TRIGGERS
 from nestd.pixies.habit_store import HabitStore
@@ -90,7 +90,9 @@ class HabitTriggers:
         """Follow events stored after `after`; after falling behind, from the last seen."""
         while True:
             try:
-                async with aclosing(self._bus.subscribe(after)) as events:
+                async with aclosing(
+                    self._bus.subscribe(after, accepts=only(types.NOTIFY))
+                ) as events:
                     async for event in events:
                         after = event.id or after
                         try:

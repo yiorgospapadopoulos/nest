@@ -25,7 +25,7 @@ from tests.fakes import FakeClock, FakeSecretStore, RecordingRestart
 
 
 class OverflowingBus(EventBus):
-    async def subscribe(
+    async def stream(
         self,
         after_id: int | None = None,
         accepts: EventFilter | None = None,

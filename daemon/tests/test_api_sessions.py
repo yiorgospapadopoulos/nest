@@ -100,6 +100,10 @@ async def test_a_full_conversation(api: Api) -> None:
     assert types_seen.count(types.SESSION_RESULT) == 2
     assert types.SESSION_DELTA not in types_seen
     assert later.json() == events.json()[-1:]
+    # The stored text goes out as it is, and reads as the model's own JSON (B177.8.14).
+    stored = await api.ctx.bus.session_events(str(session["id"]))
+    assert events.headers["content-type"] == "application/json"
+    assert events.json() == [event.model_dump(mode="json") for event in stored]
 
 
 async def test_a_turn_ended_by_an_engine_error_fails_and_the_chat_goes_on(api: Api) -> None:

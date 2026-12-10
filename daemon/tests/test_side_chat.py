@@ -4,6 +4,7 @@ chat, and the read-only guard.
 """
 
 import asyncio
+from contextlib import aclosing
 from pathlib import Path
 from typing import Any, cast
 
@@ -14,14 +15,16 @@ from claude_agent_sdk.types import HookContext, HookInput
 from nestd.api.app import create_app
 from nestd.context import AppContext
 from nestd.events import types
+from nestd.events.models import Event
 from nestd.providers.base import PermissionRequest, PlanRequest, QuestionRequest, ResultInfo
 from nestd.providers.claude_tools import read_guard
 from nestd.sessions.errors import UnsupportedFeatureError
+from nestd.sessions.history import transcript_text
 from nestd.sessions.models import CreateSession, Session, SessionState
 from nestd.sessions.side_chat import SideChatBringBack, format_brought_back
 from tests.api_support import build_context, local_token
 from tests.async_support import until
-from tests.fake_provider import FakeProvider, FakeRun, reply
+from tests.fake_provider import FakeProvider, FakeRun, hang, reply
 from tests.fakes import FakeClock, FakeSecretStore
 from tests.git_support import init_repo
 
@@ -469,3 +472,73 @@ async def _has_reply_and_idle(
     if len(events) <= before_count:
         return False
     return any(text in str(e.payload) for e in events[before_count:])
+
+
+async def test_a_long_chats_side_question_reads_only_its_newest_messages(
+    tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B177.8.14: thousands of events were read for the 80,000 characters that fit."""
+    provider = FakeProvider()
+    provider.script(reply("Main."), reply("Side."))
+    ctx, session = await _make_session(tmp_path, clock, secrets, provider)
+    try:
+        for start in range(0, 1000, 250):
+            await ctx.bus.publish_many(
+                [
+                    (types.SESSION_USER_MESSAGE, {"text": f"message {n} " + "x" * 600})
+                    for n in range(start, start + 250)
+                ],
+                session.id,
+            )
+        whole = transcript_text(await ctx.bus.session_events(session.id))
+        read: list[int] = []
+        session_events = ctx.bus.session_events
+
+        async def counted(
+            session_id: str, after: int, before: int, limit: int, kinds: tuple[str, ...]
+        ) -> list[Event]:
+            events = await session_events(session_id, after, before, limit, kinds)
+            read.append(len(events))
+            return events
+
+        monkeypatch.setattr(ctx.bus, "session_events", counted)
+        await ctx.side_chats.send(session.id, "Why?")
+        await until(lambda: _side_idle(ctx, session.id))
+
+        assert whole is not None
+        assert whole in provider.runs[1].inputs[0].text
+        assert read == [100, 100]
+    finally:
+        await ctx.side_chats.shutdown()
+        await ctx.sessions.shutdown()
+        await ctx.close()
+
+
+async def test_a_client_that_missed_side_chat_text_gets_it_whole(
+    tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore
+) -> None:
+    """B177.8.14: a chat coming on screen, or a slow client, gets the side chat whole while
+    it answers; and what a request answers is never followed by text it already has."""
+    provider = FakeProvider()
+    provider.script(reply("Main."), hang())
+    ctx, session = await _make_session(tmp_path, clock, secrets, provider)
+    try:
+        assert ctx.side_chats.streamed(session.id) == []
+        await ctx.side_chats.send(session.id, "Why?")
+        await until(lambda: bool(ctx.side_chats.streamed(session.id)))
+        view = await ctx.side_chats.get(session.id)
+        async with aclosing(ctx.bus.subscribe()) as events:
+            following = asyncio.ensure_future(anext(events))
+            await asyncio.sleep(0)
+            await ctx.bus.publish("after.the.view", {}, session.id)
+            assert (await following).type == "after.the.view"
+
+        assert view is not None
+        assert view.streaming_text == "working"
+        kind, payload = ctx.side_chats.streamed(session.id)[0]
+        assert kind == types.SIDE_CHAT_UPDATED
+        assert payload["side_chat"] == view.model_dump(mode="json")
+    finally:
+        await ctx.side_chats.shutdown()
+        await ctx.sessions.shutdown()
+        await ctx.close()
