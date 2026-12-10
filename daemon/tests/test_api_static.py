@@ -174,3 +174,23 @@ async def test_the_app_cannot_be_framed_by_another_page(
     )
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["x-content-type-options"] == "nosniff"
+
+
+async def test_answers_are_compressed_only_for_other_machines(
+    client: httpx.AsyncClient, dist: Path
+) -> None:
+    """B177.8.14: the phone gets less to download; an app on this Mac would only wait."""
+    script = "console.log('nest');\n" * 200
+    (dist / "assets" / "big-abc123.js").write_text(script, encoding="utf-8")
+
+    away = await client.get("/assets/big-abc123.js")
+    here = await client.get("http://127.0.0.1:8765/assets/big-abc123.js")
+    part = await client.get("/assets/big-abc123.js", headers={"Range": "bytes=0-1999"})
+
+    assert away.headers["content-encoding"] == "gzip"
+    assert int(away.headers["content-length"]) < len(script) / 10
+    assert "content-encoding" not in here.headers
+    assert away.text == here.text == script
+    # A part of a file keeps its own length, as a viewer reading a long PDF expects.
+    assert "content-encoding" not in part.headers
+    assert part.text == script[:2000]

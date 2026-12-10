@@ -11,7 +11,8 @@ from starlette.datastructures import Headers
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-BUILT_IN_HOSTS = ("127.0.0.1", "localhost", "[::1]", "*.ts.net")
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+BUILT_IN_HOSTS = (*LOCAL_HOSTS, "*.ts.net")
 _HOST = re.compile(r"(?P<name>\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::[0-9]+)?")
 # Policy violation: a socket refused before it is accepted reaches the client as a 403.
 REFUSED_SOCKET_CLOSE_CODE = 1008
@@ -41,6 +42,12 @@ def host_allowed(host: str | None, extra: Sequence[str]) -> bool:
     """Whether a Host header names this Mac; `extra` holds names or *.domain patterns."""
     name = _host_name(host or "")
     return bool(name) and any(_matches(name, pattern) for pattern in (*BUILT_IN_HOSTS, *extra))
+
+
+def is_local(scope: Scope) -> bool:
+    """Whether the request names this machine itself, as its own apps do; `tailscale serve`
+    keeps the name a client elsewhere asked for."""
+    return _host_name(Headers(scope=scope).get("host") or "") in LOCAL_HOSTS
 
 
 def _host_name(host: str) -> str:
