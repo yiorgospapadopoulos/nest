@@ -389,7 +389,7 @@ async def test_remove_a_repo_without_sessions(api: Api, tmp_path: Path) -> None:
     assert again.status_code == 404
     assert not (api.ctx.paths.repos_dir / "project.toml").exists()
     assert (repo / "README.md").is_file()
-    assert await removed_events(api) == [(None, '{"name": "project"}')]
+    assert await removed_events(api) == [(None, '{"name":"project"}')]
 
 
 async def test_removing_a_repo_with_sessions_needs_purge_sessions(api: Api, tmp_path: Path) -> None:
@@ -437,7 +437,7 @@ async def test_purge_sessions_removes_them_even_when_the_repo_folder_is_gone(
     assert (await api.http.get(f"/api/sessions/{kept}")).status_code == 200
     assert not any(path.exists() for path in worktrees)
     assert [r["name"] for r in (await api.http.get("/api/repos")).json()] == ["other"]
-    assert await removed_events(api) == [(None, '{"name": "project"}')]
+    assert await removed_events(api) == [(None, '{"name":"project"}')]
 
 
 async def test_upload_attachments(api: Api) -> None:

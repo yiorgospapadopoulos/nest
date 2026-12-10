@@ -61,7 +61,7 @@ async def test_purge_deletes_the_session_and_everything_it_left(env: Env) -> Non
     assert not session.worktree_path.exists()
     assert str(session.branch) in git(env.repo_path, "branch")
     assert env.provider.runs[0].closed is True
-    assert await deleted_events(env) == [(None, f'{{"session_id": "{created.id}"}}')]
+    assert await deleted_events(env) == [(None, f'{{"session_id":"{created.id}"}}')]
     assert env.hooks.purges == [created.id]
 
 
@@ -135,7 +135,7 @@ async def test_purge_after_the_repo_folder_was_deleted(env: Env) -> None:
     # Git cannot clean up without the repo; the leftover worktree directory is deleted.
     assert session.worktree_path is not None
     assert not session.worktree_path.exists()
-    assert await deleted_events(env) == [(None, f'{{"session_id": "{created.id}"}}')]
+    assert await deleted_events(env) == [(None, f'{{"session_id":"{created.id}"}}')]
 
 
 async def test_purge_of_a_starting_session(env: Env) -> None:
