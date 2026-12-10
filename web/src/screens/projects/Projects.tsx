@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import type { ClaudeChat, RepoConfig, Session } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
-import { useArchivedChats } from "../../store/useLookups.ts";
+import { useArchivedChats, useModelNames } from "../../store/useLookups.ts";
 import { chatList, type ChatEntry } from "../../store/selectors.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ChatActions } from "./ChatActions.tsx";
@@ -52,6 +52,7 @@ export function Projects({
   onUsage,
 }: Props) {
   const { state, actions } = useStore();
+  useModelNames();
   const [showArchived, setShowArchived] = useState(false);
   const archivedKnown = useArchivedChats(showArchived);
   const [acting, setActing] = useState<Session | null>(null);

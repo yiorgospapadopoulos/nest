@@ -37,7 +37,7 @@ describe("chats a pixie started (B41)", () => {
 
     const started = screen.getByRole("button", { name: /^Check the form,/ });
     expect(started).toHaveAccessibleName(
-      "Check the form, Idle, Started by Tester, worktree agent/contact",
+      "Check the form, Idle, Started by Tester, worktree agent/contact, Claude Code",
     );
     expect(within(started).getByText("Started by Tester")).toBeInTheDocument();
     expect(within(started).getByRole("img", { hidden: true, name: "moth" })).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe("a chat that started chats (B177.8.1)", () => {
     await user.click(screen.getByRole("tab", { name: "Chats" }));
 
     expect(screen.queryByRole("button", { name: /^Header colours, Running/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Header colours, working" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Header colours, working,/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^Plan the work,/ }));
     const shown = await screen.findByRole("group", { name: "Chat: Header colours" });
@@ -217,7 +217,7 @@ describe("a chat that started chats (B177.8.1)", () => {
     const api = withChats([lead, child], { c1: [sent] });
     const { user } = await renderApp({ api });
     await user.click(screen.getByRole("tab", { name: "Chats" }));
-    await user.click(screen.getByRole("button", { name: "Header colours, working" }));
+    await user.click(screen.getByRole("button", { name: /^Header colours, working,/ }));
 
     const from = await screen.findByText("from Plan the work");
     expect(from.parentElement?.nextElementSibling).toHaveTextContent("Fix the header colours");
