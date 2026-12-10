@@ -152,10 +152,7 @@
   padding-top: 14px;
 }
 
-/* Usage: the panel at the page's width, then Top bar shows. */
-.dks-usage {
-  padding-top: 18px;
-}
+/* Usage: Top bar shows. */
 .dks-meterrow {
   position: relative;
   background: var(--bg);

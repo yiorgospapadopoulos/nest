@@ -1,0 +1,287 @@
+/* Settings > Usage (B177.8.9): the limits on a clock, the period's columns and what used
+   them. The parts it shares with the popover and the phone are in ui/usage/usage.css. */
+.dks-page:has(> .dku) {
+  max-width: calc(836px + 2 * 28px);
+}
+.dku {
+  padding-top: 16px;
+  font-size: var(--fs-title);
+}
+.dku h2 {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--t1);
+}
+.dku ~ .dks-sec .dks-sech h2 {
+  font-size: var(--fs-title);
+  color: var(--t1);
+}
+.dku-head {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 14px;
+}
+.dku-head h2 {
+  flex: 1;
+}
+.dku-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-body);
+  color: var(--t2);
+}
+
+/* The limits: a name, then a column of hours and a column of days. */
+.dku-lines {
+  --cols: minmax(0, 1fr);
+  container-type: inline-size;
+}
+.dku-lines.cols2 {
+  --cols: minmax(0, 296fr) minmax(0, 338fr);
+}
+.dku-acct {
+  display: grid;
+  grid-template-columns: 158px var(--cols);
+  gap: 0 22px;
+}
+.dku-axis > div {
+  position: relative;
+  height: 20px;
+  font-size: var(--fs-meta);
+  color: var(--t3);
+}
+.dku-axis > div > * {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dku-axis .current {
+  font-weight: 600;
+  color: var(--t1);
+}
+.dku-name {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0 6px;
+}
+.dku-name > svg,
+.dku-name > .fr-mark {
+  flex: none;
+  margin-top: 2px;
+}
+.dku-name > div {
+  min-width: 0;
+}
+.dku-name h3 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+.dku-name small {
+  display: block;
+  font-size: var(--fs-meta);
+  color: var(--t3);
+}
+.dku-name .dk-btn {
+  margin-top: 5px;
+}
+.dku-cell {
+  position: relative;
+  padding: 7px 0 5px;
+}
+.dku-none {
+  grid-column: 2 / -1;
+  align-self: center;
+}
+/* One line at "now" down every account: its pieces meet, as the rows have no gap. */
+.dku-now {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: var(--t1);
+}
+.dku-window + .dku-window {
+  margin-top: 6px;
+}
+.dku-lane {
+  position: relative;
+  height: 20px;
+}
+.us-track {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--engine) 20%, transparent);
+}
+.us-track > i {
+  display: block;
+  height: 100%;
+  background: var(--engine);
+}
+.dku-lane > b {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  padding-left: 7px;
+  font-size: var(--fs-meta);
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dku-lane > b.inside {
+  color: var(--ink);
+}
+/* The text starts under its window, and moves left when it would not fit beside it. */
+.dku-under {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  margin-top: 2px;
+  font-size: var(--fs-meta);
+  line-height: 14px;
+  color: var(--t3);
+}
+/* Two captions meet, so the line at "now" does not show between them. */
+.dku-under + .dku-under {
+  margin-top: 0;
+}
+.dku-under.us-warn {
+  gap: 0;
+  color: var(--engine-nearly-full);
+}
+.dku-under > i {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.dku-under > span {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 4px;
+  white-space: nowrap;
+  background: var(--bg);
+}
+@container (max-width: 600px) {
+  .dku-acct {
+    grid-template-columns: var(--cols);
+  }
+  .dku-name,
+  .dku-none {
+    grid-column: 1 / -1;
+  }
+  .dku-axis > span {
+    display: none;
+  }
+}
+.dku-unlimited {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--mac-divider);
+  font-size: var(--fs-body);
+  color: var(--t2);
+}
+.dku-unlimited > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dku-unlimited > small {
+  font-size: inherit;
+  color: var(--t3);
+}
+
+/* The period. */
+.dku-period {
+  padding-top: 34px;
+}
+.dku-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+.dku-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dku-nav b {
+  min-width: 84px;
+  text-align: center;
+  font-weight: 600;
+}
+.dku-nav .ic {
+  width: 11px;
+  height: 11px;
+}
+.dku-chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 266px;
+  gap: 40px;
+}
+.dku-who {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 44px;
+  padding-top: 34px;
+}
+.dku-who h2 {
+  margin-bottom: 12px;
+}
+.dku-who section + section {
+  margin-top: 18px;
+}
+.dku-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 25px;
+}
+.dku-face {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.dku-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-top: 22px;
+  padding: 10px 0 8px;
+  border-top: 1px solid var(--mac-divider);
+  font-size: var(--fs-meta);
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.dku-kinds em {
+  font-style: normal;
+  color: var(--t2);
+}
+@media (max-width: 860px) {
+  .dku-chart,
+  .dku-who {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
