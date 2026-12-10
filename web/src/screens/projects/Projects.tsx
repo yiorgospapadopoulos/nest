@@ -118,13 +118,14 @@ export function Projects({
             <button
               className="lbl folded"
               aria-expanded={showArchived}
+              aria-label={`Archived, ${String(lists.archived.length)}`}
               onClick={() => {
                 setShowArchived(!showArchived);
               }}
             >
               <Icon name="chev" className="cv" />
               Archived
-              <span className="c">{lists.archived.length}</span>
+              {showArchived && <span className="c">{lists.archived.length}</span>}
             </button>
             {showArchived && <div className="lgrp">{lists.archived.map(row)}</div>}
           </>

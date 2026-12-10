@@ -165,7 +165,7 @@ function ChatGroups({ map, menus }: { map: ReturnType<typeof useProjectMap>; men
             }}
           >
             <Icon name="chevr" />
-            Archived<span>{lists.archived.length}</span>
+            Archived{archived && <span>{lists.archived.length}</span>}
           </button>
           {archived && lists.archived.map((entry) => row(entry, true))}
         </section>

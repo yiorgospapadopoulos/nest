@@ -85,10 +85,13 @@ describe("Projects", () => {
     expect(row(/Pinned one, Idle/).querySelector(".dot")).not.toBeNull();
 
     const archived = screen.getByRole("button", { name: /Archived/ });
-    expect(archived).toHaveTextContent("Archived1");
+    // The count shows only once it is open; a screen reader hears it either way.
+    expect(archived).toHaveTextContent(/^Archived$/);
+    expect(archived).toHaveAccessibleName("Archived, 1");
     expect(archived).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Shelved")).not.toBeInTheDocument();
     await user.click(archived);
+    expect(archived).toHaveTextContent("Archived1");
     expect(screen.getByText("Shelved")).toBeInTheDocument();
   });
 

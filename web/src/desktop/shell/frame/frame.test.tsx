@@ -783,6 +783,17 @@ describe("the chats a chat started (B177.8.1)", () => {
     expect(row().parentElement).toHaveClass("focused");
   });
 
+  it("counts the archived chats only while they are open, and always to a screen reader", () => {
+    const shelved = session({ id: "s2", archived_at: "2026-12-01T00:00:00Z" });
+    setup({ state: { sessions: { s2: shelved } } });
+    const archived = screen.getByRole("button", { name: "Archived, 1" });
+    expect(archived).toHaveTextContent(/^Archived$/);
+    fireEvent.click(archived);
+    expect(archived).toHaveTextContent(/^Archived1$/);
+    fireEvent.click(archived);
+    expect(archived).toHaveTextContent(/^Archived$/);
+  });
+
   it("lists one in the list itself while its chat is archived", () => {
     setup({
       state: {

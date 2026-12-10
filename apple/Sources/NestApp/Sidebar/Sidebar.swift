@@ -131,7 +131,7 @@ private struct GroupSection: View {
                     }
                 }
             } label: {
-                header {
+                header(count: open ? group.rows.count : nil) {
                     Image(systemName: Icon.chevron)
                         .font(.system(size: 8, weight: .semibold))
                         .rotationEffect(.degrees(open ? 0 : -90))
@@ -144,7 +144,7 @@ private struct GroupSection: View {
             .accessibilityValue(open ? "Open" : "Closed")
             ArchivedRows(open: open) { rows }
         } else if group.showsTitle {
-            header { EmptyView() }
+            header(count: group.rows.count) { EmptyView() }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             rows
@@ -161,12 +161,17 @@ private struct GroupSection: View {
         }
     }
 
-    /// A small grey label with the group's count; Archived leads with its chevron.
-    private func header<Marker: View>(@ViewBuilder marker: () -> Marker) -> some View {
+    /// A small grey label with the group's count; Archived leads with its chevron and counts
+    /// only while open.
+    private func header<Marker: View>(
+        count: Int?, @ViewBuilder marker: () -> Marker
+    ) -> some View {
         HStack(spacing: 6) {
             marker()
-            SectionLabel(text: group.kind.title, count: group.rows.count)
+            SectionLabel(text: group.kind.title, count: count)
         }
+        // A count takes the row's width; without one the title still starts at the left.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(
             EdgeInsets(
                 top: 12, leading: SidebarRowMetrics.inset, bottom: 4,
