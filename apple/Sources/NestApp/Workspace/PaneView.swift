@@ -119,12 +119,11 @@ extension Shell {
     }
 
     func toggleSideChat(_ chat: String) {
-        let open = !model.sideChats.isOpen(chat)
-        withAnimation(.smooth(duration: 0.18)) { model.sideChats.setOpen(chat, open) }
+        model.sideChats.setOpen(chat, !model.sideChats.isOpen(chat))
     }
 
     func closeSideChat(_ chat: String) {
-        withAnimation(.smooth(duration: 0.18)) { model.sideChats.setOpen(chat, false) }
+        model.sideChats.setOpen(chat, false)
     }
 }
 
@@ -170,7 +169,7 @@ struct PaneChrome: ViewModifier {
                 shell.paneSizes[pane] = size
             }
             .onDrop(of: [.nestChat], delegate: PaneDropDelegate(pane: pane, shell: shell))
-            .transition(.scale(scale: 0.97).combined(with: .opacity))
+            .transition(.opacity)
     }
 }
 
@@ -376,7 +375,9 @@ struct PaneDragHandle: ViewModifier {
             .gesture(
                 DragGesture(minimumDistance: 6, coordinateSpace: .named(WorkspaceView.space))
                     .onChanged { value in
-                        NSCursor.closedHand.set()
+                        if NSCursor.current != .closedHand {
+                            NSCursor.closedHand.set()
+                        }
                         shell.movePaneDrag(pane, title: title, tone: tone, to: value.location)
                     }
                     .onEnded { value in shell.endPaneDrag(pane, at: value.location) }

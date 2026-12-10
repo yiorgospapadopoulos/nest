@@ -33,9 +33,9 @@ struct PixiesView: View {
                             .frame(maxHeight: .infinity)
                             .sideSurface()
                     }
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
+            .snaps(to: shell.pixieDetailsOpen && shell.shownPixie != nil)
             // A pixie deleted elsewhere leaves the workspace.
             .onChange(of: shell.pixies.pixies.map(\.id), initial: true) {
                 shell.keepPixiePanes()
