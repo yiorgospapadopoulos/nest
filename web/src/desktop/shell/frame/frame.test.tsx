@@ -112,6 +112,8 @@ function setup(
   api.registerRepo.mockResolvedValue(repo("new-folder"));
   const bridge: Bridge = {
     ...browserBridge({ search: "" }, null),
+    // With a folder dialog, as in the Linux app, when the test says what it picks.
+    native: options.pick !== undefined,
     pickFolder: vi.fn().mockResolvedValue(options.pick ?? null),
   };
   render(
@@ -615,8 +617,32 @@ describe("the + popover", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  // The + used to offer the folder dialog only, under other words than Settings > Add
-  // project: a path could not be pasted there (B173).
+  const addWithDialog = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Open another project" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add project…" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  };
+
+  it("opens the folder dialog at once, and the picked folder as a project", async () => {
+    const { shell, api } = setup({ pick: "/Users/me/new-folder" });
+    addWithDialog();
+    await waitFor(() => {
+      expect(shell.openProject).toHaveBeenCalledWith("new-folder");
+    });
+    expect(api.registerRepo).toHaveBeenCalledWith("/Users/me/new-folder");
+  });
+
+  it("adds nothing when the folder dialog is cancelled", async () => {
+    const { shell, api } = setup({ pick: null });
+    addWithDialog();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(api.registerRepo).not.toHaveBeenCalled();
+    expect(shell.openProject).not.toHaveBeenCalled();
+  });
+
+  // A browser has no folder dialog: the path is typed or pasted (B173).
   const addFolder = (path: string) => {
     fireEvent.click(screen.getByRole("button", { name: "Open another project" }));
     fireEvent.click(screen.getByRole("button", { name: "Add project…" }));
