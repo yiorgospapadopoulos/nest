@@ -3,6 +3,7 @@ import userEvent, { PointerEventsCheckLevel, type UserEvent } from "@testing-lib
 import { expect, vi } from "vitest";
 import type { NestEvent } from "../api/types.ts";
 import { App } from "../App.tsx";
+import { ChatView, Inbox, PixieSection, PixieView, Settings } from "../screens/lazy.tsx";
 import { fakeApi, type FakeApi } from "./fakeApi.ts";
 import { socketFactory } from "./fakeSocket.ts";
 
@@ -33,6 +34,8 @@ export async function renderApp({
   storage = memoryStorage(),
   ready = true,
 }: Options = {}) {
+  // Loaded first, so a screen shows at once, as after the app has settled.
+  await Promise.all([ChatView, Inbox, PixieSection, PixieView, Settings].map((s) => s.preload()));
   const sockets = socketFactory();
   // No pause between keystrokes and no pointer-events walk up the tree on every action:
   // both cost time on each step and neither is what these tests are about.

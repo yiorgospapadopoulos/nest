@@ -703,3 +703,27 @@ a.chip {
 .toast .tdis .ic {
   color: inherit;
 }
+
+/* A screen whose code is still loading (lazyScreen.ts): its space, then a word once the
+   wait is long enough to notice. */
+.screen-wait {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--t3);
+}
+.screen-wait:not(.failed) > span {
+  opacity: 0;
+  animation: wait-in 0.2s 0.4s forwards;
+}
+@keyframes wait-in {
+  to {
+    opacity: 1;
+  }
+}

@@ -3,7 +3,6 @@ import { useStore } from "../../store/context.ts";
 import { draftKey } from "../../store/state.ts";
 import { GENERAL, GENERAL_REPO, repoNamed } from "../../store/general.ts";
 import { deviceStorage } from "../../store/legacyKeys.ts";
-import { ArtifactsView } from "../artifacts/ArtifactsView.tsx";
 import { useApi, useBridge } from "../context.ts";
 import { ProjectState, type ProjectView } from "../layout/project.ts";
 import { loadPaneGrid, PANE_GRID_KEY, type PaneGrid } from "../layout/workspace.ts";
@@ -27,12 +26,13 @@ import { PixieDetailsPanel } from "../pixies/PixieDetailsPanel.tsx";
 import { ShellSheets } from "../pixies/ShellSheets.tsx";
 import { placeOf } from "../settings/catalog.ts";
 import { SettingsPanel } from "../settings/SettingsPanel.tsx";
-import { SetupGuide } from "../setup/SetupGuide.tsx";
+import { ArtifactsView, preloadScreens, SetupGuide } from "../screens.ts";
 import type { StepId } from "../setup/steps.ts";
 import { closeTopOverlay } from "../ui/overlays.ts";
 import type { Bridge } from "../bridge.ts";
 import { Board } from "./Board.tsx";
 import { ShellContext, type Shell } from "./context.ts";
+import { takeSetup } from "./firstSetup.ts";
 import { deskSaver, loadDesk, type Desk } from "./desk.ts";
 import { Palette } from "./Palette.tsx";
 import { ReleaseNote } from "./ReleaseNote.tsx";
@@ -45,8 +45,7 @@ import { RightPanel } from "./RightPanel.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import { TabStrip } from "./TabStrip.tsx";
-import { terminals } from "./terminals.ts";
-import { browserClosed, browsers } from "./toolSessions.ts";
+import { browserClosed, browsers, terminals } from "./toolSessions.ts";
 import { useAppSwap } from "./useAppSwap.ts";
 import { useEditors } from "./useEditors.ts";
 import { useWindowWatch } from "./useWindowWatch.ts";
@@ -115,8 +114,7 @@ export function DesktopShell() {
   const [setupAsked, setSetupAsked] = useState(false);
   useEffect(() => {
     let live = true;
-    api
-      .setup()
+    takeSetup(api)
       .then(
         (setup) => {
           if (live && setup.first_run) setGuide("first");
@@ -276,8 +274,8 @@ export function DesktopShell() {
       closePane: (pane) => {
         if (project !== null) {
           const key = draftKey({ repo: project });
-          if (initTextLeft(pane, current.layout.leaves, state.drafts[key]?.text ?? "")) {
-            actions.setDraftText(key, "");
+          if (initTextLeft(pane, current.layout.leaves, actions.drafts.get(key).text)) {
+            actions.drafts.setText(key, "");
           }
         }
         update((s) => {
@@ -432,7 +430,6 @@ export function DesktopShell() {
     current,
     repoNames,
     state.sessions,
-    state.drafts,
     bridge,
     api,
     actions,
@@ -448,6 +445,7 @@ export function DesktopShell() {
     setDefaultEditor,
   ]);
 
+  useEffect(preloadScreens, []);
   useShortcuts(shell);
   usePlatformEvents(shell);
   useWindowWatch(shell);

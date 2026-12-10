@@ -4,12 +4,11 @@ import { parseRoute, routePath, type Route, type SettingsPage, type Tab } from "
 import { useStore } from "../store/context.ts";
 import { GENERAL_REPO, repoNamed } from "../store/general.ts";
 import { needsCount } from "../store/selectors.ts";
-import { ChatView, type ChatTarget } from "./chat/ChatView.tsx";
+import type { ChatTarget } from "./chat/ChatView.tsx";
 import type { PixieTab } from "./pixies/PixieView.tsx";
-import { Inbox } from "./inbox/Inbox.tsx";
 import type { WorkOf } from "./projects/ChatTree.tsx";
 import { Projects } from "./projects/Projects.tsx";
-import { Settings } from "./settings/Settings.tsx";
+import { ChatView, Inbox, preloadScreens, Settings } from "./lazy.tsx";
 import { TabBar } from "./TabBar.tsx";
 import { UpdateStrip } from "./UpdateStrip.tsx";
 
@@ -40,6 +39,8 @@ export function Shell() {
     });
     if (window.location.pathname !== path) window.history.replaceState(null, "", path);
   }, [tab, chat, settings]);
+
+  useEffect(preloadScreens, []);
 
   const closeSettings = useCallback(() => {
     setSettings(null);
