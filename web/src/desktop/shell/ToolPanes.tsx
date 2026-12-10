@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ansiSpans } from "../../screens/chat/ansi.ts";
 import { useStore } from "../../store/context.ts";
+import { useRunOutput } from "../../store/streams.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { LocalServer } from "../bridge.ts";
@@ -250,10 +251,10 @@ function LocalServerList({ onPick }: { onPick: (url: string) => void }) {
 
 /** A folder's dev server output (B108), live from the daemon. */
 export function RunPane({ pane }: { pane: ToolPane }) {
-  const { state, actions } = useStore();
+  const { actions } = useStore();
   const folder = pane.folder ?? "";
   const session = pane.session ?? "";
-  const text = state.runOutput[folder] ?? "";
+  const text = useRunOutput(actions.streams, folder);
   const spans = useMemo(() => ansiSpans(text), [text]);
   const box = useRef<HTMLPreElement>(null);
   useEffect(() => {

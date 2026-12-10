@@ -1,4 +1,4 @@
-import { Fragment, useState, type PointerEvent } from "react";
+import { Fragment, useState } from "react";
 import type { Session } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 import { chatList, type ChatEntry } from "../../store/selectors.ts";
@@ -14,6 +14,7 @@ import { ProjectHeader } from "./frame/ProjectHeader.tsx";
 import { useProjectMap } from "./frame/projectMap.ts";
 import { ChatRow, ClaudeChatRow, RailDot } from "./frame/SidebarRows.tsx";
 import { agentPane, claudePane, workPane } from "./panes.ts";
+import { ResizableSide } from "./ResizableSide.tsx";
 import { UpdateRailDot, UpdateStrip } from "./UpdateStrip.tsx";
 
 // Archived stays open per project while the app runs, as the Mac's archivedOpen.
@@ -35,11 +36,7 @@ export function Sidebar() {
       {shell.state.leftCollapsed ? (
         <Rail menus={menus} />
       ) : (
-        <aside
-          className="dk-side fr-side"
-          style={{ width: shell.desk.sidebarWidth }}
-          aria-label="Chats"
-        >
+        <ResizableSide className="dk-side fr-side" label="Chats">
           <ProjectHeader map={map} />
           <button
             className="dk-act"
@@ -51,8 +48,7 @@ export function Sidebar() {
           </button>
           <ChatGroups map={map} menus={menus} />
           <UpdateStrip />
-          <ResizeHandle />
-        </aside>
+        </ResizableSide>
       )}
       {deleting !== null && (
         <DeleteChat
@@ -216,34 +212,5 @@ function Rail({ menus }: { menus: Menus }) {
       })}
       <UpdateRailDot />
     </div>
-  );
-}
-
-/** The sidebar's right edge, dragged to set its width (B45). */
-export function ResizeHandle() {
-  const shell = useShell();
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    const startX = event.clientX;
-    const startWidth = shell.desk.sidebarWidth;
-    const target = event.currentTarget;
-    target.setPointerCapture(event.pointerId);
-    const move = (e: globalThis.PointerEvent) => {
-      shell.setSidebarWidth(startWidth + e.clientX - startX);
-    };
-    const up = () => {
-      target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", up);
-    };
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", up);
-  };
-  return (
-    <div
-      className="dk-resize"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Sidebar width"
-      onPointerDown={onPointerDown}
-    />
   );
 }

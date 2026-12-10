@@ -24,17 +24,6 @@ export function runChanged(state: State, p: JsonObject): State {
   return str(status.state) === null ? state : withRunStatus(state, status as unknown as RunStatus);
 }
 
-/** `run.output`: a chunk of output, kept only for a folder whose output is open. */
-export function runOutputAdded(state: State, p: JsonObject): State {
-  const folder = str(p.folder) ?? "";
-  const known = state.runOutput[folder];
-  return known === undefined ? state : withRunOutput(state, folder, known + (str(p.text) ?? ""));
-}
-
-export function withRunOutput(state: State, folder: string, text: string): State {
-  return { ...state, runOutput: { ...state.runOutput, [folder]: lastLines(text) } };
-}
-
 /** The text's last OUTPUT_LINES lines, with a line still being written as the last. */
 export function lastLines(text: string): string {
   const lines = text.split("\n");

@@ -4,7 +4,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useSideChatDraft } from "../../screens/chat/sideChatDraft.ts";
 import { useStore } from "../../store/context.ts";
+import { useSideChatText } from "../../store/streams.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
+import { heldPlace } from "../../ui/heldPlace.ts";
 import { Markdown, StreamingMarkdown } from "../../ui/Markdown.tsx";
 import { Confirm } from "../sheets/Alert.tsx";
 import { Glyph } from "./glyphs.tsx";
@@ -33,8 +35,9 @@ export function SideChatPanel({ sessionId, whole = false, shown = true, onClose 
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const messages = view?.messages ?? [];
+  const questions = messages.filter((message) => message.role === "user").length;
   const running = view?.state === "running";
-  const streaming = view?.streaming_text ?? "";
+  const streaming = useSideChatText(actions.streams, sessionId);
   const error = view?.state === "error" ? view.error : null;
   const hasContent = messages.length > 0 || running || error !== null;
   const unread = view?.unread === true;
@@ -53,10 +56,10 @@ export function SideChatPanel({ sessionId, whole = false, shown = true, onClose 
     if (shown) inputRef.current?.focus({ preventScroll: true });
   }, [sessionId, shown]);
 
+  // The list stays at its end by itself as an answer grows; a new question goes back to it.
   useEffect(() => {
-    const el = scrollRef.current;
-    if (el !== null) el.scrollTop = el.scrollHeight;
-  }, [messages.length, streaming, running]);
+    if (scrollRef.current !== null) scrollRef.current.scrollTop = 0;
+  }, [questions]);
 
   useLayoutEffect(() => {
     const el = inputRef.current;
@@ -133,52 +136,61 @@ export function SideChatPanel({ sessionId, whole = false, shown = true, onClose 
       </div>
 
       <div className="dc-side-b" ref={scrollRef}>
-        {messages.map((message) =>
-          message.role === "user" ? (
-            <div key={message.id} className="dc-side-u">
-              <div className="dc-side-ub">{message.text}</div>
-            </div>
-          ) : (
-            <div key={message.id} className="dc-side-a">
-              <div className="dc-md">
-                <Markdown text={message.text} />
-              </div>
-              <div className="dc-side-af">
-                {message.brought_back ? (
-                  <span className="dc-side-brought">
-                    <Glyph name="check" size={10} />
-                    Brought to chat
-                  </span>
+        <div className="dc-side-in">
+          {/* One list, so a finished answer keeps its element and `heldPlace` its count. */}
+          {[
+            ...messages.map((message, at) =>
+              message.role === "user" ? (
+                <div key={at} className="dc-side-u">
+                  <div className="dc-side-ub">{message.text}</div>
+                </div>
+              ) : (
+                <div
+                  key={at}
+                  ref={at === messages.length - 1 ? heldPlace : null}
+                  className="dc-side-a"
+                >
+                  <div className="dc-md">
+                    <Markdown text={message.text} />
+                  </div>
+                  <div className="dc-side-af">
+                    {message.brought_back ? (
+                      <span className="dc-side-brought">
+                        <Glyph name="check" size={10} />
+                        Brought to chat
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="dk-btn"
+                        disabled={bringing !== null}
+                        onClick={() => void onBringBack(message.id)}
+                      >
+                        {bringing === message.id && <Fireflies size={9} />}
+                        Bring to chat
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ),
+            ),
+            running && (
+              <div key={messages.length} ref={heldPlace} className="dc-side-a">
+                {streaming !== "" ? (
+                  <div className="dc-md">
+                    <StreamingMarkdown text={streaming} />
+                  </div>
                 ) : (
-                  <button
-                    type="button"
-                    className="dk-btn"
-                    disabled={bringing !== null}
-                    onClick={() => void onBringBack(message.id)}
-                  >
-                    {bringing === message.id && <Fireflies size={9} />}
-                    Bring to chat
-                  </button>
+                  <div className="dc-wline static">
+                    <Fireflies size={10} />
+                    <span>Working...</span>
+                  </div>
                 )}
               </div>
-            </div>
-          ),
-        )}
-        {running && (
-          <div className="dc-side-a">
-            {streaming !== "" ? (
-              <div className="dc-md">
-                <StreamingMarkdown text={streaming} />
-              </div>
-            ) : (
-              <div className="dc-wline static">
-                <Fireflies size={10} />
-                <span>Working...</span>
-              </div>
-            )}
-          </div>
-        )}
-        {error !== null && <p className="dc-bad dc-side-err">{error}</p>}
+            ),
+          ]}
+          {error !== null && <p className="dc-bad dc-side-err">{error}</p>}
+        </div>
       </div>
 
       <div className="dc-side-f">

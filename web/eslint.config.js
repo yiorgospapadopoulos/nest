@@ -114,5 +114,18 @@ export default defineConfig([
       },
     },
   },
+  {
+    // One without a list runs after every render, in the middle of typing and scrolling.
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...["callee.name", "callee.property.name"].map((callee) => ({
+          selector: `CallExpression[${callee}='useLayoutEffect'][arguments.length<2]`,
+          message: "Give useLayoutEffect its dependency list (B177.8.15).",
+        })),
+      ],
+    },
+  },
   { files: ["src/desktop/**/*.{ts,tsx}"], rules: desktopImports(DESKTOP_SHARED) },
 ]);

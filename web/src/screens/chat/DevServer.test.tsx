@@ -39,8 +39,15 @@ async function openChat(status: RunStatus | Error, chat: Session = session()) {
       payload: { folder: next.folder, repo: "todo-ui", status: { ...next } },
     });
   };
-  const chunk = (text: string, folder = "/w/s1") => {
+  // Output draws on the next frame (B177.8.15).
+  const chunk = async (text: string, folder = "/w/s1") => {
     rendered.push({ type: "run.output", payload: { folder, text } });
+    await act(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(resolve);
+        }),
+    );
   };
   return { ...rendered, region, header, changed, chunk };
 }
@@ -83,8 +90,8 @@ describe("a chat's dev server", () => {
     expect(within(header()).getByRole("button", { name: "Stop npm run dev" })).toBeInTheDocument();
     expect(within(header()).getByRole("button", { name: "Starting" })).toBeInTheDocument();
 
-    chunk(`  ${ESC}[32mVITE${ESC}[39m ready in ${ESC}[1m412${ESC}[22m ms\n`);
-    chunk("elsewhere", "/w/other");
+    await chunk(`  ${ESC}[32mVITE${ESC}[39m ready in ${ESC}[1m412${ESC}[22m ms\n`);
+    await chunk("elsewhere", "/w/other");
     expect(output).toHaveTextContent("$ npm run dev VITE ready in 412 ms");
     expect(within(output).getByText("VITE")).toHaveClass("a32");
     expect(within(output).getByText("412")).toHaveClass("ab");
@@ -189,7 +196,7 @@ describe("a chat's dev server", () => {
     api.runOutput.mockRejectedValue(new ApiError(500, "Could not read the output"));
     await user.click(within(header()).getByRole("button", { name: "Ports 41020, 41021" }));
     expect(await screen.findByText("Could not read the output")).toBeInTheDocument();
-    chunk("hmr update\n");
+    await chunk("hmr update\n");
     expect(screen.getByLabelText("Output")).toHaveTextContent("hmr update");
   });
 
@@ -224,19 +231,19 @@ describe("a chat's dev server", () => {
     Object.defineProperty(output, "scrollHeight", { get: () => height });
     Object.defineProperty(output, "clientHeight", { value: 300 });
 
-    chunk("one\n");
+    await chunk("one\n");
     expect(output.scrollTop).toBe(1000);
 
     output.scrollTop = 200;
     fireEvent.scroll(output);
     height = 1200;
-    chunk("two\n");
+    await chunk("two\n");
     expect(output.scrollTop).toBe(200);
 
     output.scrollTop = 900;
     fireEvent.scroll(output);
     height = 1400;
-    chunk("three\n");
+    await chunk("three\n");
     expect(output.scrollTop).toBe(1400);
   });
 

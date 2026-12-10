@@ -22,7 +22,7 @@ export default function PdfPages({ data, onPage, onFailed }: Props) {
   const report = useRef({ onPage, onFailed });
   useEffect(() => {
     report.current = { onPage, onFailed };
-  });
+  }, [onPage, onFailed]);
 
   useEffect(() => {
     let live = true;
@@ -80,7 +80,7 @@ function Page({
   const seen = useRef(onSeen);
   useEffect(() => {
     seen.current = onSeen;
-  });
+  }, [onSeen]);
 
   useEffect(() => {
     const element = canvas.current;

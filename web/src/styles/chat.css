@@ -374,6 +374,7 @@
   flex-direction: column;
   gap: var(--tr-gap);
   padding-bottom: var(--tr-gap);
+  contain: layout style;
 }
 .tx-row.end {
   padding-bottom: 0;
@@ -476,36 +477,42 @@
   font-size: 0.6471rem;
   color: var(--t3);
 }
-/* Running activity: a soft light sweeps across the text; a static highlight with
+/* Running activity: a soft shade sweeps across the text; a static highlight with
    reduced motion. */
 .glow {
+  position: relative;
+  overflow: clip;
+  color: var(--t2);
+}
+.glow::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 50%;
   background: linear-gradient(
-      100deg,
-      var(--t3) 0%,
-      var(--t3) 40%,
-      var(--t1) 50%,
-      var(--t3) 60%,
-      var(--t3) 100%
-    )
-    0 0 / 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: glow 2.2s linear infinite;
+    100deg,
+    transparent,
+    color-mix(in srgb, var(--bg) 65%, transparent),
+    transparent
+  );
+  pointer-events: none;
+  animation: glow 1.5s linear infinite;
 }
 @keyframes glow {
   from {
-    background-position: 100% 0;
+    transform: translateX(-100%);
   }
+  60%,
   to {
-    background-position: -150% 0;
+    transform: translateX(200%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .glow {
-    animation: none;
-    background: none;
     color: var(--t1);
+  }
+  .glow::after {
+    display: none;
   }
 }
 /* "Thought for 8s", opening to the thinking in muted text. */
@@ -3321,7 +3328,25 @@ p.fv-meta {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  flex: none;
+  margin-bottom: auto;
   padding: 4px 0 12px;
+}
+/* Reversed, so it stays at its end by itself as messages are drawn and grow. */
+.sh-b:has(> .sc-list) {
+  display: flex;
+  flex-direction: column-reverse;
+  /* `heldPlace` keeps the reader's place. */
+  overflow-anchor: none;
+}
+/* A message out of sight is not laid out; its size is remembered once it was. The newest
+   (the list ends in a marker) has its real size at once, or an answer that ends would move
+   what is being read. */
+.sc-list > :is(.sc-u, .sc-a) {
+  contain-intrinsic-size: auto 80px;
+}
+.sc-list > :is(.sc-u, .sc-a):not(:nth-last-child(-n + 2)) {
+  content-visibility: auto;
 }
 .sc-u {
   display: flex;

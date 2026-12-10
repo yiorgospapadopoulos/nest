@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { RunStatus } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
+import { useRunOutput } from "../../store/streams.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { ansiSpans, type AnsiSpan } from "./ansi.ts";
@@ -101,11 +102,11 @@ export function RunSheet({
   status: RunStatus;
   onClose: () => void;
 }) {
-  const { state, actions } = useStore();
+  const { actions } = useStore();
   // An available run always has its folder.
   const folder = String(status.folder);
   const alive = isAlive(status);
-  const text = state.runOutput[folder] ?? "";
+  const text = useRunOutput(actions.streams, folder);
   const spans = useMemo(() => ansiSpans(text), [text]);
   const pre = useRef<HTMLPreElement>(null);
   // Kept at the end unless the user scrolled up to read.

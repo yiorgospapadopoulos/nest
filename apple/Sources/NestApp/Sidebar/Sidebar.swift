@@ -2,8 +2,8 @@ import NestKit
 import SwiftUI
 
 /// The project's chats, grouped, with New chat; squeezes into a rail of status dots.
-/// Either form fades over the other while the width animates, clipped to the bar so the
-/// full list keeps its own width and is uncovered rather than reflowed (B83). Settings opens from the
+/// Either form fades over the other while the width changes at once, so the chats beside it
+/// lay out once (B83, B177.8.15). Settings opens from the
 /// app menu (Cmd-comma); the account and connectors live in Settings (B39).
 struct Sidebar: View {
     static let railWidth = 20.0
@@ -11,16 +11,18 @@ struct Sidebar: View {
     static let squeeze = Animation.smooth(duration: 0.28)
 
     @Environment(Shell.self) private var shell
+    @Environment(\.reducedMotion) private var reduceMotion
 
     var body: some View {
         let collapsed = shell.projectState.leftCollapsed
-        Group {
+        ZStack(alignment: .leading) {
             if collapsed {
                 SidebarRail().frame(width: Self.railWidth).transition(.opacity)
             } else {
                 SidebarFull().resizableSidebar().transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : Self.squeeze, value: collapsed)
         .frame(maxHeight: .infinity)
         // The shown project's branch map, which colours its chats' branches (B96).
         .task(id: branchMapProject) { await shell.branchMaps.show(branchMapProject) }

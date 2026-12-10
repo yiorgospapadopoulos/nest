@@ -117,7 +117,7 @@ export function useMapActions(onLanded: () => void): MapActions {
   const latest = useRef({ actions, shell, api, onLanded });
   useLayoutEffect(() => {
     latest.current = { actions, shell, api, onLanded };
-  });
+  }, [actions, shell, api, onLanded]);
   return useMemo(() => {
     const project = () => latest.current.shell.repo.name;
     const track = async (remote: RemoteBranch) => {

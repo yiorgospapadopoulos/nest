@@ -614,6 +614,8 @@ html.desk button {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* What a pane draws or measures stays its own; menus and sheets open outside it. */
+  contain: layout style paint;
 }
 .dk-pane.dim::after {
   content: "";
@@ -1164,8 +1166,8 @@ html.desk .ib .ic {
   font-weight: 400;
   color: var(--t2);
 }
-.dk-colh .dot.s-run {
-  animation: none;
+.dk-colh .dot.s-run::before {
+  display: none;
 }
 .dk-colb {
   flex: 1;
@@ -1722,12 +1724,26 @@ html.pill-page body {
   top: 50%;
   width: 2px;
   height: 2px;
-  background: var(--pill-spark);
-  opacity: 0;
-  animation:
-    dk-sparks 520ms ease-out 1,
-    dk-sparkle 2.6s linear 520ms infinite;
   pointer-events: none;
+}
+.dk-psparks::before,
+.dk-psparks::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.dk-psparks::before {
+  box-shadow:
+    -12px -9px 0 0 var(--pill-spark),
+    12px -9px 0 0 var(--pill-spark),
+    -10px 7px 0 0 var(--pill-spark),
+    10px 7px 0 0 var(--pill-spark);
+  animation: dk-sparks 520ms ease-out 1;
+}
+.dk-psparks::after {
+  background: var(--pill-spark);
+  animation: dk-sparkle 2.6s linear 520ms infinite;
 }
 @keyframes dk-land {
   0% {
@@ -1761,19 +1777,11 @@ html.pill-page body {
 @keyframes dk-sparks {
   0% {
     opacity: 1;
-    box-shadow:
-      0 0 0 0 var(--pill-spark),
-      0 0 0 0 var(--pill-spark),
-      0 0 0 0 var(--pill-spark),
-      0 0 0 0 var(--pill-spark);
+    transform: scale(0.1);
   }
   100% {
     opacity: 0;
-    box-shadow:
-      -12px -9px 0 0 var(--pill-spark),
-      12px -9px 0 0 var(--pill-spark),
-      -10px 7px 0 0 var(--pill-spark),
-      10px 7px 0 0 var(--pill-spark);
+    transform: none;
   }
 }
 @keyframes dk-sparkle {

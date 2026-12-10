@@ -307,7 +307,7 @@ final class Shell {
         syncTools()
     }
 
-    /// Changes the workspace on screen, animated.
+    /// Changes the workspace on screen, animated except for the panes' places, which snap.
     func updateWorkspace(_ change: (inout ProjectState) -> Void) {
         withAnimation(.smooth(duration: 0.22)) {
             changeWorkspace(change)
@@ -415,7 +415,7 @@ final class Shell {
     func togglePixieDetails(_ id: String) {
         let showing = pixieDetailsOpen && app.pixieState.layout.focused == id
         focusPane(id)
-        withAnimation(.smooth(duration: 0.22)) { pixieDetailsOpen = !showing }
+        pixieDetailsOpen = !showing
     }
 
     /// Closes the panes of pixies that were deleted, here or on another device.
@@ -446,7 +446,7 @@ final class Shell {
     /// A pixie just created opens its pane, with its details or without.
     func showCreatedPixie(_ pixie: Pixie, details: Bool) {
         openPixie(pixie.id)
-        withAnimation(.smooth(duration: 0.22)) { pixieDetailsOpen = details }
+        pixieDetailsOpen = details
     }
 
     /// Saves one change at once; there is no form to submit (D072). A pixie in Auto moved
@@ -540,7 +540,7 @@ final class Shell {
 
     func showPixieDetails(_ id: String) {
         openPixie(id)
-        withAnimation(.smooth(duration: 0.22)) { pixieDetailsOpen = true }
+        pixieDetailsOpen = true
     }
 
     /// The pixies and teams a chat's `@` list offers: those its project may call; nil in a
@@ -1149,7 +1149,7 @@ final class Shell {
         changeWorkspace { $0.focusPane(id) }
     }
 
-    /// A gutter dragged between two panes of the workspace on screen.
+    /// A gutter let go between two panes of the workspace on screen.
     func resize(split: Int, ratio: Double) {
         let size = workspaceSize
         changeWorkspace { $0.layout.resize(split: split, ratio: ratio, in: size) }
@@ -1181,8 +1181,11 @@ final class Shell {
 
     /// The pointer moved while `pane` is dragged by its header: shows where it would land.
     func movePaneDrag(_ pane: String, title: String, tone: StatusTone, to location: CGPoint) {
-        guard !paneDragCancelled else { return }
-        dragging = .pane(pane)
+        guard !paneDragCancelled, paneDrag?.pane != pane || paneDrag?.location != location
+        else { return }
+        if dragging != .pane(pane) {
+            dragging = .pane(pane)
+        }
         paneDrag = PaneDrag(pane: pane, title: title, tone: tone, location: location)
         let highlight = paneDropHit(pane, at: location).map {
             DropHighlight(pane: $0.pane, zone: $0.zone)

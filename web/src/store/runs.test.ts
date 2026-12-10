@@ -24,9 +24,6 @@ function known(): State {
 const changed = (payload: Record<string, JsonValue>) =>
   event({ type: "run.changed", id: null, session_id: null, payload });
 
-const output = (folder: string, text: string) =>
-  event({ type: "run.output", id: null, session_id: null, payload: { folder, text } });
-
 describe("runs", () => {
   it("gives a chat's fetched run to the other chats in its folder", () => {
     const state = reduce(known(), { type: "run", id: "s2", status: running });
@@ -72,30 +69,6 @@ describe("runs", () => {
     expect(reduce(before, { type: "event", event: changed({ folder: "/w/s1" }) }).runs).toEqual(
       before.runs,
     );
-  });
-
-  it("keeps output only for an open folder, adding each chunk", () => {
-    let state = reduce(initialState, {
-      type: "runOutput",
-      folder: "/w/s1",
-      text: "$ npm run dev\n",
-    });
-    state = reduce(state, { type: "event", event: output("/w/s1", "ready in ") });
-    state = reduce(state, { type: "event", event: output("/w/s1", "412 ms\n") });
-    state = reduce(state, { type: "event", event: output("/w/other", "elsewhere") });
-    state = reduce(state, {
-      type: "event",
-      event: event({ type: "run.output", id: null, payload: { text: "no folder" } }),
-    });
-    state = reduce(state, {
-      type: "event",
-      event: event({ type: "run.output", id: null, payload: { folder: "/w/s1" } }),
-    });
-    expect(state.runOutput).toEqual({ "/w/s1": "$ npm run dev\nready in 412 ms\n" });
-
-    state = reduce(state, { type: "runOutput", folder: "/w/s1", text: null });
-    state = reduce(state, { type: "event", event: output("/w/s1", "later") });
-    expect(state.runOutput).toEqual({});
   });
 
   it("keeps the last lines the daemon keeps", () => {

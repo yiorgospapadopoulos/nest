@@ -661,16 +661,17 @@
   position: absolute;
   top: 0;
   bottom: 0;
+  left: 0;
   width: 40%;
   background: var(--t2);
   animation: fr-slide 1.4s ease-in-out infinite;
 }
 @keyframes fr-slide {
   from {
-    left: -40%;
+    transform: translateX(-100%);
   }
   to {
-    left: 100%;
+    transform: translateX(250%);
   }
 }
 .fr-bmnote {

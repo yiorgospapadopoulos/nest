@@ -85,6 +85,34 @@ export function saveDesk(storage: Storage, desk: Desk): void {
   }
 }
 
+// Writing the arrangement blocks the window, so it waits until changes pause.
+const SAVE_DELAY = 300;
+
+export interface DeskSaver {
+  save: (desk: Desk) => void;
+  /** Writes what still waits now. */
+  flush: () => void;
+}
+
+/** Saves the arrangement once its changes pause, rather than on each of them (B177.8.15). */
+export function deskSaver(storage: Storage): DeskSaver {
+  let waiting: Desk | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    clearTimeout(timer);
+    if (waiting !== null) saveDesk(storage, waiting);
+    waiting = null;
+  };
+  return {
+    save: (desk) => {
+      waiting = desk;
+      clearTimeout(timer);
+      timer = setTimeout(flush, SAVE_DELAY);
+    },
+    flush,
+  };
+}
+
 /** The saved arrangement; an empty one when there is none or it cannot be read. */
 export function loadDesk(storage: Storage): Desk {
   try {

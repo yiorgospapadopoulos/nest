@@ -398,7 +398,9 @@ final class WebPane: WKWebView {
     /// When its process last ended.
     var lastEnd: ContinuousClock.Instant?
     private(set) var isReady = false
-    /// The latest script of each command kind, resent to a page that starts again.
+    /// The latest command of each kind, compared before its script is built.
+    private var commands: [String: WebPaneBridge.Command] = [:]
+    /// Their scripts, resent to a page that starts again.
     private var latest: [String: String] = [:]
     /// Those already delivered.
     private var delivered: [String: String] = [:]
@@ -435,15 +437,16 @@ final class WebPane: WKWebView {
     }
 
     func send(_ command: WebPaneBridge.Command) {
-        guard let script = WebPaneBridge.script(command), latest[command.kind] != script else {
-            return
-        }
+        guard commands[command.kind] != command, let script = WebPaneBridge.script(command)
+        else { return }
+        commands[command.kind] = command
         latest[command.kind] = script
         if isReady {
             deliver()
         }
         if case .focus = command {
             // Asked again later, the same message scrolls and glows again.
+            commands[command.kind] = nil
             latest[command.kind] = nil
         }
     }
@@ -582,7 +585,10 @@ private struct WebPaneView: NSViewRepresentable {
             page.setAccessibilityLabel(name)
         }
         let dark = context.environment.colorScheme == .dark
-        page.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua
+        if page.appearance?.name != appearance {
+            page.appearance = NSAppearance(named: appearance)
+        }
         page.send(.dimmed(context.environment.paneDimmed))
         page.send(.appearance(dark: dark, accent: accent))
         page.send(.bash(bash))

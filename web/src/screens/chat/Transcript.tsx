@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import {
+  useCallback,
   memo,
   useContext,
   useLayoutEffect,
@@ -252,17 +253,21 @@ export function Transcript({
   };
   useJumpOnSend(items, state.queued[session.id]?.length ?? 0, loaded, jump);
 
-  const itemOf = (item: TranscriptItem) => (
-    <Item
-      key={item.key}
-      item={item}
-      session={session}
-      running={running}
-      onActions={onActions}
-      onOpenPixie={onOpenPixie}
-      onOpenWork={onOpenWork}
-      onOpenChat={onOpenChat}
-    />
+  // The same function while what the rows show stays, so a scroll draws no row again.
+  const itemOf = useCallback(
+    (item: TranscriptItem) => (
+      <Item
+        key={item.key}
+        item={item}
+        session={session}
+        running={running}
+        onActions={onActions}
+        onOpenPixie={onOpenPixie}
+        onOpenWork={onOpenWork}
+        onOpenChat={onOpenChat}
+      />
+    ),
+    [session, running, onActions, onOpenPixie, onOpenWork, onOpenChat],
   );
 
   return (
@@ -394,9 +399,10 @@ function newsOf(item: TranscriptItem): string | null {
 }
 
 function latestNews(items: TranscriptItem[]): News | null {
-  for (const item of [...items].reverse()) {
-    const text = newsOf(item);
-    if (text !== null) {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    const text = item === undefined ? null : newsOf(item);
+    if (item !== undefined && text !== null) {
       return { id: `${item.kind}:${item.key}`, event: Number.parseInt(item.key, 10), text };
     }
   }
@@ -410,7 +416,7 @@ function latestNews(items: TranscriptItem[]): News | null {
  */
 function useAnnouncement(items: TranscriptItem[], loaded: boolean): string {
   const [said, setSaid] = useState<News | null>(null);
-  const latest = latestNews(items);
+  const latest = useMemo(() => latestNews(items), [items]);
   if (loaded && said === null) {
     setSaid(latest === null ? { id: "", event: 0, text: "" } : { ...latest, text: "" });
   } else if (

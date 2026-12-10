@@ -1,5 +1,5 @@
 // How much of the composer's summary shows in the room it has: whole words only.
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback } from "react";
 
 export interface Droppable {
   // Lower goes first.
@@ -48,27 +48,27 @@ function fitSummary(box: HTMLElement): void {
 }
 
 /**
- * Fits the summary after every render and whenever its room changes: the short words first
- * (`data-short`), then the `[data-drop]` parts marked `data-dropped`, lowest first.
+ * Fits the summary whenever its words or its room change: the short words first
+ * (`data-short`), then the `[data-drop]` parts marked `data-dropped`, lowest first. The
+ * ref watches its box for as long as it is in the page, so typing in the composer, which
+ * draws the summary again with the same words, measures nothing.
  */
-export function useSummaryFit(): (box: HTMLElement | null) => void {
-  const box = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    const element = box.current;
-    if (element === null) return undefined;
+export function useSummaryFit(): (box: HTMLElement | null) => (() => void) | undefined {
+  return useCallback((box: HTMLElement | null) => {
+    if (box === null) return undefined;
     const fit = () => {
-      fitSummary(element);
+      fitSummary(box);
     };
     fit();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(fit);
-    observer.observe(element);
-    if (element.parentElement !== null) observer.observe(element.parentElement);
+    // Before the next frame is drawn; fitting changes only attributes, which it ignores.
+    const words = new MutationObserver(fit);
+    words.observe(box, { childList: true, characterData: true, subtree: true });
+    const room = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    room?.observe(box);
+    if (box.parentElement !== null) room?.observe(box.parentElement);
     return () => {
-      observer.disconnect();
+      words.disconnect();
+      room?.disconnect();
     };
-  });
-  return useCallback((element: HTMLElement | null) => {
-    box.current = element;
   }, []);
 }

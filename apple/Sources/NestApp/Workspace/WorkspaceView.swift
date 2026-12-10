@@ -11,11 +11,15 @@ struct WorkspaceView: View {
     /// The coordinate space of pane placements, where pane drags are followed.
     static let space = "workspace"
     @Environment(Shell.self) private var shell
+    /// The gutter being dragged. Only this view follows it; the store gets the split's
+    /// ratio when the drag ends.
+    @State private var gutterDrag: GutterDrag?
 
     var body: some View {
-        let layout = shell.workspaceState.layout
+        let stored = shell.workspaceState.layout
         GeometryReader { geometry in
             let size = geometry.size
+            let layout = gutterDrag?.applied(to: stored, in: size) ?? stored
             let maximized = layout.maximized
             ZStack(alignment: .topLeading) {
                 if layout.root == nil {
@@ -37,14 +41,16 @@ struct WorkspaceView: View {
                         .environment(\.paneSize, frame.size)
                         .environment(\.paneFit, PaneFit(width: frame.width))
                         .zIndex(hidden ? 0 : 1)
+                        .snaps(to: frame)
                 }
                 if maximized == nil {
                     ForEach(layout.gutterFrames(in: size), id: \.split) { gutter in
                         let frame = gutter.grabArea
-                        Gutter(gutter: gutter)
+                        Gutter(gutter: gutter, drag: $gutterDrag)
                             .frame(width: frame.width, height: frame.height)
                             .position(x: frame.midX, y: frame.midY)
                             .zIndex(2)
+                            .snaps(to: frame)
                     }
                 }
                 PaneDragGhost().zIndex(3)
@@ -52,12 +58,34 @@ struct WorkspaceView: View {
             .coordinateSpace(.named(Self.space))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Panes opened, closed or resized another way end a drag's hold on the old splits.
+        .onChange(of: stored.root) { gutterDrag = nil }
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)
         } action: {
             shell.workspaceSize = $0.size
             shell.workspaceFrame = $0
         }
+    }
+}
+
+/// A split's ratio while its gutter is dragged.
+private struct GutterDrag: Equatable {
+    let split: Int
+    var ratio: Double
+
+    func applied(to layout: WorkspaceLayout, in size: CGSize) -> WorkspaceLayout {
+        var layout = layout
+        layout.resize(split: split, ratio: ratio, in: size)
+        return layout
+    }
+}
+
+extension View {
+    /// Takes its new place at once when `geometry` changes, also inside `withAnimation`:
+    /// animating a live web view's bounds lays its page out again on every frame.
+    func snaps(to geometry: some Equatable) -> some View {
+        transaction(value: geometry) { $0.animation = nil }
     }
 }
 
@@ -112,6 +140,7 @@ private struct PaneDragGhost: View {
 /// resizes the panes within the engine's minimums.
 private struct Gutter: View {
     let gutter: GutterFrame
+    @Binding var drag: GutterDrag?
     @Environment(Shell.self) private var shell
     @Environment(\.accentColors) private var accent
     @State private var hovering = false
@@ -145,9 +174,16 @@ private struct Gutter: View {
                         let start = startRatio ?? ratio
                         startRatio = start
                         let moved = row ? value.translation.width : value.translation.height
-                        resize(to: start + moved / max(gutter.span, 1))
+                        drag = GutterDrag(
+                            split: gutter.split, ratio: start + moved / max(gutter.span, 1))
                     }
-                    .onEnded { _ in startRatio = nil }
+                    .onEnded { _ in
+                        if let drag {
+                            resize(to: drag.ratio)
+                        }
+                        drag = nil
+                        startRatio = nil
+                    }
             )
             .onTapGesture(count: 2) { resize(to: 0.5) }
             .accessibilityElement()

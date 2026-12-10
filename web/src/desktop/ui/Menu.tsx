@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -109,21 +110,24 @@ function MenuPanel({
     panel.current?.focus({ preventScroll: true });
   };
 
-  const choose = (index: number, keyboard: boolean) => {
-    const entry = entries[index];
-    if (entry === undefined) return;
-    if (entry.type === "submenu") {
-      const row = rows.current[index];
-      if (entry.disabled !== true && row != null) setSub({ index, keyboard, row: box(row) });
-      return;
-    }
-    if (entry.type !== undefined && entry.type !== "item") return;
-    if (entry.disabled === true || chosen.current) return;
-    // Once: the release chose it, so the click that may follow does nothing.
-    chosen.current = true;
-    onClose();
-    entry.onSelect();
-  };
+  const choose = useCallback(
+    (index: number, keyboard: boolean) => {
+      const entry = entries[index];
+      if (entry === undefined) return;
+      if (entry.type === "submenu") {
+        const row = rows.current[index];
+        if (entry.disabled !== true && row != null) setSub({ index, keyboard, row: box(row) });
+        return;
+      }
+      if (entry.type !== undefined && entry.type !== "item") return;
+      if (entry.disabled === true || chosen.current) return;
+      // Once: the release chose it, so the click that may follow does nothing.
+      chosen.current = true;
+      onClose();
+      entry.onSelect();
+    },
+    [entries, onClose],
+  );
 
   /*
    * A press and release on a row choose it, read on the window before anything else sees
@@ -137,7 +141,7 @@ function MenuPanel({
     latestChoose.current = (index) => {
       if (entries[index]?.type !== "submenu") choose(index, false);
     };
-  });
+  }, [entries, choose]);
   useEffect(() => {
     const element = panel.current;
     if (element === null) return;

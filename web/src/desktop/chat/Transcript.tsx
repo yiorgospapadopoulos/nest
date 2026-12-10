@@ -221,59 +221,60 @@ export function Transcript({
     [id, atRest, canRewind, lastMessage],
   );
 
-  const rewind = async (
-    event: number,
-    restore: Restore,
-    confirmShared = false,
-  ): Promise<RestoreOutcome> => {
-    const done = await actions.rewind(id, event, restore, confirmShared);
-    if (done === null) return false;
-    if ("shared" in done) return done.shared;
-    // Closed first, so the sheet hands focus back before the composer takes it.
-    flushSync(() => {
-      setRewinding(null);
-    });
-    if (done.text != null && restore !== "code") {
-      fill({ text: done.text, files: asDraftFiles(done.attachments) });
-    }
-    return true;
-  };
-  const edit = async (event: number) => {
-    const preview = await actions.rewindPreview(id, event, "code", true);
-    const files =
-      preview?.can_rewind === true &&
-      (Array.isArray(preview.files_changed)
-        ? preview.files_changed.length
-        : preview.files_changed) > 0;
-    if (files) setRewinding({ event, purpose: "edit" });
-    else await rewind(event, "conversation");
-  };
-  const fork = async (event: number) => {
-    const forked = await actions.fork(id, event);
-    if (forked !== null) nav.openChat(forked.session.id);
-  };
+  const rewind = useCallback(
+    async (event: number, restore: Restore, confirmShared = false): Promise<RestoreOutcome> => {
+      const done = await actions.rewind(id, event, restore, confirmShared);
+      if (done === null) return false;
+      if ("shared" in done) return done.shared;
+      // Closed first, so the sheet hands focus back before the composer takes it.
+      flushSync(() => {
+        setRewinding(null);
+      });
+      if (done.text != null && restore !== "code") {
+        fill({ text: done.text, files: asDraftFiles(done.attachments) });
+      }
+      return true;
+    },
+    [actions, id, fill],
+  );
+  const edit = useCallback(
+    async (event: number) => {
+      const preview = await actions.rewindPreview(id, event, "code", true);
+      const files =
+        preview?.can_rewind === true &&
+        (Array.isArray(preview.files_changed)
+          ? preview.files_changed.length
+          : preview.files_changed) > 0;
+      if (files) setRewinding({ event, purpose: "edit" });
+      else await rewind(event, "conversation");
+    },
+    [actions, id, rewind],
+  );
+  const fork = useCallback(
+    async (event: number) => {
+      const forked = await actions.fork(id, event);
+      if (forked !== null) nav.openChat(forked.session.id);
+    },
+    [actions, id, nav],
+  );
 
   const { host } = nav;
-  const local = {
-    edit: (event: number) => () => void edit(event),
-    rewind: (event: number) => () => {
-      setRewinding({ event, purpose: "rewind" });
+  const act = useCallback(
+    (action: "edit" | "rewind" | "fork", event: number) => {
+      if (host !== undefined) host.messageAction(action, event);
+      else if (action === "edit") void edit(event);
+      else if (action === "fork") void fork(event);
+      else setRewinding({ event, purpose: "rewind" });
     },
-    fork: (event: number) => () => void fork(event),
-  };
-  const act = (action: "edit" | "rewind" | "fork", event: number) =>
-    host === undefined
-      ? local[action](event)
-      : () => {
-          host.messageAction(action, event);
-        };
+    [host, edit, fork],
+  );
 
   // The rows' context is the same object while what they show stays (B177.8.2): what
   // changes every render is read through `latest` only when a row is used.
   const latest = useRef({ nav, act, state });
   useLayoutEffect(() => {
     latest.current = { nav, act, state };
-  });
+  }, [nav, act, state]);
   const offersActions = atRest && (canRewind || canFork);
   const teamWork = nav.openTeamWork !== null;
   const pixieWork = nav.openPixieWork !== null;
@@ -304,17 +305,17 @@ export function Transcript({
         ? (event) => ({
             edit: canRewind
               ? () => {
-                  latest.current.act("edit", event)();
+                  latest.current.act("edit", event);
                 }
               : null,
             rewind: canRewind
               ? () => {
-                  latest.current.act("rewind", event)();
+                  latest.current.act("rewind", event);
                 }
               : null,
             fork: canFork
               ? () => {
-                  latest.current.act("fork", event)();
+                  latest.current.act("fork", event);
                 }
               : null,
           })

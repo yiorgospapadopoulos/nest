@@ -1,7 +1,9 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -29,6 +31,7 @@ import { toolTitle, type ToolPane } from "../layout/tools.ts";
 import {
   dropHit,
   grabArea,
+  sameZone,
   paneKind,
   type DropZone,
   type GutterFrame,
@@ -38,6 +41,7 @@ import {
 import { PANE_DRAG } from "./bits.tsx";
 import { useShell, type Shell } from "./context.ts";
 import { paneTarget } from "./panes.ts";
+import { perFrame } from "./perFrame.ts";
 import { PixiePane } from "../pixies/PixiePane.tsx";
 import { PixiesEmpty } from "./PixiesEmpty.tsx";
 import { TerminalPane } from "./TerminalPane.tsx";
@@ -45,6 +49,19 @@ import { BrowserPane, RunPane } from "./ToolPanes.tsx";
 
 // A pane dragged by its header swaps places rather than splitting.
 const HEADER_DRAG = "application/x-nest-pane-header";
+
+/** Where a dragged pane or chat would land. */
+interface DropHover {
+  pane: string;
+  frame: Rect;
+  zone: DropZone;
+}
+
+/** A split's ratio while its divider is dragged. */
+interface Resizing {
+  split: number;
+  ratio: number;
+}
 
 /**
  * The split workspace of up to four panes, edge to edge with a one pixel divider; every
@@ -55,8 +72,18 @@ export function Workspace() {
   const shell = useShell();
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
-  const [hover, setHover] = useState<{ frame: Rect; zone: DropZone } | null>(null);
-  const { layout } = shell.state;
+  const [hover, setHover] = useState<DropHover | null>(null);
+  // Where the pointer was at the last dragover, which repeats while it rests.
+  const over = useRef<{ x: number; y: number } | null>(null);
+  // The divider being dragged: only the workspace follows it, the desk gets it on release.
+  const [resizing, setResizing] = useState<Resizing | null>(null);
+  const stored = shell.state.layout;
+  const layout = useMemo(() => {
+    if (resizing === null) return stored;
+    const live = stored.copy();
+    live.resize(resizing.split, resizing.ratio, size);
+    return live;
+  }, [stored, resizing, size]);
   const pixies = shell.project === null;
 
   const { setWorkspaceSize } = shell;
@@ -89,14 +116,24 @@ export function Workspace() {
     const kind = dragged(event);
     if (kind === null) return;
     event.preventDefault();
+    if (over.current?.x === event.clientX && over.current.y === event.clientY) return;
+    over.current = { x: event.clientX, y: event.clientY };
     const { x, y } = point(event);
     // The dragged id is unreadable while dragging; the drop checks it again.
     const hit = dropHit(layout, x, y, size, "", kind, shell.paneGrid);
-    setHover(hit === null ? null : { frame: hit.frame, zone: hit.zone });
+    setHover((now) =>
+      now !== null && hit !== null && now.pane === hit.pane && sameZone(now.zone, hit.zone)
+        ? now
+        : hit,
+    );
+  };
+  const endHover = () => {
+    over.current = null;
+    setHover(null);
   };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     const kind = dragged(event);
-    setHover(null);
+    endHover();
     if (kind === null) return;
     event.preventDefault();
     const pane = event.dataTransfer.getData(kind === "pane" ? HEADER_DRAG : PANE_DRAG);
@@ -129,7 +166,7 @@ export function Workspace() {
       className="dk-work"
       onDragOver={onDragOver}
       onDragLeave={(event) => {
-        if (event.currentTarget === event.target) setHover(null);
+        if (event.currentTarget === event.target) endHover();
       }}
       onDrop={onDrop}
     >
@@ -139,7 +176,9 @@ export function Workspace() {
       {layout.maximized === null &&
         layout
           .gutterFrames(size)
-          .map((gutter) => <Gutter key={gutter.split} gutter={gutter} size={size} />)}
+          .map((gutter) => (
+            <Gutter key={gutter.split} gutter={gutter} size={size} onResizing={setResizing} />
+          ))}
       {hover !== null && !("none" in hover.zone) && (
         <div className="dk-drop" style={highlight(hover.frame, hover.zone)} />
       )}
@@ -182,10 +221,26 @@ function EmptyWorkspace({ pixies }: { pixies: boolean }) {
 }
 
 /** A divider; dragging it resizes the split, kept above the panes' minimum sizes. */
-function Gutter({ gutter, size }: { gutter: GutterFrame; size: Size }) {
+function Gutter({
+  gutter,
+  size,
+  onResizing,
+}: {
+  gutter: GutterFrame;
+  size: Size;
+  onResizing: (resizing: Resizing | null) => void;
+}) {
   const shell = useShell();
   const area = grabArea(gutter);
   const row = gutter.direction === "row";
+  // Ends the drag in progress, also when the divider goes while it is held.
+  const end = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      end.current?.();
+    },
+    [],
+  );
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     // No text selection starts, here or in a terminal next to it, while the divider moves.
@@ -195,19 +250,30 @@ function Gutter({ gutter, size }: { gutter: GutterFrame; size: Size }) {
     const start = row ? event.clientX : event.clientY;
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
+    let ratio: number | null = null;
+    const live = perFrame(onResizing);
     const move = (e: globalThis.PointerEvent) => {
       const moved = (row ? e.clientX : e.clientY) - start;
-      shell.update((s) => {
-        s.layout.resize(gutter.split, gutter.ratio + moved / gutter.span, size);
-      });
+      ratio = gutter.ratio + moved / gutter.span;
+      live.next({ split: gutter.split, ratio });
     };
     const up = () => {
+      end.current = null;
+      live.stop();
+      const final = ratio;
+      if (final !== null) {
+        shell.update((s) => {
+          s.layout.resize(gutter.split, final, size);
+        });
+      }
+      onResizing(null);
       document.documentElement.classList.remove("dk-resizing");
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", up);
       target.removeEventListener("pointercancel", up);
       target.removeEventListener("lostpointercapture", up);
     };
+    end.current = up;
     target.addEventListener("pointermove", move);
     target.addEventListener("pointerup", up);
     target.addEventListener("pointercancel", up);
@@ -249,7 +315,31 @@ function useStable(shell: Shell) {
   }, []);
 }
 
+/** A pane's box in the workspace. Moving or resizing it leaves what it shows alone. */
 function Pane({ pane, frame }: { pane: string; frame: Rect }) {
+  const shell = useShell();
+  const { layout } = shell.state;
+  const focused = layout.focused === pane;
+  return (
+    <div
+      className={`dk-pane${layout.isDimmed(pane) ? " dim" : ""}${focused ? " focused" : ""}`}
+      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
+      onMouseDownCapture={() => {
+        if (!focused) {
+          shell.update((s) => {
+            s.focusPane(pane);
+          });
+        }
+      }}
+    >
+      <FitContext value={chatFit(frame.width)}>
+        <PaneBody pane={pane} />
+      </FitContext>
+    </div>
+  );
+}
+
+const PaneBody = memo(function PaneBody({ pane }: { pane: string }) {
   const shell = useShell();
   const { layout } = shell.state;
   const kind = paneKind(pane);
@@ -374,22 +464,8 @@ function Pane({ pane, frame }: { pane: string; frame: Rect }) {
     );
   }
 
-  return (
-    <div
-      className={`dk-pane${dimmed ? " dim" : ""}${focused ? " focused" : ""}`}
-      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
-      onMouseDownCapture={() => {
-        if (!focused) {
-          shell.update((s) => {
-            s.focusPane(pane);
-          });
-        }
-      }}
-    >
-      <FitContext value={chatFit(frame.width)}>{body}</FitContext>
-    </div>
-  );
-}
+  return body;
+});
 
 /** A run output pane's header: the command, where it runs, its ports, restart and stop (B108). */
 function RunHeader({ pane }: { pane: ToolPane }) {

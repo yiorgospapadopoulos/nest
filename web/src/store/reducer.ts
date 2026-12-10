@@ -1,5 +1,4 @@
 import {
-  COMPUTER_FRAME,
   COMPUTER_STATE,
   SIDE_CHAT_CLOSED,
   SIDE_CHAT_DELTA,
@@ -43,7 +42,7 @@ import {
   withoutArtifact,
   withSeen,
 } from "./artifacts.ts";
-import { runChanged, runOutputAdded, withRunOutput, withRunStatus } from "./runs.ts";
+import { runChanged, withRunStatus } from "./runs.ts";
 import {
   draftKey,
   NO_BACKGROUND,
@@ -327,10 +326,6 @@ export function reduce(state: State, action: Action): State {
       return { ...state, unseenArtifacts: action.unseen };
     case "run":
       return withRunStatus(state, action.status, action.id);
-    case "runOutput":
-      return action.text === null
-        ? { ...state, runOutput: omit(state.runOutput, action.folder) }
-        : withRunOutput(state, action.folder, action.text);
     case "local":
       return { ...state, local: { ...state.local, ...action.change } };
     case "localFailure": {
@@ -469,8 +464,6 @@ export function applyEvent(state: State, event: NestEvent): State {
       return withUnseen(withoutArtifact(next, str(p.artifact_id) ?? ""), p);
     case "run.changed":
       return runChanged(next, p);
-    case "run.output":
-      return runOutputAdded(next, p);
     case COMPUTER_STATE: {
       if (id === null) return next;
       const others = Object.fromEntries(
@@ -479,20 +472,14 @@ export function applyEvent(state: State, event: NestEvent): State {
       const using = list(p.targets).length > 0;
       return { ...next, computerUsing: using ? { ...others, [id]: true } : others };
     }
-    case COMPUTER_FRAME: {
-      const { target, label, seq } = p;
-      if (id === null || typeof target !== "string" || typeof seq !== "number") return next;
-      const frame = { target, label: str(label) ?? "", seq };
-      return { ...next, computerFrames: { ...next.computerFrames, [id]: frame } };
-    }
     case SIDE_CHAT_UPDATED: {
       const view = p.side_chat as unknown as SideChatView | undefined;
       if (view === undefined || typeof view.session_id !== "string") return next;
       return { ...next, sideChats: { ...next.sideChats, [view.session_id]: view } };
     }
     case SIDE_CHAT_DELTA: {
-      const chunk = str(p.text) ?? "";
-      if (id === null || chunk === "") return next;
+      // Only the first of an answer comes here; its text stays in Streams.
+      if (id === null) return next;
       const current: SideChatView = next.sideChats[id] ?? {
         session_id: id,
         state: "running",
@@ -503,10 +490,7 @@ export function applyEvent(state: State, event: NestEvent): State {
       };
       return {
         ...next,
-        sideChats: {
-          ...next.sideChats,
-          [id]: { ...current, state: "running", streaming_text: current.streaming_text + chunk },
-        },
+        sideChats: { ...next.sideChats, [id]: { ...current, state: "running" } },
       };
     }
     case SIDE_CHAT_CLOSED:
@@ -770,7 +754,6 @@ function removeSession(state: State, id: string): State {
     pixieGroups: without(state.pixieGroups),
     transcripts: without(state.transcripts),
     history: without(state.history),
-    computerFrames: without(state.computerFrames),
     computerUsing: without(state.computerUsing),
     queued: without(state.queued),
     sideChats: without(state.sideChats),

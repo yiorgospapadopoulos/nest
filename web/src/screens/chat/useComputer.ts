@@ -8,6 +8,7 @@ import type {
   ComputerUseSettings,
 } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
+import { useComputerFrame } from "../../store/streams.ts";
 import { heldTargets, type HeldTarget } from "../../transcript/computer.ts";
 
 /** What the chat holds now, from its stored `computer.state` events. */
@@ -22,8 +23,8 @@ export function useHeld(sessionId: string | undefined): readonly HeldTarget[] {
  * URL it replaces, and the last one when the screen goes, are let go.
  */
 export function useFrame(sessionId: string): string | null {
-  const { state, actions } = useStore();
-  const seq = state.computerFrames[sessionId]?.seq ?? 0;
+  const { actions } = useStore();
+  const seq = useComputerFrame(actions.streams, sessionId)?.seq ?? 0;
   const [url, setUrl] = useState<string | null>(null);
   const current = useRef<string | null>(null);
   useEffect(() => {

@@ -2,18 +2,19 @@ import NestKit
 import SwiftUI
 
 /// The activity panel: Needs you and Goals cards that share its height; squeezes into an
-/// accent hairline (B83), the two fading over each other and clipped to the panel while
-/// its width animates, as the sidebar does. Agents show in the sidebar tree (B72).
+/// accent hairline (B83), the two fading over each other while its width changes at once,
+/// as the sidebar does. Agents show in the sidebar tree (B72).
 struct RightPanel: View {
     static let width = 320.0
     static let railWidth = 6.0
 
     @Environment(Shell.self) private var shell
+    @Environment(\.reducedMotion) private var reduceMotion
 
     var body: some View {
         let state = shell.projectState
         let counts = shell.panelSummary(of: shell.project ?? "")
-        Group {
+        ZStack(alignment: .topTrailing) {
             if state.rightCollapsed {
                 ActivityRail(needs: counts.needs)
                     .frame(width: Self.railWidth)
@@ -32,6 +33,7 @@ struct RightPanel: View {
                 .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : Sidebar.squeeze, value: state.rightCollapsed)
         // Folded cards stack at the top rather than meeting in the middle.
         .frame(maxHeight: .infinity, alignment: .top)
         .sideSurface()

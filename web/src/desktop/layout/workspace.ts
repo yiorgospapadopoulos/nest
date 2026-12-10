@@ -570,6 +570,12 @@ export class WorkspaceLayout {
 export type DropZone =
   { open: true } | { split: DropSide } | { replace: true } | { swap: true } | { none: true };
 
+/** Whether two zones highlight the same part of a pane. */
+export function sameZone(a: DropZone, b: DropZone): boolean {
+  if ("split" in a || "split" in b) return "split" in a && "split" in b && a.split === b.split;
+  return Object.keys(a)[0] === Object.keys(b)[0];
+}
+
 /** What a drag brings: a chat from the sidebar, or an open pane by its header. */
 export type DragKind = "chat" | "pane";
 
