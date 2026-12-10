@@ -56,6 +56,8 @@ public final class RunStore {
     let api: any NestAPI
     /// The latest output read a new run started.
     @ObservationIgnored private(set) var refreshing: Task<Void, Never>?
+    /// The chats read since the last connect, each in its folder, which events keep current.
+    @ObservationIgnored let reads = LiveReads()
 
     public init(api: any NestAPI) {
         self.api = api
@@ -76,8 +78,17 @@ public final class RunStore {
 
     /// Reads the chat's run; a failure keeps what it had.
     public func load(_ session: String) async {
-        guard let status = try? await api.runStatus(session) else { return }
-        record(status, for: session)
+        try? await read(session)
+    }
+
+    /// Reads the run of a chat working in `folder` unless events keep it current since an
+    /// earlier read; a chat that moved is read again.
+    public func loadIfMissing(_ session: String, folder: String?) async {
+        try? await reads.once("\(session) \(folder ?? "")") { try await self.read(session) }
+    }
+
+    private func read(_ session: String) async throws {
+        record(try await api.runStatus(session), for: session)
     }
 
     public func start(_ session: String) async throws {
@@ -102,12 +113,17 @@ public final class RunStore {
     /// Reads every known chat's run again, and the output of every folder an output pane
     /// read, as after a reconnect.
     public func reload() async {
-        for session in folders.keys.sorted() {
-            await load(session)
+        await withTaskGroup { group in
+            for session in folders.keys.sorted() {
+                group.addTask { await self.load(session) }
+            }
         }
-        for folder in outputs.keys.sorted() {
-            if let session = session(in: folder) {
-                await loadOutput(folder: folder, session: session)
+        await withTaskGroup { group in
+            for folder in outputs.keys.sorted() {
+                guard let session = session(in: folder) else { continue }
+                group.addTask {
+                    await self.loadOutput(folder: folder, session: session)
+                }
             }
         }
     }
@@ -118,6 +134,9 @@ public final class RunStore {
             update(change.status)
         case .runOutput(let folder, let text):
             outputs[folder]?.append(text)
+        case .reposChanged:
+            // The project's run command may have changed, which no run event tells.
+            reads.forgetAll()
         default:
             break
         }
