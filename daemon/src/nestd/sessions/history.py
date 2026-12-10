@@ -14,6 +14,8 @@ from nestd.events.models import Event
 
 # About 20k tokens: enough to go on from, far below any engine's window.
 MAX_CHARS = 80_000
+# The events with anything said in them.
+SAID_TYPES = (types.SESSION_USER_MESSAGE, types.SESSION_MESSAGE)
 _LEAD = (
     "This conversation continues an earlier one, which was cut short at this point. What "
     "was said so far, oldest first:"
@@ -25,7 +27,7 @@ def transcript_text(events: Sequence[Event], max_chars: int = MAX_CHARS) -> str 
     """The conversation in `events` as plain turns, oldest first, capped to `max_chars`
     by dropping the oldest entries first; None when empty (D174, B177.8).
     """
-    entries = [entry for event in events if (entry := _entry(event))]
+    entries = [entry for event in events if (entry := said(event))]
     kept: list[str] = []
     size = 0
     for entry in reversed(entries):
@@ -46,7 +48,8 @@ def kept_history(events: Sequence[Event]) -> str | None:
     return "\n\n".join([_LEAD, body, _END])
 
 
-def _entry(event: Event) -> str | None:
+def said(event: Event) -> str | None:
+    """The event's turn in the transcript; None when it has none."""
     if event.type == types.SESSION_USER_MESSAGE:
         said = event.payload.get("text")
         return f"User: {said}" if isinstance(said, str) and said.strip() else None

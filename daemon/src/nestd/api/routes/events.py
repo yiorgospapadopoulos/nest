@@ -7,12 +7,13 @@ Stored events all still come, as they keep the pane's view of the other chats cu
 `exclude` leaves out events of the types it names, stored ones too (B177.8.2). A client that
 sends `{"subscribe": [session ids]}` gets streaming text only of those chats from then on,
 starting with each newly named chat's text so far: its reply, thinking and subagents' text,
-as deltas with `replace`. A socket too slow for the streaming text gets the same instead.
+as deltas with `replace`, and its side chat whole while that answers. A socket too slow for
+the streaming text gets the same instead.
 """
 
 import asyncio
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Annotated
@@ -26,8 +27,7 @@ from nestd.api.deps import NEST_SUBPROTOCOL, Context, RequireDevice, authenticat
 from nestd.events import types
 from nestd.events.bus import CatchUp, EventBus, Subscription, SubscriptionOverflowError
 from nestd.events.deltas import DELTA_TYPES
-from nestd.events.models import Event
-from nestd.sessions.manager import SessionManager
+from nestd.events.models import Event, EventHead
 
 UNAUTHENTICATED_CLOSE_CODE = 4401
 # A browser page from another origin; native clients send no Origin and are not affected.
@@ -37,6 +37,9 @@ OVERFLOW_CLOSE_CODE = 1013
 # Far more chats than any screen shows at once; a longer list is cut.
 MAX_SUBSCRIBED = 100
 _MAX_ID = 128
+
+# What a chat streams now, as events that replace what a client has of it.
+type Streamed = Callable[[str], list[tuple[str, dict[str, JsonValue]]]]
 
 router = APIRouter()
 
@@ -51,7 +54,7 @@ class EventChoice:
     streaming: frozenset[str] | None = None
     subscription: Subscription | None = field(default=None, repr=False)
 
-    def __call__(self, event: Event) -> bool:
+    def __call__(self, event: EventHead) -> bool:
         # A revoked device must always hear of it.
         if event.type == types.DEVICE_REVOKED:
             return True
@@ -94,12 +97,14 @@ async def events(
         return
     excluded = frozenset(t for t in (exclude or "").split(",") if t != "")
     choice = EventChoice(session_id=session_id, exclude=excluded)
+
+    def streamed(session_id: str) -> list[tuple[str, dict[str, JsonValue]]]:
+        return [*ctx.sessions.streamed(session_id), *ctx.side_chats.streamed(session_id)]
+
     # Whichever finishes first (stream ended or client gone) cancels the other.
     async with asyncio.TaskGroup() as group:
-        stream = group.create_task(
-            _forward(websocket, ctx.bus, ctx.sessions, after, device.id, choice)
-        )
-        disconnect = group.create_task(_read_messages(websocket, choice, ctx.bus, ctx.sessions))
+        stream = group.create_task(_forward(websocket, ctx.bus, streamed, after, device.id, choice))
+        disconnect = group.create_task(_read_messages(websocket, choice, ctx.bus, streamed))
         stream.add_done_callback(lambda _: disconnect.cancel())
         disconnect.add_done_callback(lambda _: stream.cancel())
 
@@ -132,7 +137,7 @@ def origin_allowed(origin: str | None, host: str | None, allowed: Sequence[str])
 async def _forward(
     websocket: WebSocket,
     bus: EventBus,
-    sessions: SessionManager,
+    streamed: Streamed,
     after: int | None,
     device_id: str,
     choice: EventChoice,
@@ -142,10 +147,10 @@ async def _forward(
         choice.subscription = subscription
         if choice.streaming is not None:
             wanted, choice.streaming = choice.streaming, None
-            _switch(choice, wanted, bus, sessions)
+            _switch(choice, wanted, bus, streamed)
 
-    catch_up = _so_far(bus, sessions)
-    async with aclosing(bus.subscribe(after, choice, joined, catch_up)) as subscription:
+    catch_up = _so_far(bus, streamed)
+    async with aclosing(bus.stream(after, choice, joined, catch_up)) as subscription:
         try:
             while True:
                 event = await anext(subscription)
@@ -174,21 +179,19 @@ def subscribed(text: str) -> frozenset[str] | None:
     return frozenset(kept[:MAX_SUBSCRIBED])
 
 
-def _so_far(bus: EventBus, sessions: SessionManager) -> CatchUp:
+def _so_far(bus: EventBus, streamed: Streamed) -> CatchUp:
     """A chat's streaming text so far, as deltas that replace what a client has."""
 
     def events(session_id: str) -> list[Event]:
         return [
             Event(id=None, type=kind, ts=bus.now(), session_id=session_id, payload=payload)
-            for kind, payload in sessions.streamed(session_id)
+            for kind, payload in streamed(session_id)
         ]
 
     return events
 
 
-def _switch(
-    choice: EventChoice, wanted: frozenset[str], bus: EventBus, sessions: SessionManager
-) -> None:
+def _switch(choice: EventChoice, wanted: frozenset[str], bus: EventBus, streamed: Streamed) -> None:
     """Switches the socket to streaming `wanted`, each newly named chat first given its
     text so far. Nothing awaits in here, so no delta lands between the text read and the
     switch: one that waited out its window goes first, under the old choice."""
@@ -199,7 +202,7 @@ def _switch(
     bus.send_waiting()
     before = choice.streaming
     choice.streaming = wanted
-    so_far = _so_far(bus, sessions)
+    so_far = _so_far(bus, streamed)
     for session_id in sorted(wanted - (before or frozenset())):
         for event in so_far(session_id):
             if subscription.wants(event):
@@ -207,7 +210,7 @@ def _switch(
 
 
 async def _read_messages(
-    websocket: WebSocket, choice: EventChoice, bus: EventBus, sessions: SessionManager
+    websocket: WebSocket, choice: EventChoice, bus: EventBus, streamed: Streamed
 ) -> None:
     """Follows the client's `subscribe` messages until it goes away."""
     while True:
@@ -217,4 +220,4 @@ async def _read_messages(
         text = message.get("text")
         wanted = subscribed(text) if isinstance(text, str) else None
         if wanted is not None:
-            _switch(choice, wanted, bus, sessions)
+            _switch(choice, wanted, bus, streamed)
