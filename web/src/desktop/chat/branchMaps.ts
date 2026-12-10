@@ -4,7 +4,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { Api } from "../../api/client.ts";
 import type { BranchMap, RemotesRefresh } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { useApi } from "../context.ts";
 import { branchLanes, type BranchLanes } from "../shell/frame/branchLanes.ts";
 import { LaneColors, laneColor, LANES, PlacePicker, type LaneMemory } from "./placePicker.ts";
@@ -62,8 +62,40 @@ function laneMemory(repo: string): LaneMemory {
   };
 }
 
-/** Reads `repo`'s map again; a failed read keeps what was there. */
-export async function loadBranchMap(api: Api, repo: string): Promise<void> {
+// The reads under way, by daemon and project, and the one to follow them.
+interface Reading {
+  now: Promise<void>;
+  next: Promise<void> | null;
+}
+const readings = new WeakMap<Api, Map<string, Reading>>();
+
+/** Reads `repo`'s map, sharing a read already under way. */
+export function loadBranchMap(api: Api, repo: string): Promise<void> {
+  const reads = readings.get(api) ?? new Map<string, Reading>();
+  readings.set(api, reads);
+  const under = reads.get(repo);
+  if (under !== undefined) return under.next ?? under.now;
+  const reading: Reading = { now: readBranchMap(api, repo), next: null };
+  reads.set(repo, reading);
+  void reading.now.then(() => {
+    if (reads.get(repo) === reading) reads.delete(repo);
+  });
+  return reading.now;
+}
+
+/**
+ * Reads `repo`'s map after its branches changed: a read already under way may have missed
+ * the change, so one more follows it, shared by everything that asks meanwhile.
+ */
+export function reloadBranchMap(api: Api, repo: string): Promise<void> {
+  const under = readings.get(api)?.get(repo);
+  if (under === undefined) return loadBranchMap(api, repo);
+  under.next ??= under.now.then(() => loadBranchMap(api, repo));
+  return under.next;
+}
+
+/** Reads the map once; a failed read keeps what was there. */
+async function readBranchMap(api: Api, repo: string): Promise<void> {
   let map: BranchMap;
   try {
     map = await api.branchMap(repo);
@@ -157,14 +189,14 @@ export function remoteFailures(report: RemotesRefresh): RemoteFailure[] {
  */
 export function useReload(repo: string): Reload {
   const api = useApi();
-  const { actions } = useStore();
+  const actions = useActions();
   const reload = useSyncExternalStore(
     subscribe,
     () => reloads.get(repo) ?? IDLE,
     () => IDLE,
   );
   const reread = async () => {
-    await Promise.all([loadBranchMap(api, repo), actions.refreshRepo(repo)]);
+    await Promise.all([reloadBranchMap(api, repo), actions.refreshRepo(repo)]);
   };
   const run = async () => {
     setReload(repo, { running: true, failures: [] });
