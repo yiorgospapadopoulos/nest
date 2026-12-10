@@ -31,12 +31,19 @@ public final class ProvidersStore {
             providers = list.providers
         }
         // An engine not ready has no models to list yet (B107).
-        for provider in providers
-        where provider.name != ProviderInfo.claude && provider.state == .ready {
-            if let list = try? await api.models(provider: provider.name) {
-                models[provider.name] = list.models
-                defaultModels[provider.name] = list.defaultModel
+        let engines = providers.filter { $0.name != ProviderInfo.claude && $0.state == .ready }
+            .map(\.name)
+        await withTaskGroup { group in
+            for engine in engines {
+                group.addTask { await self.loadModels(of: engine) }
             }
+        }
+    }
+
+    private func loadModels(of engine: String) async {
+        if let list = try? await api.models(provider: engine) {
+            models[engine] = list.models
+            defaultModels[engine] = list.defaultModel
         }
     }
 

@@ -35,7 +35,7 @@ struct StatusBar: View {
     var body: some View {
         HStack(spacing: 6) {
             if inProject {
-                let squeezed = shell.projectState.leftCollapsed
+                let squeezed = shell.chrome.leftCollapsed
                 SqueezeButton(
                     icon: squeezed ? Icon.triangleRight : Icon.triangleLeft,
                     title: squeezed ? "Open sidebar" : "Squeeze sidebar"
@@ -63,7 +63,7 @@ struct StatusBar: View {
                 .help("Open a terminal where the focused chat works")
                 .accessibilityLabel("Terminal")
                 .localOnly(shell, DaemonText.terminalOff)
-                let squeezed = shell.projectState.rightCollapsed
+                let squeezed = shell.chrome.rightCollapsed
                 SqueezeButton(
                     icon: squeezed ? Icon.triangleLeft : Icon.triangleRight,
                     title: squeezed ? "Open details" : "Squeeze details"
@@ -74,7 +74,7 @@ struct StatusBar: View {
             if hasViews {
                 ViewSwitch(
                     views: ProjectView.choices(pixies: shell.pixiesOpen),
-                    view: shell.workspaceState.view,
+                    view: shell.pixiesOpen ? shell.app.pixieState.view : shell.chrome.view,
                     unseen: shell.artifacts.unseen(in: shell.project)
                 ) { shell.showView($0) }
             }

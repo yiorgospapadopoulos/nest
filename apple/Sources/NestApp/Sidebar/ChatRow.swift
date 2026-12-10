@@ -44,8 +44,7 @@ struct ChatRow: View {
     }
 
     private var row: some View {
-        let state = shell.projectState
-        let rowState = state.layout.rowState(of: session.id)
+        let rowState = shell.rowState(of: session.id)
         let isOpen = rowState != .closed
         let tone = shell.tone(of: session)
         let startedBy = PixieLabels.startedBy(session, pixies: shell.pixies.pixies)

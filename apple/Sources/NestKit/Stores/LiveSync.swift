@@ -43,6 +43,11 @@ public final class LiveSync {
     public var onConnected: (() -> Void)?
     /// The reload of the engines and agent defaults an account change started.
     public private(set) var engineReload: Task<Void, Never>?
+    /// The loads under way of the stores that keep no log of live events, with the events
+    /// that came meanwhile.
+    private var holds: [HeldStore: Hold] = [:]
+    /// The loads the latest connect started.
+    private var loading: Task<Void, Never>?
 
     public init(
         source: any EventSource, app: AppStore, sessions: SessionsStore, approvals: ApprovalsStore,
@@ -81,76 +86,231 @@ public final class LiveSync {
     /// Runs until the task is cancelled or the daemon refuses the connection. A cancelled
     /// run, replaced by a new connect, says nothing more about the connection: ending after
     /// the new one connected, it marked the window as not connected (B130).
+    ///
+    /// What the window paints first is asked for while the socket still opens, and read again
+    /// once it is open, as no event tells what changed in between. Events are followed from
+    /// then on, whatever still loads.
     public func run() async {
         app.connection = .connecting
+        follow(false)
+        var loads = Task { _ = await loadFirst(connected: false) }
+        defer {
+            if Task.isCancelled {
+                loads.cancel()
+            }
+        }
         let ended: ConnectionState
         do {
             for try await update in source.batches(sleeper: sleeper) {
                 guard !Task.isCancelled else { return }
                 switch update {
                 case .connected:
+                    follow(true)
                     app.connection = .connected
-                    await refresh()
-                    await updates.connected()
-                    await releaseNotes.load()
-                    onConnected?()
+                    computer?.reset()
+                    loads = Task { [previous = loads] in
+                        await previous.value
+                        guard !Task.isCancelled else { return }
+                        await load(connected: true)
+                        if !Task.isCancelled {
+                            onConnected?()
+                        }
+                    }
+                    loading = loads
                 case .reconnecting(let attempt, let delay):
+                    loads.cancel()
+                    follow(false)
                     app.connection = .reconnecting(attempt: attempt, delay: delay)
                 case .events(let events):
                     events.forEach(route)
                 }
             }
             ended = .disconnected
-        } catch EventStreamError.unauthorized {
-            ended = .unauthorized
-        } catch EventStreamError.forbiddenOrigin {
-            ended = .forbiddenOrigin
         } catch {
-            ended = .disconnected
+            loads.cancel()
+            ended =
+                switch error {
+                case EventStreamError.unauthorized: .unauthorized
+                case EventStreamError.forbiddenOrigin: .forbiddenOrigin
+                default: .disconnected
+                }
         }
         if !Task.isCancelled {
+            follow(false)
             app.connection = ended
+            await loads.value
         }
     }
 
-    /// Reloads repos, sessions, approvals, connectors, the usage chart, Claude Code chats,
-    /// pixies and their reports, and the artifacts, then the models, agent defaults and
-    /// account, the engines, their accounts with their limits (B98), each chat's pixies, the
-    /// branch maps and the runs (B108), which never fail the sync.
+    /// Tells the stores that read a chat once whether events keep what they read current.
+    private func follow(_ live: Bool) {
+        activity.reads.follow(live)
+        runs.reads.follow(live)
+        sideChats?.reads.follow(live)
+    }
+
+    /// Reloads every store that loads with the app: first what the window paints from, then
+    /// all the rest side by side.
     public func refresh() async {
-        do {
-            try await app.loadRepos()
-            try await approvals.load()
-            try await sessions.load()
-            try await connectors.load()
-            try await usage.loadPeriod()
-            try await claudeChats.load()
-            try await pixies.load()
-            try await reports.load()
-            try await artifacts.reload()
-            app.syncError = nil
-        } catch {
-            app.syncError = error as? APIError ?? .transport(String(describing: error))
+        await load(connected: false)
+    }
+
+    private func load(connected: Bool) async {
+        var errors = await loadFirst(connected: true)
+        guard !Task.isCancelled else { return }
+        report(errors)
+        errors += await loadRest(connected: connected)
+        guard !Task.isCancelled else { return }
+        report(errors)
+    }
+
+    private func report(_ errors: [any Error]) {
+        app.syncError = errors.first.map {
+            $0 as? APIError ?? .transport(String(describing: $0))
         }
-        await agents.load()
-        await providers.load()
-        await providers.local.load()
-        try? await accounts.load()
-        await chatPixies.load()
-        await branchMaps.reload()
-        await runs.reload()
-        try? await app.loadEditors()
+    }
+
+    /// The projects, the open chats, what waits for the user and whether this is a first run.
+    /// That answer shows the window, so it is stored last: the window then comes up with its
+    /// chats. Before the socket is `connected`, a failure says nothing, as the connect loads
+    /// all of it again.
+    private func loadFirst(connected: Bool) async -> [any Error] {
+        async let setup = providers.local.readSetup()
+        let errors = await inParallel([
+            { try await self.app.loadRepos() },
+            { try await self.approvals.load() },
+            { try await self.sessions.loadOpen() },
+        ])
+        let answer = await setup
+        if connected || (errors.isEmpty && answer != nil && !Task.isCancelled) {
+            providers.local.show(setup: answer)
+        }
+        return errors
+    }
+
+    /// Everything no first paint waits for. The parts after the artifacts never fail the sync.
+    private func loadRest(connected: Bool) async -> [any Error] {
+        await inParallel([
+            { try await self.sessions.loadArchived() },
+            { try await self.holding(.connectors) { try await self.connectors.load() } },
+            { try await self.usage.loadPeriod() },
+            { try await self.holding(.claudeChats) { try await self.claudeChats.load() } },
+            { try await self.loadPixies() },
+            { try await self.holding(.reports) { try await self.reports.load() } },
+            { try await self.holding(.artifacts) { try await self.artifacts.reload() } },
+            { await self.agents.load() },
+            { await self.providers.load() },
+            { await self.holding(.localModels) { await self.providers.local.load() } },
+            { try? await self.holding(.accounts) { try await self.accounts.load() } },
+            { await self.holding(.branchMaps) { await self.branchMaps.reload() } },
+            { await self.holding(.runs) { await self.runs.reload() } },
+            { try? await self.app.loadEditors() },
+            { await self.holding(.sideChats) { await self.sideChats?.reconnected() } },
+            { try? await self.computer?.loadSettings() },
+            {
+                guard connected else { return }
+                await self.holding(.updates) { await self.updates.connected() }
+            },
+            {
+                guard connected else { return }
+                await self.releaseNotes.load()
+            },
+        ])
+    }
+
+    /// The pixies, and then the island, which shows their habits and their chats' agents.
+    private func loadPixies() async throws {
+        async let groups: Void = chatPixies.load()
+        let failure = await inParallel([
+            { try await self.holding(.pixies) { try await self.pixies.load() } }
+        ]).first
+        await groups
         await island?.refresh()
-        computer?.reset()
-        await sideChats?.reconnected()
-        try? await computer?.loadSettings()
+        if let failure {
+            throw failure
+        }
+    }
+
+    /// Runs the loads side by side; their errors, in the order of the loads.
+    private func inParallel(_ loads: [@MainActor () async throws -> Void]) async -> [any Error] {
+        await withTaskGroup(of: (Int, any Error)?.self) { group in
+            for (index, load) in loads.enumerated() {
+                group.addTask {
+                    do {
+                        try await load()
+                        return nil
+                    } catch {
+                        return (index, error)
+                    }
+                }
+            }
+            var errors: [(Int, any Error)] = []
+            for await case let error? in group {
+                errors.append(error)
+            }
+            return errors.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+
+    /// The stores whose answer replaces what they have: an event that comes while they load
+    /// waits and applies on top of the answer, which may be from before it. The other stores
+    /// keep their own log (`LiveEventLog`).
+    private enum HeldStore: Hashable {
+        case connectors, claudeChats, pixies, reports, artifacts, localModels, accounts
+        case branchMaps, runs, sideChats, updates
+    }
+
+    private struct Hold {
+        var loads = 0
+        var events: [Event] = []
+    }
+
+    private func holding(
+        _ store: HeldStore, _ load: () async throws -> Void
+    ) async rethrows {
+        holds[store, default: Hold()].loads += 1
+        defer {
+            holds[store]?.loads -= 1
+            if holds[store]?.loads == 0 {
+                holds.removeValue(forKey: store)?.events.forEach { apply($0, to: store) }
+            }
+        }
+        try await load()
+    }
+
+    /// Applies the event to the store, or keeps it until the store has loaded.
+    private func deliver(_ event: Event, to store: HeldStore) {
+        if holds[store] != nil {
+            holds[store]?.events.append(event)
+        } else {
+            apply(event, to: store)
+        }
+    }
+
+    private func apply(_ event: Event, to store: HeldStore) {
+        switch store {
+        case .connectors: connectors.apply(event)
+        case .claudeChats: claudeChats.apply(event)
+        case .pixies: pixies.apply(event)
+        case .reports: reports.apply(event)
+        case .artifacts: artifacts.apply(event)
+        case .localModels: providers.local.apply(event)
+        case .accounts: accounts.apply(event)
+        case .branchMaps: branchMaps.apply(event)
+        case .runs: runs.apply(event)
+        case .sideChats: sideChats?.apply(event)
+        case .updates: updates.apply(event)
+        }
     }
 
     /// The engines' logins and models, and the defaults the daemon may now resolve.
     private func reloadEngines() {
-        engineReload = Task {
-            await providers.load()
-            await agents.load()
+        // After a connect's own loads, whose older answers would replace these.
+        engineReload = Task { [loading] in
+            await loading?.value
+            async let engines: Void = providers.load()
+            async let defaults: Void = agents.load()
+            _ = await (engines, defaults)
         }
     }
 
@@ -159,24 +319,24 @@ public final class LiveSync {
         approvals.apply(event)
         activity.apply(event)
         usage.apply(event)
-        connectors.apply(event)
-        claudeChats.apply(event)
-        pixies.apply(event)
-        reports.apply(event)
+        deliver(event, to: .connectors)
+        deliver(event, to: .claudeChats)
+        deliver(event, to: .pixies)
+        deliver(event, to: .reports)
         habits.apply(event)
         chatPixies.apply(event)
-        accounts.apply(event)
-        providers.local.apply(event)
+        deliver(event, to: .accounts)
+        deliver(event, to: .localModels)
         extensions.apply(event)
         configuration.apply(event)
-        artifacts.apply(event)
-        branchMaps.apply(event)
-        runs.apply(event)
-        updates.apply(event)
+        deliver(event, to: .artifacts)
+        deliver(event, to: .branchMaps)
+        deliver(event, to: .runs)
+        deliver(event, to: .updates)
         island?.apply(event)
         performance?.apply(event)
         computer?.apply(event)
-        sideChats?.apply(event)
+        deliver(event, to: .sideChats)
         switch event.body {
         case .usageWarning(let warning):
             onUsageWarning?(warning)

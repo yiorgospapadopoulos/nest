@@ -174,6 +174,7 @@ final class AppController {
             shell.keepSettings(of: old)
         }
         self.shell = shell
+        shell.webPanes.prewarm()
         shell.island = { [weak self] in self?.island?.trusted == true }
         notifier = Notifier(shell: shell)
         notifier?.start()

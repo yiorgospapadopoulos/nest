@@ -47,6 +47,8 @@ public final class ActivityStore {
 
     let api: any NestAPI
     @ObservationIgnored private let live = LiveEventLog()
+    /// The chats and projects' goals read since the last connect, which events keep current.
+    @ObservationIgnored let reads = LiveReads()
 
     public init(api: any NestAPI) {
         self.api = api
@@ -66,6 +68,27 @@ public final class ActivityStore {
             sendingNow[id] = nil
         } replay: {
             apply($0)
+        }
+    }
+
+    /// Loads the chat unless events keep it current since an earlier load.
+    public func loadIfMissing(session id: String) async throws {
+        try await reads.once(id) { try await self.load(session: id) }
+    }
+
+    /// Loads, side by side, those of the chats that events do not keep current yet.
+    public func loadMissing(_ ids: [String]) async {
+        await withTaskGroup { group in
+            for id in ids {
+                group.addTask { try? await self.loadIfMissing(session: id) }
+            }
+        }
+    }
+
+    /// Loads the project's goals unless events keep them current since an earlier load.
+    public func loadGoalsIfMissing(repo: String, sessions: [Session]) async throws {
+        try await reads.once("goals \(repo)") {
+            try await self.loadGoals(repo: repo, sessions: sessions)
         }
     }
 
@@ -297,6 +320,7 @@ public final class ActivityStore {
             taken[id] = nil
             sendingNow[id] = nil
         case .sessionDeleted(let id):
+            reads.forget(id)
             tasks[id] = nil
             agents[id] = nil
             background[id] = nil

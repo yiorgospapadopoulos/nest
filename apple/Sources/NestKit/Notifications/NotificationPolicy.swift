@@ -177,9 +177,8 @@ public enum NotificationPolicy {
             return AppStore.chats(of: [pane], among: pixies).first
         }
         guard let project = app.currentProject else { return nil }
-        let state = app.state(of: project)
-        guard state.view == .workspace else { return nil }
-        return state.layout.maximized ?? state.layout.focused
+        guard app.chrome(of: project).view == .workspace else { return nil }
+        return app.shownPane(of: project)
     }
 
     /// The Dock badge: everything that needs the user (`SessionsStore.attention()`) and

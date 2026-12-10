@@ -130,8 +130,10 @@ public final class BranchMapStore {
 
     /// Reads every loaded map again, and the shown project's.
     public func reload() async {
-        for repo in Set(maps.keys).union(shown.map { [$0] } ?? []).sorted() {
-            await load(repo)
+        await withTaskGroup { group in
+            for repo in Set(maps.keys).union(shown.map { [$0] } ?? []) {
+                group.addTask { await self.load(repo) }
+            }
         }
     }
 

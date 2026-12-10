@@ -205,7 +205,8 @@ enum RunFixture {
         await store.reload()
         #expect(store.status(of: "s3")?.state == .exited)
         #expect(store.output(of: folder)?.text == "again\n")
-        #expect(api.calls.suffix(3) == ["runStatus s2", "runStatus s3", "runOutput s2"])
+        // The runs are read side by side, so in either order.
+        #expect(api.calls.suffix(3).sorted() == ["runOutput s2", "runStatus s2", "runStatus s3"])
     }
 
     @Test func liveSyncFeedsTheStore() async {

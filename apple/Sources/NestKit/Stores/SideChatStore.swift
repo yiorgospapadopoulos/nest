@@ -12,6 +12,8 @@ public final class SideChatStore {
     public private(set) var unread: Set<String> = []
     /// Chats whose side chat was read, read again after a reconnect.
     @ObservationIgnored private var watched: Set<String> = []
+    /// Side chats read since the last connect, which events keep current.
+    @ObservationIgnored let reads = LiveReads()
 
     let api: any NestAPI
 
@@ -39,19 +41,31 @@ public final class SideChatStore {
     /// Reads the chat's side chat; none on the daemon drops the dot. Older daemons without
     /// the endpoint are ignored.
     public func load(_ session: String) async {
+        try? await read(session)
+    }
+
+    /// Reads the chat's side chat unless events keep it current since an earlier read.
+    public func loadIfMissing(_ session: String) async {
+        try? await reads.once(session) { try await self.read(session) }
+    }
+
+    private func read(_ session: String) async throws {
         watched.insert(session)
-        guard let view = try? await api.sideChat(session) else {
+        do {
+            show(try await api.sideChat(session), of: session)
+        } catch {
             unread.remove(session)
-            return
+            throw error
         }
-        show(view, of: session)
     }
 
     /// The daemon is back: what changed while it was away is read again.
     public func reconnected() async {
         unread = []
-        for session in watched {
-            await load(session)
+        await withTaskGroup { group in
+            for session in watched {
+                group.addTask { await self.loadIfMissing(session) }
+            }
         }
     }
 
@@ -66,6 +80,7 @@ public final class SideChatStore {
             unread.remove(id)
             open.remove(id)
             watched.remove(id)
+            reads.forget(id)
         default:
             break
         }

@@ -10,15 +10,12 @@ import WebKit
 /// app for the token (`WebPaneBridge`), which stays out of its address and of any script.
 /// A page lives as long as its pane: going to another view or moving the pane keeps it, its
 /// scroll place and its open rows; closing the pane frees it. Only the pages shown last are
-/// kept while hidden, and none when macOS is short of memory; a freed one loads again
-/// when next shown, without its place. A page that cannot show says
+/// kept while hidden, and fewer when macOS is short of memory (`OffScreenPages`); a freed one
+/// loads again when next shown, without its place. A page that cannot show says
 /// so in its pane and comes back when the daemon does (`PageFailure`).
+/// One spare page waits with the scripts loaded, so the next chat opened shows sooner.
 @MainActor @Observable
 final class WebPanes: NSObject {
-    /// Pages kept while no view shows them, such as another project's; the oldest beyond
-    /// this load again when next shown.
-    private static let keptOffScreen = OffScreenPages.kept(
-        physicalMemory: ProcessInfo.processInfo.physicalMemory)
     /// How long a page may take to say it is ready before it counts as not working.
     private static let startLimit = Duration.seconds(12)
     /// A page that ends sooner than this after the last end stops reloading by itself.
@@ -31,6 +28,12 @@ final class WebPanes: NSObject {
     /// drops either, and a sheet can show a chat a pane shows too; the page goes to the
     /// newest, and back when that one leaves.
     @ObservationIgnored private var holders: [WebPaneBridge.Target: [PaneContentView]] = [:]
+    /// Which pages stay while no view shows them, such as another project's.
+    @ObservationIgnored private var offScreen = OffScreenPages(
+        physicalMemory: ProcessInfo.processInfo.physicalMemory)
+    /// The page that waits for the next chat, and the work of making it.
+    @ObservationIgnored private var spare: WebPane?
+    @ObservationIgnored private var warming: Task<Void, Never>?
     @ObservationIgnored private var configuration: WKWebViewConfiguration?
     /// Whether the list of blocked addresses is in place for the shared configuration.
     @ObservationIgnored private var rules: Task<Bool, Never>?
@@ -38,15 +41,50 @@ final class WebPanes: NSObject {
     private var failed: Set<WebPaneBridge.Target> = []
     /// Tells when macOS is short of memory.
     @ObservationIgnored private let memoryPressure = DispatchSource.makeMemoryPressureSource(
-        eventMask: [.warning, .critical], queue: .main)
+        eventMask: [.normal, .warning, .critical], queue: .main)
 
     init(model: AppModel) {
         self.model = model
         super.init()
         memoryPressure.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.closeOffScreen() }
+            MainActor.assumeIsolated { self?.followMemoryPressure() }
         }
         memoryPressure.activate()
+    }
+
+    /// Gets the blocked addresses in place and a spare page ready before the first chat
+    /// opens. Nothing to do while one waits or macOS is short of memory.
+    func prewarm() {
+        guard spare == nil, warming == nil, offScreen.pressure == .normal,
+            let base = model.pageConnection?.baseURL
+        else { return }
+        let configuration = shared()
+        warming = Task { [rules] in
+            let ready = await rules?.value == true
+            guard !Task.isCancelled else { return }
+            warming = nil
+            guard ready, self.configuration === configuration else { return }
+            let page = WebPane(configuration: configuration)
+            page.load(URLRequest(url: WebPaneBridge.spareAddress(base: base)))
+            spare = page
+        }
+    }
+
+    private func dropSpare() {
+        warming?.cancel()
+        warming = nil
+        spare?.stopLoading()
+        spare = nil
+    }
+
+    private func followMemoryPressure() {
+        let event = memoryPressure.data
+        offScreen.pressure =
+            event.contains(.critical) ? .critical : event.contains(.warning) ? .warning : .normal
+        if offScreen.pressure != .normal {
+            dropSpare()
+        }
+        trimOffScreen()
     }
 
     /// Whether this page can show: it did not fail, and there is a daemon to ask.
@@ -69,11 +107,11 @@ final class WebPanes: NSObject {
         if let page = pages[target] {
             return page
         }
-        let page = WebPane(target: target, transient: transient, configuration: shared())
+        let page = spare ?? WebPane(configuration: shared())
+        spare = nil
+        page.show(target, transient: transient)
         page.navigationDelegate = self
         page.uiDelegate = self
-        page.setValue(false, forKey: "drawsBackground")
-        page.allowsMagnification = false
         pages[target] = page
         Task { await load(page) }
         return page
@@ -113,7 +151,7 @@ final class WebPanes: NSObject {
             next.show(page)
         } else {
             page.removeFromSuperview()
-            left(page)
+            left(page, target)
         }
     }
 
@@ -135,30 +173,27 @@ final class WebPanes: NSObject {
         page.uiDelegate = nil
     }
 
-    /// Frees every page no view shows; each loads again when next shown.
-    func closeOffScreen() {
-        for target in Array(pages.keys) where holders[target] == nil {
-            close(target)
-        }
+    /// Frees the hidden pages beyond those kept now; each loads again when next shown.
+    private func trimOffScreen() {
+        let hidden = pages.filter { holders[$0.key] == nil }
+            .sorted { $0.value.leftAt > $1.value.leftAt }
+        offScreen.evicted(hidden.map(\.key)).forEach(close)
     }
 
     func closeAll() {
+        dropSpare()
         Array(pages.keys).forEach(close)
         holders = [:]
     }
 
     /// No view shows `page`: a sheet's page and a closed pane's go, the others stay a while.
-    private func left(_ page: WebPane) {
-        if page.isTransient || shell?.openChats.contains(page.target.chat) != true {
-            close(page.target)
+    private func left(_ page: WebPane, _ target: WebPaneBridge.Target) {
+        if page.isTransient || shell?.openChats.contains(target.chat) != true {
+            close(target)
             return
         }
         page.leftAt = .now
-        let waiting = pages.values.filter { holders[$0.target] == nil }
-            .sorted { $0.leftAt > $1.leftAt }
-        for page in waiting.dropFirst(Self.keptOffScreen) {
-            close(page.target)
-        }
+        trimOffScreen()
     }
 
     /// Everything the pages share: the rule list and the message handler. WebKit gives each
@@ -168,27 +203,58 @@ final class WebPanes: NSObject {
             return configuration
         }
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
+        let base = model.pageConnection?.baseURL
+        let stored = base.flatMap {
+            WebPaneBridge.dataStoreIdentifier(bundleID: Bundle.main.bundleIdentifier, base: $0)
+        }
+        configuration.websiteDataStore =
+            stored.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.userContentController.addScriptMessageHandler(
             self, contentWorld: .page, name: WebPaneBridge.handlerName)
         self.configuration = configuration
-        if let base = model.pageConnection?.baseURL {
-            rules = Task { await install(rulesFor: base, in: configuration) }
+        if let base {
+            rules = Task {
+                async let forgotten: Void = Self.forgetPageData(in: configuration.websiteDataStore)
+                let installed = await install(rulesFor: base, in: configuration)
+                await forgotten
+                return installed
+            }
         }
         return configuration
     }
 
-    /// False when WebKit could not build the list.
+    /// Only the files the daemon serves stay between launches: cookies, local storage and
+    /// everything else a page can write goes before the first one loads.
+    private static func forgetPageData(in store: WKWebsiteDataStore) async {
+        guard store.isPersistent else { return }
+        let files: Set = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+        await store.removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes().subtracting(files),
+            modifiedSince: .distantPast)
+    }
+
+    /// The list WebKit built at an earlier launch, or a new one when there is none for these
+    /// rules. False when WebKit could not build it.
     private func install(
         rulesFor base: URL, in configuration: WKWebViewConfiguration
     ) async -> Bool {
-        let list = try? await WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: WebPaneBridge.rulesIdentifier(base: base),
+        guard let store = WKContentRuleListStore.default() else { return false }
+        let identifier = WebPaneBridge.rulesIdentifier(base: base)
+        if let list = try? await store.contentRuleList(forIdentifier: identifier) {
+            configuration.userContentController.add(list)
+            return true
+        }
+        let list = try? await store.compileContentRuleList(
+            forIdentifier: identifier,
             encodedContentRuleList: WebPaneBridge.contentRules(base: base))
         guard let list else { return false }
         configuration.userContentController.add(list)
+        for old in await store.availableIdentifiers() ?? []
+        where WebPaneBridge.isOutdatedRules(old, base: base) {
+            try? await store.removeContentRuleList(forIdentifier: old)
+        }
         return true
     }
 
@@ -198,14 +264,15 @@ final class WebPanes: NSObject {
         let building = rules
         guard await building?.value == true else {
             if rules == building {
+                dropSpare()
                 configuration = nil
                 rules = nil
             }
             fail(page)
             return
         }
-        guard pages[page.target] === page, let base = model.pageConnection?.baseURL else { return }
-        guard let address = WebPaneBridge.address(base: base, target: page.target)
+        guard let target = shownTarget(of: page), let base = model.pageConnection?.baseURL,
+            let address = WebPaneBridge.address(base: base, target: target)
         else { return }
         page.load(URLRequest(url: address))
         await watchStart(of: page)
@@ -214,29 +281,38 @@ final class WebPanes: NSObject {
     /// A page that never says it is ready counts as failed, so no pane stays blank.
     private func watchStart(of page: WebPane) async {
         try? await Task.sleep(for: Self.startLimit)
-        if pages[page.target] === page, !page.isReady {
+        if shownTarget(of: page) != nil, !page.isReady {
             fail(page)
         }
     }
 
-    private func fail(_ page: WebPane) {
-        guard pages[page.target] === page else { return }
-        failed.insert(page.target)
-        close(page.target)
+    /// What the page shows; nil for the spare and for one closed since.
+    private func shownTarget(of page: WebPane) -> WebPaneBridge.Target? {
+        page.target.flatMap { pages[$0] === page ? $0 : nil }
     }
 
-    private func run(_ message: WebPaneBridge.Message, from page: WebPane) {
+    private func fail(_ page: WebPane) {
+        guard let target = shownTarget(of: page) else { return }
+        failed.insert(target)
+        close(target)
+    }
+
+    private func run(
+        _ message: WebPaneBridge.Message, from page: WebPane, _ target: WebPaneBridge.Target
+    ) {
         guard let shell else { return }
-        let chat = page.target.chat
+        let chat = target.chat
         // What leaves a work sheet leaves it for the chat behind.
         let leave = {
-            if case .work = page.target {
+            if case .work = target {
                 shell.close()
             }
         }
         switch message {
         case .daemon: break
-        case .ready: page.becameReady()
+        case .ready:
+            page.becameReady()
+            prewarm()
         case .closeSideChat: shell.closeSideChat(chat)
         case .openLink(let url): NSWorkspace.shared.open(url)
         case .openFile(let path):
@@ -293,7 +369,7 @@ extension WebPanes: WKScriptMessageHandlerWithReply {
             WebPaneBridge.isDaemon(
                 scheme: origin.protocol, host: origin.host, port: origin.port,
                 base: connection.baseURL),
-            let page = message.webView as? WebPane, pages[page.target] === page,
+            let page = message.webView as? WebPane, let target = shownTarget(of: page),
             let parsed = WebPaneBridge.parse(message.body)
         else {
             replyHandler(nil, "refused")
@@ -304,7 +380,7 @@ extension WebPanes: WKScriptMessageHandlerWithReply {
             replyHandler(["base": base, "token": connection.token], nil)
         } else {
             replyHandler(nil, nil)
-            run(parsed, from: page)
+            run(parsed, from: page, target)
         }
     }
 }
@@ -391,9 +467,10 @@ extension WebPanes: WKNavigationDelegate, WKUIDelegate {
 
 /// One page.
 final class WebPane: WKWebView {
-    let target: WebPaneBridge.Target
+    /// What it shows; nil while it waits as the spare.
+    private(set) var target: WebPaneBridge.Target?
     /// A sheet's page, which goes when the sheet does.
-    let isTransient: Bool
+    private(set) var isTransient = false
     var leftAt = Date.distantPast
     /// When its process last ended.
     var lastEnd: ContinuousClock.Instant?
@@ -405,12 +482,16 @@ final class WebPane: WKWebView {
     /// Those already delivered.
     private var delivered: [String: String] = [:]
 
-    init(
-        target: WebPaneBridge.Target, transient: Bool, configuration: WKWebViewConfiguration
-    ) {
+    init(configuration: WKWebViewConfiguration) {
+        super.init(frame: .zero, configuration: configuration)
+        setValue(false, forKey: "drawsBackground")
+        allowsMagnification = false
+    }
+
+    /// Takes its chat, once.
+    func show(_ target: WebPaneBridge.Target, transient: Bool) {
         self.target = target
         isTransient = transient
-        super.init(frame: .zero, configuration: configuration)
     }
 
     @available(*, unavailable)
@@ -495,7 +576,7 @@ struct ChatTranscript: View {
         )
         .task(id: chat) {
             if !shell.isClaudeChatPane(chat) {
-                try? await shell.activity.load(session: chat)
+                try? await shell.activity.loadIfMissing(session: chat)
             }
         }
     }
