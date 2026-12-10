@@ -70,7 +70,7 @@ async def test_earlier_turns_and_windows_become_claudes(tmp_path: Path) -> None:
     assert limits.five_hour is not None
     assert limits.five_hour.utilization == 0.4
     assert codex.windows == []
-    assert [e.model_dump() for e in day.engines] == [
+    assert [e.model_dump(exclude={"models"}) for e in day.engines] == [
         {"provider": "claude", "tokens": 10, "sessions": 1}
     ]
 
@@ -123,7 +123,7 @@ async def test_a_period_counts_every_engine_and_splits_them(db: Database, clock:
 
     assert day.tokens.total == 46
     assert sum(bar.tokens for bar in day.bars) == 46
-    assert [e.model_dump() for e in day.engines] == [
+    assert [e.model_dump(exclude={"models"}) for e in day.engines] == [
         {"provider": "claude", "tokens": 16, "sessions": 2},
         {"provider": "codex", "tokens": 30, "sessions": 2},
     ]
@@ -282,7 +282,9 @@ async def test_a_codex_turn_counts_as_codex_and_its_limits_as_codexs(
     params = {"unit": "day", "date": "2026-01-01"}
     day = (await api.http.get("/api/usage/period", params=params)).json()
     assert day["tokens"]["total"] == 120
-    assert day["engines"] == [{"provider": "codex", "tokens": 120, "sessions": 1}]
+    [engine] = day["engines"]
+    assert (engine["provider"], engine["tokens"], engine["sessions"]) == ("codex", 120, 1)
+    assert [m["label"] for m in engine["models"]] == ["GPT-6.1 Sol"]
     codex = (await api.http.get("/api/usage/limits", params={"provider": "codex"})).json()
     assert [w["utilization"] for w in codex["windows"]] == [0.3, 0.815]
     claude = (await api.http.get("/api/usage/limits")).json()

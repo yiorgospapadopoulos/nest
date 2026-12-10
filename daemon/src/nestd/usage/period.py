@@ -2,7 +2,8 @@
 
 import calendar
 from bisect import bisect_right
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
@@ -10,18 +11,27 @@ from nestd.providers.base import TokenUsage
 from nestd.sessions.models import PIXIE_REPO_PREFIX
 from nestd.usage.models import (
     CLAUDE,
+    LOCAL,
+    BarPart,
     BarUsage,
+    EngineShare,
     EngineUsage,
+    ModelUsage,
     PeriodUnit,
     PeriodUsage,
+    PixieUsage,
     ProbeTotals,
     ProjectUsage,
     TokenTotals,
     Turn,
 )
+from nestd.usage.naming import model_label
 
 COMPONENTS = tuple(TokenUsage.model_fields)
 PIXIES = "Pixies"
+DELETED_PIXIES = "Deleted pixies"
+
+type ModelKey = tuple[str, str | None]
 
 
 @dataclass(frozen=True)
@@ -70,18 +80,30 @@ def summarize(
     probes: list[int],
     asks: list[int],
     today: date,
+    pixie_names: Mapping[str, str],
 ) -> PeriodUsage:
-    """`edges` are the bars' aware starts and the period's end; rows outside are ignored."""
+    """`edges` are the bars' aware starts and the period's end; rows outside are ignored.
+    `pixie_names` are the pixies that still exist, by id.
+    """
     turns = [turn for turn in turns if edges[0] <= turn.at < edges[-1]]
-    bar_tokens = [0] * (len(edges) - 1)
-    bar_sessions: list[set[str]] = [set() for _ in bar_tokens]
-    projects: defaultdict[tuple[str, bool], int] = defaultdict(int)
+    engines = _engines(turns)
+    bar_parts: list[Counter[ModelKey]] = [Counter() for _ in edges[1:]]
+    bar_sessions: list[set[str]] = [set() for _ in bar_parts]
+    projects: defaultdict[tuple[str, bool], Counter[str]] = defaultdict(Counter)
+    pixie_tokens: Counter[str | None] = Counter()
+    chats = 0
     for turn in turns:
         index = bisect_right(edges, turn.at) - 1
-        bar_tokens[index] += total(turn.tokens)
+        used = total(turn.tokens)
+        bar_parts[index][turn.provider, turn.model] += used
         bar_sessions[index].add(turn.session_id)
         pixies = turn.repo.startswith(PIXIE_REPO_PREFIX)
-        projects[PIXIES if pixies else turn.repo, pixies] += total(turn.tokens)
+        projects[PIXIES if pixies else turn.repo, pixies][turn.provider] += used
+        if pixies:
+            pixie = turn.repo.removeprefix(PIXIE_REPO_PREFIX)
+            pixie_tokens[pixie if pixie in pixie_names else None] += used
+        elif not turn.subagent:
+            chats += used
     return PeriodUsage(
         unit=period.unit,
         start=period.start,
@@ -90,30 +112,78 @@ def summarize(
         sessions=len({turn.session_id for turn in turns}),
         tokens=_totals(turns),
         subagents=_totals([turn for turn in turns if turn.subagent]),
+        chats=chats,
         bars=[
-            BarUsage(start=start, tokens=tokens, sessions=len(sessions))
-            for start, tokens, sessions in zip(edges, bar_tokens, bar_sessions, strict=False)
+            BarUsage(
+                start=start,
+                tokens=parts.total(),
+                sessions=len(sessions),
+                parts=[
+                    BarPart(provider=engine.provider, model=model.model, tokens=tokens)
+                    for engine in engines
+                    for model in engine.models
+                    if (tokens := parts[engine.provider, model.model])
+                ],
+            )
+            for start, parts, sessions in zip(edges, bar_parts, bar_sessions, strict=False)
         ],
         projects=[
-            ProjectUsage(name=name, tokens=tokens, pixies=pixies)
-            for (name, pixies), tokens in sorted(projects.items(), key=lambda kv: (-kv[1], kv[0]))
-            if tokens
+            ProjectUsage(
+                name=name,
+                tokens=used.total(),
+                pixies=pixies,
+                engines=[
+                    EngineShare(provider=engine.provider, tokens=used[engine.provider])
+                    for engine in engines
+                    if used[engine.provider]
+                ],
+            )
+            for (name, pixies), used in sorted(
+                projects.items(), key=lambda kv: (-kv[1].total(), kv[0])
+            )
+            if used.total()
         ],
         probes=ProbeTotals(count=len(probes), tokens=sum(probes)),
         asks=ProbeTotals(count=len(asks), tokens=sum(asks)),
-        engines=_engines(turns),
+        engines=engines,
+        pixies=[
+            PixieUsage(
+                id=pixie,
+                name=DELETED_PIXIES if pixie is None else pixie_names[pixie],
+                tokens=tokens,
+            )
+            for pixie, tokens in pixie_tokens.most_common()
+            if tokens
+        ],
     )
 
 
 def _engines(turns: list[Turn]) -> list[EngineUsage]:
-    tokens: defaultdict[str, int] = defaultdict(int)
+    tokens: defaultdict[str, Counter[str | None]] = defaultdict(Counter)
     sessions: defaultdict[str, set[str]] = defaultdict(set)
     for turn in turns:
-        tokens[turn.provider] += total(turn.tokens)
+        tokens[turn.provider][turn.model] += total(turn.tokens)
         sessions[turn.provider].add(turn.session_id)
     return [
-        EngineUsage(provider=name, tokens=count, sessions=len(sessions[name]))
-        for name, count in sorted(tokens.items(), key=lambda kv: (kv[0] != CLAUDE, kv[0]))
+        EngineUsage(
+            provider=name,
+            tokens=models.total(),
+            sessions=len(sessions[name]),
+            models=_models(models),
+        )
+        for name, models in sorted(
+            tokens.items(), key=lambda kv: (kv[0] != CLAUDE, kv[0] == LOCAL, kv[0])
+        )
+        if models.total()
+    ]
+
+
+def _models(tokens: Counter[str | None]) -> list[ModelUsage]:
+    return [
+        ModelUsage(model=model, label=None if model is None else model_label(model), tokens=count)
+        for model, count in sorted(
+            tokens.items(), key=lambda kv: (kv[0] is None, -kv[1], kv[0] or "")
+        )
         if count
     ]
 

@@ -18,8 +18,10 @@ class Turn:
     repo: str
     subagent: bool
     tokens: TokenUsage
-    # The engine the chat ran on (B91).
+    # The engine the chat ran on (B91), or `LOCAL`.
     provider: str = "claude"
+    # None for a row from before models were kept, or an engine that does not say.
+    model: str | None = None
 
 
 class TokenTotals(TokenUsage):
@@ -27,11 +29,26 @@ class TokenTotals(TokenUsage):
     total: int = 0
 
 
+class BarPart(BaseModel):
+    """One model's part of a bar."""
+
+    provider: str
+    model: str | None
+    tokens: int
+
+
 class BarUsage(BaseModel):
     # The local start of the bar's hour, day or month, with its UTC offset.
     start: datetime
     tokens: int
     sessions: int
+    # In the order of the period's engines and their models; none without tokens.
+    parts: list[BarPart] = Field(default_factory=list[BarPart])
+
+
+class EngineShare(BaseModel):
+    provider: str
+    tokens: int
 
 
 class ProjectUsage(BaseModel):
@@ -39,14 +56,38 @@ class ProjectUsage(BaseModel):
     tokens: int
     # Every pixie chat together, under the name "Pixies".
     pixies: bool
+    # In the order of the period's engines.
+    engines: list[EngineShare] = Field(default_factory=list[EngineShare])
+
+
+class PixieUsage(BaseModel):
+    """The tokens of one pixie's own chats."""
+
+    # None for every deleted pixie together.
+    id: str | None
+    name: str
+    tokens: int
+
+
+class ModelUsage(BaseModel):
+    """One model's part of an engine's tokens (B177.8.9)."""
+
+    # None for tokens whose model is not known: those from before Nest kept it.
+    model: str | None
+    # "Opus 5.5"; None without a model.
+    label: str | None
+    tokens: int
 
 
 class EngineUsage(BaseModel):
     """One engine's part of a period's tokens (B91)."""
 
+    # An engine's id, or `local` for every local model, whichever engine ran it.
     provider: str
     tokens: int
     sessions: int
+    # Most tokens first, the unknown one last.
+    models: list[ModelUsage] = Field(default_factory=list[ModelUsage])
 
 
 class ProbeTotals(BaseModel):
@@ -69,14 +110,18 @@ class PeriodUsage(BaseModel):
     tokens: TokenTotals
     # The subagents' part of `tokens`.
     subagents: TokenTotals
+    # The user's own chats, without their subagents and without pixies' chats.
+    chats: int = 0
     bars: list[BarUsage]
     # By project, most tokens first; none without tokens.
     projects: list[ProjectUsage]
     probes: ProbeTotals = Field(default_factory=ProbeTotals)
     # The Claude calls artifact pages made (B88), Nest overhead like the probes.
     asks: ProbeTotals = Field(default_factory=ProbeTotals)
-    # By engine, Claude first, then by name; none without tokens (B91).
+    # By engine, Claude first, then by name, local models last; none without tokens (B91).
     engines: list[EngineUsage] = Field(default_factory=list[EngineUsage])
+    # By pixie, most tokens first; together they are the "Pixies" project.
+    pixies: list[PixieUsage] = Field(default_factory=list[PixieUsage])
 
 
 class LimitWindow(BaseModel):
@@ -128,5 +173,7 @@ class AccountWindow(BaseModel):
 
 
 CLAUDE = "claude"
+# What local models' turns are counted under, whichever engine ran them.
+LOCAL = "local"
 # The engines whose usage windows Nest keeps (B91).
 type UsageProvider = Literal["claude", "codex", "antigravity"]
