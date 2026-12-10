@@ -6,6 +6,9 @@ import Testing
 /// The local models (B106) as the app keeps them: the list, its engine, today's tokens, the
 /// first run, the weak warning each device dismisses, and the chats whose server is down.
 @MainActor @Suite struct LocalModelsStoreTests {
+    /// What a load asks for, side by side.
+    static let reload = ["localModels", "localUsage", "setup"]
+
     let api = FakeAPI()
 
     static let ready = LocalModel(
@@ -56,7 +59,7 @@ import Testing
         #expect(store.usage?.todayTokens == 48_600)
         #expect(store.setup == SetupState(firstRun: false, localOnly: false))
         #expect(!store.isFirstRun)
-        #expect(api.calls == ["localModels", "setup", "localUsage"])
+        #expect(api.calls.sorted() == Self.reload)
         #expect(store.model("local:lm_g") == Self.thinking)
         #expect(store.model("lm_g") == nil)
         #expect(store.model(nil) == nil)
@@ -122,7 +125,8 @@ import Testing
         #expect(store.models.map(\.id) == ["lm_q", "lm_g", "lm_d"])
         #expect(store.servers.map(\.id) == ["s1", "s2", "s3"])
         #expect(
-            api.calls.suffix(4) == ["removeLocalModel lm_w", "localModels", "setup", "localUsage"])
+            api.calls.suffix(4).first == "removeLocalModel lm_w"
+                && api.calls.suffix(3).sorted() == Self.reload)
     }
 
     /// Refresh asks the daemon to read the server again, then reads the list, also when the
@@ -132,14 +136,15 @@ import Testing
         api.set { $0.localList.servers[0].served = 15 }
         try await store.refresh("s1")
         #expect(
-            api.calls.suffix(4) == ["refreshLocalServer s1", "localModels", "setup", "localUsage"])
+            api.calls.suffix(4).first == "refreshLocalServer s1"
+                && api.calls.suffix(3).sorted() == Self.reload)
         #expect(store.servers[0].served == 15)
         #expect(store.refreshing.isEmpty)
         let down = LocalServerDown(app: "Ollama", address: "localhost:11434", start: .ollama)
         api.fail(
             "refreshLocalServer", with: APIError.localServerDown("Ollama is not running", down))
         await #expect(throws: APIError.self) { try await store.refresh("s2") }
-        #expect(api.calls.suffix(2) == ["setup", "localUsage"])
+        #expect(api.calls.suffix(3).sorted() == Self.reload)
         #expect(store.refreshing.isEmpty)
     }
 
@@ -183,9 +188,8 @@ import Testing
         let store = await loaded()
         try await store.start(.ollama)
         #expect(
-            api.calls.suffix(4) == [
-                "startLocalServer ollama", "localModels", "setup", "localUsage",
-            ])
+            api.calls.suffix(4).first == "startLocalServer ollama"
+                && api.calls.suffix(3).sorted() == Self.reload)
         #expect(store.starting.isEmpty)
         api.fail("startLocalServer", with: APIError.notFound("Ollama is not installed"))
         await #expect(throws: APIError.notFound("Ollama is not installed")) {
@@ -464,11 +468,11 @@ import Testing
         flow.toggle(Self.ollama)
         try await flow.add()
         #expect(
-            api.calls.suffix(5) == [
+            api.calls.suffix(5).prefix(2) == [
                 "addLocalModels localhost:1234 key=none q30",
                 "addLocalModels localhost:11434 key=none llama",
-                "localModels", "setup", "localUsage",
             ])
+        #expect(api.calls.suffix(3).sorted() == LocalModelsStoreTests.reload)
         #expect(!flow.adding)
     }
 

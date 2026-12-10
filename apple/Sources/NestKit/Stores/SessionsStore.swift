@@ -69,6 +69,8 @@ public final class SessionsStore {
     let api: any NestAPI
     let approvals: ApprovalsStore
     @ObservationIgnored private let live = LiveEventLog()
+    /// Open sessions the last read of those did not list, until the archived ones are read.
+    @ObservationIgnored private var unlisted: Set<String> = []
 
     public init(api: any NestAPI, approvals: ApprovalsStore) {
         self.api = api
@@ -80,17 +82,57 @@ public final class SessionsStore {
     /// (D072).
     public func load() async throws {
         _ = try await live.read {
-            try await self.api.sessions(repo: nil, archived: false)
-                + self.api.sessions(repo: nil, archived: true)
-        } store: { list in
-            let listed = Set(list.map(\.id))
-            for (id, session) in sessions where session.pixieID == nil && !listed.contains(id) {
-                set(nil, for: id)
-            }
-            list.forEach { store($0) }
+            async let open = self.api.sessions(repo: nil, archived: false)
+            async let archived = self.api.sessions(repo: nil, archived: true)
+            return try await (open, archived)
+        } store: { open, archived in
+            storeOpen(open)
+            storeArchived(archived)
         } replay: {
             apply($0)
         }
+    }
+
+    /// Loads the open sessions, all a window needs at first. One no longer among them may
+    /// have been archived, which only the archived ones tell, so it stays until those load.
+    func loadOpen() async throws {
+        _ = try await live.read {
+            try await self.api.sessions(repo: nil, archived: false)
+        } store: {
+            storeOpen($0)
+        } replay: {
+            apply($0)
+        }
+    }
+
+    private func storeOpen(_ list: [Session]) {
+        let listed = Set(list.map(\.id))
+        unlisted = Set(
+            sessions.values.filter {
+                $0.pixieID == nil && !$0.isArchived && !listed.contains($0.id)
+            }.map(\.id))
+        list.forEach { store($0) }
+    }
+
+    /// Loads the archived sessions; those gone from both lists leave.
+    func loadArchived() async throws {
+        _ = try await live.read {
+            try await self.api.sessions(repo: nil, archived: true)
+        } store: {
+            storeArchived($0)
+        } replay: {
+            apply($0)
+        }
+    }
+
+    private func storeArchived(_ list: [Session]) {
+        let listed = Set(list.map(\.id))
+        let archived = sessions.values.filter { $0.pixieID == nil && $0.isArchived }
+        for id in unlisted.union(archived.map(\.id)) where !listed.contains(id) {
+            set(nil, for: id)
+        }
+        unlisted = []
+        list.forEach { store($0) }
     }
 
     /// Every chat. What shows only one reads `session(_:)`, which its changes alone wake.
@@ -560,6 +602,7 @@ public final class SessionsStore {
     }
 
     private func set(_ session: Session?, for id: String) {
+        unlisted.remove(id)
         let old = chats[id]
         chats[id] = session
         guard
