@@ -14,6 +14,8 @@ public struct ModelInfo: Decodable, Sendable, Hashable, Identifiable {
     public var supportsAutoMode: Bool
     /// Runs on the user's own server, though its engine lists it with its hosted models.
     public var local = false
+    /// The model's full id where `value` is a shorter name for it, such as `opus`.
+    public var resolvedModel: String?
 
     public var id: String { value }
 
@@ -46,6 +48,7 @@ public struct ModelInfo: Decodable, Sendable, Hashable, Identifiable {
         supportsAutoMode =
             try container.decodeIfPresent(Bool.self, forKey: .supportsAutoMode) ?? false
         local = try container.decodeIfPresent(Bool.self, forKey: .local) ?? false
+        resolvedModel = try container.decodeIfPresent(String.self, forKey: .resolvedModel)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -54,6 +57,7 @@ public struct ModelInfo: Decodable, Sendable, Hashable, Identifiable {
         case effortLevels = "effort_levels"
         case supportsEffort = "supports_effort"
         case supportsAutoMode = "supports_auto_mode"
+        case resolvedModel = "resolved_model"
     }
 }
 

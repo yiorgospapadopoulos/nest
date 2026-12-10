@@ -17,10 +17,20 @@ public struct ModelCatalog: Sendable, Hashable {
         self.local = local
     }
 
-    /// The list entry for a model; nil (a chat from before B94) is the engine's default.
+    /// The list entry for a model; nil (a chat from before B94) is the engine's default. A
+    /// full model id or a family's name reads as the listed model it stands for, as on the
+    /// phone (B177.8.12): the one resolving to it, or the family's first, its newest.
     public func info(for model: String?) -> ModelInfo? {
-        let value = model ?? defaultModel
-        return models.first { $0.value == value } ?? local.first { $0.value == value }
+        guard let value = model ?? defaultModel else { return nil }
+        if let exact = models.first(where: { $0.value == value })
+            ?? local.first(where: { $0.value == value })
+            ?? models.first(where: { $0.resolvedModel == value })
+        {
+            return exact
+        }
+        let family = value.lowercased()
+        guard !family.isEmpty, family.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+        return models.first { ($0.resolvedModel ?? $0.value).contains(family) }
     }
 
     /// The menu title: the model's display name, or its raw value when the list does not
@@ -30,7 +40,7 @@ public struct ModelCatalog: Sendable, Hashable {
     }
 
     public func isSelected(_ info: ModelInfo, current model: String?) -> Bool {
-        info.value == (model ?? defaultModel)
+        self.info(for: model)?.value == info.value
     }
 
     /// The thinking levels to offer: the model's own, or every level for a model the
