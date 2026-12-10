@@ -245,6 +245,7 @@ final class WebPanes: NSObject {
             if let root {
                 shell.openFile(path, root: root)
             }
+        case .openPath(let path, let reveal): shell.openPath(path, reveal: reveal)
         case .openChat(let id):
             leave()
             shell.openChat(id)

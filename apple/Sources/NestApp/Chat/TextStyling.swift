@@ -392,6 +392,8 @@ enum TextStyling {
         }
         if let link = run.link {
             attributes[.link] = link
+        } else if let place = run.place {
+            attributes[.link] = PlaceLink(place)
         }
         return NSAttributedString(string: run.text, attributes: attributes)
     }

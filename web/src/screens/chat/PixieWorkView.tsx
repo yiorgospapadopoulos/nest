@@ -9,6 +9,7 @@ import { TeamFace } from "../pixies/TeamFace.tsx";
 import type { WorkOf } from "../projects/ChatTree.tsx";
 import { Frame } from "./Frame.tsx";
 import { lastEvent, liveMessages } from "../../transcript/agentWork.ts";
+import { NamedFiles } from "./NamedFiles.tsx";
 import { WorkBody } from "./WorkBody.tsx";
 
 const STATUS: Record<CallState, ChatStatus> = {
@@ -148,46 +149,48 @@ export function PixieWorkView({ sessionId, who, onBack }: Props) {
         {calls === undefined && <p className="note">Loading...</p>}
         {calls === null && <p className="note">This work could not be read.</p>}
         {calls != null && shown.length === 0 && <p className="note">No calls yet.</p>}
-        {shown.map((call) => {
-          const by = state.pixies[call.pixie_id];
-          return (
-            <section
-              key={call.id}
-              className="wkc gl"
-              aria-label={`${call.continued ? "Continued call" : "Call"}, ${STATUS[call.state].label}`}
-            >
-              <header className="wkh">
-                {"team" in who && by !== undefined && (
-                  <span className="wkby">
-                    <span aria-hidden="true">
-                      <Sprite
-                        mascot={by.mascot}
-                        color={by.color}
-                        size={13}
-                        working={call.state === "running"}
-                        phaseKey={by.id}
-                      />
+        <NamedFiles session={sessionId}>
+          {shown.map((call) => {
+            const by = state.pixies[call.pixie_id];
+            return (
+              <section
+                key={call.id}
+                className="wkc gl"
+                aria-label={`${call.continued ? "Continued call" : "Call"}, ${STATUS[call.state].label}`}
+              >
+                <header className="wkh">
+                  {"team" in who && by !== undefined && (
+                    <span className="wkby">
+                      <span aria-hidden="true">
+                        <Sprite
+                          mascot={by.mascot}
+                          color={by.color}
+                          size={13}
+                          working={call.state === "running"}
+                          phaseKey={by.id}
+                        />
+                      </span>
+                      {by.name}
                     </span>
-                    {by.name}
+                  )}
+                  {call.continued && <span className="wkcont">Continued</span>}
+                  <span className={call.state === "failed" ? "ctw bad" : "ctw"}>
+                    {STATUS[call.state].label}
                   </span>
-                )}
-                {call.continued && <span className="wkcont">Continued</span>}
-                <span className={call.state === "failed" ? "ctw bad" : "ctw"}>
-                  {STATUS[call.state].label}
-                </span>
-                <span className="flex" />
-                <span className="ago">{ago(call.started_at, new Date())}</span>
-              </header>
-              <WorkBody
-                prompt={call.prompt}
-                messages={call.messages}
-                report={call.report}
-                running={call.state === "running"}
-                root={root}
-              />
-            </section>
-          );
-        })}
+                  <span className="flex" />
+                  <span className="ago">{ago(call.started_at, new Date())}</span>
+                </header>
+                <WorkBody
+                  prompt={call.prompt}
+                  messages={call.messages}
+                  report={call.report}
+                  running={call.state === "running"}
+                  root={root}
+                />
+              </section>
+            );
+          })}
+        </NamedFiles>
         <p className="note wk-ro">Read only. Ask follow-ups in the chat.</p>
       </div>
     </Frame>

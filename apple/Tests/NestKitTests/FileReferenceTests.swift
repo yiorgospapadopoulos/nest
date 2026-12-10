@@ -5,88 +5,113 @@ import Testing
 
 @Suite("File references")
 struct FileReferenceTests {
-    private func paths(_ text: String) -> [String] {
-        let units = Array(text.utf16)
-        return FileReference.inText(text).map {
-            String(decoding: units[$0.start..<$0.end], as: UTF16.self)
+    /// The web's twin reads the same file, so the two cannot drift apart.
+    private struct Cases: Decodable {
+        struct Text: Decodable {
+            let text: String
+            let shown: [String]
+
+            init(from decoder: any Decoder) throws {
+                var parts = try decoder.unkeyedContainer()
+                text = try parts.decode(String.self)
+                shown = try parts.decode([String].self)
+            }
+        }
+        struct Whole: Decodable {
+            let text: String
+            let path: String?
+
+            init(from decoder: any Decoder) throws {
+                var parts = try decoder.unkeyedContainer()
+                text = try parts.decode(String.self)
+                path = try parts.decodeIfPresent(String.self)
+            }
+        }
+
+        let there: Set<String>
+        let text: [Text]
+        let code: [Whole]
+        let line: [Whole]
+        let link: [Whole]
+    }
+
+    private let cases: Cases
+
+    init() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../web/src/ui/fileRefs.cases.json")
+        cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file))
+    }
+
+    @Test("the list shared with the web: what is there and named is found, and nothing else")
+    func shared() {
+        for item in cases.text {
+            let scalars = Array(item.text.unicodeScalars)
+            let found = FileReference.inText(item.text) { path, bare in
+                cases.there.contains(path) && !(bare && path == "src")
+            }
+            #expect(
+                found.map { FileReference.string(scalars[$0.start..<$0.end]) } == item.shown,
+                "\(item.text)")
+        }
+        for item in cases.code {
+            #expect(FileReference.inCode(item.text)?.path == item.path, "\(item.text)")
+        }
+        for item in cases.line {
+            #expect(FileReference.inLine(item.text) == item.path, "\(item.text)")
+        }
+        for item in cases.link {
+            #expect(FileReference.inLink(item.text) == item.path, "\(item.text)")
         }
     }
 
-    @Test("paths in plain text are found with their line, on real shapes")
-    func plainText() {
-        #expect(
-            paths("Fixed in web/src/App.tsx:42 and index.html:111.") == [
-                "web/src/App.tsx:42", "index.html:111",
-            ])
-        #expect(
-            paths("See (plans/handoff.md), `x` README.md, or ../a/b.ts:1:2.") == [
-                "plans/handoff.md", "README.md", "../a/b.ts:1:2",
-            ])
-        #expect(
-            paths("/Users/me/nest/design/tokens.toml:3-9 and .claude/settings.json") == [
-                "/Users/me/nest/design/tokens.toml:3-9", ".claude/settings.json",
-            ])
-        #expect(FileReference.inText("see a/b.md:12.").first?.path == "a/b.md")
-    }
-
-    @Test("URLs, versions, domains and identifiers stay text")
-    func notFiles() {
-        for text in [
-            "https://example.com/a.md", "ssh://host/x/y.md", "git@github.com:o/r.git",
-            "version 1.2.3 or v2.0.1", "example.com and www.example.com/docs/a.md",
-            "console.log(a.b) with obj.field and e.g. this", "Node.js and Next.js",
-            "HTTP/1.1, 1/2.5, TCP/IP, and/or, text/plain", "a call: file.py()",
-            "src/*.ts and **/x.ts and ~/notes/a.md and $HOME/a.md", "web/src/ the folder",
-        ] {
-            #expect(paths(text) == [], "\(text)")
+    @Test("only so many readings of a word made to have millions are tried")
+    func hostile() {
+        var asked = 0
+        let text =
+            "a/" + String(repeating: ",a", count: 10_000) + " and file:///a"
+            + String(repeating: ",", count: 60_000)
+        let found = FileReference.inText(text) { _, _ in
+            asked += 1
+            return false
         }
+        #expect(found.isEmpty)
+        #expect(asked <= 5000)
     }
 
-    @Test("a whole code span is a path or nothing")
-    func codeSpans() {
-        #expect(FileReference.inCode("index.html:111") == "index.html")
-        #expect(FileReference.inCode("web/src/App.tsx:42") == "web/src/App.tsx")
-        #expect(FileReference.inCode("app/(shop)/[id]/page.tsx") == "app/(shop)/[id]/page.tsx")
-        for code in [
-            "git diff web/App.tsx", "https://a.b/c.md", "1.2.3", "foo.bar", "src/*.ts", "a/b",
-            "${HOME}/x.md",
-        ] {
-            #expect(FileReference.inCode(code) == nil, "\(code)")
-        }
-    }
-
-    @Test("a markdown link with no scheme is a file")
-    func links() {
-        #expect(FileReference.inLink("plans/project-plan.md") == "plans/project-plan.md")
-        #expect(FileReference.inLink("./a.ts#L12") == "./a.ts")
-        #expect(FileReference.inLink("web/src/App.tsx:42") == "web/src/App.tsx")
-        #expect(FileReference.inLink("index.html:111") == "index.html")
-        #expect(FileReference.inLink("/Users/me/nest/README.md") == "/Users/me/nest/README.md")
-        #expect(FileReference.inLink("LICENSE") == "LICENSE")
-        #expect(FileReference.inLink("my%20notes/a.md") == "my notes/a.md")
-        #expect(FileReference.inLink("../../etc/passwd") == "../../etc/passwd")
-        for url in [
-            "https://example.com/a.md", "file:///etc/passwd", "javascript:alert(1)",
-            "mailto:me@example.com", "#section", "//example.com/a.md", "example.com",
-            "www.example.org/x", "docs/", "..", "%zz", "a%0Ab.md",
-        ] {
-            #expect(FileReference.inLink(url) == nil, "\(url)")
-        }
-    }
-
-    @Test("messages carry files as runs, and no message can make a file a web link")
+    @Test("a message links only places that are there, web addresses in code and dev servers")
     func runs() {
-        let runs = RichText.paragraphs(
-            "See [the plan](plans/plan.md), `web/App.tsx:42`, [i](index.html:111) and a/b.md."
-        )[0].runs
-        #expect(
-            runs.compactMap(\.file) == ["plans/plan.md", "web/App.tsx", "index.html", "a/b.md"])
-        #expect(runs.map(\.text).joined() == "See the plan, web/App.tsx:42, i and a/b.md.")
-        #expect(runs.allSatisfy { $0.link == nil })
+        let text = """
+            See [the plan](plans/plan.md), `web/App.tsx:42`, ~/notes, gone/b.md and and/or, or \
+            `https://a.b/c` on localhost:5173/x.
 
-        let safe = RichText.paragraphs("[w](https://a.b/c.md) [no](file:///etc/passwd)")[0].runs
-        #expect(safe.compactMap(\.file) == [])
-        #expect(safe.compactMap(\.link).map(\.absoluteString) == ["https://a.b/c.md"])
+            ```
+            web/App.tsx
+            read web/App.tsx
+            ```
+            """
+        let there = ["plans/plan.md", "web/App.tsx", "~/notes"]
+        #expect(Set(TextLinks.candidates(text)).isSuperset(of: there + ["gone/b.md", "and/or"]))
+        let links = TextLinks(here: true) {
+            there.contains($0)
+                ? Place(path: $0, opens: .viewer, folder: $0 == "~/notes", reveal: true) : nil
+        }
+        let runs = RichText.paragraphs(text, links: links).map(\.runs)
+        #expect(
+            runs.flatMap { $0 }.compactMap(\.place?.path)
+                == ["plans/plan.md", "web/App.tsx", "~/notes", "web/App.tsx"])
+        #expect(
+            runs.flatMap { $0 }.compactMap { $0.link?.absoluteString }
+                == ["https://a.b/c", "http://localhost:5173/x"])
+        #expect(
+            runs[0].map(\.text).joined()
+                == "See the plan, web/App.tsx:42, ~/notes, gone/b.md and and/or, or https://a.b/c on localhost:5173/x."
+        )
+        #expect(runs[1].map(\.text).joined() == "web/App.tsx\nread web/App.tsx")
+
+        let away = RichText.paragraphs(text, links: TextLinks(here: false) { _ in nil })
+        #expect(
+            away.flatMap(\.runs).compactMap { $0.link?.absoluteString } == ["https://a.b/c"])
     }
 
     @Suite("opening")

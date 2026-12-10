@@ -29,6 +29,14 @@ import Testing
         }
     }
 
+    @Test func aFolderIsAskedForByPathAndWhetherToShowIt() {
+        #expect(
+            WebPaneBridge.parse(["kind": "openPath", "path": "/Users/sam/notes", "reveal": false])
+                == .openPath("/Users/sam/notes", reveal: false))
+        #expect(WebPaneBridge.parse(["kind": "openPath", "path": "/Users/sam/notes"]) == nil)
+        #expect(WebPaneBridge.parse(["kind": "openPath", "path": "", "reveal": true]) == nil)
+    }
+
     @Test func aSavedFileKeepsOnlyItsName() {
         let message = WebPaneBridge.parse([
             "kind": "saveFile", "name": "../../.zshrc", "base64": "aGk=",

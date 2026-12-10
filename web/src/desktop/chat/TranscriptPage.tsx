@@ -150,14 +150,16 @@ export function TranscriptPage({ target }: { target: TranscriptTarget }) {
   if ("claude" in target) return <ClaudeTranscript id={target.claude} post={post} />;
   if ("side" in target) {
     return (
-      <div className="dc-page">
-        <SideChatPanel
-          sessionId={target.side}
-          whole
-          shown={shown}
-          onClose={() => void post({ kind: "closeSideChat" })}
-        />
-      </div>
+      <FileLinks folder={workRoot(state.sessions[target.side])} session={target.side}>
+        <div className="dc-page">
+          <SideChatPanel
+            sessionId={target.side}
+            whole
+            shown={shown}
+            onClose={() => void post({ kind: "closeSideChat" })}
+          />
+        </div>
+      </FileLinks>
     );
   }
   return <WorkTranscript target={target.work} post={post} />;
@@ -229,7 +231,7 @@ function ClaudeTranscript({ id, post }: { id: string; post: PanePost }) {
   const { chat, loaded, items } = useClaudeChat(id);
   const host = useHost(post);
   return (
-    <FileLinks folder={chat?.cwd ?? null}>
+    <FileLinks folder={chat?.cwd ?? null} claude={id}>
       <div className="dc-page">
         <div className="dc-txw">
           <div className="dc-tx from-end">
@@ -271,24 +273,22 @@ function WorkTranscript({ target, post }: { target: WorkTarget; post: PanePost }
     host,
   };
   return (
-    <FileLinks folder={workRoot(state.sessions[session])} session={session}>
-      <RowsContext value={rows}>
-        <div className="dc-page">
-          <div className="dc-tx">
-            <div className="dc-txin">
-              {"call" in target ? (
-                <SubagentWork session={session} call={target.call} onOpenChat={openChat} />
-              ) : (
-                <PixieWork
-                  session={session}
-                  who={"pixie" in target ? { pixie: target.pixie } : { team: target.team }}
-                  onOpenChat={openChat}
-                />
-              )}
-            </div>
+    <RowsContext value={rows}>
+      <div className="dc-page">
+        <div className="dc-tx">
+          <div className="dc-txin">
+            {"call" in target ? (
+              <SubagentWork session={session} call={target.call} onOpenChat={openChat} />
+            ) : (
+              <PixieWork
+                session={session}
+                who={"pixie" in target ? { pixie: target.pixie } : { team: target.team }}
+                onOpenChat={openChat}
+              />
+            )}
           </div>
         </div>
-      </RowsContext>
-    </FileLinks>
+      </div>
+    </RowsContext>
   );
 }

@@ -2603,6 +2603,31 @@ final class Shell {
         LocalOpen.textFile(file)
     }
 
+    /// A path a message names, in Finder: a folder opens, anything else is shown in its
+    /// folder (B177.8.11). Only on this Mac and in the home folder (`HomePlace`).
+    func openPath(_ path: String, reveal: Bool) {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        switch isRemote ? nil : HomePlace.showing(path, reveal: reveal, home: home) {
+        case .folder(let folder):
+            if !LocalOpen.finder(at: folder) {
+                show("Could not open the folder", kind: .failed)
+            }
+        case .inItsFolder(let file): LocalOpen.reveal(file)
+        case nil: show("File not found", kind: .failed)
+        }
+    }
+
+    /// A click on a place the app's own text names. False when only its path can be copied.
+    func open(_ place: Place, root: String?) -> Bool {
+        guard !isRemote, place.opens != .copy else { return false }
+        if place.opens == .viewer, let root {
+            openFile(place.path, root: root)
+        } else {
+            openPath(place.path, reveal: place.opens != .folder)
+        }
+        return true
+    }
+
     // MARK: Feedback
 
     func show(_ text: String, kind: Toast.Kind = .info) {

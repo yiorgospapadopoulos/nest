@@ -3,6 +3,7 @@ import type { PixieReport } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 import type { SuggestedHabit } from "../../transcript/build.ts";
 import { SEVERITIES, scheduleText, triggersText } from "../pixies/habits.ts";
+import { NamedText } from "../../ui/PlaceLink.tsx";
 
 /** Only web addresses open from a card; anything else a pixie wrote stays text. */
 function safeLink(link: string | null): string | null {
@@ -46,7 +47,11 @@ function KnownReport({ report, ev }: { report: PixieReport; ev: string }) {
       <div className="pxcb">
         <span className="pxsev">{SEVERITIES[report.severity]}</span>
         <b>{report.title}</b>
-        {report.body !== "" && <span className="pxrb">{report.body}</span>}
+        {report.body !== "" && (
+          <span className="pxrb">
+            <NamedText text={report.body} />
+          </span>
+        )}
         {from !== null && <span className="pxcm">{from}</span>}
       </div>
       {link !== null && (

@@ -3860,6 +3860,9 @@
                 resolved.status = .resolved
                 model.approvals.apply(.approvalResolved(resolved))
             }
+            for plan in model.approvals.pending {
+                shell.foldedRows[plan.foldKey] = true
+            }
             try await pair(controller, "b24-plan-queued", folder)
             shell.draft(for: "c2").clear()
 

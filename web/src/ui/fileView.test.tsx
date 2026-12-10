@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client.ts";
+import type { Place } from "../api/types.ts";
 import { fakeApi, type FakeApi } from "../test/fakeApi.ts";
 import { detail, event, repo, session } from "../test/fixtures.ts";
 import { renderApp } from "../test/render.tsx";
@@ -12,6 +13,10 @@ const reply = (text: string) =>
     type: "session.message",
     payload: { parent_tool_use_id: null, blocks: [{ type: "text", text }] },
   });
+
+const there = (path: string): { places: Record<string, Place> } => ({
+  places: { [path]: { path: `/w/s1/${path}`, opens: "viewer", folder: false, reveal: true } },
+});
 
 async function openChat(text: string, api: FakeApi) {
   const chat = session();
@@ -30,6 +35,7 @@ describe("files a reply names, on the phone (B144)", () => {
   it("open in the viewer from the chat's folder, at the line named", async () => {
     const api = fakeApi();
     const code = Array.from({ length: 30 }, (_, index) => `line ${String(index + 1)}`).join("\n");
+    api.places.mockResolvedValue(there("src/store.py"));
     api.namedFile.mockResolvedValue(new Blob([code]));
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;
@@ -38,7 +44,7 @@ describe("files a reply names, on the phone (B144)", () => {
     await user.click(await screen.findByRole("link", { name: "src/store.py:19" }));
 
     const sheet = await screen.findByRole("dialog", { name: "store.py" });
-    expect(api.namedFile).toHaveBeenCalledWith(chat.id, "src/store.py");
+    expect(api.namedFile).toHaveBeenCalledWith(chat.id, "/w/s1/src/store.py");
     await waitFor(() => {
       expect(sheet.querySelectorAll(".fv-ln")).toHaveLength(30);
     });
@@ -47,14 +53,15 @@ describe("files a reply names, on the phone (B144)", () => {
     expect(scrolled).toHaveBeenCalled();
   });
 
-  it("say so when the file is not in the chat's folder", async () => {
+  it("say so when the file went after the link was drawn", async () => {
     const api = fakeApi();
+    api.places.mockResolvedValue(there("gone.txt"));
     api.namedFile.mockRejectedValue(new ApiError(404, "file not found"));
-    const { user } = await openChat("See `../secret.txt`.", api);
+    const { user } = await openChat("See `gone.txt`.", api);
 
-    await user.click(await screen.findByRole("link", { name: "../secret.txt" }));
+    await user.click(await screen.findByRole("link", { name: "gone.txt" }));
 
-    const sheet = await screen.findByRole("dialog", { name: "secret.txt" });
+    const sheet = await screen.findByRole("dialog", { name: "gone.txt" });
     expect(await within(sheet).findByText("This file is not there any more.")).toBeInTheDocument();
   });
 });

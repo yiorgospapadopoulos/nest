@@ -1,55 +1,29 @@
 import type { Element, ElementContent } from "hast";
 import { memo, use, useEffect, useMemo, useState, type ReactNode } from "react";
-import ReactMarkdown, { type Components, type Options } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import { remarkChatText } from "./chatText.ts";
+import { NAMED_TEXT, PLAIN_CODE, remarkChatText } from "./chatText.ts";
 import { codeTokens } from "./codeColors.ts";
-import { codeRef, lineIn, linkRef } from "./fileRefs.ts";
+import { linkRef } from "./fileRefs.ts";
 import { hasMath, useMath } from "./math.ts";
+import { CopyTextContext, ReadFileContext, type ReadFile } from "./openFile.ts";
+import { LinkedPath, NamedCode, NamedLines, NamedText, WebLink } from "./PlaceLink.tsx";
+import { ChatLinksContext } from "./places.ts";
 import { splitSettled } from "./settledBlocks.ts";
-import {
-  CopyTextContext,
-  OpenFileContext,
-  ReadFileContext,
-  type OpenFile,
-  type ReadFile,
-} from "./openFile.ts";
 
 // Messages and plans as Markdown (B144): CommonMark with tables, task lists, strikethrough
-// and math. It builds React elements only: raw HTML shows as text and only web and file
-// links open.
+// and math. It builds React elements only: raw HTML shows as text, and only web addresses
+// and files and folders that are there become links (B177.8.11).
 
 const SAFE_URL = /^https?:\/\//i;
+// What a link may name besides the web: a `file://` address, and a file with its line, which
+// the parser's own check would take for an unknown scheme. Neither becomes an address here.
+const PATH_URL = /^(?:file:\/\/|[^/?#]+:\d)/i;
+const keepPaths = (url: string) => (PATH_URL.test(url) ? url : defaultUrlTransform(url));
 const MATH = { singleDollarTextMath: false };
 
 type Plugins = NonNullable<Options["remarkPlugins"]>;
-
-/** Opens on a click, keeps its text selectable and copied as it is, and has no href to route. */
-interface FileLinkProps {
-  path: string;
-  line: number | null;
-  open: OpenFile;
-  children: ReactNode;
-}
-
-function FileLink({ path, line, open, children }: FileLinkProps) {
-  return (
-    <a
-      className="md-file"
-      role="link"
-      tabIndex={0}
-      onClick={() => {
-        open(path, line);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") open(path, line);
-      }}
-    >
-      {children}
-    </a>
-  );
-}
 
 /** Code with its colours as spans of the same text, so it selects and copies as written. */
 const CodeBlock = memo(function CodeBlock({
@@ -59,24 +33,31 @@ const CodeBlock = memo(function CodeBlock({
   text: string;
   language: string | null;
 }) {
-  const parts = useMemo(() => {
+  const tokens = useMemo(() => codeTokens(language, text), [text, language]);
+  // The part between two offsets, as a line that is a link is drawn on its own.
+  const draw = (from: number, to: number) => {
     const out: ReactNode[] = [];
-    let last = 0;
-    for (const { kind, start, end } of codeTokens(language, text)) {
+    let last = from;
+    for (const token of tokens) {
+      const start = Math.max(token.start, from);
+      const end = Math.min(token.end, to);
+      if (start >= end) continue;
       if (start > last) out.push(text.slice(last, start));
       out.push(
-        <span key={start} className={`code-${kind}`}>
+        <span key={start} className={`code-${token.kind}`}>
           {text.slice(start, end)}
         </span>,
       );
       last = end;
     }
-    if (last < text.length) out.push(text.slice(last));
+    if (last < to) out.push(text.slice(last, to));
     return out;
-  }, [text, language]);
+  };
   return (
     <div className="md-code">
-      <pre>{parts}</pre>
+      <pre>
+        <NamedLines text={text} draw={draw} />
+      </pre>
       <CopyButton text={text} />
     </div>
   );
@@ -171,7 +152,7 @@ function alignOf(node: Element | undefined): string | undefined {
   return align === "right" ? "r" : align === "center" ? "c" : undefined;
 }
 
-function components(open: OpenFile | null, read: ReadFile | null): Components {
+function components(read: ReadFile | null): Components {
   return {
     // Inside a card that already sits under page and section headings.
     h1: ({ children }) => <h3>{children}</h3>,
@@ -181,50 +162,29 @@ function components(open: OpenFile | null, read: ReadFile | null): Components {
     h5: ({ children }) => <h6>{children}</h6>,
     h6: ({ children }) => <h6>{children}</h6>,
     a: ({ node, href = "", children }) => {
-      const named = node?.properties.dataNestPath;
-      if (typeof named === "string") {
-        const line = node?.properties.dataNestLine;
-        return open === null ? (
-          children
-        ) : (
-          <FileLink
-            path={named}
-            line={typeof line === "number" ? line : null}
-            open={open}
-            children={children}
-          />
-        );
+      const text = node?.children[0];
+      if (node?.properties[NAMED_TEXT] === true && text?.type === "text") {
+        return <NamedText text={text.value} />;
       }
-      if (SAFE_URL.test(href)) {
-        return (
-          <a href={href} target="_blank" rel="noopener noreferrer">
-            {children}
-          </a>
-        );
-      }
-      const path = open === null ? null : linkRef(href);
-      // A link only to a web address or a file, otherwise its words alone.
-      return path === null || open === null ? (
-        children
-      ) : (
-        <FileLink path={path} line={lineIn(href)} open={open} children={children} />
-      );
+      if (SAFE_URL.test(href)) return <WebLink url={href} children={children} />;
+      // Its words alone unless it names something that is there.
+      return <LinkedPath href={href} children={children} />;
     },
     img: ({ src, alt = "" }) => {
       const url = typeof src === "string" ? src : "";
       if (SAFE_URL.test(url) && URL.canParse(url)) return <WebImage url={url} alt={alt} />;
-      const path = linkRef(url);
-      if (path !== null && read !== null) return <LocalImage path={path} alt={alt} read={read} />;
+      const named = linkRef(url);
+      if (named !== null && read !== null) {
+        return <LocalImage path={named.path} alt={alt} read={read} />;
+      }
       return alt === "" ? url : alt;
     },
-    code: ({ children }) => {
-      const text = typeof children === "string" ? children : "";
-      const path = open === null ? null : codeRef(text);
+    code: ({ node, children }) => {
       const shown = <code>{children}</code>;
-      return path === null || open === null ? (
+      return typeof children !== "string" || node?.properties[PLAIN_CODE] === true ? (
         shown
       ) : (
-        <FileLink path={path} line={lineIn(text)} open={open} children={shown} />
+        <NamedCode text={children} children={shown} />
       );
     },
     pre: ({ node }) => {
@@ -256,19 +216,20 @@ function components(open: OpenFile | null, read: ReadFile | null): Components {
 
 /** One piece of Markdown's elements, without the wrapper around them. */
 const Blocks = memo(function Blocks({ text }: { text: string }) {
-  const open = use(OpenFileContext);
+  const linking = use(ChatLinksContext) !== null;
   const read = use(ReadFileContext);
   const katex = useMath(hasMath(text));
-  const shown = useMemo(() => components(open, read), [open, read]);
+  const shown = useMemo(() => components(read), [read]);
   const remark = useMemo<Plugins>(
-    () => [remarkGfm, [remarkMath, MATH], [remarkChatText, { files: open !== null }]],
-    [open],
+    () => [remarkGfm, [remarkMath, MATH], [remarkChatText, { files: linking }]],
+    [linking],
   );
   return (
     <ReactMarkdown
       remarkPlugins={remark}
       rehypePlugins={katex === null ? [] : [katex]}
       components={shown}
+      urlTransform={keepPaths}
     >
       {text}
     </ReactMarkdown>
@@ -285,16 +246,19 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 
 /**
  * Text still streaming in (B177.8.2): each block a blank line closed is parsed once, and
- * only the one being written is parsed again as tokens come.
+ * only the one being written is parsed again as tokens come. Nothing in it is looked up, so
+ * the paths it names become links only when it is whole (B177.8.11).
  */
 export const StreamingMarkdown = memo(function StreamingMarkdown({ text }: { text: string }) {
   const { settled, open } = splitSettled(text);
   return (
-    <div className="md">
-      {settled.map((block, index) => (
-        <Blocks key={index} text={block} />
-      ))}
-      <Blocks key={settled.length} text={open} />
-    </div>
+    <ChatLinksContext value={null}>
+      <div className="md">
+        {settled.map((block, index) => (
+          <Blocks key={index} text={block} />
+        ))}
+        <Blocks key={settled.length} text={open} />
+      </div>
+    </ChatLinksContext>
   );
 });

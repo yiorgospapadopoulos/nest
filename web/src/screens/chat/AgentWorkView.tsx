@@ -5,6 +5,7 @@ import type { ChatStatus } from "../../store/selectors.ts";
 import { workRoot } from "../approvals/hooks.ts";
 import { Frame } from "./Frame.tsx";
 import { lastEvent, liveMessages } from "../../transcript/agentWork.ts";
+import { NamedFiles } from "./NamedFiles.tsx";
 import { WorkBody } from "./WorkBody.tsx";
 
 const STATUS: Record<TrackedAgent["status"], ChatStatus> = {
@@ -77,13 +78,15 @@ export function AgentWorkView({ sessionId, call, onBack }: Props) {
         {work === undefined && <p className="note">Loading...</p>}
         {work === null && <p className="note">This subagent&apos;s work could not be read.</p>}
         {work != null && (
-          <WorkBody
-            prompt={work.prompt}
-            messages={messages}
-            report={work.report}
-            running={status === "running"}
-            root={workRoot(session)}
-          />
+          <NamedFiles session={sessionId}>
+            <WorkBody
+              prompt={work.prompt}
+              messages={messages}
+              report={work.report}
+              running={status === "running"}
+              root={workRoot(session)}
+            />
+          </NamedFiles>
         )}
         <p className="note wk-ro">Read only. Ask follow-ups in the chat.</p>
       </div>

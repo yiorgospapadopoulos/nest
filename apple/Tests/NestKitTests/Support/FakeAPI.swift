@@ -671,6 +671,10 @@ final class FakeAPI: NestAPI {
         }
     }
 
+    func places(_ id: String, paths: [String]) async throws -> [String: Place] {
+        try call("places", id) { _ in [:] }
+    }
+
     func openInClaudeCode(_ id: String) async throws -> ClaudeCodeLaunch {
         try call("openInClaudeCode", id) { _ in
             ClaudeCodeLaunch(launcher: "/tmp/\(id).command", warning: nil)

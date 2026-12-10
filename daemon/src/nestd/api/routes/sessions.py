@@ -1,3 +1,5 @@
+import asyncio
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
@@ -23,6 +25,7 @@ from nestd.sessions.models import (
     UpdateSession,
 )
 from nestd.sessions.named_files import named_file
+from nestd.sessions.places import FindPlaces, Places, find_places
 from nestd.sessions.side_chat import SideChatBringBack, SideChatSend, SideChatView
 
 router = APIRouter(prefix="/api/sessions", dependencies=[RequireDevice])
@@ -188,6 +191,16 @@ async def named_file_content(
         content_disposition_type="attachment",
         headers=SAFE_HEADERS,
     )
+
+
+@router.post("/{session_id}/places")
+async def named_places(session_id: str, body: FindPlaces, ctx: Context) -> Places:
+    """Which of the paths the chat's messages name are there, and what a click on each does
+    (B177.8.11). Relative ones are read from the chat's folder; a missing one is left out.
+    """
+    session = await ctx.sessions.get(session_id)
+    dirs = await ctx.attachments.dirs(session.id)
+    return await asyncio.to_thread(find_places, body.paths, session.cwd, Path.home(), dirs)
 
 
 @router.post("/{session_id}/interrupt", status_code=status.HTTP_202_ACCEPTED)

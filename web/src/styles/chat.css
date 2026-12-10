@@ -2031,11 +2031,22 @@ html.desk .md td {
 .md a {
   color: var(--link);
 }
-.md a.md-file {
+/* Also outside Markdown, in a command's output and a pixie's report (B177.8.11). */
+a.md-file,
+a.md-web {
+  color: var(--link);
   cursor: pointer;
   text-decoration: underline;
 }
-.md a.md-file:focus-visible {
+/* A long press shows its menu, so iOS must not select the text or show its own. */
+@media (pointer: coarse) {
+  a.md-file {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+a.md-file:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 1px;
 }

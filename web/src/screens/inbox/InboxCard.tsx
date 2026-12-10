@@ -15,6 +15,7 @@ import { FoldRow } from "./FoldRow.tsx";
 import { approvalLine, approvalPixie, lineText } from "./needsLine.ts";
 import { Sprite } from "../pixies/Sprite.tsx";
 import { MergeDetail, RestackDetail } from "./PrCards.tsx";
+import { NamedFiles } from "../chat/NamedFiles.tsx";
 
 interface Props {
   approval: Approval;
@@ -89,7 +90,11 @@ function ApprovalDetail({ approval, session }: DetailProps): ReactNode {
     case "review":
       return <ReviewDetail approval={approval} session={session} />;
     case "plan":
-      return <PlanForm approval={approval} />;
+      return (
+        <NamedFiles session={approval.session_id}>
+          <PlanForm approval={approval} />
+        </NamedFiles>
+      );
     case "merge":
       return <MergeDetail approval={approval} session={session} />;
     case "review_comments":

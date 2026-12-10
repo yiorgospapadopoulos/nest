@@ -184,11 +184,11 @@ block = "B177.8"
 id = "rich-messages"
 group = "chats"
 name = "Messages that read well"
-text = "Tables, task lists, coloured code, pictures and math show as they should, with no markdown marks left on screen. Every code block has a copy button, and a file named in a message opens in the file viewer."
+text = "Tables, task lists, coloured code, pictures and math show as they should, with no markdown marks left on screen. Every code block has a copy button. A web address, file or folder named in a message opens with a click, and a right click copies its path."
 where = "A chat"
 added = 2026-11-04
 block = "B118"
-changed = 2026-11-08
+changed = 2026-12-09
 
 [[features]]
 id = "sent-attachments"

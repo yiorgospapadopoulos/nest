@@ -19,14 +19,14 @@ public struct TextRun: Sendable, Hashable {
     public var text: String
     public var style: TextStyle
     public var link: URL?
-    /// The file it names, as the message wrote it; not checked yet (`FileReference`).
-    public var file: String?
+    /// The file or folder it names, which is there.
+    public var place: Place?
 
-    public init(_ text: String, style: TextStyle = [], link: URL? = nil, file: String? = nil) {
+    public init(_ text: String, style: TextStyle = [], link: URL? = nil, place: Place? = nil) {
         self.text = text
         self.style = style
         self.link = link
-        self.file = file
+        self.place = place
     }
 }
 
@@ -104,17 +104,49 @@ public struct RichParagraph: Sendable, Hashable {
     }
 }
 
+/// What a message's text may link besides the web links Markdown makes (B177.8.11): the files
+/// and folders `place` knows are there, addresses in code and, where the daemon is on this
+/// Mac, its dev servers written without `http://`.
+public struct TextLinks {
+    public let here: Bool
+    public let place: (String) -> Place?
+
+    public init(here: Bool, place: @escaping (String) -> Place?) {
+        self.here = here
+        self.place = place
+    }
+
+    /// Every path the message could mean, to ask the daemon about.
+    public static func candidates(_ markdown: String) -> [String] {
+        var paths: Set<String> = []
+        _ = RichText.paragraphs(
+            markdown,
+            links: TextLinks(here: false) { path in
+                paths.insert(path)
+                return nil
+            })
+        return paths.sorted()
+    }
+
+    func there(_ path: String, _ bare: Bool) -> Bool {
+        place(path).map { !(bare && $0.folder) } ?? false
+    }
+}
+
 /// Turns an assistant message's markdown into styled paragraphs, so the app can lay a
 /// whole message out as one selectable text.
 public enum RichText {
-    public static func paragraphs(_ markdown: String) -> [RichParagraph] {
+    /// A longer code block is mostly a list no one clicks through line by line.
+    private static let mostLines = 400
+
+    public static func paragraphs(_ markdown: String, links: TextLinks? = nil) -> [RichParagraph] {
         var paragraphs: [RichParagraph] = []
-        add(MarkdownBlock.parse(markdown), under: nil, quoted: false, to: &paragraphs)
+        add(MarkdownBlock.parse(markdown), links, under: nil, quoted: false, to: &paragraphs)
         return paragraphs
     }
 
     private static func add(
-        _ blocks: [MarkdownBlock], under: RichParagraph.Under?, quoted: Bool,
+        _ blocks: [MarkdownBlock], _ links: TextLinks?, under: RichParagraph.Under?, quoted: Bool,
         to paragraphs: inout [RichParagraph]
     ) {
         for block in blocks {
@@ -122,26 +154,26 @@ public enum RichText {
             let runs: [TextRun]
             switch block {
             case .paragraph(let text):
-                (role, runs) = (.body, self.runs(text))
+                (role, runs) = (.body, self.runs(text, links: links))
             case .heading(let level, let text):
-                (role, runs) = (.heading(level: level), self.runs(text))
+                (role, runs) = (.heading(level: level), self.runs(text, links: links))
             case .listItem(let marker, let level, let text):
                 let depth = level + (under.map { $0.level + 1 } ?? 0)
                 let inner = RichParagraph.Role.listItem(marker: marker, level: depth)
-                (role, runs) = (inner, self.runs(text))
+                (role, runs) = (inner, self.runs(text, links: links))
             case .code(let language, let text):
-                (role, runs) = (.code(language: language), [TextRun(text, style: .code)])
+                (role, runs) = (.code(language: language), codeRuns(text, links))
             case .table(let table):
-                (role, runs) = (.table(self.table(table)), [])
+                (role, runs) = (.table(self.table(table, links)), [])
             case .rule:
                 (role, runs) = (.rule, [TextRun("---")])
             case .quote(let inner):
-                add(inner, under: under, quoted: true, to: &paragraphs)
+                add(inner, links, under: under, quoted: true, to: &paragraphs)
                 continue
             case .underItem(let level, let marker, let inner):
                 let depth = level + (under.map { $0.level + 1 } ?? 0)
                 add(
-                    inner, under: .init(level: depth, marker: marker), quoted: quoted,
+                    inner, links, under: .init(level: depth, marker: marker), quoted: quoted,
                     to: &paragraphs)
                 continue
             }
@@ -157,17 +189,18 @@ public enum RichText {
         }
     }
 
-    private static func table(_ table: MarkdownTable) -> RichTable {
+    private static func table(_ table: MarkdownTable, _ links: TextLinks?) -> RichTable {
         RichTable(
-            aligns: table.aligns, header: table.header.map { runs($0) },
-            rows: table.rows.map { $0.map { runs($0) } })
+            aligns: table.aligns, header: table.header.map { runs($0, links: links) },
+            rows: table.rows.map { $0.map { runs($0, links: links) } })
     }
 
     /// Inline markdown as runs. Foundation's parser also links bare web addresses; text
     /// it cannot read is shown as written, and links of other schemes as plain text. What
-    /// names a file carries it: never as a link, so `SafeLink` stays the only way to one.
+    /// names a file carries its place: never as a link, so `SafeLink` stays the only way to one.
     static func runs(
-        _ text: String, parse: (String) throws -> AttributedString = parseInline
+        _ text: String, links: TextLinks? = nil,
+        parse: (String) throws -> AttributedString = parseInline
     ) -> [TextRun] {
         let attributed = (try? parse(text)) ?? AttributedString(text)
         return attributed.runs.flatMap { run -> [TextRun] in
@@ -180,42 +213,78 @@ public enum RichText {
             let shown = String(attributed[run.range].characters)
             if let link = run.link {
                 // Only links the app may open stay links (`SafeLink`).
-                return SafeLink.allows(link)
-                    ? [TextRun(shown, style: style, link: link)]
-                    : [
-                        TextRun(
-                            shown, style: style, file: FileReference.inLink(link.relativeString))
-                    ]
+                if SafeLink.allows(link) { return [TextRun(shown, style: style, link: link)] }
+                let path = links == nil ? nil : FileReference.inLink(link.relativeString)
+                return [TextRun(shown, style: style, place: path.flatMap { links?.place($0) })]
             }
-            if style.contains(.code) {
-                return [TextRun(shown, style: style, file: FileReference.inCode(shown))]
+            guard let links else { return [TextRun(shown, style: style)] }
+            guard style.contains(.code) else { return plainRuns(shown, style: style, links) }
+            if let address = WebAddress.whole(shown, here: links.here) {
+                return [TextRun(shown, style: style, link: address)]
             }
-            return plainRuns(shown, style: style)
+            let named = FileReference.inCode(shown).flatMap {
+                links.there($0.path, $0.bare) ? links.place($0.path) : nil
+            }
+            return [TextRun(shown, style: style, place: named)]
         }
     }
 
-    /// Text with no marks of its own, split where it names a file.
-    private static func plainRuns(_ text: String, style: TextStyle) -> [TextRun] {
-        let found = FileReference.inText(text)
-        guard !found.isEmpty else { return [TextRun(text, style: style)] }
-        let units = Array(text.utf16)
-        func part(_ range: Range<Int>) -> String {
-            String(decoding: units[range], as: UTF16.self)
+    /// Text with no marks of its own, split where it names something.
+    private static func plainRuns(
+        _ text: String, style: TextStyle, _ links: TextLinks
+    ) -> [TextRun] {
+        let scalars = Array(text.unicodeScalars)
+        var found = FileReference.inText(scalars, there: links.there).map {
+            (range: $0.start..<$0.end, link: URL?.none, place: links.place($0.path))
+        }
+        if links.here {
+            found += WebAddress.local(in: scalars).map { ($0.range, $0.url, nil) }
+            found.sort { $0.range.lowerBound < $1.range.lowerBound }
         }
         var runs: [TextRun] = []
         var last = 0
-        for reference in found {
-            if reference.start > last {
-                runs.append(TextRun(part(last..<reference.start), style: style))
-            }
+        func add(_ range: Range<Int>, link: URL? = nil, place: Place? = nil) {
+            guard !range.isEmpty else { return }
             runs.append(
-                TextRun(part(reference.start..<reference.end), style: style, file: reference.path))
-            last = reference.end
+                TextRun(
+                    FileReference.string(scalars[range]), style: style, link: link, place: place))
         }
-        if last < units.count {
-            runs.append(TextRun(part(last..<units.count), style: style))
+        for part in found where part.range.lowerBound >= last {
+            add(last..<part.range.lowerBound)
+            add(part.range, link: part.link, place: part.place)
+            last = part.range.upperBound
         }
-        return runs
+        add(last..<scalars.count)
+        return runs.isEmpty ? [TextRun(text, style: style)] : runs
+    }
+
+    /// A code block: a line that is a path or a web address and nothing else is a link.
+    private static func codeRuns(_ text: String, _ links: TextLinks?) -> [TextRun] {
+        guard let links else { return [TextRun(text, style: .code)] }
+        var runs: [TextRun] = []
+        var plain = ""
+        func flush() {
+            if !plain.isEmpty { runs.append(TextRun(plain, style: .code)) }
+            plain = ""
+        }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        for (index, line) in lines.enumerated() {
+            if index > 0 { plain += "\n" }
+            let shown = FileReference.trimmed(line)
+            let link = index < mostLines ? WebAddress.whole(shown, here: links.here) : nil
+            let path = index < mostLines && link == nil ? FileReference.inLine(shown) : nil
+            let place = path.flatMap { links.place($0) }
+            guard link != nil || place != nil, let range = line.range(of: shown) else {
+                plain += line
+                continue
+            }
+            plain += line[..<range.lowerBound]
+            flush()
+            runs.append(TextRun(shown, style: .code, link: link, place: place))
+            plain += line[range.upperBound...]
+        }
+        flush()
+        return runs.isEmpty ? [TextRun(text, style: .code)] : runs
     }
 
     private static func parseInline(_ text: String) throws -> AttributedString {

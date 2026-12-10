@@ -130,6 +130,8 @@ import type {
   ListedDevice,
   GithubAccount,
   PairingCode,
+  Place,
+  PlacesOf,
   LimitSettings,
   WorktreeSettings,
   PixieDefaults,
@@ -313,6 +315,8 @@ export interface Api {
   // A stored file, such as an image in a tool result, as data.
   attachment(id: string): Promise<Blob>;
   namedFile(sessionId: string, path: string): Promise<Blob>;
+  // Which of the paths a chat's text names are there, by the path as asked (B177.8.11).
+  places(chat: PlacesOf, paths: string[]): Promise<{ places: Record<string, Place> }>;
   attachmentThere(id: string): Promise<void>;
   // The dev server of the chat's folder (B108); start and restart answer 409 when the chat
   // has no run command.
@@ -945,6 +949,11 @@ export class HttpApi implements Api {
     const response = await this.request(`${session(sessionId)}/file?${query.toString()}`, {});
     if (!response.ok) throw failure(response.status, parse(await response.text()));
     return response.blob();
+  }
+
+  places(chat: PlacesOf, paths: string[]) {
+    const of = "session" in chat ? session(chat.session) : claudeChat(chat.claude);
+    return this.json<{ places: Record<string, Place> }>("POST", `${of}/places`, { paths });
   }
 
   /** Whether a stored file is still there (404 otherwise), without reading all of it. */
