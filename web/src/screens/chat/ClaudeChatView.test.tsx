@@ -249,7 +249,7 @@ describe("Claude Code chats", () => {
     );
     const folder = screen.getByRole("button", { name: /Archived/ });
     expect(folder).toHaveAttribute("aria-expanded", "false");
-    expect(folder).toHaveTextContent("Archived1");
+    expect(folder).toHaveAccessibleName("Archived, 1");
     expect(screen.queryByText("Old idea")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Actions for Tune the hero section" }));
@@ -260,7 +260,7 @@ describe("Claude Code chats", () => {
     expect(await screen.findByText("Archived Tune the hero section")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2, name: /^Chats/ })).not.toBeInTheDocument();
-    expect(folder).toHaveTextContent("Archived2");
+    expect(folder).toHaveAccessibleName("Archived, 2");
 
     await user.click(folder);
     fireEvent.contextMenu(screen.getByRole("button", { name: /Old idea, Claude Code chat/ }));
@@ -290,7 +290,7 @@ describe("Claude Code chats", () => {
 
     push({ type: "claude_chats.updated", payload: { repos: ["todo-ui"] } });
 
-    expect(await screen.findByRole("button", { name: /Archived/ })).toHaveTextContent("Archived1");
+    expect(await screen.findByRole("button", { name: "Archived, 1" })).toBeInTheDocument();
     expect(screen.queryByText("Tune the hero section")).not.toBeInTheDocument();
   });
 });
