@@ -290,6 +290,8 @@ It asks you once per app, on a card in the chat (from the Mac or the phone): "Le
 
 While a chat uses something, the strip above the composer shows its latest screenshot. Tap it to enlarge it; **Stop** lets go of the app and stops the turn, and the chat asks again before it uses an app next time. One chat uses an app at a time; another chat waits until the first lets go or its turn ends.
 
+On the Mac, a soft purple light also runs around the edge of the screen that app is on, over full screen apps too. It follows the app's window to another screen and goes when the chat lets go. Clicks pass through it.
+
 - **Mac apps:** native apps and Chrome-based apps (Chrome, VS Code, Slack) work in the background. macOS only shows Nest the windows on the desktop (Space) you are on, plus windows Nest saw being opened; for a window on another desktop, show it once or let the agent open a new one from the app's menu. Games and drawing apps need the app in front.
 - **iOS Simulator:** needs Xcode. The agent can boot a device, open links and use its screen.
 - **Android emulator:** needs Android Studio (free) with an emulator set up.
