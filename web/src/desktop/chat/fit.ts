@@ -1,7 +1,7 @@
 // What a chat pane's header and composer show at the pane's width, ported from NestKit's
 // PaneFit.swift: the header keeps the chat's name first and drops the run's extra ports,
 // then the pull request chip, then shortens who started the chat. The composer's summary
-// fits itself (screens/chat/options/summaryFit.ts).
+// fits itself (ui/options/summaryFit.ts).
 import { createContext, use } from "react";
 
 export interface ChatFit {
