@@ -47,7 +47,7 @@ async def test_close_closes_the_database(
 
     await ctx.close()
 
-    with pytest.raises(ValueError, match="no active connection"):
+    with pytest.raises(ValueError, match="Connection closed"):
         await ctx.db.fetch_all("SELECT 1")
 
 

@@ -26,6 +26,7 @@ from nestd.autopilot.runner import (
     RESUME_TEXT,
 )
 from nestd.events import types
+from nestd.events.models import Event
 from nestd.providers.base import (
     PermissionDecision,
     PermissionRequest,
@@ -114,21 +115,33 @@ def moves_then_stops_at_remove(refused: list[str]) -> Turn:
 
 
 async def tick_until_turn(env: Env, session_id: str, count: int) -> None:
-    """Tick until `count` Autopilot messages are in the chat and their turns ended."""
+    """Tick until `count` Autopilot messages are in the chat and the last one's turn began.
+    A message is stored just before its turn starts, while the chat still shows how the turn
+    before it ended."""
 
     async def there() -> bool:
         await env.manager.autopilot.tick()
         return len(await autopilot_messages(env, session_id)) >= count
 
+    async def began() -> bool:
+        events = await env.bus.session_events(session_id)
+        last = max(at for at, event in enumerate(events) if from_autopilot(event))
+        return any(event.type == types.SESSION_STATE for event in events[last:])
+
     await until(there)
+    await until(began)
 
 
 async def autopilot_messages(env: Env, session_id: str) -> list[object]:
     return [
         event.payload["text"]
         for event in await env.bus.session_events(session_id)
-        if event.type == types.SESSION_USER_MESSAGE and event.payload.get("origin") == "autopilot"
+        if from_autopilot(event)
     ]
+
+
+def from_autopilot(event: Event) -> bool:
+    return event.type == types.SESSION_USER_MESSAGE and event.payload.get("origin") == "autopilot"
 
 
 async def reports(env: Env, session_id: str) -> list[AutopilotReport]:
