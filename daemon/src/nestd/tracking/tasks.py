@@ -27,6 +27,14 @@ class TaskList:
         self._visible: set[str] = set()
         # Calls waiting for their result, by tool use id.
         self._calls: dict[str, ToolUseBlock] = {}
+        # A result was about a task, or a call, this list does not know.
+        self.missed = False
+
+    def restore(self, published: list[TrackedTask]) -> None:
+        """Start from the last published list (B177.8.14). The hidden tasks are not in it,
+        so `missed` says when one was needed."""
+        self._tasks = {task.id: task for task in published}
+        self._visible = set(self._tasks)
 
     def snapshot(self) -> list[TrackedTask]:
         """The visible list in id order, so parallel creations list as the agent numbered them."""
@@ -61,10 +69,15 @@ class TaskList:
         if block.name in (TASK_CREATE, TASK_UPDATE):
             self._calls[block.id] = block
 
+    def settled(self, tool_use_id: str) -> None:
+        """A call whose outcome the restored list already shows."""
+        self._calls.pop(tool_use_id, None)
+
     def tool_result(self, block: ToolResultBlock) -> bool:
         """Apply a call's result; whether the list changed."""
         call = self._calls.pop(block.tool_use_id, None)
         if call is None or block.is_error:
+            self.missed |= call is None and _CREATED.match(block.content) is not None
             return False
         if call.name == TASK_CREATE:
             return self._create(call.input, block.content)
@@ -87,6 +100,7 @@ class TaskList:
     def _update(self, tool_input: dict[str, JsonValue]) -> bool:
         task = self._tasks.get(str(tool_input.get("taskId")))
         if task is None:
+            self.missed = True
             return False
         changes: dict[str, str] = {}
         status = tool_input.get("status")

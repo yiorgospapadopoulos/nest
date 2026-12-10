@@ -2,7 +2,7 @@
 token usage, connector status, slash command lists and the engine's models and account.
 """
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Protocol
 
 from nestd.connectors.registry import ConnectorRegistry
@@ -12,6 +12,7 @@ from nestd.providers.base import (
     CommandCatalog,
     EngineDetails,
     McpServer,
+    MessageBlock,
     ResultInfo,
     TokenUsage,
     UsageInfo,
@@ -110,8 +111,10 @@ class SessionReactions:
         if await self._reviewable(session):
             await self._reviews.turn_started(session)
 
-    async def message(self, session_id: str) -> None:
-        tracker = await self._tracking.sync(session_id)
+    async def message(
+        self, session_id: str, blocks: Mapping[int, list[MessageBlock]] | None = None
+    ) -> None:
+        tracker = await self._tracking.sync(session_id, blocks)
         if not tracker.agents.helpers_working():
             self._holds.helpers_ended(session_id)
 

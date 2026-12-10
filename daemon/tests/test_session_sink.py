@@ -1,5 +1,7 @@
 import asyncio
+import json
 import logging
+from collections.abc import Mapping
 from contextlib import aclosing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,6 +18,7 @@ from nestd.providers.base import (
     HookOutput,
     LimitHit,
     McpServer,
+    MessageBlock,
     ResultInfo,
     TextBlock,
     TokenUsage,
@@ -156,11 +159,13 @@ async def test_sink_turns_provider_reports_into_events_and_turn_boundaries(
     rows = await db.fetch_all(
         "SELECT session_id, payload FROM events WHERE type = ?", (types.USAGE_UPDATED,)
     )
-    assert [(r["session_id"], r["payload"]) for r in rows] == [
+    assert [(r["session_id"], json.loads(r["payload"])) for r in rows] == [
         (
             None,
-            '{"five_hour": {"utilization": 0.5, "resets_at": "2026-01-01T00:00:00Z"},'
-            ' "seven_day": null}',
+            {
+                "five_hour": {"utilization": 0.5, "resets_at": "2026-01-01T00:00:00Z"},
+                "seven_day": None,
+            },
         )
     ]
 
@@ -493,7 +498,9 @@ class BrokenHooks:
     async def turn_starting(self, session: Session) -> None:
         raise LookupError("start")
 
-    async def message(self, session_id: str) -> None:
+    async def message(
+        self, session_id: str, blocks: Mapping[int, list[MessageBlock]] | None = None
+    ) -> None:
         raise LookupError("message")
 
     async def turn_result(self, session_id: str, info: ResultInfo) -> None:

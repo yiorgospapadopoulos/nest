@@ -2,13 +2,13 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-from nestd.providers.base import McpServer, ResultInfo
+from nestd.providers.base import McpServer, MessageBlock, ResultInfo
 from nestd.sessions.models import Session, SessionState, UpdateSession
 from nestd.storage.db import Database
 from tests.async_support import until
@@ -95,8 +95,10 @@ class FailingHooks(RecordingHooks):
         await super().state_changed(session)
         self.check("state_changed")
 
-    async def message(self, session_id: str) -> None:
-        await super().message(session_id)
+    async def message(
+        self, session_id: str, blocks: Mapping[int, list[MessageBlock]] | None = None
+    ) -> None:
+        await super().message(session_id, blocks)
         self.check("message")
 
     async def turn_result(self, session_id: str, info: ResultInfo) -> None:

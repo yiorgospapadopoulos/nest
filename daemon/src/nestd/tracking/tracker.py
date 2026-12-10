@@ -17,6 +17,19 @@ from nestd.tracking.tasks import TaskList
 
 _BLOCKS = TypeAdapter(list[MessageBlock])
 _STEPS = TypeAdapter(list[PlanStep])
+# The events a tracker follows; `apply` passes over any other.
+TRACKED = frozenset(
+    {
+        types.SESSION_CREATED,
+        types.SESSION_WORKSPACE,
+        types.SESSION_USER_MESSAGE,
+        types.SESSION_AGENT_TASK,
+        types.SESSION_PLAN,
+        types.SESSION_AGENT_PAUSED,
+        types.SESSION_STATE,
+        types.SESSION_MESSAGE,
+    }
+)
 
 
 class SessionTracker:
@@ -26,10 +39,18 @@ class SessionTracker:
         # The main agent's latest text, used as the summary of its work.
         self.summary: str | None = None
         self.last_event_id = 0
+        # Restored from the last published snapshots, not from every event (`restore.py`);
+        # the task list then has in it what came up to the event `tasks_through`.
+        self.restored = False
+        self.tasks_through = 0
+        # The task list is not the one last published, as building a tracker is quiet.
+        self.tasks_unpublished = False
 
-    def apply(self, event: Event) -> tuple[bool, Change]:
-        """Apply one persisted event; whether the tasks changed, and how the agents did."""
-        self.last_event_id = event.id or self.last_event_id
+    def apply(self, event: Event, blocks: list[MessageBlock] | None = None) -> tuple[bool, Change]:
+        """Apply one persisted event; whether the tasks changed, and how the agents did.
+        `blocks` are a message's own, when they are still at hand."""
+        self.last_event_id = max(self.last_event_id, event.id or 0)
+        listed = (event.id or 0) <= self.tasks_through
         payload = event.payload
         match event.type:
             case types.SESSION_CREATED:
@@ -44,7 +65,7 @@ class SessionTracker:
                 # (B177.1), are not the user's: the list stays.
                 if payload.get("origin") in ("autopilot", "restart_resume"):
                     return False, Change.NONE
-                return self.tasks.clear(), Change.NONE
+                return not listed and self.tasks.clear(), Change.NONE
             case types.SESSION_AGENT_TASK:
                 return False, self.agents.task(AgentTask.model_validate(payload), event.ts)
             case types.SESSION_PLAN:
@@ -52,7 +73,7 @@ class SessionTracker:
                 parent = payload.get("parent_tool_use_id")
                 if isinstance(parent, str):
                     return False, self.agents.plan(parent, steps)
-                return self.tasks.replace(steps), Change.NONE
+                return not listed and self.tasks.replace(steps), Change.NONE
             case types.SESSION_AGENT_PAUSED:
                 paused = payload.get("paused") is True
                 return False, self.agents.paused(str(payload["tool_use_id"]), paused)
@@ -61,22 +82,25 @@ class SessionTracker:
             case types.SESSION_MESSAGE:
                 parent = payload.get("parent_tool_use_id")
                 return self._message(
-                    _BLOCKS.validate_python(payload["blocks"]),
+                    _BLOCKS.validate_python(payload["blocks"]) if blocks is None else blocks,
                     parent if isinstance(parent, str) else None,
                     event,
+                    listed,
                 )
             case _:
                 pass
         return False, Change.NONE
 
     def _message(
-        self, blocks: list[MessageBlock], parent: str | None, event: Event
+        self, blocks: list[MessageBlock], parent: str | None, event: Event, listed: bool
     ) -> tuple[bool, Change]:
         tasks_changed = False
         if parent is None:
             for block in blocks:
                 if isinstance(block, ToolUseBlock):
                     self.tasks.tool_use(block)
+                elif isinstance(block, ToolResultBlock) and listed:
+                    self.tasks.settled(block.tool_use_id)
                 elif isinstance(block, ToolResultBlock):
                     tasks_changed = self.tasks.tool_result(block) or tasks_changed
                 elif isinstance(block, TextBlock) and block.text.strip():
