@@ -1,12 +1,11 @@
 import type { Nodes, Parent, Root, RootContent } from "mdast";
-import { fileRefsIn, lineIn } from "./fileRefs.ts";
+import { mayName } from "./places.ts";
 
-// A link to a file the text names carries the file on the element it becomes, never in an
-// address: an agent can write any address, so only the links made here open a file.
-export interface FileLinkData {
-  dataNestPath: string;
-  dataNestLine?: number;
-}
+// Text that may name something is marked on the element it becomes, never by an address: an
+// agent can write any address, so only text marked here is read for links (`NamedText`).
+export const NAMED_TEXT = "dataNestText";
+// Code inside a link, which cannot hold another.
+export const PLAIN_CODE = "dataNestPlain";
 
 // Where a paragraph can stand, so raw HTML there becomes one.
 const FLOW = new Set(["root", "blockquote", "listItem", "footnoteDefinition"]);
@@ -14,7 +13,7 @@ const FLOW = new Set(["root", "blockquote", "listItem", "footnoteDefinition"]);
 /**
  * How a chat reads Markdown, before it is drawn: a wrapped line goes on as a space, raw
  * HTML shows as the text it is (nothing an agent writes becomes a page element), and with
- * `files` what names a file links to it.
+ * `files` what may name a file, a folder or a dev server is marked to be looked up.
  */
 export function remarkChatText({ files }: { files: boolean }) {
   return (tree: Root) => {
@@ -33,6 +32,9 @@ function walk(node: Parent, files: boolean): void {
       out.push(FLOW.has(node.type) ? { type: "paragraph", children: [text] } : text);
     } else {
       if ("children" in child) walk(child, linking);
+      else if (child.type === "inlineCode" && !linking) {
+        child.data = { hProperties: { [PLAIN_CODE]: true } };
+      }
       out.push(child);
     }
   }
@@ -40,25 +42,9 @@ function walk(node: Parent, files: boolean): void {
 }
 
 function split(value: string, files: boolean): RootContent[] {
-  if (!files) return [{ type: "text", value }];
-  const out: RootContent[] = [];
-  let last = 0;
-  for (const ref of fileRefsIn(value)) {
-    if (ref.start > last) out.push({ type: "text", value: value.slice(last, ref.start) });
-    const shown = value.slice(ref.start, ref.end);
-    const line = lineIn(shown);
-    const file: FileLinkData = {
-      dataNestPath: ref.path,
-      ...(line === null ? {} : { dataNestLine: line }),
-    };
-    out.push({
-      type: "link",
-      url: "",
-      data: { hProperties: { ...file } },
-      children: [{ type: "text", value: shown }],
-    });
-    last = ref.end;
-  }
-  if (last < value.length) out.push({ type: "text", value: value.slice(last) });
-  return out;
+  const text: RootContent = { type: "text", value };
+  if (!files || !mayName(value)) return [text];
+  return [
+    { type: "link", url: "", data: { hProperties: { [NAMED_TEXT]: true } }, children: [text] },
+  ];
 }

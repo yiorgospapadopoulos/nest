@@ -9,6 +9,7 @@ import { PixieWork, SubagentWork } from "../chat/WorkViews.tsx";
 import { NewPixieSheet } from "./NewPixieSheet.tsx";
 import { SheetFrame } from "../sheets/SheetFrame.tsx";
 import { useShell, type WorkTarget } from "../shell/context.ts";
+import { FileLinks } from "../chat/FileLinks.tsx";
 import "./sheets.css";
 
 /**
@@ -100,7 +101,9 @@ function HabitRunSheet({ session }: { session: string }) {
             Loading
           </p>
         ) : (
-          <Rows items={items} />
+          <FileLinks folder={workRoot(chat)} session={session}>
+            <Rows items={items} />
+          </FileLinks>
         )}
       </ReadOnly>
     </SheetFrame>

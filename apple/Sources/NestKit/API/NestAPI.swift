@@ -77,6 +77,8 @@ public protocol NestAPI: Sendable {
     func sessionCommands(_ id: String) async throws -> CommandList
     /// Up to 50 paths relative to the session's folder, for an @ mention.
     func sessionFiles(_ id: String, query: String) async throws -> [String]
+    /// Which of the paths the chat's text names are there, by the path as asked (B177.8.11).
+    func places(_ id: String, paths: [String]) async throws -> [String: Place]
     func openInClaudeCode(_ id: String) async throws -> ClaudeCodeLaunch
     /// What rewinding to before a user message (by event id) would change.
     func rewindPreview(_ id: String, message: Int, restore: RewindRestore) async throws

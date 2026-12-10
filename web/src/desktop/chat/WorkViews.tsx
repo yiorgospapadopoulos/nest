@@ -20,6 +20,7 @@ import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Sprite } from "../pixies/Sprite.tsx";
 import { AssistantText, SystemLine } from "./Rows.tsx";
 import { ReadOnlyRows } from "./Transcript.tsx";
+import { FileLinks } from "./FileLinks.tsx";
 
 const STATES: Record<CallState, string> = {
   running: "working",
@@ -153,30 +154,32 @@ export function SubagentWork({
           ...liveMessages(state.transcripts[session], call, lastEvent(work.messages)),
         ];
   return (
-    <div className="dc-work">
-      <WorkHead
-        kind="Subagent"
-        session={session}
-        {...(onOpenChat === undefined ? {} : { onOpenChat })}
-      />
-      {work === undefined && (
-        <p className="dc-wline static">
-          <Fireflies size={10} />
-          Loading
-        </p>
-      )}
-      {work === null && <SystemLine text="Could not load this work" />}
-      {work != null && (
-        <CallBody
-          chat={`${session}|${call}`}
-          prompt={work.prompt}
-          messages={messages}
-          report={work.report}
-          running={status === "running"}
-          root={workRoot(chat)}
+    <FileLinks folder={workRoot(chat)} session={session}>
+      <div className="dc-work">
+        <WorkHead
+          kind="Subagent"
+          session={session}
+          {...(onOpenChat === undefined ? {} : { onOpenChat })}
         />
-      )}
-    </div>
+        {work === undefined && (
+          <p className="dc-wline static">
+            <Fireflies size={10} />
+            Loading
+          </p>
+        )}
+        {work === null && <SystemLine text="Could not load this work" />}
+        {work != null && (
+          <CallBody
+            chat={`${session}|${call}`}
+            prompt={work.prompt}
+            messages={messages}
+            report={work.report}
+            running={status === "running"}
+            root={workRoot(chat)}
+          />
+        )}
+      </div>
+    </FileLinks>
   );
 }
 
@@ -258,69 +261,71 @@ export function PixieWork({
   );
   const now = new Date();
   return (
-    <div className="dc-work">
-      <WorkHead
-        kind={"team" in who ? "Team" : "Pixie"}
-        session={session}
-        {...(onOpenChat === undefined ? {} : { onOpenChat })}
-      />
-      {calls === undefined && (
-        <p className="dc-wline static">
-          <Fireflies size={10} />
-          Loading
-        </p>
-      )}
-      {calls === null && <SystemLine text="Could not load this work" />}
-      {calls != null && shown.length === 0 && <SystemLine text="No calls in this chat yet" />}
-      {shown.map((call, index) => {
-        const by = state.pixies[call.pixie_id];
-        const running = call.state === "running";
-        return (
-          <section key={call.id} className={index > 0 ? "dc-call sep" : "dc-call"}>
-            <header className="dc-callh">
-              {by !== undefined && (
-                <>
-                  <Sprite
-                    mascot={by.mascot}
-                    color={by.color}
-                    size={14}
-                    working={running}
-                    phaseKey={by.id}
-                  />
-                  <span className="dc-callby" style={{ color: by.color }}>
-                    {by.name}
-                  </span>
-                </>
-              )}
-              <span className="dc-quiet">
-                {ago(call.started_at, now) === "now"
-                  ? "Called now"
-                  : `Called ${ago(call.started_at, now)} ago`}
-              </span>
-              {call.continued && (
-                <span
-                  className="dc-cont"
-                  title="It went on from its earlier call in this chat, with that work in mind"
-                >
-                  Continued
+    <FileLinks folder={workRoot(chat)} session={session}>
+      <div className="dc-work">
+        <WorkHead
+          kind={"team" in who ? "Team" : "Pixie"}
+          session={session}
+          {...(onOpenChat === undefined ? {} : { onOpenChat })}
+        />
+        {calls === undefined && (
+          <p className="dc-wline static">
+            <Fireflies size={10} />
+            Loading
+          </p>
+        )}
+        {calls === null && <SystemLine text="Could not load this work" />}
+        {calls != null && shown.length === 0 && <SystemLine text="No calls in this chat yet" />}
+        {shown.map((call, index) => {
+          const by = state.pixies[call.pixie_id];
+          const running = call.state === "running";
+          return (
+            <section key={call.id} className={index > 0 ? "dc-call sep" : "dc-call"}>
+              <header className="dc-callh">
+                {by !== undefined && (
+                  <>
+                    <Sprite
+                      mascot={by.mascot}
+                      color={by.color}
+                      size={14}
+                      working={running}
+                      phaseKey={by.id}
+                    />
+                    <span className="dc-callby" style={{ color: by.color }}>
+                      {by.name}
+                    </span>
+                  </>
+                )}
+                <span className="dc-quiet">
+                  {ago(call.started_at, now) === "now"
+                    ? "Called now"
+                    : `Called ${ago(call.started_at, now)} ago`}
                 </span>
-              )}
-              <span className="grow" />
-              <span className={call.state === "failed" ? "dc-bad" : "dc-quiet"}>
-                {STATES[call.state]}
-              </span>
-            </header>
-            <CallBody
-              chat={`${session}|${call.id}`}
-              prompt={call.prompt}
-              messages={call.messages}
-              report={call.report}
-              running={running}
-              root={workRoot(chat)}
-            />
-          </section>
-        );
-      })}
-    </div>
+                {call.continued && (
+                  <span
+                    className="dc-cont"
+                    title="It went on from its earlier call in this chat, with that work in mind"
+                  >
+                    Continued
+                  </span>
+                )}
+                <span className="grow" />
+                <span className={call.state === "failed" ? "dc-bad" : "dc-quiet"}>
+                  {STATES[call.state]}
+                </span>
+              </header>
+              <CallBody
+                chat={`${session}|${call.id}`}
+                prompt={call.prompt}
+                messages={call.messages}
+                report={call.report}
+                running={running}
+                root={workRoot(chat)}
+              />
+            </section>
+          );
+        })}
+      </div>
+    </FileLinks>
   );
 }

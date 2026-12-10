@@ -304,4 +304,14 @@ describe("a transcript pane in the Mac app", () => {
     await paneBridge(post).openTextFile("Sources/App.swift", "/tmp/somewhere-else");
     expect(sent).toEqual([{ kind: "openFile", path: "Sources/App.swift" }]);
   });
+
+  it("hands a folder to open and a file to show to the app, which checks them", async () => {
+    const { sent, post } = replies();
+    await paneBridge(post).openPath("/home/me/Pictures");
+    await paneBridge(post).openPath("/home/me/Pictures/a.png", true);
+    expect(sent).toEqual([
+      { kind: "openPath", path: "/home/me/Pictures", reveal: false },
+      { kind: "openPath", path: "/home/me/Pictures/a.png", reveal: true },
+    ]);
+  });
 });

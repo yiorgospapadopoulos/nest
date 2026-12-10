@@ -72,6 +72,8 @@ import type {
   UpdateTeamBody,
   UsageLimits,
   ProviderInfo,
+  Place,
+  PlacesOf,
 } from "../api/types.ts";
 import {
   loadFeatureGroups,
@@ -1441,6 +1443,11 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     /** A file a chat's message names, from its folder (B144); "gone" when it is not there. */
     namedFile(sessionId: string, path: string): Promise<Blob | "gone" | null> {
       return quietly(() => api.namedFile(sessionId, path).catch(goneOnMissing));
+    },
+
+    /** Which of the paths a chat's text names are there (B177.8.11); null when not known. */
+    async places(chat: PlacesOf, paths: string[]): Promise<Record<string, Place> | null> {
+      return (await quietly(() => api.places(chat, paths)))?.places ?? null;
     },
 
     /** Whether a sent file was deleted; a failed check says no. */

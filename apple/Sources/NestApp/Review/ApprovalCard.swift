@@ -245,12 +245,43 @@ private struct PlanBody: View {
     }
 
     private var plan: some View {
-        let text = approval.plan?.plan ?? ""
-        return SelectableText(key: text, linkColor: NSColor(Palette.Mac.link)) {
-            TextStyling.message(RichText.paragraphs(text))
+        PlanText(text: approval.plan?.plan ?? "", chat: approval.sessionID)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+    }
+}
+
+/// A plan's text, where the files and folders it names that are there can be clicked
+/// (B177.8.11).
+private struct PlanText: View {
+    let text: String
+    let chat: String
+    @Environment(Shell.self) private var shell
+    @State private var places: [String: Place] = [:]
+
+    var body: some View {
+        let places = places
+        let here = !shell.isRemote
+        SelectableText(
+            key: ([chat, text] + places.keys.sorted()).joined(separator: "\n"),
+            linkColor: NSColor(Palette.Mac.link), places: actions
+        ) {
+            let links = TextLinks(here: here) { places[$0] }
+            return TextStyling.message(RichText.paragraphs(text, links: links))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .task(id: text) {
+            let paths = TextLinks.candidates(text)
+            guard !paths.isEmpty else { return }
+            // Without an answer the paths stay text.
+            self.places = (try? await shell.model.api.places(chat, paths: paths)) ?? [:]
+        }
+    }
+
+    private var actions: PlaceActions {
+        PlaceActions(
+            open: { shell.open($0, root: shell.sessions.session(chat)?.folder) },
+            copy: { shell.copyText($0.path) },
+            reveal: shell.isRemote ? nil : { shell.openPath($0.path, reveal: true) })
     }
 }
 

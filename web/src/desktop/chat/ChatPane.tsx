@@ -283,7 +283,9 @@ export function ClaudePane({
                 <Fireflies size={11} />
               </p>
             )}
-            <ReadOnlyRows chat={`claude:${id}`} items={items} terminalPane={claudePane(id)} />
+            <FileLinks folder={chat?.cwd ?? null} claude={id}>
+              <ReadOnlyRows chat={`claude:${id}`} items={items} terminalPane={claudePane(id)} />
+            </FileLinks>
             {loaded && items.length === 0 && <p className="dc-empty">No messages yet</p>}
           </div>
         </div>

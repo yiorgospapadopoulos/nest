@@ -212,6 +212,7 @@ export type PaneMessage =
   | { kind: "closeSideChat" }
   | { kind: "openExternal"; url: string }
   | { kind: "openFile"; path: string }
+  | { kind: "openPath"; path: string; reveal: boolean }
   | { kind: "open"; target: OpenTarget }
   | { kind: "copy"; text: string }
   | { kind: "toast"; text: string; tone: string }
@@ -607,6 +608,8 @@ export function paneBridge(post: PanePost): Bridge {
     openExternal: (url) => send({ kind: "openExternal", url }),
     // The app holds the chat's folder; the page's word for it does not count.
     openTextFile: (path) => send({ kind: "openFile", path }),
+    // The app checks it again: only the home folder, and nothing it opens can run.
+    openPath: (path, reveal = false) => send({ kind: "openPath", path, reveal }),
     openInMain: (target) => send({ kind: "open", target }),
     async saveFile(suggestedName, contents) {
       if ("base64" in contents) {

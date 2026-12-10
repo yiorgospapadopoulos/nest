@@ -1,86 +1,65 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { codeRef, fileRefsIn, linkRef } from "./fileRefs.ts";
+import cases from "./fileRefs.cases.json";
+import { codeRef, fileRefsIn, lineRef, linkRef, type NamedPath } from "./fileRefs.ts";
 
-const paths = (text: string) => fileRefsIn(text).map((r) => text.slice(r.start, r.end));
+// The list is the Mac twin's too (FileReferenceTests.swift).
+type Named = [string, string | null, number | null];
+const there = new Set(cases.there);
+const named = (ref: NamedPath | null) => [ref?.path ?? null, ref?.line ?? null];
 
 describe("file references", () => {
-  it("finds paths in plain text with their line, on real shapes", () => {
-    expect(paths("Fixed in web/src/App.tsx:42 and index.html:111.")).toEqual([
-      "web/src/App.tsx:42",
-      "index.html:111",
-    ]);
-    expect(paths("See (plans/handoff.md), `x` README.md, or ../a/b.ts:1:2.")).toEqual([
-      "plans/handoff.md",
-      "README.md",
-      "../a/b.ts:1:2",
-    ]);
-    expect(paths("/Users/me/nest/design/tokens.toml:3-9 and .claude/settings.json")).toEqual([
-      "/Users/me/nest/design/tokens.toml:3-9",
-      ".claude/settings.json",
-    ]);
-    expect(fileRefsIn("see a/b.md:12.")[0]?.path).toBe("a/b.md");
+  it.each(cases.text as [string, string[]][])("in text: %s", (text, shown) => {
+    const refs = fileRefsIn(text, (path) => there.has(path));
+    expect(refs.map((ref) => text.slice(ref.start, ref.end))).toEqual(shown);
   });
 
-  it("leaves URLs, versions, domains and identifiers as text", () => {
-    for (const text of [
-      "https://example.com/a.md",
-      "ssh://host/x/y.md",
-      "git@github.com:o/r.git",
-      "version 1.2.3 or v2.0.1",
-      "example.com and www.example.com/docs/a.md",
-      "console.log(a.b) with obj.field and e.g. this",
-      "Node.js and Next.js",
-      "HTTP/1.1, 1/2.5, TCP/IP, and/or, text/plain",
-      "a call: file.py()",
-      "src/*.ts and **/x.ts and ~/notes/a.md and $HOME/a.md",
-      "web/src/ the folder",
-    ]) {
-      expect(paths(text), text).toEqual([]);
-    }
+  it("offers a folder's name alone only where a slash makes it one", () => {
+    const asked: [string, boolean][] = [];
+    fileRefsIn("the docs folder, README.md and docs/a", (path, bare) => {
+      asked.push([path, bare]);
+      return false;
+    });
+    expect(asked).not.toContainEqual(["docs", true]);
+    expect(asked).toContainEqual(["README.md", true]);
+    expect(asked).toContainEqual(["docs/a", false]);
   });
 
-  it("reads a whole code span as a path, or not at all", () => {
-    expect(codeRef("index.html:111")).toBe("index.html");
-    expect(codeRef("web/src/App.tsx:42")).toBe("web/src/App.tsx");
-    expect(codeRef("app/(shop)/[id]/page.tsx")).toBe("app/(shop)/[id]/page.tsx");
-    for (const code of [
-      "git diff web/App.tsx",
-      "https://a.b/c.md",
-      "1.2.3",
-      "foo.bar",
-      "src/*.ts",
-      "a/b",
-      "${HOME}/x.md",
-    ]) {
-      expect(codeRef(code), code).toBeNull();
-    }
+  it("tries only so many readings of a word made to have millions", () => {
+    let asked = 0;
+    const count = () => {
+      asked += 1;
+      return false;
+    };
+    fileRefsIn(`a/${",a".repeat(10_000)} and file:///a${",".repeat(60_000)}`, count);
+    expect(asked).toBeLessThanOrEqual(5000);
+    // Long runs of marks that once made a pattern walk them again from every one.
+    fileRefsIn(`${"-".repeat(60_000)}a ${"-".repeat(60_000)}`, count);
+  }, 2000);
+
+  it("reads the line a path ends with", () => {
+    const [ref] = fileRefsIn("see src/app.ts:42:7.", (path) => there.has(path));
+    expect(ref).toMatchObject({ path: "src/app.ts", line: 42 });
   });
 
-  it("reads a markdown link with no scheme as a file", () => {
-    expect(linkRef("plans/project-plan.md")).toBe("plans/project-plan.md");
-    expect(linkRef("./a.ts#L12")).toBe("./a.ts");
-    expect(linkRef("web/src/App.tsx:42")).toBe("web/src/App.tsx");
-    expect(linkRef("index.html:111")).toBe("index.html");
-    expect(linkRef("/Users/me/nest/README.md")).toBe("/Users/me/nest/README.md");
-    expect(linkRef("LICENSE")).toBe("LICENSE");
-    expect(linkRef("my%20notes/a.md")).toBe("my notes/a.md");
-    expect(linkRef("../../etc/passwd")).toBe("../../etc/passwd");
-    for (const url of [
-      "https://example.com/a.md",
-      "file:///etc/passwd",
-      "javascript:alert(1)",
-      "mailto:me@example.com",
-      "#section",
-      "//example.com/a.md",
-      "example.com",
-      "www.example.org/x",
-      "docs/",
-      "..",
-      "%zz",
-      "a%0Ab.md",
-    ]) {
-      expect(linkRef(url), url).toBeNull();
-    }
+  it.each(cases.code as Named[])("in code: %s", (text, ...path) => {
+    expect(named(codeRef(text))).toEqual(path);
+  });
+
+  it.each(cases.line as Named[])("a line of output: %s", (text, ...path) => {
+    expect(named(lineRef(text))).toEqual(path);
+  });
+
+  it.each(cases.link as Named[])("a link: %s", (text, ...path) => {
+    expect(named(linkRef(text))).toEqual(path);
+  });
+
+  it("asks little for a long sentence", () => {
+    let asked = 0;
+    fileRefsIn("word and/or word ".repeat(50), () => {
+      asked += 1;
+      return false;
+    });
+    expect(asked).toBeLessThan(50 * 25);
   });
 });

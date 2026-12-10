@@ -1,0 +1,117 @@
+{
+  "there": [
+    "/Users/sam/Practice projects/demo/src/app.ts",
+    "/Users/sam/Practice projects",
+    "/Users/sam/code/demo",
+    "/Users/sam/Έγγραφα/σχέδιο.md",
+    "/Users/sam/My.app",
+    "~/notes/day one.md",
+    "~/notes",
+    "~/Sam's files (old)/a.txt",
+    "src/app.ts",
+    "src/b.ts",
+    "src",
+    "src/",
+    "../other/x.ts",
+    "./run.sh",
+    "plans/checks/",
+    "plans/my notes/a.md",
+    "my notes/a.md",
+    "My Notes.md",
+    "README.md",
+    "index.html",
+    ".gitignore",
+    "app/(shop)/[id]/page.tsx",
+    "/etc/hosts",
+    "file.py",
+    "plans/checks/.",
+    "src/.."
+  ],
+  "text": [
+    ["Fixed in src/app.ts:42 and index.html:111.", ["src/app.ts:42", "index.html:111"]],
+    [
+      "See (README.md), or ../other/x.ts:1:2, then ./run.sh!",
+      ["README.md", "../other/x.ts:1:2", "./run.sh"]
+    ],
+    [
+      "Open /Users/sam/Practice projects/demo/src/app.ts and look",
+      ["/Users/sam/Practice projects/demo/src/app.ts"]
+    ],
+    [
+      "/Users/sam/Practice projects/demo/src/app.ts:3-9 is it",
+      ["/Users/sam/Practice projects/demo/src/app.ts:3-9"]
+    ],
+    ["All of /Users/sam/Practice projects.", ["/Users/sam/Practice projects"]],
+    ["It is in /Users/sam/code/demo, not /Users/sam/code/gone", ["/Users/sam/code/demo"]],
+    ["Greek: /Users/sam/Έγγραφα/σχέδιο.md.", ["/Users/sam/Έγγραφα/σχέδιο.md"]],
+    ["Run “/Users/sam/My.app” now", ["/Users/sam/My.app"]],
+    ["~/notes/day one.md or ~/notes; not ~/gone", ["~/notes/day one.md", "~/notes"]],
+    ["in ~/Sam's files (old)/a.txt too", ["~/Sam's files (old)/a.txt"]],
+    ["saved to plans/checks/ and plans/my notes/a.md", ["plans/checks/", "plans/my notes/a.md"]],
+    ["read my notes/a.md and My Notes.md", ["my notes/a.md", "My Notes.md"]],
+    [
+      "src/app.ts,src/b.ts and root=/Users/sam/code/demo",
+      ["src/app.ts", "src/b.ts", "/Users/sam/code/demo"]
+    ],
+    ["app/(shop)/[id]/page.tsx and .gitignore", ["app/(shop)/[id]/page.tsx", ".gitignore"]],
+    [
+      "file:///Users/sam/Practice%20projects/demo/src/app.ts:7.",
+      ["file:///Users/sam/Practice%20projects/demo/src/app.ts:7"]
+    ],
+    ["(file:///etc/hosts)", ["file:///etc/hosts"]],
+    ["Saved under plans/checks/. More in src/...", ["plans/checks/", "src/"]],
+    ["I changed src/app.ts—and README.md", ["src/app.ts", "README.md"]],
+    ["did you see src/app.ts?", ["src/app.ts"]],
+    ["and/or, read/write, TCP/IP, 1/2.5 and text/plain", []],
+    ["src is a word, src/ a folder", ["src/"]],
+    ["https://example.com/src/app.ts", []],
+    ["host:/etc/hosts and ssh://host/etc/hosts", []],
+    ["src/*.ts and **/src/app.ts and src/<name>", []],
+    ["a call: file.py()", []],
+    ["gone.md, src/gone.ts and / or // too", []]
+  ],
+  "code": [
+    ["src/app.ts:42", "src/app.ts", 42],
+    [
+      "/Users/sam/Practice projects/demo/src/app.ts",
+      "/Users/sam/Practice projects/demo/src/app.ts",
+      null
+    ],
+    ["app/(shop)/[id]/page.tsx", "app/(shop)/[id]/page.tsx", null],
+    ["~/notes", "~/notes", null],
+    ["My Notes.md", "My Notes.md", null],
+    ["Makefile", "Makefile", null],
+    ["file:///etc/hosts", "/etc/hosts", null],
+    ["npm test", null, null],
+    ["https://a.b/c.md", null, null],
+    ["src/*.ts", null, null],
+    ["1.2.3", null, null],
+    ["", null, null]
+  ],
+  "line": [
+    ["  /Users/sam/code/demo  ", "/Users/sam/code/demo", null],
+    ["src/app.ts:42", "src/app.ts", 42],
+    ["README.md", null, null],
+    ["src/app.ts:42: error", null, null]
+  ],
+  "link": [
+    ["src/app.ts", "src/app.ts", null],
+    ["./a.ts#L12", "./a.ts", 12],
+    ["src/app.ts:42", "src/app.ts", 42],
+    ["LICENSE", "LICENSE", null],
+    ["docs/", "docs/", null],
+    ["~/notes", "~/notes", null],
+    ["my%20notes/a.md", "my notes/a.md", null],
+    ["file:///Users/sam/My%20Notes.md", "/Users/sam/My Notes.md", null],
+    ["file://localhost/etc/hosts", "/etc/hosts", null],
+    ["file://server/share/a.md", null, null],
+    ["https://example.com/a.md", null, null],
+    ["javascript:alert(1)", null, null],
+    ["mailto:sam@example.com", null, null],
+    ["#section", null, null],
+    ["//example.com/a.md", null, null],
+    ["..", null, null],
+    ["%zz", null, null],
+    ["a%0Ab.md", null, null]
+  ]
+}

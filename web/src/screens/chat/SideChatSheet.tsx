@@ -5,6 +5,7 @@ import { useStore } from "../../store/context.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Markdown, StreamingMarkdown } from "../../ui/Markdown.tsx";
+import { NamedFiles } from "./NamedFiles.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { returnAddsLine } from "./returnKey.ts";
@@ -130,51 +131,53 @@ export function SideChatSheet({ sessionId, onClose }: Props) {
         </div>
       }
     >
-      <div className="sc-list">
-        {messages.map((message) =>
-          message.role === "user" ? (
-            <div key={message.id} className="sc-u">
-              <div className="sc-ub">{message.text}</div>
-            </div>
-          ) : (
-            <div key={message.id} className="sc-a">
-              <Markdown text={message.text} />
-              <div className="sc-af">
-                {message.brought_back ? (
-                  <span className="sc-brought">
-                    <Icon name="check" />
-                    Brought to chat
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="sc-bring"
-                    disabled={bringing !== null}
-                    onClick={() => void onBringBack(message.id)}
-                  >
-                    {bringing === message.id && <Fireflies size={10} />}
-                    Bring to chat
-                  </button>
-                )}
+      <NamedFiles session={sessionId}>
+        <div className="sc-list">
+          {messages.map((message) =>
+            message.role === "user" ? (
+              <div key={message.id} className="sc-u">
+                <div className="sc-ub">{message.text}</div>
               </div>
-            </div>
-          ),
-        )}
-        {running && (
-          <div className="sc-a">
-            {streaming !== "" ? (
-              <StreamingMarkdown text={streaming} />
             ) : (
-              <div className="sc-wait">
-                <Fireflies size={12} />
-                <span>Working...</span>
+              <div key={message.id} className="sc-a">
+                <Markdown text={message.text} />
+                <div className="sc-af">
+                  {message.brought_back ? (
+                    <span className="sc-brought">
+                      <Icon name="check" />
+                      Brought to chat
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="sc-bring"
+                      disabled={bringing !== null}
+                      onClick={() => void onBringBack(message.id)}
+                    >
+                      {bringing === message.id && <Fireflies size={10} />}
+                      Bring to chat
+                    </button>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
-        )}
-        {error !== null && <p className="sc-err">{error}</p>}
-        <div ref={endRef} />
-      </div>
+            ),
+          )}
+          {running && (
+            <div className="sc-a">
+              {streaming !== "" ? (
+                <StreamingMarkdown text={streaming} />
+              ) : (
+                <div className="sc-wait">
+                  <Fireflies size={12} />
+                  <span>Working...</span>
+                </div>
+              )}
+            </div>
+          )}
+          {error !== null && <p className="sc-err">{error}</p>}
+          <div ref={endRef} />
+        </div>
+      </NamedFiles>
       {discarding && (
         <Confirm
           title="Discard this side chat?"

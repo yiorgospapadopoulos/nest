@@ -69,6 +69,7 @@ import { useOlderHistory } from "./useOlderHistory.ts";
 import { CallContext, useStopTask, type CallControls } from "./useStopTask.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
 import { Markdown, StreamingMarkdown } from "../../ui/Markdown.tsx";
+import { NamedLines } from "../../ui/PlaceLink.tsx";
 import { ScrollFollow } from "./scrollFollow.ts";
 import { useJumpOnSend } from "./useJumpOnSend.ts";
 import { VirtualItems } from "./VirtualItems.tsx";
@@ -1099,11 +1100,19 @@ function EditTool({ item, diff, ev }: EditProps) {
 function Output({ text }: { text: string }) {
   const [all, setAll] = useState(false);
   const preview = useMemo(() => outputPreview(text), [text]);
-  if (!preview.cut) return <pre>{text}</pre>;
+  if (!preview.cut) {
+    return (
+      <pre>
+        <NamedLines text={text} />
+      </pre>
+    );
+  }
   const more = preview.lines > 1 ? `Show all ${String(preview.lines)} lines` : "Show all";
   return (
     <div className="tout">
-      <pre>{all ? text : preview.text}</pre>
+      <pre>
+        <NamedLines text={all ? text : preview.text} />
+      </pre>
       <button
         className="lnk"
         onClick={() => {
@@ -1178,7 +1187,9 @@ function Hook({ item, ev }: { item: HookItem; ev?: string | undefined }) {
     return (
       <div className={className} data-ev={ev}>
         <span>{item.text}</span>
-        <pre>{item.detail}</pre>
+        <pre>
+          <NamedLines text={item.detail} />
+        </pre>
       </div>
     );
   }
@@ -1188,7 +1199,9 @@ function Hook({ item, ev }: { item: HookItem; ev?: string | undefined }) {
         <span>{item.text}</span>
         <Icon name="chev" className="cv" />
       </summary>
-      <pre>{item.detail}</pre>
+      <pre>
+        <NamedLines text={item.detail} />
+      </pre>
     </details>
   );
 }

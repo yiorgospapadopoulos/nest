@@ -10,7 +10,7 @@ from tests.claude_support import CHAT_A, ClaudeHome, simple_chat
 from tests.fake_provider import reply
 from tests.fakes import FakeClock, FakeSecretStore
 from tests.git_support import init_repo
-from tests.test_api_sessions import create, reach
+from tests.test_api_sessions import create, notified, reach
 
 
 @pytest.fixture
@@ -115,6 +115,8 @@ async def test_a_chat_opens_on_its_newest_page_with_what_it_needs(api: Api) -> N
     session = await create(api)
     session_id = str(session["id"])
     await reach(api, session_id, "idle", results=1)
+    # Stored after the state, so it could come between two reads below.
+    await notified(api, session_id, "finished")
     held = await api.ctx.bus.publish(types.COMPUTER_STATE, {"targets": []}, session_id)
     for n in range(4):
         await api.ctx.bus.publish(types.SESSION_NOTICE, {"kind": "x", "text": str(n)}, session_id)

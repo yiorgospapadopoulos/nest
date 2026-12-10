@@ -112,6 +112,18 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
             _ = try await $0.session("s1")
         },
         RouteCase(
+            "POST", "/api/sessions/s1/places", body: #"{"paths":["~/notes"]}"#,
+            response:
+                #"{"places":{"~/notes":{"path":"/Users/sam/notes","opens":"folder","folder":true,"reveal":true}}}"#
+        ) {
+            let found = try await $0.places("s1", paths: ["~/notes"])
+            #expect(
+                found == [
+                    "~/notes": Place(
+                        path: "/Users/sam/notes", opens: .folder, folder: true, reveal: true)
+                ])
+        },
+        RouteCase(
             "GET", "/api/goals?repo=todo-ui",
             response:
                 #"[{"session_id": "s1", "tasks": [{"id": "1", "subject": "A", "description": null, "active_form": null, "status": "pending"}]}]"#
@@ -1270,6 +1282,20 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
 @Suite struct APIClientTests {
     let transport = FakeTransport()
     var client: APIClient { APIClient(token: "tok-123", transport: transport) }
+
+    @Test func aLongPlansPathsAreAllAskedFor() async throws {
+        transport.reply(200, #"{"places":{}}"#)
+        transport.reply(
+            200,
+            #"{"places":{"p500":{"path":"/w/p500","opens":"viewer","folder":false,"reveal":true}}}"#
+        )
+
+        let found = try await client.places("s1", paths: (0...500).map { "p\($0)" })
+
+        #expect(transport.requests.count == 2)
+        #expect(transport.last.bodyText == #"{"paths":["p500"]}"#)
+        #expect(found.keys.sorted() == ["p500"])
+    }
 
     @Test(arguments: RouteCase.all)
     func sendsTheRouteAndReadsItsResponse(route: RouteCase) async throws {

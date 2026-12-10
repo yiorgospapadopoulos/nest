@@ -175,6 +175,29 @@ async def test_reads_do_not_wait_behind_an_open_write(tmp_path: Path) -> None:
     assert [row["type"] for row in after] == ["kept", "open"]
 
 
+async def test_a_read_after_a_write_sees_it_while_other_reads_run(tmp_path: Path) -> None:
+    """Reads that overlapped on the read connection shared the oldest one's snapshot, so a
+    chat saved as idle came back as running and its caller never got its report."""
+    db = await Database.open(tmp_path / "h.db")
+
+    async def read_on() -> None:
+        while True:
+            await db.fetch_all("SELECT * FROM search_state")
+
+    others = [asyncio.create_task(read_on()) for _ in range(3)]
+    try:
+        for n in range(1, 101):
+            await db.execute("UPDATE search_state SET cursor = ?", (n,))
+            row = await db.fetch_one("SELECT cursor FROM search_state")
+            assert row is not None
+            assert row["cursor"] == n
+    finally:
+        for task in others:
+            task.cancel()
+        await asyncio.gather(*others, return_exceptions=True)
+        await db.close()
+
+
 async def test_writes_through_fetch_still_write(tmp_path: Path) -> None:
     db = await Database.open(tmp_path / "h.db")
     try:

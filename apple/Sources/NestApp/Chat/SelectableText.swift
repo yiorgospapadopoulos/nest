@@ -119,6 +119,25 @@ final class TableDecoration: NSObject {
     }
 }
 
+/// A file or folder the text names, as the value of a link: not an address, so nothing but
+/// `PlaceActions` can open it.
+final class PlaceLink: NSObject {
+    let place: Place
+
+    init(_ place: Place) {
+        self.place = place
+    }
+}
+
+/// What clicks on the files and folders a text names do (B177.8.11).
+struct PlaceActions {
+    /// False when the place cannot open here; its menu shows instead.
+    let open: (Place) -> Bool
+    let copy: (Place) -> Void
+    /// Shows it in Finder; nil where its path is on another computer.
+    let reveal: ((Place) -> Void)?
+}
+
 /// Read-only text that selects across paragraphs and copies with Cmd+C, sized to its
 /// content for a SwiftUI stack. `key` identifies the content: the text is rebuilt only
 /// when it changes, so redraws keep the selection. The built text and its measured sizes
@@ -128,18 +147,20 @@ struct SelectableText: NSViewRepresentable {
     /// Shrinks to the longest line instead of taking the offered width (chat bubbles).
     var hugsWidth = false
     var linkColor: NSColor = .linkColor
+    var places: PlaceActions?
     /// The call site and key, as two sites may style the same text differently.
     let cacheID: String
     let build: () -> NSAttributedString
 
     init(
         key: String, hugsWidth: Bool = false, linkColor: NSColor = .linkColor,
-        file: String = #fileID, line: Int = #line,
+        places: PlaceActions? = nil, file: String = #fileID, line: Int = #line,
         build: @escaping () -> NSAttributedString
     ) {
         self.key = key
         self.hugsWidth = hugsWidth
         self.linkColor = linkColor
+        self.places = places
         cacheID = "\(file):\(line)\n\(key)"
         self.build = build
     }
@@ -159,6 +180,7 @@ struct SelectableText: NSViewRepresentable {
             .foregroundColor: linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
             .cursor: NSCursor.pointingHand,
         ]
+        view.places = places
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
         view.setContent(SelectableTextCache.text(cacheID, build: build), cacheID: cacheID)
@@ -244,7 +266,7 @@ final class MessageTextView: NSTextView {
     private var topOverflow: CGFloat = 0
     /// The content's id in `SelectableTextCache`, for its shared sizes.
     private var cacheID: String?
-    /// A click on a file the text names.
+    var places: PlaceActions?
     /// Where the tables are at the container's width; every live text view draws on every
     /// scroll frame, and most have none to look for.
     private var tableBoxes: (width: CGFloat, boxes: [TableBox])?
@@ -462,6 +484,38 @@ final class MessageTextView: NSTextView {
         return rects
     }
 
+    override func clicked(onLink link: Any, at index: Int) {
+        guard let place = (link as? PlaceLink)?.place else {
+            super.clicked(onLink: link, at: index)
+            return
+        }
+        if let places, !places.open(place), let event = NSApp.currentEvent {
+            NSMenu.popUpContextMenu(menu(for: place, places), with: event, for: self)
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+        // The insertion point is before or after the character under the pointer.
+        for at in [index, index - 1] where at >= 0 && at < (textStorage?.length ?? 0) {
+            if let link = textStorage?.attribute(.link, at: at, effectiveRange: nil) as? PlaceLink,
+                let places
+            {
+                return menu(for: link.place, places)
+            }
+        }
+        return super.menu(for: event)
+    }
+
+    private func menu(for place: Place, _ places: PlaceActions) -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(ActionMenuItem("Copy path") { places.copy(place) })
+        if let reveal = places.reveal, place.reveal {
+            menu.addItem(ActionMenuItem("Reveal in Finder") { reveal(place) })
+        }
+        return menu
+    }
+
     override func copy(_ sender: Any?) {
         guard let storage = textStorage, MessageCopy.applies(to: storage) else {
             super.copy(sender)
@@ -485,4 +539,23 @@ private struct TableBox {
     let headerHeight: CGFloat
     /// The top of each row after the header.
     let rowLines: [CGFloat]
+}
+
+/// A menu item that runs a closure.
+private final class ActionMenuItem: NSMenuItem {
+    private let act: () -> Void
+
+    init(_ title: String, act: @escaping () -> Void) {
+        self.act = act
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) {
+        fatalError("Made in code only")
+    }
+
+    @objc private func run() {
+        act()
+    }
 }
