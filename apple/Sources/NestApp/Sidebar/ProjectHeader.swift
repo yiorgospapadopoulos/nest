@@ -5,8 +5,8 @@ import SwiftUI
 /// The top of the sidebar: the project's icon and name, opening its local app actions,
 /// with where new chats start (or Init for a plain folder) beside it (B73: the bar over the
 /// project is gone; B83: the squeeze button moved to the footer). The branch opens the
-/// branch map, marked Live while it follows changes (B96). It reads the selected place and
-/// nothing an open chat reads, so open chats do not look as if they moved (B131).
+/// branch map (B96). It reads the selected place and nothing an open chat reads, so open
+/// chats do not look as if they moved (B131).
 struct ProjectHeader: View {
     @Environment(Shell.self) private var shell
 
@@ -26,9 +26,6 @@ struct ProjectHeader: View {
                 }
             }
             Spacer(minLength: 0)
-            if shell.branchMaps.isOpen(project), shell.app.connection == .connected {
-                LiveMark().padding(.trailing, 4)
-            }
         }
         // Where it sat inside the bar's former 6 point inset (B93).
         .padding(.leading, 14)

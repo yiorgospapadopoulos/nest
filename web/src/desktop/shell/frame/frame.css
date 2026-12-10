@@ -448,12 +448,11 @@
   font-size: 11px;
 }
 
-/* The sidebar's header (ProjectHeader): 30 px, the name's menu, the branch, Init, Live. */
+/* The sidebar's header (ProjectHeader): 30 px, the name's menu, the branch, Init. */
 .fr-side {
   padding-top: 8px;
 }
 .fr-phead {
-  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -579,34 +578,6 @@
   color: var(--t1);
   background: var(--mac-selection);
 }
-.fr-live {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-right: 4px;
-  font-size: var(--fs-micro);
-  color: var(--t3);
-  flex: none;
-}
-.fr-live > i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--st-review);
-  animation: fr-blink 1.6s ease-in-out infinite alternate;
-}
-/* The word goes first when the header is short of room, as the Mac's ViewThatFits. */
-@container (max-width: 280px) {
-  .fr-live > span {
-    display: none;
-  }
-}
-@keyframes fr-blink {
-  to {
-    opacity: 0.35;
-  }
-}
-
 /* The branch map under the header (BranchMapPanel). */
 .fr-bmap {
   margin: 6px 8px 2px;
@@ -1035,7 +1006,6 @@
   .fr-pulse {
     display: none;
   }
-  .fr-live > i,
   .fr-bmib.run svg,
   .fr-bmprog > i {
     animation: none;

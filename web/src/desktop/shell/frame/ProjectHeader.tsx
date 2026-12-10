@@ -20,12 +20,11 @@ const CHIP_NAME = 10;
 
 /**
  * The top of the sidebar, as the Mac's ProjectHeader: the project's icon and name opening
- * its menu, where new chats start (or Init for a plain folder) opening the branch map,
- * marked Live while the map follows changes. The name comes from the selected place and
- * never from anything an open chat reads, so open chats do not look as if they moved.
+ * its menu, where new chats start (or Init for a plain folder) opening the branch map. The
+ * name comes from the selected place and never from anything an open chat reads, so open
+ * chats do not look as if they moved.
  */
 export function ProjectHeader({ map }: { map: LoadedMap | null }) {
-  const { state } = useStore();
   const shell = useShell();
   const { repo } = shell;
   const [open, toggle] = useBranchMapOpen(repo.name);
@@ -35,7 +34,6 @@ export function ProjectHeader({ map }: { map: LoadedMap | null }) {
     repo.current_branch ??
     (map?.map.detached === true ? "detached" : repo.default_branch);
   const general = repo.name === GENERAL;
-  const live = open && map !== null && !state.reconnecting;
   return (
     <>
       <div className="fr-phead">
@@ -51,12 +49,6 @@ export function ProjectHeader({ map }: { map: LoadedMap | null }) {
         )}
         {!general && !repo.git && <InitButton />}
         <span className="grow" />
-        {live && (
-          <span className="fr-live" title="The branch map updates as branches and worktrees change">
-            <i />
-            <span>Live</span>
-          </span>
-        )}
       </div>
       {open && repo.git && map !== null && <BranchMapPanel key={repo.name} map={map} />}
     </>
