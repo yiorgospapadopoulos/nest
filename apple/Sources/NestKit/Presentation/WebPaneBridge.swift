@@ -26,6 +26,8 @@ public enum WebPaneBridge {
         case ready
         case openLink(URL)
         case openFile(String)
+        /// A folder to open in Finder, or anything to show there in its folder (B177.8.11).
+        case openPath(String, reveal: Bool)
         case openChat(String)
         case openPixie(String)
         case copy(String)
@@ -59,6 +61,9 @@ public enum WebPaneBridge {
         case "openExternal":
             return text("url", longestPath).flatMap(SafeLink.url).map(Message.openLink)
         case "openFile": return text("path", longestPath).map(Message.openFile)
+        case "openPath":
+            guard let reveal = fields["reveal"] as? Bool else { return nil }
+            return text("path", longestPath).map { .openPath($0, reveal: reveal) }
         case "open":
             let target = fields["target"] as? [String: Any]
             if let chat = target?["chat"] as? String, chat.utf8.count <= longestID {
