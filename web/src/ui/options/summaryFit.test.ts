@@ -3,7 +3,8 @@
 // A selector without room now leaves the row whole: the context first, then thinking, then
 // the permission mode; the model stays.
 import { describe, expect, it } from "vitest";
-import { itemsToDrop } from "./wholeItems.ts";
+import { shortChoiceLabel } from "../../screens/chat/options.ts";
+import { itemsToDrop } from "./summaryFit.ts";
 
 const context = { drop: 1, width: 40 };
 const thinking = { drop: 2, width: 76 };
@@ -15,5 +16,12 @@ describe("the composer's selectors in a narrow pane", () => {
     expect(itemsToDrop(30, [permission, thinking, context], 2)).toEqual(new Set([1]));
     expect(itemsToDrop(60, [permission, thinking, context], 2)).toEqual(new Set([1, 2]));
     expect(itemsToDrop(500, [permission, thinking, context], 2)).toEqual(new Set([1, 2, 3]));
+  });
+
+  it("take short whole words first", () => {
+    expect(shortChoiceLabel("model", "Haiku 4.5")).toBe("Haiku");
+    expect(shortChoiceLabel("effort", "Extra high")).toBe("X-high");
+    expect(shortChoiceLabel("permission", "Accept edits")).toBe("Edits");
+    expect(shortChoiceLabel("permission", "Ask")).toBe("Ask");
   });
 });
