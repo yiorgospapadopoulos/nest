@@ -1,6 +1,8 @@
 import asyncio
 import hashlib
 import re
+import sqlite3
+from collections.abc import Sequence
 from datetime import timedelta
 
 import pytest
@@ -13,6 +15,7 @@ from nestd.auth.devices import (
     PairingLockedError,
 )
 from nestd.storage.db import Database
+from tests.async_support import until
 from tests.fakes import FakeClock, FakeSecretStore
 
 
@@ -272,3 +275,84 @@ async def test_a_locked_client_is_released_when_its_failures_expire(
     device, _ = await service.redeem_pairing_code(code.code, "owner", client="a")
 
     assert device.name == "owner"
+
+
+async def test_a_known_token_is_answered_from_memory_until_its_device_changes(
+    service: DeviceService, db: Database, clock: FakeClock
+) -> None:
+    """B177.8.14: requests of a known device neither read nor write the database, and a
+    revoked one stops at once."""
+    code = await service.create_pairing_code()
+    device, token = await service.redeem_pairing_code(code.code, "phone", client="phone")
+    assert await service.authenticate(token) is not None
+
+    await db.execute("UPDATE devices SET name = 'behind its back' WHERE id = ?", (device.id,))
+    clock.advance(timedelta(seconds=5))
+    cached = await service.authenticate(token)
+    assert cached is not None
+    assert (cached.name, cached.last_seen_at) == ("phone", clock.current)
+
+    assert await service.revoke(device.id)
+    assert await service.authenticate(token) is None
+
+
+async def test_a_device_revoked_while_its_token_is_looked_up_is_not_kept(
+    service: DeviceService, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = await service.create_pairing_code()
+    device, token = await service.redeem_pairing_code(code.code, "phone", client="phone")
+    real = db.fetch_one
+    read, go_on = asyncio.Event(), asyncio.Event()
+
+    async def slow(sql: str, params: Sequence[object] = ()) -> sqlite3.Row | None:
+        row = await real(sql, params)
+        if not read.is_set():
+            read.set()
+            await go_on.wait()
+        return row
+
+    monkeypatch.setattr(db, "fetch_one", slow)
+    looking = asyncio.create_task(service.authenticate(token))
+    await read.wait()
+    await service.revoke(device.id)
+    go_on.set()
+
+    assert await looking is None
+    assert await service.authenticate(token) is None
+
+
+async def test_when_a_device_was_seen_is_listed_at_once_and_stored_later(
+    db: Database, clock: FakeClock, secrets: FakeSecretStore
+) -> None:
+    service = DeviceService(db, clock, secrets, seen_interval=timedelta(milliseconds=20))
+    token = await service.ensure_local_device()
+
+    async def stored() -> str | None:
+        row = await db.fetch_one("SELECT last_seen_at FROM devices")
+        assert row is not None
+        return row["last_seen_at"]
+
+    await service.authenticate(token)
+    assert await stored() is None
+    assert [d.last_seen_at for d in await service.list_devices()] == [clock.current]
+
+    async def written() -> bool:
+        return await stored() == clock.current.isoformat()
+
+    await until(written)
+    await service.stop()
+
+
+async def test_stopping_stores_when_devices_were_seen_and_leaves_no_task(
+    service: DeviceService, db: Database, clock: FakeClock
+) -> None:
+    token = await service.ensure_local_device()
+    before = asyncio.all_tasks()
+    await service.authenticate(token)
+
+    await service.stop()
+
+    row = await db.fetch_one("SELECT last_seen_at FROM devices")
+    assert row is not None
+    assert row["last_seen_at"] == clock.current.isoformat()
+    assert asyncio.all_tasks() == before
