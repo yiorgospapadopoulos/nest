@@ -39,7 +39,8 @@ public struct AccountLimit: Codable, Sendable, Hashable {
     public var window: LimitWindow {
         LimitWindow(
             utilization: reset ? 0 : utilization, resetsAt: reset ? nil : resetsAt,
-            updatedAt: updatedAt, minutes: minutes, label: label, reset: reset)
+            updatedAt: updatedAt, minutes: minutes, label: label, reset: reset,
+            scope: scope)
     }
 }
 

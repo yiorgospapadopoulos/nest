@@ -155,39 +155,6 @@ private let tuesday = Date(timeIntervalSince1970: 1_791_288_000)
         #expect(UsageChip.of(unsized, now: tuesday)?.entries.map(\.text) == ["20%"])
     }
 
-    /// The calendar's day counts every engine; its detail splits Claude and Codex.
-    @Test func theBreakdownSplitsTheEngines() async throws {
-        api.set {
-            $0.periodEngines = [
-                EngineTokens(provider: "codex", tokens: 400_000, sessions: 2),
-                EngineTokens(provider: "claude", tokens: 1_200_000, sessions: 5),
-            ]
-        }
-        let usage = UsageStore(api: api, now: { tuesday })
-        try await usage.loadPeriod()
-        await providers.load()
-        let breakdown = try #require(usage.breakdown(providers: providers))
-        #expect(breakdown.engines.map(\.label) == ["Claude", "Codex"])
-        #expect(breakdown.engines.map(\.value) == ["1.2M", "400k"])
-        // Without Codex tokens, both engines still show while there are two.
-        api.set { $0.periodEngines = [] }
-        try await usage.loadPeriod()
-        let quiet = try #require(usage.breakdown(providers: providers))
-        #expect(quiet.engines.map(\.label) == ["Claude", "Codex"])
-        #expect(quiet.engines.map(\.value) == ["0", "0"])
-        // One engine known and used: no split.
-        let alone = ProvidersStore(api: FakeAPI())
-        #expect(usage.breakdown(providers: alone)?.engines == [])
-    }
-
-    /// An engine the period reports but this app does not list is named after itself.
-    @Test func anUnlistedEngineIsNamedAfterItself() throws {
-        var period = Fixture.usagePeriod
-        period.engines = [EngineTokens(provider: "gemini", tokens: 10, sessions: 1)]
-        let breakdown = UsageBreakdown(period, engines: [])
-        #expect(breakdown.engines.map(\.label) == ["Claude", "Gemini"])
-    }
-
     @Test func aPeriodWithoutEnginesDecodes() {
         #expect(Fixture.usagePeriod.engines.isEmpty)
         let json = """

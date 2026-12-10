@@ -43,22 +43,37 @@ public struct UsageMeterLine: Sendable, Equatable, Identifiable {
     public let chip: UsageChip?
 }
 
-/// One account's windows in the usage popover, under "<Engine> · <title>".
+/// One account's windows in the usage popover and on the Usage page, under
+/// "<Engine> · <title>".
 public struct UsageLimitGroup: Sendable, Equatable, Identifiable {
     public let id: String
     public let provider: String
     public let title: String
-    /// Turns run on it: "selected in Accounts".
-    public let active: Bool
-    public let limits: UsageLimits?
+    /// Such as "Max 20x".
+    public let plan: String?
+    /// Turns run on it, and another account of the same engine shows too: "selected in
+    /// Accounts".
+    public let selected: Bool
+    /// Shortest first; empty before any was reported.
+    public let windows: [LimitWindow]
+    /// It can open Claude Code's limit reset in the terminal (B161).
+    public let resettable: Bool
 
-    public init(id: String, provider: String, title: String, active: Bool, limits: UsageLimits?) {
+    public init(
+        id: String, provider: String, title: String, plan: String? = nil, selected: Bool = false,
+        windows: [LimitWindow] = [], resettable: Bool = false
+    ) {
         self.id = id
         self.provider = provider
         self.title = title
-        self.active = active
-        self.limits = limits
+        self.plan = plan
+        self.selected = selected
+        self.windows = windows
+        self.resettable = resettable
     }
+
+    /// Its first window that is nearly full, which the popover warns about.
+    public var warned: LimitWindow? { windows.first(where: LimitTimeline.nearlyFull) }
 }
 
 /// The usage meter's accounts: the list to choose them in, the chip's lines and the
@@ -111,22 +126,45 @@ public enum UsageMeter {
     public static func groups(_ accounts: [EngineAccount], choice: UsageMeterChoice)
         -> [UsageLimitGroup]
     {
-        let shown = shownAccounts(accounts, choice)
-        guard !shown.isEmpty else {
-            return [
-                UsageLimitGroup(
-                    id: ProviderInfo.claude, provider: ProviderInfo.claude,
-                    title: AccountText.engine(ProviderInfo.claude), active: true, limits: nil)
-            ]
-        }
-        return shown.map { account in
+        groups(of: shownAccounts(accounts, choice))
+    }
+
+    /// The Usage page's groups: every account with limits that is not signed out, in the
+    /// user's order, whatever the top bar shows (B177.8.9).
+    public static func allGroups(_ accounts: [EngineAccount], choice: UsageMeterChoice)
+        -> [UsageLimitGroup]
+    {
+        groups(of: ordered(accounts, choice).filter { $0.signedIn != false })
+    }
+
+    private static func groups(of accounts: [EngineAccount]) -> [UsageLimitGroup] {
+        accounts.map { account in
             UsageLimitGroup(
                 id: account.id, provider: account.provider, title: name(account),
-                active: account.active, limits: account.usageLimits)
+                plan: account.plan,
+                selected: account.active
+                    && accounts.contains {
+                        $0.provider == account.provider && $0.id != account.id
+                    },
+                windows: account.limits.map(\.window), resettable: account.offersLimitReset)
         }
     }
 
-    /// "Claude · Personal: 5 hour: 30%, resets in 2h. Codex · Codex: not reported yet".
+    /// The engines ready to run that report no limits (B177.8.9).
+    public static func enginesWithoutLimits(
+        _ accounts: [EngineAccount], providers: [ProviderInfo]
+    ) -> [String] {
+        let reporting = Set(metered(accounts).map(\.provider))
+        return providers.filter { $0.state == .ready && $0.signedIn != false }
+            .map(\.name)
+            .filter { name in
+                let own = accounts.filter { $0.provider == name }
+                let signedOut = !own.isEmpty && own.allSatisfy { $0.signedIn == false }
+                return !reporting.contains(name) && !signedOut
+            }
+    }
+
+    /// "Claude · Personal: 5 hour: 30%, resets in 2h. Codex: not reported yet".
     public static func tooltip(_ lines: [UsageMeterLine]) -> String {
         lines.map { "\($0.name): \($0.chip?.tooltip ?? "not reported yet")" }
             .joined(separator: ". ")
@@ -148,8 +186,10 @@ public enum UsageMeter {
         return ids
     }
 
+    /// "Claude · Personal", or only the engine for an account without a name of its own.
     private static func name(_ account: EngineAccount) -> String {
-        "\(AccountText.engine(account.provider)) · \(account.title)"
+        let engine = AccountText.engine(account.provider)
+        return account.title == engine ? engine : "\(engine) · \(account.title)"
     }
 
     /// Checked and not signed out, in the user's order; else the first active account, so

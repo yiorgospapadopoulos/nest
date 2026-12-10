@@ -68,6 +68,37 @@ public struct PeriodBar: Decodable, Sendable, Hashable {
     public var tokens: Int
     /// Distinct chats in it.
     public var sessions: Int
+    /// Whose its tokens are (B177.8.9): engines in the period's order, each one's models most
+    /// tokens first. An older daemon sends none.
+    public var parts: [UsagePart]?
+}
+
+/// One engine and model's tokens in a bar; the model is nil when it is not known.
+public struct UsagePart: Decodable, Sendable, Hashable {
+    public var provider: String
+    public var model: String?
+    public var tokens: Int
+}
+
+/// One engine's tokens in a project.
+public struct EngineShare: Decodable, Sendable, Hashable {
+    public var provider: String
+    public var tokens: Int
+}
+
+/// One pixie's tokens in a period; a deleted pixie has a name and no id.
+public struct PixieTokens: Decodable, Sendable, Hashable {
+    public var id: String?
+    public var name: String
+    public var tokens: Int
+}
+
+/// One model's part of an engine's tokens (B177.8.9).
+public struct ModelTokens: Decodable, Sendable, Hashable {
+    /// Both nil for tokens from before Nest kept the model.
+    public var model: String?
+    public var label: String?
+    public var tokens: Int
 }
 
 /// A repo's tokens in a period; every pixie chat counts as one "Pixies" entry.
@@ -75,6 +106,8 @@ public struct ProjectTokens: Decodable, Sendable, Hashable {
     public var name: String
     public var tokens: Int
     public var pixies: Bool
+    /// Split by engine (B177.8.9); an older daemon sends none.
+    public var engines: [EngineShare]?
 }
 
 /// One engine's part of a period's tokens (B91).
@@ -84,11 +117,15 @@ public struct EngineTokens: Decodable, Sendable, Hashable {
     public var tokens: Int
     /// Distinct chats on it.
     public var sessions: Int
+    /// Most tokens first, those of an unknown model last (B177.8.9); an older daemon sends
+    /// none.
+    public var models: [ModelTokens]?
 
-    public init(provider: String, tokens: Int, sessions: Int) {
+    public init(provider: String, tokens: Int, sessions: Int, models: [ModelTokens]? = nil) {
         self.provider = provider
         self.tokens = tokens
         self.sessions = sessions
+        self.models = models
     }
 }
 
@@ -114,10 +151,15 @@ public struct UsagePeriod: Decodable, Sendable, Hashable {
     /// The totals by engine, Claude first; engines without tokens are left out, and a
     /// daemon before B91 sends none.
     public var engines: [EngineTokens]
+    /// The user's own chats' tokens, without subagents and pixies (B177.8.9); nil from an
+    /// older daemon.
+    public var chats: Int?
+    /// By tokens, most first.
+    public var pixies: [PixieTokens]
 
     enum CodingKeys: String, CodingKey {
         case unit, start, end, current, sessions, tokens, subagents, bars, projects, probes
-        case engines
+        case engines, chats, pixies
     }
 
     public init(from decoder: any Decoder) throws {
@@ -133,6 +175,8 @@ public struct UsagePeriod: Decodable, Sendable, Hashable {
         projects = try container.decode([ProjectTokens].self, forKey: .projects)
         probes = try container.decode(ProbeTotals.self, forKey: .probes)
         engines = try container.decodeIfPresent([EngineTokens].self, forKey: .engines) ?? []
+        chats = try container.decodeIfPresent(Int.self, forKey: .chats)
+        pixies = try container.decodeIfPresent([PixieTokens].self, forKey: .pixies) ?? []
     }
 }
 
@@ -194,10 +238,12 @@ public struct LimitWindow: Codable, Sendable, Hashable {
     public var label: String?
     /// An account's window past its reset time (B98); never sent by the daemon here.
     public var reset = false
+    /// The model an account's per-model window is for (B161); never sent by the daemon here.
+    public var scope: String?
 
     public init(
         utilization: Double, resetsAt: Date? = nil, updatedAt: Date? = nil, minutes: Int? = nil,
-        label: String? = nil, reset: Bool = false
+        label: String? = nil, reset: Bool = false, scope: String? = nil
     ) {
         self.utilization = utilization
         self.resetsAt = resetsAt
@@ -205,6 +251,7 @@ public struct LimitWindow: Codable, Sendable, Hashable {
         self.minutes = minutes
         self.label = label
         self.reset = reset
+        self.scope = scope
     }
 
     enum CodingKeys: String, CodingKey {

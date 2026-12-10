@@ -146,6 +146,7 @@ public enum AccountText {
         case "copilot": "Copilot CLI"
         case "antigravity": "Antigravity"
         case "grok": "Grok Build"
+        case "local": "Local models"
         default: provider.capitalized
         }
     }

@@ -425,7 +425,7 @@ public final class AccountsStore {
 
     /// When the shown limits were last reported, as a window for the usage words.
     private func reported(_ groups: [UsageLimitGroup]) -> LimitWindow {
-        let dates = groups.flatMap { $0.limits?.windows ?? [] }.compactMap(\.updatedAt)
+        let dates = groups.flatMap(\.windows).compactMap(\.updatedAt)
         return LimitWindow(utilization: 0, updatedAt: dates.max())
     }
 

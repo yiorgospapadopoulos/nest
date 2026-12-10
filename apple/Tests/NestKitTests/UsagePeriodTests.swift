@@ -102,20 +102,14 @@ private func date(_ text: String) -> Date {
                 == "October: 0 tokens, 0 chats")
     }
 
-    @Test func ticksSpanEachPeriod() {
-        #expect(UsageText.ticks(unit: .day, bars: 24) == ["0", "6", "12", "18", "23"])
-        #expect(UsageText.ticks(unit: .week, bars: 7) == ["Mo", "We", "Fr", "Su"])
-        #expect(UsageText.ticks(unit: .month, bars: 30) == ["1", "8", "15", "22", "30"])
-        #expect(UsageText.ticks(unit: .year, bars: 12) == ["Jan", "Apr", "Jul", "Oct", "Dec"])
-    }
-
-    @Test func barHeights() {
-        #expect(UsageText.barHeight(tokens: 0, peak: 0, full: 64) == 1)
-        #expect(UsageText.barHeight(tokens: 0, peak: 10, full: 64) == 1)
-        #expect(UsageText.barHeight(tokens: 10, peak: 10, full: 64) == 64)
-        #expect(UsageText.barHeight(tokens: 5, peak: 10, full: 64) == 32)
-        // A bar with any tokens stays visible.
-        #expect(UsageText.barHeight(tokens: 1, peak: 1_000, full: 64) == 3)
+    @Test func barLabels() {
+        func labels(_ texts: [String], _ unit: UsageUnit) -> [String] {
+            texts.map { UsageText.barLabel(date($0), unit: unit, calendar: utc) }
+        }
+        #expect(labels(["2026-10-14T06:00:00Z", "2026-10-14T07:00:00Z"], .day) == ["6", ""])
+        #expect(labels(["2026-10-14T00:00:00Z"], .week) == ["Wed"])
+        #expect(labels(["2026-10-08T00:00:00Z", "2026-10-09T00:00:00Z"], .month) == ["8", ""])
+        #expect(labels(["2026-10-01T00:00:00Z"], .year) == ["Oct"])
     }
 
     @Test func shares() {
@@ -144,56 +138,118 @@ private func date(_ text: String) -> Date {
     }
 }
 
-@Suite struct UsageBreakdownTests {
-    @Test func splitsThePeriod() {
-        let breakdown = UsageBreakdown(Fixture.usagePeriod)
-        #expect(breakdown.total == "15M")
+/// Who used what (B177.8.9): the same rules as the web's usageSplit.ts.
+@Suite struct UsageSplitTests {
+    private let claude = EngineTokens(
+        provider: "claude", tokens: 90, sessions: 2,
+        models: [
+            ModelTokens(model: "claude-opus-5-5", label: "Opus 5.5", tokens: 60),
+            ModelTokens(model: "claude-haiku-5-5", label: "Haiku 5.5", tokens: 20),
+            ModelTokens(model: nil, label: nil, tokens: 10),
+        ])
+    private let codex = EngineTokens(
+        provider: "codex", tokens: 10, sessions: 1,
+        models: [ModelTokens(model: nil, label: nil, tokens: 10)])
+
+    private func bar(_ tokens: Int, _ parts: [UsagePart]?) -> PeriodBar {
+        PeriodBar(start: saturday, tokens: tokens, sessions: 1, parts: parts)
+    }
+
+    @Test func modelsAreShadesOfTheirEngine() {
+        let split = UsageSplit([claude, codex])
+        #expect(split.engines.map(\.title) == ["Claude", "Codex"])
         #expect(
-            breakdown.who == [
-                .init(label: "Chats", value: "13.4M", share: "89%"),
-                .init(label: "Subagents", value: "1.6M", share: "11%"),
+            split.engines[0].models.map(\.label) == ["Opus 5.5", "Haiku 5.5", "Model not known"])
+        #expect(split.engines[0].models.map(\.shade) == [1, 0.66, 0.42])
+        // Not one model known, as before the update: the engine alone.
+        #expect(split.engines[1].models.isEmpty)
+    }
+
+    @Test func aBarStacksItsEnginesInThePeriodsOrder() {
+        let split = UsageSplit([claude, codex])
+        let blocks = split.blocks(
+            bar(
+                40,
+                [
+                    UsagePart(provider: "codex", model: nil, tokens: 10),
+                    UsagePart(provider: "claude", model: "claude-opus-5-5", tokens: 10),
+                    UsagePart(provider: "claude", model: "claude-haiku-5-5", tokens: 20),
+                ]))
+        #expect(blocks.map(\.provider) == ["claude", "codex"])
+        #expect(blocks.map(\.tokens) == [30, 10])
+        #expect(blocks[0].shades.map(\.opacity) == [1, 0.66])
+        // An older daemon does not say whose the tokens are: one plain block, never none.
+        #expect(split.blocks(bar(40, nil)).map(\.provider) == [nil])
+        #expect(split.blocks(bar(0, nil)).isEmpty)
+    }
+}
+
+@Suite struct UsageBreakdownTests {
+    /// A daemon before B177.8.9: no engines, pixies or chats.
+    @Test func splitsAnOlderDaemonsPeriod() {
+        let breakdown = UsageBreakdown(Fixture.usagePeriod)
+        #expect(
+            breakdown.chats == [
+                .init(label: "Your chats", value: "13.4M"),
+                .init(label: "Subagents", value: "1.6M"),
             ])
         #expect(
             breakdown.kinds == [
-                .init(label: "Cache read", value: "12.1M", share: "81%"),
-                .init(label: "Cache write", value: "2.8M", share: "19%"),
-                .init(label: "Output", value: "105k", share: "0.7%"),
-                .init(label: "Input", value: "2k", share: "0.01%"),
+                .init(label: "Cache read", value: "12.1M"),
+                .init(label: "Cache write", value: "2.8M"),
+                .init(label: "Output", value: "105k"),
+                .init(label: "Input", value: "2k"),
             ])
         #expect(
             breakdown.projects.map(\.name) == [
-                "DEMO", "Todo-ui", "b59-live", "Pixies", "Others (10)",
+                "DEMO", "Todo-ui", "b59-live", "Pixies", "nest", "map-viewer", "Others (8)",
             ])
-        #expect(breakdown.projects.map(\.value) == ["7.2M", "2.2M", "1.4M", "1.1M", "1.1M"])
+        #expect(
+            breakdown.projects.map(\.value) == [
+                "7.2M", "2.2M", "1.4M", "1.1M", "400k", "250k", "475k",
+            ])
         #expect(breakdown.projects[0].fraction == 1)
-        #expect(abs(breakdown.projects[4].fraction - 1_125_000 / 7_155_867) < 1e-9)
-        #expect(breakdown.projects[3].id == "Pixies")
+        #expect(breakdown.projects.allSatisfy { $0.engines.isEmpty })
+        #expect(breakdown.pixies.isEmpty)
         #expect(breakdown.probes == "12 usage checks, 5k tokens, not counted above")
     }
 
-    @Test func fewProjectsNeedNoOthers() {
+    @Test func pixiesAndChatsAddUpToTheTotal() {
         var period = Fixture.usagePeriod
-        period.projects = Array(period.projects.prefix(4))
-        #expect(
-            UsageBreakdown(period).projects.map(\.name) == [
-                "DEMO", "Todo-ui", "b59-live", "Pixies",
-            ])
+        period.chats = 10_000_000
+        period.pixies = (1...8).map {
+            PixieTokens(id: "p\($0)", name: "Pixie \($0)", tokens: 100_000)
+        }
+        let breakdown = UsageBreakdown(period)
+        // 15,006,600 less the chats' 10M and the pixies' 800k.
+        #expect(breakdown.chats.map(\.value) == ["10M", "4.2M"])
+        #expect(breakdown.pixies.count == 7)
+        #expect(breakdown.pixies.last?.name == "Others (2)")
+        #expect(breakdown.pixies.last?.value == "200k")
     }
 
-    @Test func anEmptyPeriod() {
+    /// The rest folds engine by engine, in the period's order whatever each project lists first.
+    @Test func othersKeepTheEnginesOrder() {
         var period = Fixture.usagePeriod
-        let zero = TokenTotals(
-            inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0,
-            cacheReadInputTokens: 0, total: 0)
-        period.tokens = zero
-        period.subagents = zero
-        period.projects = []
-        period.probes = ProbeTotals(count: 0, tokens: 0)
-        let breakdown = UsageBreakdown(period)
-        #expect(breakdown.total == "0")
-        #expect(breakdown.who.map(\.share) == ["0%", "0%"])
-        #expect(breakdown.projects.isEmpty)
-        #expect(breakdown.probes == nil)
+        period.engines = ["claude", "codex"].map {
+            EngineTokens(provider: $0, tokens: 1, sessions: 1)
+        }
+        period.projects = (0..<8).map { index in
+            let shares = [
+                EngineShare(provider: "claude", tokens: 10 - index),
+                EngineShare(provider: "codex", tokens: 1),
+            ]
+            return ProjectTokens(
+                name: "p\(index)", tokens: 11 - index, pixies: false,
+                engines: index == 6 ? shares.reversed() : shares)
+        }
+        let projects = UsageBreakdown(period).projects
+        #expect(projects.count == 7)
+        #expect(
+            projects[6].engines == [
+                EngineShare(provider: "claude", tokens: 7),
+                EngineShare(provider: "codex", tokens: 2),
+            ])
     }
 }
 
@@ -209,42 +265,40 @@ private func date(_ text: String) -> Date {
         let usage = store()
         #expect(usage.unit == .month)
         #expect(usage.period == nil)
-        #expect(usage.chatsText == "-")
-        #expect(usage.subagentsText == "-")
-        #expect(usage.totalText == "-")
-        #expect(usage.totalLabel == "Total")
-        #expect(usage.bars.isEmpty)
-        #expect(usage.ticks == ["1", "8", "15", "22", "31"])
-        let providers = ProvidersStore(api: api)
-        #expect(usage.breakdown(providers: providers) == nil)
 
         try await usage.loadPeriod()
 
         #expect(api.calls == ["usagePeriod month 2026-10-01"])
         #expect(usage.periodTitle == "October")
-        #expect(usage.chatsText == "13.4M")
-        #expect(usage.subagentsText == "1.6M")
-        #expect(usage.totalText == "15M")
-        #expect(usage.totalLabel == "Total · 74 chats")
-        #expect(usage.breakdown(providers: providers)?.total == "15M")
-        #expect(usage.breakdownTitle == "October tokens")
+        #expect(usage.period?.tokens.total == 15_006_600)
         #expect(!usage.canShowNext)
     }
 
     @Test func barsScaleToTheBusiestAndStopAtNow() async throws {
         let usage = store()
         try await usage.loadPeriod()
-        let bars = usage.bars
+        let period = try #require(usage.period)
+        let bars = usage.bars(period, split: UsageSplit(period.engines))
         #expect(bars.count == 31)
-        #expect(bars.map(\.id) == Array(0..<31))
-        #expect(bars[0].height == 1)
-        #expect(bars[5].height == 19)
-        #expect(bars[14].height == 64)
+        #expect(bars[0].fraction == 0)
+        #expect(bars[0].total == nil)
+        #expect(bars[14].fraction == 1)
+        #expect(bars[5].total == "1.1M")
         #expect(bars[5].tip == "Tue 6 Oct: 1.1M tokens, 4 chats")
         // Today's bar (the 17th) is the last one that is not in the future.
-        #expect(bars.filter(\.isFuture).count == 14)
-        #expect(!bars[16].isFuture)
+        #expect(bars[16].tip != nil)
         #expect(bars[17].tip == nil)
+    }
+
+    /// The popover's week leaves the period the page shows alone.
+    @Test func theWeekIsItsOwn() async throws {
+        let usage = store()
+        try await usage.showPrevious()
+        try await usage.loadWeek()
+        #expect(usage.weekTitle == "12 to 18 Oct")
+        #expect(usage.week?.start == CalendarDay(year: 2026, month: 10, day: 12))
+        #expect(usage.unit == .month)
+        #expect(usage.periodTitle == "September")
     }
 
     @Test func movesBetweenPeriodsButNotIntoTheFuture() async throws {
@@ -270,7 +324,6 @@ private func date(_ text: String) -> Date {
         #expect(usage.unit == .week)
         #expect(usage.periodTitle == "12 to 18 Oct")
         #expect(api.calls.last == "usagePeriod week 2026-10-12")
-        #expect(usage.ticks == ["Mo", "We", "Fr", "Su"])
         try await usage.showPrevious()
         #expect(usage.periodTitle == "5 to 11 Oct")
 
@@ -278,7 +331,6 @@ private func date(_ text: String) -> Date {
         #expect(usage.periodTitle == "Today")
         try await usage.showPrevious()
         #expect(usage.periodTitle == "Fri 16 Oct")
-        #expect(usage.breakdownTitle == "Fri 16 Oct tokens")
 
         try await usage.choose(.year)
         #expect(usage.periodTitle == "2026")
@@ -315,14 +367,5 @@ private func date(_ text: String) -> Date {
         await #expect(throws: APIError.self) { try await usage.loadPeriod() }
         #expect(!usage.isLoading)
         #expect(usage.period == nil)
-    }
-
-    @Test func detailsOpenAndClose() async throws {
-        let usage = store()
-        #expect(!usage.showsDetails)
-        usage.showDetails()
-        #expect(usage.showsDetails)
-        usage.hideDetails()
-        #expect(!usage.showsDetails)
     }
 }

@@ -211,19 +211,15 @@ public enum UsageText {
         return "\(label): \(tokens(bar.tokens)) tokens, \(chats(bar.sessions))"
     }
 
-    /// The labels under a period's bars, spread from the first bar to the last.
-    public static func ticks(unit: UsageUnit, bars: Int) -> [String] {
-        switch unit {
-        case .day: ["0", "6", "12", "18", "23"]
-        case .week: ["Mo", "We", "Fr", "Su"]
-        case .month: ["1", "8", "15", "22", "\(bars)"]
-        case .year: ["Jan", "Apr", "Jul", "Oct", "Dec"]
+    /// The name under a bar: every sixth hour, every weekday, the 1st, 8th and so on, every
+    /// month; empty for the others.
+    public static func barLabel(_ start: Date, unit: UsageUnit, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.month, .day, .weekday, .hour], from: start)
+        return switch unit {
+        case .day: parts.hour! % 6 == 0 ? "\(parts.hour!)" : ""
+        case .week: weekdays[parts.weekday! - 1]
+        case .month: parts.day! % 7 == 1 ? "\(parts.day!)" : ""
+        case .year: shortMonths[parts.month! - 1]
         }
-    }
-
-    /// A bar's height in points: 1 for no tokens, at least 3 for any, `full` for the peak.
-    public static func barHeight(tokens: Int, peak: Int, full: Double) -> Double {
-        guard tokens > 0, peak > 0 else { return 1 }
-        return max(3, (full * Double(tokens) / Double(peak)).rounded())
     }
 }

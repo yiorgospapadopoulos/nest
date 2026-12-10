@@ -384,9 +384,7 @@ extension Fixture {
         #expect(store.refreshTitle(groups) == "as of 09:58")
         #expect(!store.limitsAreStale(groups, at: Fixture.accountsNow))
         #expect(store.limitsAreStale(groups, at: Fixture.accountsNow + 10 * 60))
-        let quiet = [
-            UsageLimitGroup(id: "x", provider: "codex", title: "Codex", active: true, limits: nil)
-        ]
+        let quiet = [UsageLimitGroup(id: "x", provider: "codex", title: "Codex")]
         #expect(store.refreshTitle(quiet) == "Refresh")
         #expect(!store.limitsAreStale(quiet, at: Fixture.accountsNow))
     }
@@ -488,7 +486,7 @@ extension Fixture {
         #expect(entries.map(\.shown) == [true, false, true])
         #expect(
             entries.map(\.name) == [
-                "Claude · Personal", "Claude · work@example.com", "Codex · Codex",
+                "Claude · Personal", "Claude · work@example.com", "Codex",
             ])
         #expect(
             entries.map(\.detail) == [
@@ -537,7 +535,7 @@ extension Fixture {
         #expect(two.map(\.provider) == ["codex", "claude"])
         #expect(
             UsageMeter.tooltip(two)
-                == "Codex · Codex: not reported yet. Claude · Personal: 5 hour: 64%, resets in 1h 58m. Weekly: 38%, resets in 1d 23h"
+                == "Codex: not reported yet. Claude · Personal: 5 hour: 64%, resets in 1h 58m. Weekly: 38%, resets in 1d 23h"
         )
     }
 
@@ -552,11 +550,7 @@ extension Fixture {
         #expect(empty.map(\.provider) == ["claude"])
         #expect(empty.map(\.name) == ["Claude"])
         #expect(empty[0].chip == nil)
-        let early = UsageMeter.groups([], choice: UsageMeterChoice())
-        #expect(early.map(\.title) == ["Claude"])
-        // Before Claude reported, its two rows without numbers.
-        #expect(early[0].rows.map(\.title) == ["5 hour", "Weekly"])
-        #expect(early[0].rows.allSatisfy { $0.window == nil })
+        #expect(UsageMeter.groups([], choice: UsageMeterChoice()).isEmpty)
     }
 
     /// Every checked account in the popover, each under "<Engine> · <title>".
@@ -570,13 +564,32 @@ extension Fixture {
         let groups = UsageMeter.groups(accounts, choice: all)
         #expect(
             groups.map(\.title) == [
-                "Claude · Personal", "Claude · work@example.com", "Codex · Codex", "Codex · Team",
+                "Claude · Personal", "Claude · work@example.com", "Codex", "Codex · Team",
             ])
-        #expect(groups.map(\.active) == [true, false, true, false])
-        #expect(groups[0].rows.map(\.title) == ["5 hour", "Weekly"])
-        // The popover lists the rows by their names.
-        #expect(groups[0].rows.map(\.id) == ["5 hour", "Weekly"])
-        #expect(groups[2].rows.map(\.title) == ["Usage"])
+        #expect(groups.map(\.selected) == [true, false, true, false])
+        #expect(groups[0].windows.map(\.label) == ["5 hour", "Weekly"])
+        #expect(groups[2].windows.isEmpty)
+        // One account of an engine has no other to be told from.
+        let one = UsageMeterChoice(shown: ["claude-main"])
+        #expect(UsageMeter.groups(accounts, choice: one).map(\.selected) == [false])
+    }
+
+    /// The Usage page shows every account that is not signed out, whatever the top bar shows
+    /// (B177.8.9), and names the engines that report no limits.
+    @Test func thePageListsEveryAccount() {
+        let accounts = Fixture.accounts
+        let one = UsageMeterChoice(shown: ["claude-main"])
+        #expect(
+            UsageMeter.allGroups(accounts, choice: one).map(\.id) == [
+                "claude-main", "a1b2c3d4e5f6",
+            ])
+        let providers = [
+            ProviderInfo(name: "claude", displayName: "Claude"),
+            ProviderInfo(name: "codex", displayName: "Codex"),
+            ProviderInfo(name: "opencode", displayName: "OpenCode"),
+            ProviderInfo(name: "gemini", displayName: "Gemini CLI", signedIn: false),
+        ]
+        #expect(UsageMeter.enginesWithoutLimits(accounts, providers: providers) == ["opencode"])
     }
 
     /// B161: the per-model windows show in the popover under the account's own, never on
@@ -591,7 +604,7 @@ extension Fixture {
         #expect(lines[0].chip?.entries.map(\.text) == ["25% 1d 23h"])
         #expect(lines[0].chip?.used == 0.25)
         let groups = UsageMeter.groups([account], choice: UsageMeterChoice())
-        #expect(groups[0].rows.map(\.title) == ["Weekly", "Fable weekly"])
+        #expect(groups[0].windows.map(\.label) == ["Weekly", "Fable weekly"])
     }
 
     /// Drag and Alt plus the arrow keys move a row within the list.
