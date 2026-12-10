@@ -35,6 +35,8 @@ export const NO_LOCAL: LocalState = {
 };
 
 export const LOCAL_TITLE = "Local";
+/** The row that picks the engine local chats run on (LocalModelText.runsOnTitle). */
+export const LOCAL_ENGINE_TITLE = "Tools for local models from:";
 export const LOCAL_DETAIL = "On this Mac, free, no limits";
 
 /** The section of an engine's own local models. */

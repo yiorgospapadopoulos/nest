@@ -297,5 +297,5 @@ export function localEngineName(engine: string): string {
 /** The quiet note under the local models. */
 export function localNote(engine: string): string {
   const other = engine === "claude" ? "codex" : "claude";
-  return `Chats on a local model run on ${localEngineName(engine)}; to use ${localEngineName(other)}, change Local chats run on in a model menu. No limits apply, so Usage shows token counts only.`;
+  return `Chats on a local model run on ${localEngineName(engine)}; to use ${localEngineName(other)}, change "Tools for local models from" in a model menu. No limits apply, so Usage shows token counts only.`;
 }

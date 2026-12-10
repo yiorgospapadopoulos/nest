@@ -11,6 +11,7 @@ public enum LocalModelText {
     public static func menuDetail(engine: String) -> String {
         "Run by \(engine)"
     }
+    public static let runsOnTitle = "Tools for local models from:"
     public static let addTitle = "Add local model"
     public static let findTitle = "Find on this Mac"
     public static let addressTitle = "Enter address"
@@ -301,7 +302,7 @@ public enum LocalModelText {
     public static func accountsNote(engine: String) -> String {
         let other = engine == ProviderInfo.claude ? "codex" : ProviderInfo.claude
         return
-            "Chats on a local model run on \(engineName(engine)); to use \(engineName(other)), change Local chats run on in a model menu. No limits apply, so Usage shows token counts only."
+            "Chats on a local model run on \(engineName(engine)); to use \(engineName(other)), change \"Tools for local models from\" in a model menu. No limits apply, so Usage shows token counts only."
     }
 
     /// A local chat's header line after its Local label: "qwen3-coder-30b · Claude Code".
