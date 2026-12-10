@@ -104,6 +104,26 @@ lime = { light = "#4f8a10", dark = "#a3e635" }
 orange = { light = "#c2570c", dark = "#fb923c" }
 yellow = { light = "#977300", dark = "#facc15" }
 
+# The engines in Usage (B177.8.9): one colour each, everywhere; their models are shades of it
+# and the rest of a limit's bar is its faint track. Fills of bars and blocks, never text.
+# `nearly_full` is a limit almost used up, told apart from Claude's orange by stripes and
+# words too.
+[colors.engine]
+claude = { light = "#d2683f", dark = "#dd7a56" }
+antigravity = { light = "#2160d6", dark = "#2f74e8" }
+codex = { light = "#0a7a61", dark = "#14a883" }
+gemini = { light = "#9468dc", dark = "#b79cff" }
+copilot = { light = "#c22f7c", dark = "#e4559f" }
+opencode = { light = "#9f8500", dark = "#dccf63" }
+cursor = { light = "#1888ad", dark = "#7fd3ea" }
+grok = { light = "#5a7f14", dark = "#84b53a" }
+local = { light = "#83868d", dark = "#b3b5bc" }
+nearly_full = { light = "#c8102e", dark = "#ff4b66" }
+# A percentage written on a fill: `ink_bright` on the engines whose light theme colour is too
+# bright for white text (Claude, OpenCode, Cursor and local models).
+ink = { light = "#ffffff", dark = "#141414" }
+ink_bright = { light = "#141414", dark = "#141414" }
+
 [colors.diff]
 added_fill = { light = "rgba(34,165,89,0.13)", dark = "rgba(53,208,122,0.15)" }
 added_text = { light = "#14723a", dark = "#6be3a0" }

@@ -189,6 +189,20 @@ public enum DesignTokens {
             public static let orange = ThemedColor(light: RGBA(red: 0.760784, green: 0.341176, blue: 0.047059, alpha: 1), dark: RGBA(red: 0.984314, green: 0.572549, blue: 0.235294, alpha: 1))
             public static let yellow = ThemedColor(light: RGBA(red: 0.592157, green: 0.45098, blue: 0, alpha: 1), dark: RGBA(red: 0.980392, green: 0.8, blue: 0.082353, alpha: 1))
         }
+        public enum Engine {
+            public static let claude = ThemedColor(light: RGBA(red: 0.823529, green: 0.407843, blue: 0.247059, alpha: 1), dark: RGBA(red: 0.866667, green: 0.478431, blue: 0.337255, alpha: 1))
+            public static let antigravity = ThemedColor(light: RGBA(red: 0.129412, green: 0.376471, blue: 0.839216, alpha: 1), dark: RGBA(red: 0.184314, green: 0.454902, blue: 0.909804, alpha: 1))
+            public static let codex = ThemedColor(light: RGBA(red: 0.039216, green: 0.478431, blue: 0.380392, alpha: 1), dark: RGBA(red: 0.078431, green: 0.658824, blue: 0.513725, alpha: 1))
+            public static let gemini = ThemedColor(light: RGBA(red: 0.580392, green: 0.407843, blue: 0.862745, alpha: 1), dark: RGBA(red: 0.717647, green: 0.611765, blue: 1, alpha: 1))
+            public static let copilot = ThemedColor(light: RGBA(red: 0.760784, green: 0.184314, blue: 0.486275, alpha: 1), dark: RGBA(red: 0.894118, green: 0.333333, blue: 0.623529, alpha: 1))
+            public static let opencode = ThemedColor(light: RGBA(red: 0.623529, green: 0.521569, blue: 0, alpha: 1), dark: RGBA(red: 0.862745, green: 0.811765, blue: 0.388235, alpha: 1))
+            public static let cursor = ThemedColor(light: RGBA(red: 0.094118, green: 0.533333, blue: 0.678431, alpha: 1), dark: RGBA(red: 0.498039, green: 0.827451, blue: 0.917647, alpha: 1))
+            public static let grok = ThemedColor(light: RGBA(red: 0.352941, green: 0.498039, blue: 0.078431, alpha: 1), dark: RGBA(red: 0.517647, green: 0.709804, blue: 0.227451, alpha: 1))
+            public static let local = ThemedColor(light: RGBA(red: 0.513725, green: 0.52549, blue: 0.552941, alpha: 1), dark: RGBA(red: 0.701961, green: 0.709804, blue: 0.737255, alpha: 1))
+            public static let nearlyFull = ThemedColor(light: RGBA(red: 0.784314, green: 0.062745, blue: 0.180392, alpha: 1), dark: RGBA(red: 1, green: 0.294118, blue: 0.4, alpha: 1))
+            public static let ink = ThemedColor(light: RGBA(red: 1, green: 1, blue: 1, alpha: 1), dark: RGBA(red: 0.078431, green: 0.078431, blue: 0.078431, alpha: 1))
+            public static let inkBright = ThemedColor(light: RGBA(red: 0.078431, green: 0.078431, blue: 0.078431, alpha: 1), dark: RGBA(red: 0.078431, green: 0.078431, blue: 0.078431, alpha: 1))
+        }
         public enum Diff {
             public static let addedFill = ThemedColor(light: RGBA(red: 0.133333, green: 0.647059, blue: 0.34902, alpha: 0.13), dark: RGBA(red: 0.207843, green: 0.815686, blue: 0.478431, alpha: 0.15))
             public static let addedText = ThemedColor(light: RGBA(red: 0.078431, green: 0.447059, blue: 0.227451, alpha: 1), dark: RGBA(red: 0.419608, green: 0.890196, blue: 0.627451, alpha: 1))
