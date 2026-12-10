@@ -668,6 +668,15 @@ added = 2026-12-08
 block = "B177"
 
 [[features]]
+id = "usage-by-model"
+group = "engines"
+name = "Usage by engine and model"
+text = "See how close every account is to its limits against the clock, with a warning about when one will run out, and which engine, model, project and pixie used your tokens by day, week, month or year."
+where = "Settings > Usage, or click the usage meter"
+added = 2026-12-10
+block = "B177.8.9"
+
+[[features]]
 id = "per-model-limits"
 group = "engines"
 name = "Per-model limits"
