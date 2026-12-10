@@ -623,9 +623,10 @@ block = "B88"
 id = "several-engines"
 group = "engines"
 name = "Several engines"
-text = "Pick any signed-in engine for a chat or a pixie, from one model menu."
-where = "Model menu"
+text = "Pick any signed-in engine for a chat or a pixie, from one list with each engine's models."
+where = "The model in the composer, then Model"
 added = 2026-10-20
+changed = 2026-12-10
 block = "B91"
 
 [[features]]
@@ -853,7 +854,7 @@ id = "compact-at"
 group = "chats"
 name = "Choose when a chat compacts"
 text = "Pick how full a chat gets before it compacts by itself: Auto, or 100k to 1M tokens. Set a default for new chats, change it for one chat, or give each pixie its own. A model with a smaller window compacts at its own limit."
-where = "Settings > Agents > Compact at, or the context percentage next to the composer"
+where = "Settings > Agents > Compact at, or a chat's model and context in the composer"
 added = 2026-11-08
 block = "B146"
 
@@ -983,6 +984,6 @@ id = "sandbox-switch"
 group = "chats"
 name = "Commands in the engine's own sandbox"
 text = "Chats working alone, every chat or none run their shell commands in their engine's own sandbox, where those commands can only write in the chat's folder. Each chat and pixie has its own switch."
-where = "Settings > Agents > Sandbox; a chat's permission menu; a pixie's details"
+where = "Settings > Agents > Sandbox; a chat's model and mode in the composer; a pixie's details"
 added = 2026-12-09
 block = "B177.2"
