@@ -1,17 +1,6 @@
 /* The frame's menus and rows (B117 wave 2B), as the Mac's TabStrip, Sidebar, RightPanel,
    StatusBar and Board draw them. */
 
-/* Engine marks. */
-.fr-mark {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-}
-.fr-mark .ic {
-  width: 100%;
-  height: 100%;
-}
-
 /* The usage chip: secondary text, full over a 10 percent fill while hovered. */
 .fr-uchip {
   display: flex;
@@ -1038,9 +1027,11 @@
 .fr-row .dk-row {
   padding-right: 16px;
 }
-.fr-row:hover .dk-row,
-.fr-row.menu .dk-row {
-  padding-right: 36px;
+/* The "..." sits on the title's line, so only the title gives way to it. */
+.fr-row:hover .dk-rt,
+.fr-row:focus-within .dk-rt,
+.fr-row.menu .dk-rt {
+  padding-right: 20px;
 }
 .fr-row:hover .dk-row:not(.focused):not(.open) {
   background: var(--dk-open);
@@ -1049,7 +1040,9 @@
   color: var(--t2);
 }
 .fr-row > .dk-hacts {
+  top: 3px;
   right: 3px;
+  transform: none;
 }
 /* A 24 px target (WCAG 2.5.8) drawn as the 20 px chip: the fill stops 2 px in and the
    margin gives the 2 px back, so nothing around it moves (B147). */
@@ -1109,10 +1102,6 @@
 .fr-num {
   font-variant-numeric: tabular-nums;
 }
-.fr-stuck {
-  color: var(--st-wait);
-  font-weight: 500;
-}
 .fr-starter {
   display: inline-flex;
   align-items: center;
@@ -1121,9 +1110,20 @@
   width: 9px;
   height: 9px;
 }
-/* Always clear of the "...": it must not move under the pointer as the row is hovered. */
+/* What the chat runs on ends the second line: a mark, or a local model's seven letters.
+   The count of earlier worktrees, outside the row's button, sits just before it. */
+.fr-row {
+  --runw: 12px;
+}
+.fr-row:has(.runson.local) {
+  --runw: 48px;
+}
+.dk-rb .runson.local {
+  width: 48px;
+  font-family: var(--mono);
+}
 .fr-row > .ewt {
-  right: 36px;
+  right: calc(22px + var(--runw));
   bottom: 4px;
   height: 16px;
   font-size: 11px;
@@ -1131,8 +1131,9 @@
 .fr-row > .ewt:hover {
   color: var(--t1);
 }
-.fr-row:has(> .ewt) .dk-rb {
-  padding-right: 42px;
+.fr-row:has(> .ewt) .runson {
+  padding-left: 32px;
+  box-sizing: content-box;
 }
 html.desk .ewl {
   padding: 0 16px 4px 32px;
@@ -1250,6 +1251,36 @@ html.desk .ewl {
 }
 .fr-trow.on:has(.fr-tacts) .fr-tb {
   padding-right: 25px;
+}
+/* A started chat: its title's line as tall as any row's icon line, then its second line
+   under the title, ending where the list's rows end. */
+.fr-trow.chat {
+  margin-right: 0;
+}
+.fr-trow.chat .fr-tb,
+.fr-trow.chat.on:has(.fr-tacts) .fr-tb {
+  display: block;
+  padding: 3px 16px 0 5px;
+}
+.fr-ttop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+}
+.fr-trow.chat .dk-rb {
+  margin: 0 0 0 22px;
+  color: var(--t3);
+}
+/* Stop takes the working dots' place on the title's line, so nothing moves. */
+.fr-trow.chat .fr-tacts {
+  top: 3px;
+  right: 13px;
+  transform: none;
+}
+.fr-trow.chat.on:has(.fr-tacts) .fr-ttop > .ff,
+.fr-trow.chat:focus-within:has(.fr-tacts) .fr-ttop > .ff {
+  visibility: hidden;
 }
 .fr-tb .grow {
   flex: 1;

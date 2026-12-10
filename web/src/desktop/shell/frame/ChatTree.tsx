@@ -2,9 +2,11 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import type { CallState, GroupEntry, Pixie, Session } from "../../../api/types.ts";
 import { useStopTask } from "../../../screens/chat/useStopTask.ts";
 import { useStore } from "../../../store/context.ts";
+import { repoNamed } from "../../../store/general.ts";
 import {
   chatTree,
   pendingFor,
+  shownTitle,
   STARTED_SHORT,
   STARTED_TONES,
   startedState,
@@ -14,10 +16,13 @@ import {
 import { leaderColor } from "../../../transcript/mentions.ts";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
+import { useBranchMap, type LoadedMap } from "../../chat/branchMaps.ts";
 import type { RowState } from "../../layout/workspace.ts";
 import { Sprite, TeamFace } from "../../pixies/Sprite.tsx";
 import { Menu } from "../../ui/Menu.tsx";
 import { useShell } from "../context.ts";
+import { ChatLine } from "./ChatLine.tsx";
+import { chatLineWords } from "./chatWords.ts";
 import { useRowOpen } from "./foldRows.ts";
 
 /** Whose work a tree row opens: a pixie (or a team's member), or a whole team. */
@@ -46,6 +51,8 @@ interface Node {
   // A group that folds: whether it is open, and its toggle.
   fold?: { open: boolean; toggle: () => void };
   actions?: ReactNode;
+  // A started chat's second line, as its row in the list has it.
+  line?: ReactNode;
   // A started chat's row lights up as a chat row does while its pane is open (D234).
   shown?: RowState;
   children: Node[];
@@ -71,6 +78,8 @@ function flatten(nodes: Node[], depth = 0, guides: boolean[] = []): Line[] {
 
 interface Props {
   session: Session;
+  // The shown project's branch map, for the colours of its chats' branches.
+  map: LoadedMap | null;
   // Each opens in the chat named, the row's chat or one it started.
   onOpenAgent: (sessionId: string, toolUseId: string) => void;
   onOpenWork: (sessionId: string, who: WorkOf) => void;
@@ -87,7 +96,7 @@ const LIVE = new Set<Session["state"]>(["starting", "running", "waiting"]);
  * subagents (D234). A row opens its work or chat; on hover a pixie's or team's "…" has
  * Send away, and a working subagent or chat has Stop.
  */
-export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props) {
+export function ChatTree({ session, map, onOpenAgent, onOpenWork, onOpenChat }: Props) {
   const { state, actions } = useStore();
   const shell = useShell();
   const { pixies, subagents, chats } = chatTree(state, session.id);
@@ -253,7 +262,7 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
     return {
       key: `chat-${chat.id}`,
       group: false,
-      label: `Chat ${chat.title}, ${word}`,
+      label: [`Chat ${chat.title}`, word, ...chatLineWords(state, chat)].join(", "),
       help: `${chat.title}, ${word}`,
       open: () => {
         onOpenChat(chat.id);
@@ -274,11 +283,12 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
           <span className="fr-tic" aria-hidden="true">
             <span className={`dot s-${STARTED_TONES[at]}`} />
           </span>
-          <span className="fr-tname">{chat.title}</span>
+          <span className="fr-tname">{shownTitle(chat)}</span>
           <span className="grow" />
           {at === "working" && <Fireflies size={9} />}
         </>
       ),
+      line: <StartedLine session={chat} map={map} />,
       shown: shell.state.layout.rowState(chat.id),
       children: [
         ...inner.pixies.map((entry) => entryNode(chat.id, entry)),
@@ -326,12 +336,27 @@ export function ChatTree({ session, onOpenAgent, onOpenWork, onOpenChat }: Props
   );
 }
 
+/** A started chat's second line, its colour from its own project, shown or not. */
+function StartedLine({ session, map }: { session: Session; map: LoadedMap | null }) {
+  const { state } = useStore();
+  const shell = useShell();
+  const elsewhere = session.repo !== shell.repo.name;
+  const git = elsewhere && repoNamed(state.repos, session.repo)?.git === true;
+  const own = useBranchMap(session.repo, git);
+  return <ChatLine session={session} map={elsewhere ? own : map} />;
+}
+
+// A row's height and where its icon's centre sits, which its elbow meets.
+const GROUP = { height: 20, mid: 10 };
+const ROW = { height: 24, mid: 12 };
+const CHAT = { height: 38, mid: 12 };
+
 function TreeLine({ line }: { line: Line }) {
   const [hovering, setHovering] = useState(false);
   const { node } = line;
-  const height = node.group ? 20 : 24;
+  const { height, mid: centre } = node.group ? GROUP : node.line === undefined ? ROW : CHAT;
   const width = STEP * (line.depth + 1);
-  const mid = Math.round(height / 2) + 0.5;
+  const mid = centre + 0.5;
   const x = (level: number) => STEP * level + 4.5;
   const elbow = x(line.guides.length);
   return (
@@ -370,6 +395,7 @@ function TreeLine({ line }: { line: Line }) {
         <span
           className={[
             "fr-trow",
+            node.line === undefined ? null : "chat",
             hovering ? "on" : null,
             node.shown === "closed" ? null : node.shown,
           ]
@@ -377,7 +403,14 @@ function TreeLine({ line }: { line: Line }) {
             .join(" ")}
         >
           <button className="fr-tb" aria-label={node.label} title={node.help} onClick={node.open}>
-            {node.content}
+            {node.line === undefined ? (
+              node.content
+            ) : (
+              <>
+                <span className="fr-ttop">{node.content}</span>
+                {node.line}
+              </>
+            )}
           </button>
           {node.actions !== undefined && <span className="fr-tacts">{node.actions}</span>}
         </span>

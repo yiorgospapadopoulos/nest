@@ -37,7 +37,11 @@ function setup() {
     repos: [repo("todo-ui"), repo("map-viewer")],
     sessions: { s1: session({ id: "s1", title: "Fix the header" }) },
   };
-  const actions = { loadAccounts: vi.fn(), onEvent: () => () => undefined } as unknown as Actions;
+  const actions = {
+    loadAccounts: vi.fn(),
+    loadChoices: vi.fn(),
+    onEvent: () => () => undefined,
+  } as unknown as Actions;
   render(
     <ApiContext value={fakeApi()}>
       <ProvideStore value={{ state, actions, address: "127.0.0.1:8765" }}>
