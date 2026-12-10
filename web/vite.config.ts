@@ -1,13 +1,15 @@
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { bundleBudget } from "./build/budget.ts";
+import { prefetchScreens } from "./build/lazyAssets.ts";
 import { pwa } from "./build/pwa.ts";
 
 const tokens = fileURLToPath(new URL("./src/generated/tokens.css", import.meta.url));
 const icons = fileURLToPath(new URL("./build/icons", import.meta.url));
 
 export default defineConfig({
-  plugins: [react(), pwa(tokens, icons)],
+  plugins: [react(), pwa(tokens, icons), prefetchScreens(), bundleBudget()],
   build: {
     rolldownOptions: {
       input: {
