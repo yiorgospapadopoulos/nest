@@ -610,6 +610,19 @@
             try await session(id)
         }
 
+        /// The plan's page and nav folder are there; what it has yet to write is not.
+        func places(_ id: String, paths: [String]) async throws -> [String: Place] {
+            let there = [
+                "app/search/page.tsx": Place(
+                    path: "/Users/sam/Projects/todo-ui/app/search/page.tsx", opens: .viewer,
+                    folder: false, reveal: true),
+                "components/nav/": Place(
+                    path: "/Users/sam/Projects/todo-ui/components/nav", opens: .folder,
+                    folder: true, reveal: true),
+            ]
+            return there.filter { paths.contains($0.key) }
+        }
+
         func openInClaudeCode(_ id: String) async throws -> ClaudeCodeLaunch {
             try decode(["launcher": "/tmp/claude.command"])
         }
@@ -3489,7 +3502,7 @@
 
                     1. Build an index in `lib/search.ts` from the content loaders
                     2. Add `app/search/page.tsx` with a field and grouped results
-                    3. Link it from the nav with **⌘K**
+                    3. Link it from the nav with **⌘K**, next to components/nav/
 
                     - No new dependencies
                     - A test for ranking in `lib/search.test.ts`

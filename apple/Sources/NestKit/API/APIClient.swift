@@ -216,6 +216,17 @@ public struct APIClient: NestAPI {
         return list.files
     }
 
+    public func places(_ id: String, paths: [String]) async throws -> [String: Place] {
+        var there: [String: Place] = [:]
+        for start in stride(from: 0, to: paths.count, by: FindPlaces.most) {
+            let some = Array(paths[start..<min(start + FindPlaces.most, paths.count)])
+            let found: Places = try await call(
+                "POST", ["sessions", id, "places"], body: FindPlaces(paths: some))
+            there.merge(found.places) { _, new in new }
+        }
+        return there
+    }
+
     public func openInClaudeCode(_ id: String) async throws -> ClaudeCodeLaunch {
         try await call("POST", ["sessions", id, "open-in-claude-code"])
     }
