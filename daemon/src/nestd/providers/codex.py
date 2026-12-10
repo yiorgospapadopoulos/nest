@@ -145,6 +145,9 @@ class CodexRun:
         self._model = spec.model if spec.local is None else spec.local.model
         self._mode: PermissionMode | None = spec.permission_mode
         self.stream = CodexStream(sink, CodexAgents(sink, spec.call_rules))
+        self.stream.role_models = {
+            slug: agent.model for slug, agent in spec.subagents.items() if agent.model
+        }
         self._rpc: CodexRpc | None = None
         self._tools = tools
         self._roles: CodexRoles | None = None
@@ -235,11 +238,16 @@ class CodexRun:
         collaboration = self._collaboration_mode()
         if collaboration is not None:
             params["collaborationMode"] = collaboration
+        self.stream.model = self._chosen_model() or None
         response = await self.rpc.request("turn/start", params)
         turn_id = text(obj(response.get("turn")).get("id"))
         # The answer may come after `turn/started`, which already set it.
         if turn_id and self.stream.turn_id is None:
             self.stream.turn_id = turn_id
+
+    def _chosen_model(self) -> str:
+        """The model the next turn runs on; "" when the thread's own is unknown."""
+        return self._model if self._model and self._model != DEFAULT_MODEL else self.thread_model
 
     def _collaboration_mode(self) -> JsonObject | None:
         """Codex's own plan mode in Nest's Plan mode (B145), whose proposed plan the user
@@ -249,7 +257,7 @@ class CodexRun:
         planning = self._mode == "plan"
         if not planning and not self._planned:
             return None
-        model = self._model if self._model and self._model != DEFAULT_MODEL else self.thread_model
+        model = self._chosen_model()
         if not model:
             return None
         self._planned = planning

@@ -108,6 +108,8 @@ class ResultInfo(BaseModel):
     num_turns: int
     errors: list[str]
     tokens: TokenUsage = Field(default_factory=TokenUsage)
+    # The model that answered, as the engine names it; None when it did not say.
+    model: str | None = None
 
 
 class HookOutput(BaseModel):
@@ -726,8 +728,11 @@ class ProviderEventSink(Protocol):
 
     async def usage(self, info: UsageInfo) -> None: ...
 
-    async def subagent_usage(self, message_id: str, tokens: TokenUsage) -> None:
-        """The tokens of a subagent's API reply, `message_id`, even after the turn (B84).
+    async def subagent_usage(
+        self, message_id: str, tokens: TokenUsage, model: str | None = None
+    ) -> None:
+        """The tokens of a subagent's API reply, `message_id`, even after the turn (B84),
+        and the model that wrote it.
 
         Each message of a reply reports it again; the latest counts replace the earlier.
         """

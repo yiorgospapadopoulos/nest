@@ -127,13 +127,15 @@ class SessionReactions:
         self._holds.shutdown()
 
     async def turn_result(self, session_id: str, info: ResultInfo) -> None:
-        await self._usage.record_turn(session_id, info.tokens)
+        await self._usage.record_turn(session_id, info.tokens, info.model)
 
     async def usage(self, info: UsageInfo, account_id: str | None) -> None:
         await self._usage.update_limits(info, account_id)
 
-    async def subagent_usage(self, session_id: str, message_id: str, tokens: TokenUsage) -> None:
-        await self._usage.record_subagent(session_id, message_id, tokens)
+    async def subagent_usage(
+        self, session_id: str, message_id: str, tokens: TokenUsage, model: str | None = None
+    ) -> None:
+        await self._usage.record_subagent(session_id, message_id, tokens, model)
 
     async def connectors_reported(self, session_id: str, servers: list[McpServer]) -> None:
         await self._connectors.report(session_id, servers)

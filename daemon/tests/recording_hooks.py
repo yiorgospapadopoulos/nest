@@ -53,7 +53,9 @@ class RecordingHooks:
         self.usages.append(info)
         self.usage_accounts.append(account_id)
 
-    async def subagent_usage(self, session_id: str, message_id: str, tokens: TokenUsage) -> None:
+    async def subagent_usage(
+        self, session_id: str, message_id: str, tokens: TokenUsage, model: str | None = None
+    ) -> None:
         self.subagent_usages.append((session_id, message_id, tokens))
 
     async def connectors_reported(self, session_id: str, servers: list[McpServer]) -> None:

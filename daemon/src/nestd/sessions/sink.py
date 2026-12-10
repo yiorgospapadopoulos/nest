@@ -103,7 +103,7 @@ class SessionSink:
         tool results (B59); without it they are left out. `calls` records the pixies the
         run's agents call (B46, B70). `active_account` names the engine's account in use
         now (B98): usage windows of a run on another one are not announced as the
-        engine's. `local_usage` records a local model's turns (B106), which count apart.
+        engine's. `local_usage` records a local model's tokens for today (B106).
         `bridge` follows the run's call_pixie calls and shows a called pixie's work under
         its call in the caller (B112).
         """
@@ -230,9 +230,8 @@ class SessionSink:
         )
         if self._local_usage is not None:
             await self._isolated("the local usage", self._local_usage(info.tokens))
-        elif await self._caller_counts(info.tokens):
-            pass  # a called pixie's tokens are its caller's, as a subagent's are (B112)
-        else:
+        # A called pixie's tokens are its caller's, as a subagent's are (B112).
+        if not await self._caller_counts(info):
             await self._isolated(
                 "the turn result hooks", self._hooks.turn_result(self._session_id, info)
             )
@@ -247,11 +246,13 @@ class SessionSink:
             await self._isolated("the usage event", publish_usage(self._bus, info))
         await self._isolated("the usage hooks", self._hooks.usage(info, account))
 
-    async def subagent_usage(self, message_id: str, tokens: TokenUsage) -> None:
+    async def subagent_usage(
+        self, message_id: str, tokens: TokenUsage, model: str | None = None
+    ) -> None:
         # Not a turn's start: a background subagent can report after the turn ended.
         await self._isolated(
             "the subagent usage hooks",
-            self._hooks.subagent_usage(self._session_id, message_id, tokens),
+            self._hooks.subagent_usage(self._session_id, message_id, tokens, model),
         )
 
     async def limit_hit(self, hit: LimitHit) -> None:
@@ -359,13 +360,13 @@ class SessionSink:
                 self._bridge.relay(self._session_id, event_type, payload),
             )
 
-    async def _caller_counts(self, tokens: TokenUsage) -> bool:
+    async def _caller_counts(self, info: ResultInfo) -> bool:
         if self._bridge is None:
             return False
         return await isolated_or(
             "the called pixie's usage",
             self._session_id,
-            self._bridge.turn_tokens(self._session_id, tokens),
+            self._bridge.turn_tokens(self._session_id, info.tokens, info.model),
             False,
         )
 

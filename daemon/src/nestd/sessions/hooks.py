@@ -47,7 +47,9 @@ class SessionHooks(Protocol):
         """
         ...
 
-    async def subagent_usage(self, session_id: str, message_id: str, tokens: TokenUsage) -> None:
+    async def subagent_usage(
+        self, session_id: str, message_id: str, tokens: TokenUsage, model: str | None = None
+    ) -> None:
         """A subagent's API reply used these tokens; reported again as the reply grows."""
         ...
 

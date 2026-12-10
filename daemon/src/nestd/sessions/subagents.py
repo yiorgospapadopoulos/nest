@@ -200,7 +200,9 @@ class CallBridge(Protocol):
         """Another event of a run, such as its text as written or its plan."""
         ...
 
-    async def turn_tokens(self, session_id: str, tokens: TokenUsage) -> bool:
+    async def turn_tokens(
+        self, session_id: str, tokens: TokenUsage, model: str | None = None
+    ) -> bool:
         """Whether a called session's turn counts as its caller's subagent usage."""
         ...
 

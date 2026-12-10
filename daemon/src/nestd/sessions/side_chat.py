@@ -59,7 +59,7 @@ logger = logging.getLogger(__name__)
 
 type SideChatState = Literal["idle", "running", "error"]
 type SideChatRole = Literal["user", "assistant"]
-type Usage = Callable[[str, TokenUsage], Awaitable[None]]
+type Usage = Callable[[str, TokenUsage, str | None], Awaitable[None]]
 type ProjectFolder = Callable[[str], Path | None]
 
 SIDE_CHAT_SYSTEM_PROMPT = (
@@ -566,7 +566,7 @@ class SideChatManager:
     async def _count(self, session_id: str, info: ResultInfo) -> None:
         if self._usage is not None:
             with contextlib.suppress(Exception):
-                await self._usage(session_id, info.tokens)
+                await self._usage(session_id, info.tokens, info.model)
 
     async def _effort(self, session: Session) -> Effort | None:
         """Low where the chat's model takes a thinking level, else none."""

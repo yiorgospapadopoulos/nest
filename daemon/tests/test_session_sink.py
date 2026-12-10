@@ -153,6 +153,7 @@ async def test_sink_turns_provider_reports_into_events_and_turn_boundaries(
                     "cache_creation_input_tokens": 0,
                     "cache_read_input_tokens": 0,
                 },
+                "model": None,
             },
         ),
     ]
@@ -509,7 +510,9 @@ class BrokenHooks:
     async def usage(self, info: UsageInfo, account_id: str | None) -> None:
         raise LookupError("usage")
 
-    async def subagent_usage(self, session_id: str, message_id: str, tokens: TokenUsage) -> None:
+    async def subagent_usage(
+        self, session_id: str, message_id: str, tokens: TokenUsage, model: str | None = None
+    ) -> None:
         raise LookupError("subagent usage")
 
     async def connectors_reported(self, session_id: str, servers: list[McpServer]) -> None:

@@ -95,6 +95,8 @@ class Subthread:
     # The thread of the agent that spawned it.
     parent: str
     role: str | None
+    # The model its spawn asked for; None for its caller's.
+    model: str | None = None
     # Why the call guard refused it (B70); None when it may work.
     refused: str | None = None
     turn_id: str | None = None
@@ -119,6 +121,8 @@ class CodexAgents:
         self._spawning: dict[str, deque[JsonObject]] = {}
         # Prompts of finished spawns by the thread they started, until it is known.
         self._prompts: dict[str, str] = {}
+        # The models those spawns asked for, the same way.
+        self._models: dict[str, str] = {}
         self._held: dict[str, list[tuple[str, JsonObject]]] = {}
         self._asked: set[str] = set()
         # Agents a message continues, perhaps spawned in an earlier run.
@@ -181,9 +185,15 @@ class CodexAgents:
             self._drop_spawn(sender, text(item.get("id")))
             if not receivers:
                 await self._failed_spawn(item, sender)
+            model = text(item.get("model"))
             for receiver in receivers:
-                if receiver not in self._threads:
+                thread = self._threads.get(receiver)
+                if thread is not None:
+                    thread.model = model or None
+                else:
                     self._prompts[receiver] = prompt
+                    if model:
+                        self._models[receiver] = model
                     self._ask(receiver, sender)
         elif tool in _CONTINUES and prompt:
             for index, receiver in enumerate(receivers):
@@ -280,6 +290,7 @@ class CodexAgents:
             # One spawn in progress from its caller: this thread is its agent.
             prompt = text(spawning.popleft().get("prompt"))
         thread = Subthread(thread_id, parent, role, refused=self._refusal(parent, role))
+        thread.model = self._models.pop(thread_id, None)
         self._threads[thread_id] = thread
         if announce:
             await self._announce(thread, prompt or preview)
