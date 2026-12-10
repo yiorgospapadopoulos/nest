@@ -24,6 +24,16 @@ import {
   session,
 } from "../../test/fixtures.ts";
 import { fixedMedia } from "../../test/motion.ts";
+import {
+  closeOptions,
+  findSummary,
+  openModels,
+  optionGroup,
+  pickModel,
+  pickOption,
+  radios,
+  summary,
+} from "../../test/options.ts";
 import { renderApp } from "../../test/render.tsx";
 
 interface Setup {
@@ -1118,22 +1128,15 @@ describe("composer", () => {
   it("changes the model, thinking and permission mode of an open chat", async () => {
     const { user, api } = await openChat({ chat: session({ model: "claude-x", effort: "high" }) });
 
-    await user.click(screen.getByRole("button", { name: "Thinking: High" }));
-    const thinking = screen.getByRole("dialog", { name: "Thinking" });
-    expect(within(thinking).queryByRole("menuitemradio", { name: /Default/ })).toBeNull();
+    const thinking = await optionGroup(user, "Thinking");
     // A model the list does not know offers every level.
-    expect(within(thinking).getAllByRole("menuitemradio")).toHaveLength(5);
-    await user.click(within(thinking).getByRole("menuitemradio", { name: /Max/ }));
-    expect(screen.getByRole("button", { name: "Thinking: Max" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Model: claude-x" }));
-    const sheet = screen.getByRole("dialog", { name: "Model" });
-    expect(within(sheet).queryByRole("menuitemradio", { name: /agent default/ })).toBeNull();
-    await user.click(within(sheet).getByRole("menuitemradio", { name: /^Opus 5.5/ }));
-    expect(screen.getByRole("button", { name: "Model: Opus 5.5" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Permission mode: Ask" }));
-    expect(screen.getByRole("menuitemradio", { name: /Ask/ })).toHaveFocus();
-    await user.click(screen.getByRole("menuitemradio", { name: /Plan/ }));
+    expect(radios(thinking)).toHaveLength(5);
+    await user.click(within(thinking).getByRole("radio", { name: "Max" }));
+    expect(summary()).toHaveAccessibleName(/^Model: claude-x, Thinking: Max,/);
+    expect(radios(await openModels(user))).not.toContainEqual(expect.stringMatching(/default/));
+    await user.click(screen.getByRole("radio", { name: /^Opus 5.5/ }));
+    expect(summary()).toHaveAccessibleName(/^Model: Opus 5.5,/);
+    await pickOption(user, "Permission mode", /^Plan/);
 
     expect(api.updateSession.mock.calls).toEqual([
       ["s1", { effort: "max" }],
@@ -1160,18 +1163,13 @@ describe("composer", () => {
     const { user } = await renderApp({ api });
     await user.click(screen.getByRole("tab", { name: "Chats" }));
     await user.click(screen.getByRole("button", { name: "New chat in todo-ui" }));
-    const pick = async (selector: string, option: RegExp) => {
-      await user.click(screen.getByRole("button", { name: selector }));
-      await user.click(screen.getByRole("menuitemradio", { name: option }));
-    };
 
     expect(screen.getByRole("button", { name: "Back to todo-ui" })).toHaveFocus();
-    await pick("Model: Model", /^Opus 5.5/);
-    await pick("Thinking: Medium", /Extra high/);
-    await pick("Permission mode: Ask", /Plan/);
-    await pick("Permission mode: Plan", /Accept edits/);
-    await user.click(screen.getByRole("button", { name: "Thinking: Extra high" }));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await pickModel(user, /^Opus 5.5/);
+    await pickOption(user, "Thinking", /^Extra high$/);
+    await pickOption(user, "Permission mode", /^Plan/);
+    await pickOption(user, "Permission mode", /^Accept edits/);
+    await closeOptions(user);
     const field = screen.getByLabelText("Message");
     await user.type(field, "Add tests{Enter}");
     await user.type(field, "{Enter}");
@@ -1228,7 +1226,7 @@ describe("composer", () => {
     await user.click(screen.getByRole("tab", { name: "Chats" }));
     await user.click(screen.getByRole("button", { name: "New chat in todo-ui" }));
 
-    await screen.findByRole("button", { name: "Thinking: Medium" });
+    expect(await findSummary()).toHaveAccessibleName(/, Thinking: Medium,/);
     await user.type(screen.getByLabelText("Message"), "Go{Enter}");
 
     // The concrete choices (B102): the engine, Medium for a model with no level set, the

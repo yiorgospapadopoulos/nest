@@ -16,20 +16,14 @@ import type {
   PermissionMode,
   Session,
 } from "../../api/types.ts";
-import {
-  choosingModel,
-  CLAUDE,
-  modelLabel,
-  supportsAuto,
-  thinkingLevels,
-  type NewChatChoices,
-} from "../../store/catalog.ts";
+import { choosingModel, CLAUDE, type NewChatChoices } from "../../store/catalog.ts";
 import { useStore } from "../../store/context.ts";
 import {
   catalogFor,
   chatModel,
   memberCall,
   memoryFile,
+  modelSections,
   newChatDefaults,
   signInHint,
   supportsFeature,
@@ -42,22 +36,15 @@ import { useAutopilot, type AutopilotControl } from "./useAutopilot.ts";
 import { sandboxByDefault, useSandbox } from "./useSandbox.ts";
 import { ComputerStrip } from "./Computer.tsx";
 import { ConnectorsSheet, ResumeSheet, type ChatNav } from "./CommandSheets.tsx";
-import { ContextMeter } from "./ContextMeter.tsx";
 import { prepareImage } from "./images.ts";
 import { localCommand, namedModel, type LocalCommand } from "./localCommands.ts";
 import { LocalAttachSheet, LocalFailureCard, WeakToolsBar } from "./LocalCards.tsx";
 import { localModelOf, weakWarning } from "../../store/local.ts";
 import { ModelSheet } from "./ModelSheet.tsx";
-import {
-  effortLabel,
-  effortOptions,
-  PERMISSIONS,
-  PICKER_TITLES,
-  SANDBOX_TITLE,
-  shortChoiceLabel,
-} from "./options.ts";
+import type { ChatOptions } from "../../ui/options/chatOptions.ts";
+import { OptionsPanel } from "../../ui/options/OptionsPanel.tsx";
+import { OptionsSummary } from "../../ui/options/OptionsSummary.tsx";
 import { Pending } from "./Pending.tsx";
-import { PickerSheet } from "./PickerSheet.tsx";
 import { Suggestions, type Suggestion } from "./Suggestions.tsx";
 import { dropThumbnail, keepThumbnail, useThumbnail } from "./thumbnails.ts";
 import { useSuggestions } from "./useSuggestions.ts";
@@ -67,7 +54,6 @@ import { returnAddsLine } from "./returnKey.ts";
 import { dictateTitle, spokenAt, useDictation } from "./voice/useDictation.ts";
 
 const BUSY = new Set<Session["state"]>(["starting", "running", "waiting"]);
-const BYPASS: PermissionMode = "bypassPermissions";
 
 // The model, thinking and mode a chat runs, or a new chat will.
 interface Choices {
@@ -77,7 +63,8 @@ interface Choices {
   permission: PermissionMode;
 }
 
-type Picker = "model" | "effort" | "permission";
+// The options panel (on the modes for `/permissions`), or the model list alone.
+type Picker = "options" | "permission" | "model";
 
 /**
  * What text starting with `!` or `#` is (B59), as in Claude Code: a shell command, a
@@ -137,8 +124,8 @@ type Props =
     };
 
 /**
- * The message field with attachments and the quiet model, thinking and permission
- * selectors. In a new chat the first message creates the session with those choices.
+ * The message field with attachments and the summary of model, thinking, mode and context.
+ * In a new chat the first message creates the session with those choices.
  * While a turn runs, a message goes into it (B59) and waits above the composer until Claude
  * reads it at its next step, or for the turn to end when it cannot go in. Claude Code's
  * interactive commands (`/model`, `/permissions`, `/mcp`, `/resume`) open Nest's own
@@ -247,7 +234,6 @@ export function Composer({
           permission: session.permission_mode,
         };
   const catalog = catalogFor(state, choices?.provider);
-  const levels = thinkingLevels(catalog, choices?.model ?? null);
   // The local model the chat runs, its server's failure and its weak-at-tools bar (B116).
   const localModel = localModelOf(state.local, choices?.model ?? null);
   const failure = session === undefined ? undefined : state.local.failures[session.id];
@@ -265,7 +251,6 @@ export function Composer({
     session === undefined && choices !== null ? signInHint(state, choices.provider) : null;
   // A pixie's messages carry text only.
   const takesFiles = pixie === undefined && !closed;
-  const context = session?.context ?? null;
   // A pixie's chats, and chats a pixie started, run no shell commands.
   const shellChat =
     session !== undefined && session.pixie_id == null && session.started_by_pixie === null
@@ -439,14 +424,14 @@ export function Composer({
   };
 
   // New thinking and modes apply from an open chat's next message.
-  const pickEffort = (current: Choices, effort: Effort) => {
+  const pickEffort = (effort: Effort) => {
     if (session !== undefined) void actions.update(session.id, { effort });
-    else setDraft({ ...current, effort });
+    else if (choices !== null) setDraft({ ...choices, effort });
   };
 
-  const pickPermission = (current: Choices, permission: PermissionMode) => {
+  const pickPermission = (permission: PermissionMode) => {
     if (session !== undefined) void actions.update(session.id, { permission_mode: permission });
-    else setDraft({ ...current, permission });
+    else if (choices !== null) setDraft({ ...choices, permission });
   };
 
   const chatSandbox = useSandbox(session);
@@ -461,11 +446,6 @@ export function Composer({
             pick: setDraftSandbox,
           }
         : null;
-
-  // Auto only for the models that take it.
-  const permissions = PERMISSIONS.filter(
-    (option) => option.value !== "auto" || supportsAuto(catalog, choices?.model ?? null),
-  );
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter picks a suggestion, and sends unless Return adds a line here.
@@ -484,33 +464,17 @@ export function Composer({
     }
   };
 
-  /** Plain grey text that opens its menu, as the Mac's QuietMenu. */
-  const selector = (kind: Picker, label: string, unavailable = false) => {
-    return (
-      <button
-        className={kind === "permission" && pilot.on ? "qt ap" : "qt"}
-        aria-haspopup="dialog"
-        aria-expanded={picker === kind}
-        // "Thinking: not available" names its menu already (B116).
-        aria-label={
-          label.startsWith(`${PICKER_TITLES[kind]}:`) ? label : `${PICKER_TITLES[kind]}: ${label}`
-        }
-        disabled={closed || unavailable}
-        onClick={() => {
-          setPicker(kind);
-        }}
-      >
-        {/* The narrow desktop pane's label (B117); the phone never shows it. */}
-        <span
-          className="qtl"
-          data-short={
-            shortChoiceLabel(kind, label) === label ? undefined : shortChoiceLabel(kind, label)
-          }
-        >
-          {label}
-        </span>
-      </button>
-    );
+  const options: ChatOptions = {
+    session,
+    choices,
+    locked: pilot.on,
+    sandbox,
+    onModel: pickModel,
+    onEffort: pickEffort,
+    onPermission: pickPermission,
+    onCompact: () => {
+      if (session !== undefined) void deliver(session.id, "/compact", []);
+    },
   };
 
   return (
@@ -646,7 +610,7 @@ export function Composer({
             </button>
           )}
         </div>
-        {/* +, the mic, Autopilot, where it works; then model, thinking, mode. */}
+        {/* +, the mic, Autopilot, where it works; then model, thinking, mode and context. */}
         <div className="crow">
           {pixie === undefined && (
             <>
@@ -713,32 +677,17 @@ export function Composer({
             <AutopilotButton control={pilot} disabled={closed} />
           )}
           {place}
-          <span className="flex" />
-          {pixie === undefined && choices !== null && (
-            <>
-              {selector("model", modelLabel(catalog, choices.model))}
-              {levels.length === 0
-                ? // The phone's row is too narrow for the Mac's "Thinking: not available".
-                  selector("effort", "No thinking", true)
-                : selector(
-                    "effort",
-                    choices.effort === null ? "Thinking" : effortLabel(choices.effort),
-                  )}
-              {selector(
-                "permission",
-                PERMISSIONS.find((o) => o.value === (pilot.on ? BYPASS : choices.permission))
-                  ?.label ?? choices.permission,
-                pilot.on,
-              )}
-            </>
-          )}
-          {session !== undefined && context !== null && (
-            <ContextMeter
-              session={session}
-              context={context}
+          {pixie === undefined && choices !== null ? (
+            <OptionsSummary
+              options={options}
+              open={picker !== null}
               disabled={closed}
-              onCompact={() => void deliver(session.id, "/compact", [])}
+              onOpen={() => {
+                setPicker("options");
+              }}
             />
+          ) : (
+            <span className="flex" />
           )}
         </div>
         {attachMenu && localModel !== null && (
@@ -793,51 +742,30 @@ export function Composer({
           <ModelSheet
             provider={choices.provider}
             model={choices.model}
-            isDraft={session === undefined}
+            sections={modelSections(state, choices.provider, session === undefined)}
             onPick={pickModel}
             onClose={() => {
               setPicker(null);
             }}
           />
         )}
-        {picker === "effort" && choices !== null && (
-          <PickerSheet
-            title={PICKER_TITLES.effort}
-            options={effortOptions(levels)}
-            value={choices.effort}
-            onPick={(value) => {
-              pickEffort(choices, value as Effort);
-            }}
+        {(picker === "options" || picker === "permission") && choices !== null && (
+          <ActionSheet
+            label="Chat options"
+            panel
             onClose={() => {
               setPicker(null);
             }}
-          />
-        )}
-        {picker === "permission" && choices !== null && (
-          <PickerSheet
-            title={PICKER_TITLES.permission}
-            options={permissions}
-            value={choices.permission}
-            onPick={(value) => {
-              pickPermission(choices, value as PermissionMode);
-            }}
-            toggle={
-              sandbox === null
-                ? null
-                : {
-                    label: SANDBOX_TITLE,
-                    hint:
-                      session === undefined
-                        ? "Commands run in the engine's own sandbox"
-                        : "From your next message",
-                    on: sandbox.on,
-                    onChange: sandbox.pick,
-                  }
-            }
-            onClose={() => {
-              setPicker(null);
-            }}
-          />
+          >
+            <OptionsPanel
+              options={options}
+              start={picker === "permission" ? "permission" : "model"}
+              short
+              onClose={() => {
+                setPicker(null);
+              }}
+            />
+          </ActionSheet>
         )}
       </div>
     </>

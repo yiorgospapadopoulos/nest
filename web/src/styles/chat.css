@@ -896,7 +896,8 @@
 /* A new chat's place, quiet text next to the mic with a 44 point target (B55, B102). */
 .crow .ncp-b {
   gap: 4px;
-  flex: none;
+  flex: 0 10 auto;
+  min-width: 52px;
 }
 .ncp-b > span {
   max-width: 21ch;
@@ -1060,15 +1061,6 @@
   min-width: 0;
   flex: 0 1 auto;
 }
-.qt .qtl {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* A long model name gives way first, so thinking and mode stay whole (B116). */
-.crow .flex ~ .qt ~ .qt {
-  flex: none;
-}
 .qt:disabled {
   cursor: default;
   opacity: 0.6;
@@ -1078,17 +1070,17 @@
   color: var(--t1);
 }
 /* Where the chat works, next to the mic: its branch in mono, the folder on hover. */
-/* It keeps its room first: up to about 12 characters before it truncates, while the
-   selectors on the right give way (B102). */
+/* It shortens before the summary on the right gives up a part (B177.8.12). */
 .crow .chip {
-  min-width: 0;
-  flex: none;
+  min-width: 52px;
+  flex: 0 10 auto;
   min-height: 44px;
   padding: 0 4px;
   font: var(--fs-label) var(--mono);
   color: var(--t2);
 }
 .crow .chip > span {
+  min-width: 0;
   max-width: 13ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1312,10 +1304,6 @@
 }
 .asi:active {
   background: var(--fill);
-}
-/* A switch after the choices, such as the sandbox under the permission modes (B177.2). */
-.asi.asep {
-  border-top: 8px solid var(--hair);
 }
 .asi .ic {
   width: 18px;
@@ -1730,14 +1718,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* "41%" of the context used, after the composer's selectors. */
-.qt.ctx {
-  flex: none;
-  font-size: var(--fs-meta);
-  color: var(--t3);
-  font-variant-numeric: tabular-nums;
 }
 
 /* A message waiting for the running turn to end. */
@@ -2808,10 +2788,6 @@ button.sf-file {
   text-wrap: balance;
 }
 
-/* The model menu's engine sections, each under its name with its plan (B91). */
-.asec + .asec {
-  border-top: 1px solid var(--div);
-}
 .ash {
   padding: 10px 18px 4px;
   font-size: var(--fs-meta);
@@ -2830,10 +2806,6 @@ button.sf-file {
 }
 
 /* A chat on a local model (B116 item 8), as the Mac's LocalChatViews. */
-.asi small.wn,
-.msec small.wn {
-  color: var(--wait-t);
-}
 .ltag {
   flex: none;
   margin: 0 4px;
@@ -3066,10 +3038,6 @@ button.sf-file {
   height: 32px;
   color: var(--fail-t);
   background: var(--fail-soft);
-}
-.qt.ap:disabled {
-  color: var(--fail-t);
-  opacity: 1;
 }
 .sw.ap[aria-checked="true"] {
   background: var(--fail-t);

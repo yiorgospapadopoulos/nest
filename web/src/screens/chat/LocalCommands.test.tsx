@@ -5,6 +5,7 @@ import { defined } from "../../test/defined.ts";
 import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
 import { ApiError } from "../../api/client.ts";
 import { applied, claudeChat, connector, detail, repo, session } from "../../test/fixtures.ts";
+import { summary } from "../../test/options.ts";
 import { renderApp } from "../../test/render.tsx";
 
 // Commands the SDK cannot run open Nest's own screens instead (B59).
@@ -78,7 +79,7 @@ describe("Nest's own slash commands", () => {
     // Enter first completes the suggestion, which runs the command.
     const sheet = await screen.findByRole("dialog", { name: "Model" });
 
-    expect(within(sheet).getByRole("menuitemradio", { name: /^Opus 5.5/ })).toBeInTheDocument();
+    expect(within(sheet).getByRole("radio", { name: /^Opus 5.5/ })).toBeInTheDocument();
     expect(field).toHaveValue("");
     expect(api.sendMessage).not.toHaveBeenCalled();
   });
@@ -130,8 +131,8 @@ describe("Nest's own slash commands", () => {
     await user.type(field, "/permissions");
     await user.click(screen.getByRole("button", { name: "Send" }));
 
-    const sheet = await screen.findByRole("dialog", { name: "Permission mode" });
-    await user.click(within(sheet).getByRole("menuitemradio", { name: /^Plan/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Chat options" });
+    await user.click(within(sheet).getByRole("radio", { name: /^Plan/ }));
     expect(api.updateSession).toHaveBeenCalledWith("s1", { permission_mode: "plan" });
     expect(api.sendMessage).not.toHaveBeenCalled();
   });
@@ -248,11 +249,12 @@ describe("Nest's own slash commands", () => {
 
     await user.type(field, "/model haiku");
     await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(screen.getByRole("button", { name: "Model: Haiku 4.5" })).toBeInTheDocument();
+    expect(summary()).toHaveAccessibleName(/^Model: Haiku 4.5,/);
 
     await user.type(field, "/permissions");
     await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByRole("dialog", { name: "Permission mode" })).toBeInTheDocument();
+    const panel = await screen.findByRole("dialog", { name: "Chat options" });
+    expect(within(panel).getByRole("radio", { name: /^Ask/ })).toHaveFocus();
     expect(api.createSession).not.toHaveBeenCalled();
   });
 
