@@ -1,0 +1,421 @@
+/* The pixie pill's window (pill.html), as the Mac's pill (B114): even sides
+   and a dot in the middle. Motion is hard steps like the sprites', and none under Reduce
+   Motion. */
+html.pill-page,
+html.pill-page body {
+  background: transparent;
+}
+.dk-pill {
+  --pill-orange: #f5a524;
+  --pill-green: #4cc27e;
+  --pill-spark: #ffe08a;
+  position: fixed;
+  inset: 0 0 auto;
+  margin: 0 auto;
+  border-radius: 17px;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  /* The strip grows into the list in place on the Mac's curve (pillMotion.ts, inline). */
+}
+.dk-pill.open {
+  border-radius: 20px;
+}
+/* The whole strip takes clicks (IslandView.mouseUp): a figure, else the strip. Its sides
+   keep their place while the pill widens into the list, as the Mac's. The scene places
+   each sprite (pillScene.ts): its button is the Mac's hit, a slot wide and the strip's
+   height, from 1 px left of the sprite. */
+.dk-pstrip {
+  position: relative;
+  height: 34px;
+  margin: 0 auto;
+}
+.dk-pdot {
+  position: absolute;
+  left: calc(50% - 2px);
+  top: 15px;
+  width: 4px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.3);
+}
+.dk-pfig {
+  position: absolute;
+  top: 0;
+  width: 30px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.dk-pspr {
+  position: absolute;
+  left: 1px;
+  width: 28px;
+  height: 28px;
+  transform-origin: 50% 50%;
+}
+.dk-pspr > svg {
+  display: block;
+}
+/* Flights under the strip, from the pill's centre, and the sparks and trails over all. */
+.dk-pfree {
+  position: fixed;
+  left: 50%;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.dk-pfree .dk-pspr {
+  left: auto;
+}
+.dk-pparticles {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* The Mac's badge: 9 px, centred 3 px in from the sprite's right and 4 px up from its
+   foot, moving with it; white on orange or green. */
+.dk-pbang,
+.dk-ptick {
+  position: absolute;
+  left: 20.5px;
+  top: 19.5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 7px;
+  line-height: 1;
+  font-weight: 800;
+  color: #fff;
+  background: var(--pill-orange);
+}
+.dk-ptick {
+  background: #2f9e44;
+}
+/* Under Reduce Motion a working pixie keeps still, with fireflies at its foot. */
+.dk-prun {
+  position: absolute;
+  right: -1px;
+  bottom: 0;
+  display: flex;
+}
+.dk-prun:empty {
+  display: none;
+}
+/* The +N beside a side's shown pixies (IslandScene.drawCounts), its hit the strip's height. */
+.dk-pmore {
+  position: absolute;
+  top: 0;
+  width: 26px;
+  height: 34px;
+  padding: 0 0 0 3px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: 700 11px/1 var(--mono);
+  color: #d8d8de;
+}
+.dk-pmore.alert {
+  color: var(--pill-orange);
+}
+.dk-pteam {
+  display: inline-grid;
+  grid-template-columns: repeat(2, auto);
+}
+/* Each state's motion, from the Mac's IslandScene.pose (a unit is 2 px at 28 px).
+   Needs you, failed or interrupted: two quick jumps every 1.5 s and a blink after them, an
+   orange glow pulsing behind, and a ring growing from the badge every 1.4 s. */
+.dk-pfig.alert .dk-pspr > svg,
+.dk-pfig.alert .dk-pspr > .dk-pteam {
+  animation: dk-alert 1.5s linear infinite;
+}
+.dk-pfig.alert .dk-pspr::before {
+  content: "";
+  position: absolute;
+  left: -8.5px;
+  top: -7px;
+  width: 45px;
+  height: 45px;
+  border-radius: 99px;
+  background: radial-gradient(closest-side, rgba(245, 165, 36, 0.44), rgba(245, 165, 36, 0));
+  animation: dk-glow 754ms ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.dk-pfig.alert .dk-pbang::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.3px solid var(--pill-orange);
+  border-radius: 99px;
+  animation: dk-ring 1.4s linear infinite;
+}
+@keyframes dk-alert {
+  0%,
+  20%,
+  40%,
+  100% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  10%,
+  30% {
+    transform: translateY(-3px);
+    animation-timing-function: ease-in;
+  }
+}
+@keyframes dk-glow {
+  from {
+    opacity: 0.36;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes dk-ring {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.33);
+    opacity: 0;
+  }
+}
+/* Seen: calm, a pixel up and down every 600 ms. */
+.dk-pfig.s-seen .dk-pspr > svg,
+.dk-pfig.s-seen .dk-pspr > .dk-pteam {
+  animation: dk-seen 1.2s step-end infinite;
+}
+@keyframes dk-seen {
+  0% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(-1px);
+  }
+}
+/* Done: it lands with a spin (a flip every 130 ms, growing a little) and sparks, then hops
+   every 2.6 s with a sparkle while the green tick waits. */
+.dk-pfig.s-done .dk-pspr > svg,
+.dk-pfig.s-done .dk-pspr > .dk-pteam {
+  animation:
+    dk-land 520ms step-end 1,
+    dk-donehop 2.6s linear 520ms infinite;
+}
+.dk-psparks {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  width: 2px;
+  height: 2px;
+  pointer-events: none;
+}
+.dk-psparks::before,
+.dk-psparks::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.dk-psparks::before {
+  box-shadow:
+    -12px -9px 0 0 var(--pill-spark),
+    12px -9px 0 0 var(--pill-spark),
+    -10px 7px 0 0 var(--pill-spark),
+    10px 7px 0 0 var(--pill-spark);
+  animation: dk-sparks 520ms ease-out 1;
+}
+.dk-psparks::after {
+  background: var(--pill-spark);
+  animation: dk-sparkle 2.6s linear 520ms infinite;
+}
+@keyframes dk-land {
+  0% {
+    transform: scale(1.05);
+  }
+  25% {
+    transform: scale(-1.11, 1.11);
+  }
+  50% {
+    transform: scale(1.11);
+  }
+  75% {
+    transform: scale(-1.05, 1.05);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes dk-donehop {
+  0%,
+  11.5%,
+  100% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  5.8% {
+    transform: translateY(-3px);
+    animation-timing-function: ease-in;
+  }
+}
+@keyframes dk-sparks {
+  0% {
+    opacity: 1;
+    transform: scale(0.1);
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes dk-sparkle {
+  0%,
+  12%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+  3% {
+    opacity: 1;
+    transform: translate(-6px, -6px);
+  }
+  11% {
+    transform: translate(-6px, -9px);
+  }
+}
+
+.dk-pfig.idle .dk-pspr > svg {
+  animation: dk-lift 7s step-end infinite;
+}
+@keyframes dk-lift {
+  0% {
+    transform: none;
+  }
+  88.6% {
+    transform: translateY(-2px);
+  }
+}
+.dk-pfig.asleep .pxlid {
+  animation: none;
+  opacity: 1;
+}
+.dk-pfig.asleep .dk-pspr > svg {
+  animation: dk-sleep 2.2s step-end infinite;
+}
+@keyframes dk-sleep {
+  0% {
+    transform: translateY(-1px);
+  }
+  50% {
+    transform: none;
+  }
+}
+/* Asleep: a small z floats up from Nightshade. */
+.dk-pz {
+  position: absolute;
+  left: 23px;
+  top: 3px;
+  font: normal 700 8px/1 var(--mono);
+  color: #c9c3ff;
+  animation: dk-z 2.4s steps(4) infinite;
+}
+.dk-pz::before {
+  content: "z";
+}
+@keyframes dk-z {
+  0% {
+    opacity: 0;
+    transform: translate(0, 4px);
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(4px, -6px);
+  }
+}
+.dk-plist2 {
+  list-style: none;
+  margin: 0;
+  padding: 6px 10px 12px;
+  overflow-y: auto;
+  box-sizing: content-box;
+  /* The Mac's divider under the strip, 14 in from each side. */
+  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)) 14px 0 /
+    calc(100% - 28px) 1px no-repeat;
+  /* Shows from 45% open, as the Mac's listAlpha (pillMotion.ts, inline). */
+  opacity: 0;
+}
+.dk-pill.open .dk-plist2 {
+  opacity: 1;
+}
+.dk-prow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 46px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.dk-prow:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.dk-prb {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+/* The Mac's IslandRow: 13 point names, 12 point activity and status. */
+.dk-prn {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f4f4f7;
+}
+.dk-pra {
+  color: #8f8f99;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dk-prw {
+  color: #9a9aa6;
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* The row's status word in its colour, as the Mac's IslandRow. */
+.dk-prw.t-done {
+  color: #46a758;
+}
+.dk-prw.t-needsYou,
+.dk-prw.t-seen,
+.dk-prw.t-failed,
+.dk-prw.t-interrupted {
+  color: var(--pill-orange);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-pill,
+  .dk-pill .dk-plist2 {
+    transition: none !important;
+  }
+  .dk-pill *,
+  .dk-pill *::before,
+  .dk-pill *::after {
+    animation: none !important;
+  }
+}

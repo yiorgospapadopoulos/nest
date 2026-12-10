@@ -51,7 +51,7 @@ describe("the Mac's colours (B102)", () => {
 
 describe("flat surfaces (B102)", () => {
   it("keeps nothing of the removed glass themes and wallpapers (B102)", () => {
-    for (const name of ["base.css", "screens.css", "chat.css", "settings.css"]) {
+    for (const name of ["base.css", "screens.css", "content.css", "chat.css", "settings.css"]) {
       expect(readFileSync(`src/styles/${name}`, "utf8")).not.toMatch(/glass|wallpaper|\.wall\b/i);
     }
   });

@@ -1,15 +1,12 @@
 import { useState, type ReactNode } from "react";
 import type { Api } from "../api/client.ts";
-import type { SocketFactory } from "../api/events.ts";
-import { AppearanceProvider } from "../appearance/AppearanceProvider.tsx";
 import { useStore } from "../store/context.ts";
 import { DRAFTS_KEY } from "../store/devicePrefs.ts";
 import { deviceStorage } from "../store/legacyKeys.ts";
-import { StoreProvider } from "../store/StoreProvider.tsx";
+import { AppFrame, type FrameProps } from "./AppFrame.tsx";
 import { DesktopToast } from "./ui/Toast.tsx";
 import type { Bridge, DaemonConnection } from "./bridge.ts";
-import { ApiContext, BridgeContext } from "./context.ts";
-import { Pill } from "./Pill.tsx";
+import { BridgeContext } from "./context.ts";
 import { ConnectionBanner, Connecting } from "./shell/ConnectionBanner.tsx";
 import {
   httpDaemon,
@@ -19,6 +16,7 @@ import {
   type Refresh,
 } from "./shell/daemon.ts";
 import { DesktopShell } from "./shell/DesktopShell.tsx";
+import { askSetup } from "./shell/firstSetup.ts";
 import { Launch } from "./shell/Launch.tsx";
 import { WindowFrame } from "./shell/WindowFrame.tsx";
 
@@ -37,26 +35,24 @@ function forgetDrafts(storage: () => Storage) {
  */
 export function DesktopRoot({
   bridge,
-  pill = false,
   open = httpDaemon,
   storage,
 }: {
   bridge: Bridge;
-  pill?: boolean;
   // The daemon's API and event socket at an address; tests give fakes.
   open?: (found: DaemonConnection) => Daemon;
   storage?: () => Storage;
 }) {
   // Unsent text lives only while the app runs, as the Mac's DraftBook: the shared store
-  // keeps it on the device, so the window forgets it at launch. The pill only reads it.
+  // keeps it on the device, so the window forgets it at launch.
   useState(() => {
-    if (!pill) forgetDrafts(storage ?? deviceStorage);
+    forgetDrafts(storage ?? deviceStorage);
   });
   const { app, refresh, found } = useDaemon(bridge, open);
   if (app === null) {
     return (
       <BridgeContext value={bridge}>
-        <Launch pill={pill} found={found} />
+        <Launch found={found} />
       </BridgeContext>
     );
   }
@@ -67,63 +63,30 @@ export function DesktopRoot({
       api={app.api}
       connect={app.connect}
       location={app.location}
-      pill={pill}
       refresh={refresh}
       {...(storage === undefined ? {} : { storage })}
     />
   );
 }
 
-interface Props {
-  bridge: Bridge;
-  api: Api;
-  connect: SocketFactory;
-  location: { protocol: string; host: string };
-  storage?: () => Storage;
-  // The pixie pill's window instead of the main one.
-  pill?: boolean;
-  refresh?: Refresh;
-}
-
 const same: Refresh = () => Promise.resolve("same");
 
 /** The desktop window (B117): the Mac's layout over the same store as the phone app. */
-export function DesktopApp({
-  bridge,
-  api,
-  connect,
-  location,
-  storage,
-  pill = false,
-  refresh = same,
-}: Props) {
+export function DesktopApp({ refresh = same, ...frame }: FrameProps & { refresh?: Refresh }) {
+  const { api } = frame;
+  useState(() => {
+    askSetup(api);
+  });
   return (
-    <BridgeContext value={bridge}>
-      <ApiContext value={api}>
-        <AppearanceProvider {...(storage === undefined ? {} : { storage })}>
-          <StoreProvider
-            api={api}
-            connect={connect}
-            location={location}
-            {...(storage === undefined ? {} : { storage })}
-          >
-            {pill ? (
-              <PillRoot />
-            ) : (
-              <>
-                <div className="dk">
-                  <Root refresh={refresh} />
-                </div>
-                <div className="dk-banners">
-                  <DaemonBanner api={api} refresh={refresh} />
-                  <DesktopToast />
-                </div>
-              </>
-            )}
-          </StoreProvider>
-        </AppearanceProvider>
-      </ApiContext>
-    </BridgeContext>
+    <AppFrame {...frame}>
+      <div className="dk">
+        <Root refresh={refresh} />
+      </div>
+      <div className="dk-banners">
+        <DaemonBanner api={api} refresh={refresh} />
+        <DesktopToast />
+      </div>
+    </AppFrame>
   );
 }
 
@@ -166,12 +129,6 @@ function Root({ refresh }: { refresh: Refresh }) {
     case "ready":
       return <DesktopShell />;
   }
-}
-
-/** The pill shows only once the store is ready; it stays hidden otherwise. */
-function PillRoot() {
-  const { state } = useStore();
-  return state.auth === "ready" ? <Pill /> : null;
 }
 
 function Notice({

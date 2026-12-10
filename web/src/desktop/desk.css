@@ -1,0 +1,118 @@
+/* The desktop window (B117): the Mac's layout and sizes (plans/b117/mockup) over the phone
+   app's components and the generated tokens. The phone's sizes are in rem of a 17 px root;
+   a smaller root brings its text to the Mac's 13 px, and the variables below the rest. */
+html.desk {
+  font-size: 13.6px;
+  --sf: "Inter Variable", Inter, "Ubuntu", Cantarell, system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Ubuntu Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --fs-title: 13px;
+  --fs-body: 12px;
+  --fs-meta: 11px;
+  --fs-label: 11.5px;
+  --fs-micro: 10px;
+  --row: 28px;
+  --sat: 0px;
+  --sab: 0px;
+  --dk-tabs: 40px;
+  --dk-status: 30px;
+  --dk-head: 40px;
+  --dk-line: var(--mac-divider);
+  --dk-sel: var(--mac-sidebar-row-focused);
+  --dk-open: var(--mac-sidebar-row-open);
+  --dk-side: color-mix(in srgb, var(--bg) 96%, var(--t1));
+  /* The Mac's scanlines (Theme/Surfaces.swift): a 1 point line every 3 points. One tile
+     per period, a whole number of device pixels each, so the lines stay crisp; a repeating
+     gradient blurred into soft bands in WebKit. */
+  --dk-scan: linear-gradient(var(--scan) 0 var(--dk-scan-line), transparent var(--dk-scan-line));
+  --dk-scan-line: 1px;
+  --dk-scan-size: 100% calc(var(--dk-scan-line) * 3);
+  --dk-dim: color-mix(in srgb, var(--bg) 45%, transparent);
+  /* Selected tabs and segments (AccentColors.selection): graphite's own fill, another
+     accent at 16 percent. */
+  --dk-asel: var(--mac-selection);
+}
+html.desk[data-accent]:not([data-accent="graphite"]) {
+  --dk-asel: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+/* At a fractional scale a point is no whole number of device pixels: a 1 device pixel line,
+   about 3 points apart. */
+@media (min-resolution: 1.2dppx) and (max-resolution: 1.3dppx) {
+  html.desk {
+    --dk-scan-line: 0.8px;
+    --dk-scan-size: 100% 3.2px;
+  }
+}
+@media (min-resolution: 1.4dppx) and (max-resolution: 1.6dppx) {
+  html.desk {
+    --dk-scan-line: calc(2px / 3);
+    --dk-scan-size: 100% calc(10px / 3);
+  }
+}
+@media (min-resolution: 1.7dppx) and (max-resolution: 1.8dppx) {
+  html.desk {
+    --dk-scan-line: calc(4px / 7);
+    --dk-scan-size: 100% calc(20px / 7);
+  }
+}
+html.desk body {
+  background: var(--bg);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Text people read or type can be selected; the window's chrome cannot. */
+html.desk :is(.tr, .md, input, textarea, pre, code, .dk-run, .xterm, .nexp) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.dk,
+.dk-win,
+.dk-notice {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+}
+.dk-notice .center {
+  flex: 1;
+}
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+}
+html.desk button {
+  cursor: default;
+}
+/* WebKitGTK draws an unstyled button with the GTK theme's bevel. Every button starts
+   flat; :where keeps this below any component's own class. */
+:where(html.desk) :where(button, input, select, textarea) {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  color: inherit;
+}
+:where(html.desk) :where(button) {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+/* Idle (Nightshade, or Bluebell at rest): a blink every 2.6 s, and every 7 s a short
+   lift. Asleep: eyes shut, a pixel up and down every 1.1 s. */
+.pxblinks .pxlid {
+  animation-name: dk-blink;
+  animation-duration: 2600ms;
+  animation-timing-function: step-end;
+  animation-iteration-count: infinite;
+}
+@keyframes dk-blink {
+  0% {
+    opacity: 1;
+  }
+  6.15% {
+    opacity: 0;
+  }
+}

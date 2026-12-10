@@ -8,20 +8,19 @@ import { callEntry, groupEntry, pixie } from "../test/fixtures.ts";
 import { socketFactory } from "../test/fakeSocket.ts";
 import { memoryStorage } from "../test/render.tsx";
 import { browserBridge, type Bridge } from "./bridge.ts";
-import { DesktopApp } from "./DesktopApp.tsx";
+import { PillApp } from "./PillApp.tsx";
 
 async function renderPill(api = fakeApi()) {
   const openInMain = vi.fn<Bridge["openInMain"]>().mockResolvedValue(undefined);
   const bridge: Bridge = { ...browserBridge({ search: "" }, null), openInMain };
   const storage = memoryStorage();
   const { container } = render(
-    <DesktopApp
+    <PillApp
       bridge={bridge}
       api={api}
       connect={socketFactory().connect}
       location={{ protocol: "http:", host: "127.0.0.1:8765" }}
       storage={() => storage}
-      pill
     />,
   );
   await waitFor(() => {

@@ -7,7 +7,7 @@ import {
   type ServiceState,
 } from "../layout/connection.ts";
 
-const windowTimers = {
+export const windowTimers = {
   set: (callback: () => void, ms: number) => window.setTimeout(callback, ms),
   clear: (id: number) => {
     window.clearTimeout(id);

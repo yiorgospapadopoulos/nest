@@ -16,6 +16,8 @@ export default defineConfig({
         desktop: fileURLToPath(new URL("./desktop.html", import.meta.url)),
         // A Mac pane's one transcript (B124), apart so it loads none of the window (B177.0.2).
         transcript: fileURLToPath(new URL("./transcript.html", import.meta.url)),
+        // The pixie pill's window in the Linux app, apart as well (B177.8.17).
+        pill: fileURLToPath(new URL("./pill.html", import.meta.url)),
         sw: fileURLToPath(new URL("./src/pwa/sw.ts", import.meta.url)),
       },
       output: {
