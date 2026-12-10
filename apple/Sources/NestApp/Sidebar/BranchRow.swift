@@ -53,9 +53,6 @@ struct BranchRow: View {
                         if showsChat, let chat {
                             ChatDot(status: chat)
                         }
-                        if selected {
-                            SelectedCheck(ink: ink)
-                        }
                     }
                 }
                 .padding(.trailing, adds ? 6 : wide ? 12 : 10)
@@ -183,18 +180,6 @@ struct AddWorktreeChip: View {
         .buttonStyle(.plain)
         .pointerStyle(.link)
         .accessibilityLabel("New worktree from \(branch)")
-    }
-}
-
-/// The mark on the selected row, in the row's colour.
-struct SelectedCheck: View {
-    let ink: Color
-
-    var body: some View {
-        Image(systemName: Icon.check)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(ink)
-            .accessibilityHidden(true)
     }
 }
 

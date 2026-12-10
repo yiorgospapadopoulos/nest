@@ -112,6 +112,8 @@ function setup(
   api.registerRepo.mockResolvedValue(repo("new-folder"));
   const bridge: Bridge = {
     ...browserBridge({ search: "" }, null),
+    // With a folder dialog, as in the Linux app, when the test says what it picks.
+    native: options.pick !== undefined,
     pickFolder: vi.fn().mockResolvedValue(options.pick ?? null),
   };
   render(
@@ -241,6 +243,14 @@ describe("the branch map (B131)", () => {
     expect(screen.getByRole("dialog", { name: "Branches and worktrees" })).toBeInTheDocument();
     fireEvent.keyDown(sheet, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // The row's colour is all that shows the pick, in Find's list too.
+  it("tells a screen reader which row Find found is selected", async () => {
+    await opened({ selected: { branch: "feat/b", worktree_path: null } });
+    fireEvent.change(screen.getByLabelText("Find a branch"), { target: { value: "feat/" } });
+    expect(row("feat/b")).toHaveAttribute("aria-current", "true");
+    expect(row("feat/a")).not.toHaveAttribute("aria-current");
   });
 
   it("offers a new worktree on every row, without selecting it", async () => {
@@ -615,8 +625,32 @@ describe("the + popover", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  // The + used to offer the folder dialog only, under other words than Settings > Add
-  // project: a path could not be pasted there (B173).
+  const addWithDialog = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Open another project" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add project…" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  };
+
+  it("opens the folder dialog at once, and the picked folder as a project", async () => {
+    const { shell, api } = setup({ pick: "/Users/me/new-folder" });
+    addWithDialog();
+    await waitFor(() => {
+      expect(shell.openProject).toHaveBeenCalledWith("new-folder");
+    });
+    expect(api.registerRepo).toHaveBeenCalledWith("/Users/me/new-folder");
+  });
+
+  it("adds nothing when the folder dialog is cancelled", async () => {
+    const { shell, api } = setup({ pick: null });
+    addWithDialog();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(api.registerRepo).not.toHaveBeenCalled();
+    expect(shell.openProject).not.toHaveBeenCalled();
+  });
+
+  // A browser has no folder dialog: the path is typed or pasted (B173).
   const addFolder = (path: string) => {
     fireEvent.click(screen.getByRole("button", { name: "Open another project" }));
     fireEvent.click(screen.getByRole("button", { name: "Add project…" }));
@@ -747,6 +781,17 @@ describe("the chats a chat started (B177.8.1)", () => {
     cleanup();
     setup({ state: { sessions }, opened: ["c1"] });
     expect(row().parentElement).toHaveClass("focused");
+  });
+
+  it("counts the archived chats only while they are open, and always to a screen reader", () => {
+    const shelved = session({ id: "s2", archived_at: "2026-12-01T00:00:00Z" });
+    setup({ state: { sessions: { s2: shelved } } });
+    const archived = screen.getByRole("button", { name: "Archived, 1" });
+    expect(archived).toHaveTextContent(/^Archived$/);
+    fireEvent.click(archived);
+    expect(archived).toHaveTextContent(/^Archived1$/);
+    fireEvent.click(archived);
+    expect(archived).toHaveTextContent(/^Archived$/);
   });
 
   it("lists one in the list itself while its chat is archived", () => {

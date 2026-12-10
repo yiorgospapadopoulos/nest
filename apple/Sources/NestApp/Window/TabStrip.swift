@@ -14,8 +14,8 @@ struct TabStrip: View {
     /// A project or Pixies tab's height: most of the strip, so its name sits about
     /// halfway between the window's top and the line under the strip.
     static let tabHeight = 30.0
-    /// The search field's and the strip's icon buttons' height.
-    static let fieldHeight = 24.0
+    /// The strip's icon buttons' height.
+    static let iconHeight = 24.0
     /// Lifts what is shorter than a tab so its middle lines up with the tabs' names.
     static func centred(on height: Double) -> Double { (tabHeight - height) / 2 }
     /// Lifts something so its middle sits halfway up the strip, as the usage chip (B84).
@@ -26,8 +26,6 @@ struct TabStrip: View {
     @Environment(Shell.self) private var shell
     @Environment(\.reducedMotion) private var reduceMotion
     @State private var addingProject = false
-    /// Choose… was pressed: the folder panel opens once the popover has gone.
-    @State private var choosingFolder = false
     /// The project tab being dragged to a new place, if any.
     @State private var drag: TabDrag?
     /// One project tab's width plus the spacing; every project tab has the same width.
@@ -69,7 +67,7 @@ struct TabStrip: View {
                 )
                 .highPriorityGesture(reorder(name, at: index, count: tabs.count))
             }
-            addButton.padding(.bottom, Self.centred(on: Self.fieldHeight))
+            addButton.padding(.bottom, Self.centred(on: Self.iconHeight))
             Spacer(minLength: 12)
             // The meter and search keep their size; the project tabs shrink first.
             UsageButton()
@@ -77,7 +75,7 @@ struct TabStrip: View {
                 .padding(.trailing, 6)
             SearchButton()
                 .fixedSize()
-                .padding(.bottom, Self.centred(on: Self.fieldHeight))
+                .padding(.bottom, Self.centred(on: Self.iconHeight))
         }
         .padding(.leading, fullScreen ? Self.fullScreenInset : Self.leadingInset)
         .padding(.trailing, 10)
@@ -129,22 +127,8 @@ struct TabStrip: View {
         .help("Open another project")
         .accessibilityLabel("Open another project")
         .popover(isPresented: $addingProject, arrowEdge: .bottom) {
-            AddProjectPopover {
-                addingProject = false
-            } chooseFolder: {
-                choosingFolder = true
-                addingProject = false
-            }
-            .environment(shell)
-            .onDisappear {
-                guard choosingFolder else { return }
-                choosingFolder = false
-                // The next turn of the run loop, so the sheet slides down from the window
-                // instead of racing the popover's close.
-                DispatchQueue.main.async {
-                    FolderPicker.present { shell.addProject(at: $0) }
-                }
-            }
+            AddProjectPopover { addingProject = false }
+                .environment(shell)
         }
     }
 }
@@ -573,31 +557,18 @@ private struct SearchButton: View {
         Button {
             shell.show(.palette)
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: Icon.search).font(.system(size: 11, weight: .regular))
-                Text("Search")
-                Spacer(minLength: 0)
-                Text(shell.shortcuts.shortcut(for: .palette).display).font(.ui(10.5))
-            }
-            .font(.ui(TypeSize.ui))
-            .foregroundStyle(Palette.t3)
-            .padding(.horizontal, 9)
-            .frame(width: 190)
+            Image(systemName: Icon.search).font(.system(size: 12, weight: .regular))
         }
-        .buttonStyle(StripFieldStyle())
+        .buttonStyle(StripIconStyle())
+        .help("Search (\(shell.shortcuts.shortcut(for: .palette).display))")
         .accessibilityLabel("Search chats and commands")
     }
 }
 
-/// Open repos to pick from, or a folder to add with the same form as Settings > Add project
-/// (B173).
+/// Open repos to pick from, or a folder to add, picked in the system's folder panel.
 private struct AddProjectPopover: View {
     let dismiss: () -> Void
-    /// Closes the popover and opens the folder panel: a click in a panel closes a popover,
-    /// and the form in it would go with the folder just picked.
-    let chooseFolder: () -> Void
     @Environment(Shell.self) private var shell
-    @State private var adding = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -624,19 +595,14 @@ private struct AddProjectPopover: View {
             if !shell.app.closedRepos.isEmpty {
                 Separator().padding(.vertical, 4)
             }
-            if adding {
-                AddProjectForm(fieldWidth: nil, choose: chooseFolder) { url in
-                    shell.addProject(at: url)
-                    dismiss()
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-            } else {
-                MenuRow(icon: Icon.folder, title: "Add project…", detail: nil, action: add)
-            }
+            MenuRow(icon: Icon.folder, title: "Add project…", detail: nil, action: add)
         }
         .padding(10)
-        .frame(width: adding ? 360 : 280)
+        .frame(width: 280)
+        // Once the popover stands still, so making the panel holds up no animation.
+        .onReceive(NotificationCenter.default.publisher(for: NSPopover.didShowNotification)) { _ in
+            if !shell.isRemote { FolderPicker.prepare() }
+        }
     }
 
     /// A remote's folders are typed in Settings: the picker would browse this Mac (B105).
@@ -644,8 +610,15 @@ private struct AddProjectPopover: View {
         if shell.isRemote {
             dismiss()
             shell.openSettings(.addProject)
-        } else {
-            adding = true
+            return
+        }
+        // Without its fade, which would hold the folder panel back for half a second.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { dismiss() }
+        // The next turn of the run loop, once the popover has closed.
+        DispatchQueue.main.async {
+            FolderPicker.present { shell.addProject(at: $0) }
         }
     }
 }
@@ -693,33 +666,14 @@ struct MenuRow: View {
     }
 }
 
-/// The strip's field-like buttons: search on a soft fill, usage bare until hovered.
-struct StripFieldStyle: ButtonStyle {
-    var filled = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        HoverReader { hovering in
-            configuration.label
-                .frame(height: TabStrip.fieldHeight)
-                .background(
-                    hovering || configuration.isPressed
-                        ? Palette.selection : filled ? Palette.soft : .clear,
-                    in: .rounded(Radius.row)
-                )
-                .contentShape(Rectangle())
-                .pointerStyle(.link)
-        }
-    }
-}
-
-/// The strip's square icon buttons, such as add project.
+/// The strip's square icon buttons: add project and search.
 struct StripIconStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         HoverReader { hovering in
             configuration.label
                 .foregroundStyle(hovering ? Palette.t1 : Palette.t3)
-                .frame(width: TabStrip.fieldHeight, height: TabStrip.fieldHeight)
+                .frame(width: TabStrip.iconHeight, height: TabStrip.iconHeight)
                 .background(hovering ? Palette.soft : .clear, in: .rounded(Radius.row))
                 .contentShape(Rectangle())
                 .pointerStyle(.link)

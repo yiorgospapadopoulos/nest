@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import type { BranchMap, BranchMapBranch, RemoteBranch } from "../../../api/types.ts";
 import { Glyph } from "../../chat/glyphs.tsx";
-import { AddWorktree, MiddleName, SelectedCheck } from "./BranchRow.tsx";
+import { AddWorktree, MiddleName } from "./BranchRow.tsx";
 import { findPlaces, selectedFill } from "./branchLanes.ts";
 
 export interface FoundPicks {
@@ -57,12 +57,16 @@ function FlatBranch({
         picks.onPick(branch);
       }}
     >
-      <button className="fr-bmpick" title={branch.name} aria-label={branch.name}>
+      <button
+        className="fr-bmpick"
+        title={branch.name}
+        aria-label={branch.name}
+        aria-current={selected ? "true" : undefined}
+      >
         <FlatNode fill={branch.worktree === null ? null : ink} dotted={!local} />
         <MiddleName name={branch.name} className="fr-bmname" query={query} />
         <span className="grow" />
         {!local && <small>{branch.remote}</small>}
-        {selected && <SelectedCheck ink={ink} />}
       </button>
       {local && <AddWorktree branch={branch.name} word={picks.addWord} onAdd={picks.onAdd} />}
     </div>

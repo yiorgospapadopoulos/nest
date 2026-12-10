@@ -1,4 +1,3 @@
-import AppKit
 import NestKit
 import SwiftUI
 
@@ -173,51 +172,4 @@ struct RevealTrigger: Equatable {
 final class RowsOffset {
     var x = 0.0
     var y = 0.0
-}
-
-/// The header's mark that the map follows changes as they happen: shown while the event
-/// stream is connected.
-struct LiveMark: View {
-    @Environment(\.reducedMotion) private var reduceMotion
-
-    var body: some View {
-        // The word goes first when the header is short of room.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) {
-                dot
-                Text("Live").fixedSize()
-            }
-            dot
-        }
-        .font(.ui(TypeSize.micro))
-        .foregroundStyle(Palette.t3)
-        .help("The branch map updates as branches and worktrees change")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Live")
-    }
-
-    private var dot: some View {
-        Group {
-            if reduceMotion {
-                Circle().fill(StatusTone.review.color)
-            } else {
-                ColoredLayerMark<LiveDotLayer>(color: StatusTone.review.color)
-            }
-        }
-        .frame(width: 6, height: 6)
-    }
-}
-
-private final class LiveDotLayer: ColoredMotionView {
-    override func startMotion(in layer: CALayer) {
-        guard let color else { return }
-        layer.backgroundColor = color.cgColor
-        layer.cornerRadius = 3
-        let dim = CABasicAnimation(keyPath: "opacity")
-        dim.fromValue = 1
-        dim.toValue = 0.35
-        dim.timingFunction = LayerLoop.easeInOut
-        dim.autoreverses = true
-        LayerLoop.run(dim, period: 0.8, on: layer)
-    }
 }

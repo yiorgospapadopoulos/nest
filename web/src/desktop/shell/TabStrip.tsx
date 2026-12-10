@@ -125,14 +125,14 @@ export function TabStrip() {
       <div className="dk-tright">
         <UsageChip />
         <button
-          className="dk-search"
+          className="dk-ticon"
+          aria-label="Search"
+          title={`Search (${keysOf("palette")})`}
           onClick={() => {
             shell.setPalette(true);
           }}
         >
           <Icon name="search" />
-          <span>Search</span>
-          <kbd>{keysOf("palette")}</kbd>
         </button>
         <WindowButtons />
       </div>
@@ -167,7 +167,7 @@ function useStripFit(
     if (header === null) return;
     const parts = () => ({
       pixies: header.querySelector<HTMLElement>(".dk-tabset > .dk-tab:first-child"),
-      add: header.querySelector<HTMLElement>(".dk-tleft > .dk-tadd"),
+      add: header.querySelector<HTMLElement>(".dk-tleft > .dk-ticon"),
       right: header.querySelector<HTMLElement>(".dk-tright"),
     });
     const measure = () => {

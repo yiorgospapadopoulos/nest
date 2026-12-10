@@ -81,9 +81,6 @@ private struct FlatBranchRow: View {
                     if let remote = branch.remote {
                         Text(remote).font(.ui(TypeSize.micro)).foregroundStyle(Palette.t3)
                     }
-                    if selected, !adds {
-                        SelectedCheck(ink: ink)
-                    }
                 }
                 .padding(.trailing, adds ? 6 : 10)
                 .flatHit(tall: picks.tall)

@@ -3,7 +3,6 @@
 import { memo } from "react";
 import type { BranchMapBranch } from "../../../api/types.ts";
 import { Icon } from "../../../ui/Icon.tsx";
-import { Glyph } from "../../chat/glyphs.tsx";
 import { laneX, selectedFill, type BranchChat, type LaneRow } from "./branchLanes.ts";
 
 // Names longer than this can give way in the middle: the middle goes first, then the ending
@@ -192,15 +191,6 @@ export function AddWorktree({
   );
 }
 
-/** The mark on the selected row, in the row's colour. */
-export function SelectedCheck({ ink }: { ink: string }) {
-  return (
-    <span className="fr-bmx fr-bmck" style={{ color: ink }}>
-      <Glyph name="check" size={11} />
-    </span>
-  );
-}
-
 function rowWords(row: LaneRow, chat: BranchChat | null, behind: number): string {
   const { branch } = row;
   return [
@@ -289,7 +279,6 @@ export const BranchRow = memo(function BranchRow({
         {!wide && <span className="grow" />}
         {behind > 0 && <small className="fr-bmx fr-bmbehind">{behind} behind</small>}
         {chat !== null && <span className={`fr-bmx fr-bmdot ${chat}`} />}
-        {selected && <SelectedCheck ink={ink} />}
       </button>
       {addWord !== null && <AddWorktree branch={branch.name} word={addWord} onAdd={onAdd} />}
     </div>

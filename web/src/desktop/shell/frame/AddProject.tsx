@@ -4,14 +4,17 @@ import { GENERAL } from "../../../store/general.ts";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Popover } from "../../ui/Popover.tsx";
 import { ProjectMark } from "../bits.tsx";
+import { useBridge } from "../../context.ts";
 import { useShell } from "../context.ts";
+import { useAddFolder, usePickFolder } from "./addFolder.ts";
 import { AddProjectForm } from "./AddProjectForm.tsx";
 import { addProjectRows } from "./menus.ts";
 
 /**
  * The strip's + and its popover, as the Mac's AddProjectPopover: General, the projects not
- * open with their folders, then Add project…, which shows the form Settings > Add project
- * has and opens the folder as a project (registering it first when it is new).
+ * open with their folders, then Add project…, which opens the system's folder dialog and
+ * the picked folder as a project (registering it first when it is new). A browser has no
+ * such dialog, so there the row turns into Settings > Add project's form.
  */
 export function AddProjectButton() {
   const { state } = useStore();
@@ -19,21 +22,33 @@ export function AddProjectButton() {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // The folder form, in place of the row that opened it.
-  const [adding, setAdding] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const bridge = useBridge();
+  const pick = usePickFolder();
   const { generalDetail, closed } = addProjectRows(shell.desk.tabs.open, state.repos);
   const close = () => {
     setOpen(false);
-    setAdding(false);
+    setTyping(false);
   };
   const choose = (name: string) => {
     close();
     shell.openProject(name);
   };
+  const { add } = useAddFolder(choose);
+  const addProject = async () => {
+    if (!bridge.native) {
+      setTyping(true);
+      return;
+    }
+    close();
+    const folder = await pick();
+    if (folder !== null) await add(folder);
+  };
   return (
     <>
       <button
         ref={button}
-        className="dk-tadd"
+        className="dk-ticon"
         aria-label="Open another project"
         title="Open another project"
         aria-haspopup="dialog"
@@ -76,7 +91,7 @@ export function AddProjectButton() {
             />
           ))}
           {closed.length > 0 && <hr />}
-          {adding ? (
+          {typing ? (
             <div className="fr-addform">
               <AddProjectForm autoFocus onAdded={choose} />
             </div>
@@ -84,9 +99,7 @@ export function AddProjectButton() {
             <Row
               icon={<Icon name="folder" />}
               title="Add project…"
-              onClick={() => {
-                setAdding(true);
-              }}
+              onClick={() => void addProject()}
             />
           )}
         </Popover>

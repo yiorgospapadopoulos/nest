@@ -1,13 +1,11 @@
 import { useState } from "react";
-import { useStore } from "../../../store/context.ts";
-import { useApi, useBridge } from "../../context.ts";
+import { useBridge } from "../../context.ts";
 import { Button, TextField } from "../../ui/controls.tsx";
-import { folderChoice } from "./menus.ts";
+import { useAddFolder, usePickFolder } from "./addFolder.ts";
 
 /**
- * A project's folder, typed, pasted or chosen in the system's dialog, then Add: the one
- * form Settings > Add project and the tab strip's + share, so both say and do the same
- * (B173). A folder already added answers with its project; a new one is registered first.
+ * A project's folder, typed, pasted or chosen in the system's dialog, then Add: Settings >
+ * Add project, and the tab strip's + in a browser, which has no folder dialog (B173).
  */
 export function AddProjectForm({
   fieldClass,
@@ -19,42 +17,19 @@ export function AddProjectForm({
   // The project's name, and whether it was one already.
   onAdded: (name: string, existing: boolean) => void;
 }) {
-  const { state, actions } = useStore();
-  const api = useApi();
   const bridge = useBridge();
+  const pick = usePickFolder();
+  const { adding, add } = useAddFolder(onAdded);
   // Empty, so one press of Add cannot make the home folder a project (B170).
   const [path, setPath] = useState("");
-  const [adding, setAdding] = useState(false);
-  const empty = path.trim() === "";
+  const typed = path.trim();
 
   const choose = async () => {
-    try {
-      const chosen = await bridge.pickFolder();
-      if (chosen !== null) setPath(chosen);
-    } catch (error) {
-      actions.toast(error instanceof Error ? error.message : "Could not open the folder dialog");
-    }
+    const chosen = await pick();
+    if (chosen !== null) setPath(chosen);
   };
-
-  const add = async () => {
-    const text = path.trim();
-    if (text === "" || adding) return;
-    const choice = folderChoice(text, state.repos);
-    if ("open" in choice) {
-      onAdded(choice.open, true);
-      return;
-    }
-    setAdding(true);
-    try {
-      const added = await api.registerRepo(choice.register);
-      await actions.refreshRepo(added.name);
-      onAdded(added.name, false);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : "Something went wrong";
-      actions.toast(`Could not add the project: ${reason}`, "error");
-    } finally {
-      setAdding(false);
-    }
+  const submit = () => {
+    if (typed !== "" && !adding) void add(typed);
   };
 
   return (
@@ -68,11 +43,11 @@ export function AddProjectForm({
         value={path}
         onChange={setPath}
         onKeyDown={(event) => {
-          if (event.key === "Enter") void add();
+          if (event.key === "Enter") submit();
         }}
       />
       {bridge.native && <Button onClick={() => void choose()}>Choose…</Button>}
-      <Button kind="primary" disabled={empty || adding} onClick={() => void add()}>
+      <Button kind="primary" disabled={typed === "" || adding} onClick={submit}>
         Add
       </Button>
     </>
