@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The Mac app's side of a transcript page (B124, D151): what the page may ask, what it is
@@ -197,10 +198,15 @@ public enum WebPaneBridge {
         }
     }
 
+    /// The pane's page with no chat, which loads its scripts and shows nothing.
+    public static func spareAddress(base: URL) -> URL {
+        base.appending(path: "transcript.html")
+    }
+
     /// The page for a target: the pane's own lean page, none of the window's (B177.0.2).
     public static func address(base: URL, target: Target) -> URL? {
         var parts = URLComponents(
-            url: base.appending(path: "transcript.html"), resolvingAgainstBaseURL: false)
+            url: spareAddress(base: base), resolvingAgainstBaseURL: false)
         parts?.queryItems = target.query
         return parts?.url
     }
@@ -237,10 +243,39 @@ public enum WebPaneBridge {
             && standard(port, scheme) == standard(base.port, base.scheme)
     }
 
-    /// The stored rule list of a daemon, the same at every launch so that lists do not pile
-    /// up in WebKit's store.
+    /// The stored rule list of a daemon, with a version made from the rules themselves: the
+    /// same at every launch, so WebKit finds the list it built, and another once they change.
     public static func rulesIdentifier(base: URL) -> String {
+        rulesName(base: base) + "-v"
+            + digest(contentRules(base: base)).prefix(6)
+            .map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Whether a stored list is the daemon's from before its rules changed, so it can go.
+    public static func isOutdatedRules(_ identifier: String, base: URL) -> Bool {
+        let name = rulesName(base: base)
+        return identifier != rulesIdentifier(base: base)
+            && (identifier == name || identifier.hasPrefix(name + "-v"))
+    }
+
+    private static func rulesName(base: URL) -> String {
         "nest-web-pane-" + base.absoluteString.replacing(/[^A-Za-z0-9]+/) { _ in "-" }
+    }
+
+    /// The website data store that keeps the pages' scripts between launches: one for each
+    /// app and daemon, so a test copy never shares the real app's. Nil keeps nothing on
+    /// disk: for a build outside an app bundle, and for a daemon on another machine, whose
+    /// chats' files would otherwise stay behind in this Mac's cache.
+    public static func dataStoreIdentifier(bundleID: String?, base: URL) -> UUID? {
+        guard let bundleID, let host = base.host?.lowercased(),
+            DaemonLocation.loopbackHosts.contains(host)
+        else { return nil }
+        let bytes = digest("\(bundleID) \(rulesName(base: base))")
+        return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+    }
+
+    private static func digest(_ text: String) -> SHA256.Digest {
+        SHA256.hash(data: Data(text.utf8))
     }
 
     /// A content rule list that blocks every load but the daemon's own, sockets included,
@@ -269,7 +304,10 @@ public enum WebPaneBridge {
                     "action": ["type": "ignore-previous-rules"],
                 ]
             } + [webImages]
-        let data = (try? JSONSerialization.data(withJSONObject: rules)) ?? Data("[]".utf8)
+        // Sorted, so the same rules read the same at every launch.
+        let data =
+            (try? JSONSerialization.data(withJSONObject: rules, options: .sortedKeys))
+            ?? Data("[]".utf8)
         return String(data: data, encoding: .utf8) ?? "[]"
     }
 }

@@ -106,6 +106,33 @@ import Testing
         #expect(local != WebPaneBridge.rulesIdentifier(base: URL(string: "http://127.0.0.1:8766")!))
     }
 
+    /// B177.8.16: a list from before the rules changed is never used again, and goes; another
+    /// daemon's stays, also one whose address starts the same.
+    @Test func onlyTheDaemonsOldRuleListsAreOutdated() {
+        let current = WebPaneBridge.rulesIdentifier(base: base)
+        let longer = WebPaneBridge.rulesIdentifier(base: URL(string: "http://127.0.0.1:87651")!)
+        #expect(WebPaneBridge.isOutdatedRules("nest-web-pane-http-127-0-0-1-8765", base: base))
+        #expect(
+            WebPaneBridge.isOutdatedRules("nest-web-pane-http-127-0-0-1-8765-v00", base: base))
+        #expect(!WebPaneBridge.isOutdatedRules(current, base: base))
+        #expect(!WebPaneBridge.isOutdatedRules(longer, base: base))
+    }
+
+    /// The pages' files stay apart for each app and daemon, and off this Mac's disk for a
+    /// daemon on another machine.
+    @Test func eachAppAndDaemonHasItsOwnStore() {
+        func store(_ bundle: String?, _ base: String) -> UUID? {
+            WebPaneBridge.dataStoreIdentifier(bundleID: bundle, base: URL(string: base)!)
+        }
+        let local = store("local.nest.app", "http://127.0.0.1:8765")
+        #expect(local != nil)
+        #expect(local == store("local.nest.app", "http://127.0.0.1:8765"))
+        #expect(local != store("local.nest.test", "http://127.0.0.1:8765"))
+        #expect(local != store("local.nest.app", "http://127.0.0.1:41010"))
+        #expect(store(nil, "http://127.0.0.1:8765") == nil)
+        #expect(store("local.nest.app", "https://mac.tail.ts.net") == nil)
+    }
+
     @Test func theAddressCarriesNoToken() throws {
         func query(_ target: WebPaneBridge.Target) throws -> String? {
             try #require(WebPaneBridge.address(base: base, target: target)).query
