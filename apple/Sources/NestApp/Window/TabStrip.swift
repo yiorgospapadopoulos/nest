@@ -26,8 +26,6 @@ struct TabStrip: View {
     @Environment(Shell.self) private var shell
     @Environment(\.reducedMotion) private var reduceMotion
     @State private var addingProject = false
-    /// Choose… was pressed: the folder panel opens once the popover has gone.
-    @State private var choosingFolder = false
     /// The project tab being dragged to a new place, if any.
     @State private var drag: TabDrag?
     /// One project tab's width plus the spacing; every project tab has the same width.
@@ -129,22 +127,8 @@ struct TabStrip: View {
         .help("Open another project")
         .accessibilityLabel("Open another project")
         .popover(isPresented: $addingProject, arrowEdge: .bottom) {
-            AddProjectPopover {
-                addingProject = false
-            } chooseFolder: {
-                choosingFolder = true
-                addingProject = false
-            }
-            .environment(shell)
-            .onDisappear {
-                guard choosingFolder else { return }
-                choosingFolder = false
-                // The next turn of the run loop, so the sheet slides down from the window
-                // instead of racing the popover's close.
-                DispatchQueue.main.async {
-                    FolderPicker.present { shell.addProject(at: $0) }
-                }
-            }
+            AddProjectPopover { addingProject = false }
+                .environment(shell)
         }
     }
 }
@@ -581,15 +565,10 @@ private struct SearchButton: View {
     }
 }
 
-/// Open repos to pick from, or a folder to add with the same form as Settings > Add project
-/// (B173).
+/// Open repos to pick from, or a folder to add, picked in the system's folder panel.
 private struct AddProjectPopover: View {
     let dismiss: () -> Void
-    /// Closes the popover and opens the folder panel: a click in a panel closes a popover,
-    /// and the form in it would go with the folder just picked.
-    let chooseFolder: () -> Void
     @Environment(Shell.self) private var shell
-    @State private var adding = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -616,19 +595,14 @@ private struct AddProjectPopover: View {
             if !shell.app.closedRepos.isEmpty {
                 Separator().padding(.vertical, 4)
             }
-            if adding {
-                AddProjectForm(fieldWidth: nil, choose: chooseFolder) { url in
-                    shell.addProject(at: url)
-                    dismiss()
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-            } else {
-                MenuRow(icon: Icon.folder, title: "Add project…", detail: nil, action: add)
-            }
+            MenuRow(icon: Icon.folder, title: "Add project…", detail: nil, action: add)
         }
         .padding(10)
-        .frame(width: adding ? 360 : 280)
+        .frame(width: 280)
+        // Once the popover stands still, so making the panel holds up no animation.
+        .onReceive(NotificationCenter.default.publisher(for: NSPopover.didShowNotification)) { _ in
+            if !shell.isRemote { FolderPicker.prepare() }
+        }
     }
 
     /// A remote's folders are typed in Settings: the picker would browse this Mac (B105).
@@ -636,8 +610,15 @@ private struct AddProjectPopover: View {
         if shell.isRemote {
             dismiss()
             shell.openSettings(.addProject)
-        } else {
-            adding = true
+            return
+        }
+        // Without its fade, which would hold the folder panel back for half a second.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { dismiss() }
+        // The next turn of the run loop, once the popover has closed.
+        DispatchQueue.main.async {
+            FolderPicker.present { shell.addProject(at: $0) }
         }
     }
 }

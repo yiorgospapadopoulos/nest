@@ -551,13 +551,8 @@ struct AddProjectPage: View {
     }
 }
 
-/// A folder typed or pasted, or filled in by Choose…, then Add, as Settings > Add project
-/// and the tabs' + both have it (B173).
-struct AddProjectForm: View {
-    /// The field's width; nil fills what the buttons leave.
-    var fieldWidth: CGFloat? = 260
-    /// What Choose… does where the form cannot stay up behind a panel; nil fills the field.
-    var choose: (() -> Void)?
+/// A folder typed or pasted, or filled in by Choose…, then Add.
+private struct AddProjectForm: View {
     let add: (URL) -> Void
     // Empty, so one press of Add cannot make the home folder a project (B170).
     @State private var path = ""
@@ -566,16 +561,15 @@ struct AddProjectForm: View {
         HStack(spacing: 6) {
             CardField(placeholder: "Folder", text: $path, submit: submit)
                 .font(.mono(TypeSize.meta))
-                .frame(width: fieldWidth)
-                .frame(maxWidth: fieldWidth == nil ? .infinity : nil)
-            Button("Choose…", action: choose ?? fill).buttonStyle(.nest(.soft))
+                .frame(width: 260)
+            Button("Choose…", action: choose).buttonStyle(.nest(.soft))
             Button("Add", action: submit)
                 .buttonStyle(.nest(.primary))
                 .disabled(path.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 
-    private func fill() {
+    private func choose() {
         let panel = FolderPicker.panel(prompt: "Choose")
         if panel.runModal() == .OK, let url = panel.url {
             path = url.path
@@ -592,6 +586,15 @@ struct AddProjectForm: View {
 /// The folder panel of Add project.
 @MainActor
 enum FolderPicker {
+    /// The tabs' + panel, made once and kept: making one holds up the app for 130 to 250 ms,
+    /// and for up to half a second the first time, when macOS starts its file window service.
+    private static var kept: NSOpenPanel?
+
+    /// Makes the + panel ahead of the click that opens it.
+    static func prepare() {
+        if kept == nil { kept = panel(prompt: "Add") }
+    }
+
     static func panel(prompt: String) -> NSOpenPanel {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -604,7 +607,8 @@ enum FolderPicker {
     /// As a sheet on the window, adding the folder picked; a window of its own only when
     /// there is none.
     static func present(then add: @escaping @MainActor (URL) -> Void) {
-        let panel = panel(prompt: "Add")
+        prepare()
+        guard let panel = kept, !panel.isVisible else { return }
         guard let window = NSApp.mainWindow ?? NSApp.keyWindow else {
             if panel.runModal() == .OK, let url = panel.url {
                 add(url)
