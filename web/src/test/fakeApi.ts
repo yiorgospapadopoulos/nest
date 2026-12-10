@@ -202,6 +202,7 @@ export function fakeApi(): FakeApi {
     remember: vi.fn<Api["remember"]>(),
     attachment: vi.fn<Api["attachment"]>(),
     namedFile: vi.fn<Api["namedFile"]>(),
+    places: vi.fn<Api["places"]>().mockResolvedValue({ places: {} }),
     attachmentThere: vi.fn<Api["attachmentThere"]>(),
     run: vi.fn<Api["run"]>().mockResolvedValue(runStatus()),
     runControl: vi.fn<Api["runControl"]>().mockResolvedValue(runStatus()),

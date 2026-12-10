@@ -2535,3 +2535,18 @@ export interface SideChatBringBackBody {
   note?: string | null;
   close?: boolean;
 }
+
+/** The chat whose text names paths: Nest's, or one only Claude Code or Codex knows. */
+export type PlacesOf = { session: string } | { claude: string };
+
+/** Something a chat's text names that is there (B177.8.11). */
+export interface Place {
+  // The full path, for Copy path and the file manager.
+  path: string;
+  // What a click does: Nest's viewer, the file manager on the folder, the file manager on the
+  // folder that holds it, or, outside the home folder, nothing but copy its path.
+  opens: "viewer" | "folder" | "reveal" | "copy";
+  folder: boolean;
+  // In the home folder, so the file manager may show it.
+  reveal: boolean;
+}
