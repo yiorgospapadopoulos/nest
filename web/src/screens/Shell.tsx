@@ -93,9 +93,13 @@ export function Shell() {
     [...rows].find((row) => row.dataset.chat === last.id)?.focus();
   }, [chat]);
 
-  const openChat = (id: string, event?: number) => {
-    show(event === undefined ? { id } : { id, event });
-  };
+  // The same function across renders, as a chat's rows are drawn again when it changes.
+  const openChat = useCallback(
+    (id: string, event?: number) => {
+      show(event === undefined ? { id } : { id, event });
+    },
+    [show],
+  );
 
   const openClaudeChat = (id: string) => {
     show({ claude: id });
@@ -106,11 +110,14 @@ export function Shell() {
   };
 
   // A pixie's page opens over the Chats tab's pixies, where its row is.
-  const openPixie = (id: string, pixieTab: PixieTab = "chat") => {
-    setTab("projects");
-    setPixies(true);
-    show({ pixie: id, tab: pixieTab });
-  };
+  const openPixie = useCallback(
+    (id: string, pixieTab: PixieTab = "chat") => {
+      setTab("projects");
+      setPixies(true);
+      show({ pixie: id, tab: pixieTab });
+    },
+    [show],
+  );
 
   return (
     // The page's one main landmark; it adds no box, as every part is placed on the app.
