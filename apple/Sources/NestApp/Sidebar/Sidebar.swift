@@ -63,7 +63,6 @@ private struct SidebarFull: View {
 
     var body: some View {
         let project = shell.project ?? ""
-        let groups = shell.sidebarGroups(in: project)
         VStack(spacing: 0) {
             ProjectHeader()
             if shell.branchMaps.isOpen(project), let lanes = shell.branchMaps.lanes(project),
@@ -95,17 +94,7 @@ private struct SidebarFull: View {
             .help("New chat (\(shell.shortcuts.shortcut(for: .newChat).display))")
 
             ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: []) {
-                    if groups.isEmpty {
-                        Text("No chats yet")
-                            .font(.ui(TypeSize.ui))
-                            .foregroundStyle(Palette.t3)
-                            .padding(.vertical, 22)
-                    }
-                    ForEach(groups) { group in
-                        GroupSection(group: group, project: project)
-                    }
-                }
+                SidebarList(project: project)
             }
             .scrollIndicators(.never)
             .updateStrip(gap: Self.bottomPadding)
@@ -115,25 +104,66 @@ private struct SidebarFull: View {
     }
 }
 
-private struct GroupSection: View {
-    let group: SidebarOutline
+/// The project's chats. Every row is the lazy stack's own child, so only those near the
+/// view are made; a view around a group's rows would make them all at once.
+private struct SidebarList: View {
     let project: String
     @Environment(Shell.self) private var shell
     @Environment(\.reducedMotion) private var reduceMotion
+    @State private var archivedBatch = RowBatch()
 
     var body: some View {
+        let groups = shell.sidebarGroups(in: project)
+        LazyVStack(spacing: 0, pinnedViews: []) {
+            if groups.isEmpty {
+                Text("No chats yet")
+                    .font(.ui(TypeSize.ui))
+                    .foregroundStyle(Palette.t3)
+                    .padding(.vertical, 22)
+            }
+            ForEach(groups) { group in
+                let rows = shownRows(of: group)
+                Section {
+                    ForEach(rows, id: \.self) { id in
+                        EntryRow(id: id, archived: group.kind == .archived)
+                            .transition(.opacity)
+                    }
+                    if group.kind == .archived, !rows.isEmpty, rows.count < group.rows.count {
+                        // The end of the rows shown so far. A new one for each batch, so one
+                        // that ends in view asks again.
+                        Color.clear.frame(height: 1)
+                            .onAppear { archivedBatch.grow(in: project) }
+                            .id(rows.count)
+                    }
+                } header: {
+                    header(of: group)
+                }
+            }
+        }
+    }
+
+    /// Archived has no rows while closed, and shows them a batch at a time.
+    private func shownRows(of group: SidebarOutline) -> ArraySlice<String> {
+        guard group.kind == .archived else { return group.rows[...] }
+        guard shell.archivedOpen.contains(project) else { return [] }
+        return archivedBatch.shown(of: group.rows, in: project)
+    }
+
+    private func toggleArchived() {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
+            if shell.archivedOpen.remove(project) == nil {
+                shell.archivedOpen.insert(project)
+            }
+            archivedBatch.reset()
+        }
+    }
+
+    @ViewBuilder
+    private func header(of group: SidebarOutline) -> some View {
         if group.kind == .archived {
             let open = shell.archivedOpen.contains(project)
-            Button {
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
-                    if open {
-                        shell.archivedOpen.remove(project)
-                    } else {
-                        shell.archivedOpen.insert(project)
-                    }
-                }
-            } label: {
-                header(count: open ? group.rows.count : nil) {
+            Button(action: toggleArchived) {
+                GroupLabel(title: group.kind.title, count: open ? group.rows.count : nil) {
                     Image(systemName: Icon.chevron)
                         .font(.system(size: 8, weight: .semibold))
                         .rotationEffect(.degrees(open ? 0 : -90))
@@ -144,33 +174,28 @@ private struct GroupSection: View {
             .pointerStyle(.link)
             .accessibilityLabel("Archived, \(group.rows.count)")
             .accessibilityValue(open ? "Open" : "Closed")
-            ArchivedRows(open: open) { rows }
         } else if group.showsTitle {
-            header(count: group.rows.count) { EmptyView() }
+            GroupLabel(title: group.kind.title, count: group.rows.count) { EmptyView() }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
-            rows
         } else {
             // The only list, untitled while nothing is pinned (B77).
             Color.clear.frame(height: 6)
-            rows
         }
     }
+}
 
-    private var rows: some View {
-        ForEach(group.rows, id: \.self) { id in
-            EntryRow(id: id, archived: group.kind == .archived)
-        }
-    }
+/// A small grey label with the group's count; Archived leads with its chevron and counts
+/// only while open.
+private struct GroupLabel<Marker: View>: View {
+    let title: String
+    let count: Int?
+    @ViewBuilder let marker: Marker
 
-    /// A small grey label with the group's count; Archived leads with its chevron and counts
-    /// only while open.
-    private func header<Marker: View>(
-        count: Int?, @ViewBuilder marker: () -> Marker
-    ) -> some View {
+    var body: some View {
         HStack(spacing: 6) {
-            marker()
-            SectionLabel(text: group.kind.title, count: count)
+            marker
+            SectionLabel(text: title, count: count)
         }
         // A count takes the row's width; without one the title still starts at the left.
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -183,22 +208,25 @@ private struct GroupSection: View {
     }
 }
 
-/// A chat's row, which reads the chat itself, so only its own changes draw it again.
+/// A chat's row, which reads the chat itself, so only its own changes draw it again. One
+/// view per chat whatever it shows, so the lazy stack counts its rows without making them.
 private struct EntryRow: View {
     let id: String
     let archived: Bool
     @Environment(Shell.self) private var shell
 
     var body: some View {
-        switch shell.sidebarEntry(id) {
-        case .session(let session):
-            ChatRow(session: session, finished: session.state == .closed)
-            // Its pixies and running subagents, joined to it by tree lines (B46).
-            if !archived {
-                ChatTreeView(chat: session)
+        VStack(spacing: 0) {
+            switch shell.sidebarEntry(id) {
+            case .session(let session):
+                ChatRow(session: session, finished: session.state == .closed)
+                // Its pixies and running subagents, joined to it by tree lines (B46).
+                if !archived {
+                    ChatTreeView(chat: session)
+                }
+            case .claudeChat(let chat): ClaudeChatRow(chat: chat)
+            case nil: EmptyView()
             }
-        case .claudeChat(let chat): ClaudeChatRow(chat: chat)
-        case nil: EmptyView()
         }
     }
 }
@@ -222,30 +250,6 @@ struct SidebarFocusTarget: ViewModifier {
                 await Task.yield()
                 focused = true
             }
-    }
-}
-
-/// The Archived group's rows, folding under its header: their height closes to nothing
-/// as they fade, so nothing slides and the groups above stay put. They stay laid out
-/// while closed to know the height to open to.
-private struct ArchivedRows<Rows: View>: View {
-    let open: Bool
-    @ViewBuilder let rows: Rows
-    @State private var height: CGFloat?
-
-    var body: some View {
-        VStack(spacing: 0) { rows }
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                height = $0
-            }
-            .frame(height: open ? height : 0, alignment: .top)
-            .clipped()
-            .opacity(open ? 1 : 0)
-            .allowsHitTesting(open)
-            .accessibilityHidden(!open)
     }
 }
 
