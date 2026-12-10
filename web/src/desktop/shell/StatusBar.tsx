@@ -74,6 +74,7 @@ export function StatusBar() {
       {inProject && (
         <>
           <FooterButton
+            label="Terminal"
             title="Open a terminal where the focused chat works"
             onClick={() => {
               openProjectTerminal(
@@ -86,7 +87,6 @@ export function StatusBar() {
             }}
           >
             <Icon name="term" />
-            Terminal
           </FooterButton>
           <Squeeze
             title={right ? "Open details" : "Squeeze details"}
@@ -101,16 +101,19 @@ export function StatusBar() {
 }
 
 function FooterButton({
+  label,
   title,
   onClick,
   children,
 }: {
+  // What a button of an icon only is called.
+  label?: string;
   title: string;
   onClick: () => void;
   children: ReactNode;
 }) {
   return (
-    <button className="fr-fbtn" title={title} onClick={onClick}>
+    <button className="fr-fbtn" aria-label={label} title={title} onClick={onClick}>
       {children}
     </button>
   );

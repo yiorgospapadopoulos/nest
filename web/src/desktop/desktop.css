@@ -284,7 +284,7 @@ html.desk button {
   margin: 0 6px;
   flex: none;
 }
-.dk-tadd {
+.dk-ticon {
   width: 26px;
   height: 26px;
   display: grid;
@@ -295,38 +295,15 @@ html.desk button {
   color: var(--t2);
   flex: none;
 }
-.dk-tadd:hover {
+.dk-ticon:hover {
   background: var(--mac-hover);
 }
-.dk-tadd .ic {
+.dk-ticon .ic {
   width: 13px;
   height: 13px;
 }
 .dk-tabs .uchip {
   margin-right: 10px;
-}
-.dk-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 220px;
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-mac-card);
-  background: var(--fill);
-  color: var(--t3);
-  font-size: 11.5px;
-  flex: none;
-}
-.dk-search .ic {
-  width: 14px;
-  height: 14px;
-}
-.dk-search kbd {
-  margin-left: auto;
-  font: inherit;
-  font-size: 11px;
 }
 .dk-wbtns {
   display: flex;

@@ -33,7 +33,7 @@ export function AddProjectButton() {
     <>
       <button
         ref={button}
-        className="dk-tadd"
+        className="dk-ticon"
         aria-label="Open another project"
         title="Open another project"
         aria-haspopup="dialog"
