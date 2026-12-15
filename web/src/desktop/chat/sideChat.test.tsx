@@ -57,6 +57,33 @@ function show(api: FakeApi, chat = "s1") {
 }
 
 describe("desktop side chat", () => {
+  it("keeps what was typed while the question before it was sent", async () => {
+    const api = fakeApi();
+    api.sideChat.mockResolvedValue(VIEW);
+    let answer: (view: SideChatView) => void = () => undefined;
+    api.sendSideChat.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    show(api);
+    await screen.findByText("It lays out panes.");
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Side question");
+    fireEvent.change(field, { target: { value: "First" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.change(field, { target: { value: "Second" } });
+    answer({ ...VIEW, error: "Answered" });
+
+    await waitFor(() => {
+      expect(store?.state.sideChats.s1?.error).toBe("Answered");
+    });
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(false);
+    });
+    expect(field.value).toBe("Second");
+    fireEvent.change(field, { target: { value: "" } });
+  });
+
   it("reads an unseen answer once it is open, so the dot goes", async () => {
     const api = fakeApi();
     api.sideChat.mockResolvedValue({ ...VIEW, unread: true });

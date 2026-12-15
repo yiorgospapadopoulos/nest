@@ -34,7 +34,8 @@ export function useSideQuestion(chat: string, running: boolean): SideQuestion {
     setSending(true);
     const sent = await actions.sendSideChat(chat, question);
     setSending(false);
-    if (sent) setSideChatDraft(chat, "");
+    // What was typed while it was sent stays.
+    if (sent && (drafts.get(chat) ?? "").trim() === question) setSideChatDraft(chat, "");
   };
   return {
     text,
