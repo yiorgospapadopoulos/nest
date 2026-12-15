@@ -59,7 +59,7 @@ logger = logging.getLogger(__name__)
 
 type SideChatState = Literal["idle", "running", "error"]
 type SideChatRole = Literal["user", "assistant"]
-type Usage = Callable[[str, TokenUsage, str | None], Awaitable[None]]
+type Usage = Callable[[str, TokenUsage, str | None, str | None], Awaitable[None]]
 type ProjectFolder = Callable[[str], Path | None]
 
 SIDE_CHAT_SYSTEM_PROMPT = (
@@ -268,6 +268,7 @@ class _SideChatEntry:
     run_provider: str | None = None
     run_model: str | None = None
     run_cwd: Path | None = None
+    run_account: str | None = None
     sink: _StreamingSink | None = None
     synced_event_id: int = 0
     task: asyncio.Task[None] | None = None
@@ -507,7 +508,7 @@ class SideChatManager:
 
             await entry.run.send(UserInput(text=prompt))
             info = await sink.done
-            await self._count(entry.session_id, info)
+            await self._count(entry.session_id, info, entry.run_account)
 
             if info.is_error and not entry.stopping:
                 entry.state = "error"
@@ -563,10 +564,10 @@ class SideChatManager:
         entry.error = None
         entry.stopping = False
 
-    async def _count(self, session_id: str, info: ResultInfo) -> None:
+    async def _count(self, session_id: str, info: ResultInfo, account_id: str | None) -> None:
         if self._usage is not None:
             with contextlib.suppress(Exception):
-                await self._usage(session_id, info.tokens, info.model)
+                await self._usage(session_id, info.tokens, info.model, account_id)
 
     async def _effort(self, session: Session) -> Effort | None:
         """Low where the chat's model takes a thinking level, else none."""
@@ -621,6 +622,7 @@ class SideChatManager:
         entry.run_provider = session.provider
         entry.run_model = session.model
         entry.run_cwd = cwd
+        entry.run_account = None if account is None else account.id
         entry.synced_event_id = 0
         return True
 

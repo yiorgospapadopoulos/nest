@@ -83,16 +83,21 @@ class UsageStore:
         self._listeners.append(listener)
 
     async def record_turn(
-        self, session_id: str, tokens: TokenUsage, model: str | None = None
+        self,
+        session_id: str,
+        tokens: TokenUsage,
+        model: str | None = None,
+        account_id: str | None = None,
     ) -> None:
-        """`model` is the one that answered, as the engine names it."""
+        """`model` is the one that answered, as the engine names it, on `account_id`."""
         columns = ", ".join(COMPONENTS)
         await self._db.execute(
-            f"INSERT INTO turn_usage (session_id, repo, provider, model, ts, {columns})"  # noqa: S608
-            f" SELECT r.id, r.repo, {_RAN_BY}, ?, {', '.join('?' for _ in COMPONENTS)}"
+            f"INSERT INTO turn_usage (session_id, repo, provider, model, account_id, ts, {columns})"  # noqa: S608
+            f" SELECT r.id, r.repo, {_RAN_BY}, ?, ?, {', '.join('?' for _ in COMPONENTS)}"
             " FROM sessions r WHERE r.id = ?",
             (
                 model_id(model),
+                account_id,
                 self._clock.now().isoformat(),
                 *(getattr(tokens, name) for name in COMPONENTS),
                 session_id,
@@ -106,6 +111,7 @@ class UsageStore:
         tokens: TokenUsage,
         model: str | None = None,
         ran_by: str | None = None,
+        account_id: str | None = None,
     ) -> None:
         """A subagent's API reply (B84). Its streamed messages repeat the id: the reply
         keeps its first time and the largest count of each component reported. `ran_by` is
@@ -116,13 +122,14 @@ class UsageStore:
         larger = ", ".join(f"{name} = max({name}, excluded.{name})" for name in COMPONENTS)
         await self._db.execute(
             "INSERT INTO turn_usage"  # noqa: S608
-            f" (session_id, repo, provider, model, ts, subagent, message_id, {columns})"
-            f" SELECT s.id, s.repo, {_RAN_BY}, ?, 1, ?, {', '.join('?' for _ in COMPONENTS)}"
+            f" (session_id, repo, provider, model, account_id, ts, subagent, message_id, {columns})"
+            f" SELECT s.id, s.repo, {_RAN_BY}, ?, ?, 1, ?, {', '.join('?' for _ in COMPONENTS)}"
             " FROM sessions s JOIN sessions r ON r.id = ? WHERE s.id = ?"
             " ON CONFLICT (session_id, message_id) WHERE message_id IS NOT NULL"
             f" DO UPDATE SET {larger}",
             (
                 model_id(model),
+                account_id,
                 self._clock.now().isoformat(),
                 message_id,
                 *(getattr(tokens, name) for name in COMPONENTS),
@@ -160,6 +167,7 @@ class UsageStore:
                 tokens=_tokens(row),
                 provider=row["provider"],
                 model=row["model"],
+                account_id=row["account_id"],
             )
             for row in await self._rows("turn_usage", edges[0], edges[-1])
         ]

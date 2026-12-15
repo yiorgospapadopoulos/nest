@@ -121,7 +121,13 @@ _STATUS: dict[BridgedState, TaskEnd] = {
 # Records a called session's turn as its caller's subagent usage (B84).
 class SubagentUsage(Protocol):
     async def __call__(
-        self, session_id: str, message_id: str, tokens: TokenUsage, model: str | None, ran_by: str
+        self,
+        session_id: str,
+        message_id: str,
+        tokens: TokenUsage,
+        model: str | None,
+        ran_by: str,
+        account_id: str | None,
     ) -> None: ...
 
 
@@ -285,7 +291,11 @@ class PixieCallRuns:
         await self._emit(call.caller, event_type, payload, call.agents)
 
     async def turn_tokens(
-        self, session_id: str, tokens: TokenUsage, model: str | None = None
+        self,
+        session_id: str,
+        tokens: TokenUsage,
+        model: str | None = None,
+        account_id: str | None = None,
     ) -> bool:
         call = self._calls.get(session_id)
         if call is None or self._usage is None:
@@ -294,7 +304,8 @@ class PixieCallRuns:
         while (above := self._calls.get(top)) is not None:
             top = above.caller
         # On the called pixie's engine, which need not be the caller's.
-        await self._usage(top, f"call-{session_id}-{uuid4().hex}", tokens, model, session_id)
+        message_id = f"call-{session_id}-{uuid4().hex}"
+        await self._usage(top, message_id, tokens, model, session_id, account_id)
         return True
 
     async def stop(self, session_id: str, task_id: str) -> bool:

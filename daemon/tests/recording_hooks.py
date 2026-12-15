@@ -46,7 +46,9 @@ class RecordingHooks:
     ) -> None:
         self.messages.append(session_id)
 
-    async def turn_result(self, session_id: str, info: ResultInfo) -> None:
+    async def turn_result(
+        self, session_id: str, info: ResultInfo, account_id: str | None = None
+    ) -> None:
         self.results.append((session_id, info))
 
     async def usage(self, info: UsageInfo, account_id: str | None) -> None:
@@ -54,7 +56,12 @@ class RecordingHooks:
         self.usage_accounts.append(account_id)
 
     async def subagent_usage(
-        self, session_id: str, message_id: str, tokens: TokenUsage, model: str | None = None
+        self,
+        session_id: str,
+        message_id: str,
+        tokens: TokenUsage,
+        model: str | None = None,
+        account_id: str | None = None,
     ) -> None:
         self.subagent_usages.append((session_id, message_id, tokens))
 

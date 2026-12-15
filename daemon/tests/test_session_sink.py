@@ -504,14 +504,21 @@ class BrokenHooks:
     ) -> None:
         raise LookupError("message")
 
-    async def turn_result(self, session_id: str, info: ResultInfo) -> None:
+    async def turn_result(
+        self, session_id: str, info: ResultInfo, account_id: str | None = None
+    ) -> None:
         raise LookupError("result")
 
     async def usage(self, info: UsageInfo, account_id: str | None) -> None:
         raise LookupError("usage")
 
     async def subagent_usage(
-        self, session_id: str, message_id: str, tokens: TokenUsage, model: str | None = None
+        self,
+        session_id: str,
+        message_id: str,
+        tokens: TokenUsage,
+        model: str | None = None,
+        account_id: str | None = None,
     ) -> None:
         raise LookupError("subagent usage")
 

@@ -233,7 +233,8 @@ class SessionSink:
         # A called pixie's tokens are its caller's, as a subagent's are (B112).
         if not await self._caller_counts(info):
             await self._isolated(
-                "the turn result hooks", self._hooks.turn_result(self._session_id, info)
+                "the turn result hooks",
+                self._hooks.turn_result(self._session_id, info, self._live.run_account),
             )
         await self._isolated(
             "ending the turn",
@@ -252,7 +253,9 @@ class SessionSink:
         # Not a turn's start: a background subagent can report after the turn ended.
         await self._isolated(
             "the subagent usage hooks",
-            self._hooks.subagent_usage(self._session_id, message_id, tokens, model),
+            self._hooks.subagent_usage(
+                self._session_id, message_id, tokens, model, self._live.run_account
+            ),
         )
 
     async def limit_hit(self, hit: LimitHit) -> None:
@@ -366,7 +369,9 @@ class SessionSink:
         return await isolated_or(
             "the called pixie's usage",
             self._session_id,
-            self._bridge.turn_tokens(self._session_id, info.tokens, info.model),
+            self._bridge.turn_tokens(
+                self._session_id, info.tokens, info.model, self._live.run_account
+            ),
             False,
         )
 

@@ -12,6 +12,7 @@ from nestd.sessions.models import PIXIE_REPO_PREFIX
 from nestd.usage.models import (
     CLAUDE,
     LOCAL,
+    AccountUsage,
     BarPart,
     BarUsage,
     EngineShare,
@@ -89,6 +90,7 @@ def summarize(
     engines = _engines(turns)
     bar_parts: list[Counter[ModelKey]] = [Counter() for _ in edges[1:]]
     bar_sessions: list[set[str]] = [set() for _ in bar_parts]
+    accounts: Counter[tuple[str, str | None]] = Counter()
     projects: defaultdict[tuple[str, bool], Counter[str]] = defaultdict(Counter)
     pixie_tokens: Counter[str | None] = Counter()
     chats = 0
@@ -97,6 +99,8 @@ def summarize(
         used = total(turn.tokens)
         bar_parts[index][turn.provider, turn.model] += used
         bar_sessions[index].add(turn.session_id)
+        if turn.provider != LOCAL:
+            accounts[turn.provider, turn.account_id] += used
         pixies = turn.repo.startswith(PIXIE_REPO_PREFIX)
         projects[PIXIES if pixies else turn.repo, pixies][turn.provider] += used
         if pixies:
@@ -146,6 +150,13 @@ def summarize(
         probes=ProbeTotals(count=len(probes), tokens=sum(probes)),
         asks=ProbeTotals(count=len(asks), tokens=sum(asks)),
         engines=engines,
+        accounts=[
+            AccountUsage(provider=provider, id=account, tokens=used)
+            for (provider, account), used in sorted(
+                accounts.items(), key=lambda kv: (kv[0][0], kv[0][1] or "")
+            )
+            if used
+        ],
         pixies=[
             PixieUsage(
                 id=pixie,

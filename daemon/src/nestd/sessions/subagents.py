@@ -201,7 +201,11 @@ class CallBridge(Protocol):
         ...
 
     async def turn_tokens(
-        self, session_id: str, tokens: TokenUsage, model: str | None = None
+        self,
+        session_id: str,
+        tokens: TokenUsage,
+        model: str | None = None,
+        account_id: str | None = None,
     ) -> bool:
         """Whether a called session's turn counts as its caller's subagent usage."""
         ...

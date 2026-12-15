@@ -131,6 +131,33 @@ async def test_a_period_counts_every_engine_and_splits_them(db: Database, clock:
     assert (await usage.period("day", clock.now().date())).engines == []
 
 
+async def test_a_period_splits_by_account(db: Database, clock: FakeClock) -> None:
+    sessions = SessionStore(db, clock)
+    usage = UsageStore(db, clock, UTC)
+    claude = await sessions.create(new_session(provider="claude"))
+    other = await sessions.create(new_session(provider="claude"))
+    codex = await sessions.create(new_session(provider="codex"))
+    local = await sessions.create(new_session(provider="claude", model="local:small"))
+    await usage.record_turn(claude.id, TokenUsage(input_tokens=1))
+    await usage.record_turn(claude.id, TokenUsage(input_tokens=2), None, "claude-main")
+    await usage.record_turn(other.id, TokenUsage(input_tokens=4), None, "claude-work")
+    await usage.record_subagent(
+        claude.id, "msg_1", TokenUsage(output_tokens=8), ran_by=codex.id, account_id="codex-main"
+    )
+    await usage.record_turn(local.id, TokenUsage(input_tokens=16))
+
+    day = await usage.period("day", clock.now().date())
+
+    assert [(a.provider, a.id, a.tokens) for a in day.accounts] == [
+        ("claude", None, 1),
+        ("claude", "claude-main", 2),
+        ("claude", "claude-work", 4),
+        ("codex", "codex-main", 8),
+    ]
+    [bar] = [bar for bar in day.bars if bar.sessions]
+    assert bar.sessions == 3
+
+
 async def test_each_engine_keeps_its_own_windows(db: Database, clock: FakeClock) -> None:
     usage = UsageStore(db, clock)
     await usage.update_limits(CLAUDE)

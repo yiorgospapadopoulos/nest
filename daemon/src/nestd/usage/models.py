@@ -22,6 +22,8 @@ class Turn:
     provider: str = "claude"
     # None for a row from before models were kept, or an engine that does not say.
     model: str | None = None
+    # The account it ran on (B98); None for an earlier row, or an engine without accounts.
+    account_id: str | None = None
 
 
 class TokenTotals(TokenUsage):
@@ -90,6 +92,15 @@ class EngineUsage(BaseModel):
     models: list[ModelUsage] = Field(default_factory=list[ModelUsage])
 
 
+class AccountUsage(BaseModel):
+    """One account's part of a period's tokens (B177.8.9)."""
+
+    provider: str
+    # None for an engine's tokens whose account is not known.
+    id: str | None
+    tokens: int
+
+
 class ProbeTotals(BaseModel):
     """The usage probes of a period: Nest overhead, not part of the other totals."""
 
@@ -120,6 +131,8 @@ class PeriodUsage(BaseModel):
     asks: ProbeTotals = Field(default_factory=ProbeTotals)
     # By engine, Claude first, then by name, local models last; none without tokens (B91).
     engines: list[EngineUsage] = Field(default_factory=list[EngineUsage])
+    # By engine and account, local models left out.
+    accounts: list[AccountUsage] = Field(default_factory=list[AccountUsage])
     # By pixie, most tokens first; together they are the "Pixies" project.
     pixies: list[PixieUsage] = Field(default_factory=list[PixieUsage])
 
