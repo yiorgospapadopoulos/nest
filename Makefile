@@ -65,8 +65,12 @@ lint-daemon:
 test-daemon:
 	cd daemon && uv run pytest -n $(PYTEST_WORKERS)
 
+# orjson 3.13.0 has four advisories with no fixed release yet (D244). Drop the
+# skips and run `uv lock --upgrade-package orjson` once a fix is out.
+ORJSON_UNFIXED = PYSEC-2026-4403 PYSEC-2026-4404 PYSEC-2026-4405 PYSEC-2026-4406
+
 audit-daemon:
-	cd daemon && uv run pip-audit --skip-editable
+	cd daemon && uv run pip-audit --skip-editable $(addprefix --ignore-vuln ,$(ORJSON_UNFIXED))
 
 lint-web:
 	cd web && npm run format:check
