@@ -247,6 +247,7 @@ async def test_a_fork_of_a_message_without_a_checkpoint_is_refused(api: Api) -> 
 async def test_restoring_files_brings_the_review_up_to_date(api: Api, tmp_path: Path) -> None:
     """B56: the changes bar follows the work; files restored to nothing withdraw it."""
     api.provider.script(echoed("cp-1", edit({"fix.txt": "fixed\n"}, reply("Fixed."))))
+    api.provider.fork_points = {("sdk-1", "cp-1"): ForkPoint(None)}
     session_id = str((await create(api, mode="in_place"))["id"])
     await reach(api, session_id, "idle", results=1)
     await notified(api, session_id, "review_ready")
@@ -311,6 +312,29 @@ async def test_rewinding_the_conversation_keeps_the_review_and_the_task_list_fol
     detail = (await api.http.get(f"/api/sessions/{session_id}")).json()
     assert [t["subject"] for t in before["tasks"]] == ["Plan"]
     assert detail["tasks"] == []
+
+
+async def test_rewinding_to_before_the_first_message_leaves_others_files_out_of_the_review(
+    api: Api,
+) -> None:
+    """B177.9: it listed every uncommitted file in the folder, for Approve to commit."""
+    api.provider.script(echoed("cp-1", edit({"fix.txt": "fixed\n"}, reply("Fixed."))))
+    api.provider.fork_points = {("sdk-1", "cp-1"): ForkPoint(None)}
+    session_id = str((await create(api, mode="in_place"))["id"])
+    await reach(api, session_id, "idle", results=1)
+    await notified(api, session_id, "review_ready")
+    repo = api.ctx.repos.get("repo").path
+    (repo / "mine.txt").write_text("the user's own\n", encoding="utf-8")
+    first, *_ = await user_messages(api, session_id)
+
+    rewound = await api.http.post(
+        f"/api/sessions/{session_id}/rewind", json={"message": first, "restore": "both"}
+    )
+    listed = await api.http.get(f"/api/sessions/{session_id}/diff")
+
+    assert rewound.status_code == 200, rewound.text
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["files"] == []
 
 
 async def test_a_pending_message_claude_has_not_read_is_removed(api: Api) -> None:

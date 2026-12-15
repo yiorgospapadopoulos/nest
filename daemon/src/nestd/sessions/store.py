@@ -493,14 +493,19 @@ class SessionStore:
     async def changed_paths(self, session_id: str, folder: Path) -> set[str] | None:
         """Every path the chat's turns changed in `folder`, by its checkpoints there (B160);
         None when it has none there or one of them is not known. The checkpoint of a turn
-        still running counts once its turn has ended.
+        still running counts once its turn has ended. A chat rewound to before its first
+        message changed nothing (B177.9), not the whole folder.
         """
         rows = await self._db.fetch_all(
             "SELECT paths, turn_mark FROM file_snapshots WHERE session_id = ? AND folder = ?",
             (session_id, str(folder)),
         )
         if not rows:
-            return None
+            asked = await self._db.fetch_one(
+                "SELECT 1 FROM events WHERE session_id = ? AND type = ? LIMIT 1",
+                (session_id, SESSION_USER_MESSAGE),
+            )
+            return set() if asked is None else None
         found: set[str] = set()
         for row in rows:
             paths = _paths_from(row["paths"])
