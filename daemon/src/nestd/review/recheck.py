@@ -1,6 +1,7 @@
 """Check the pending reviews of a project again whenever its branches move (B160), as when
 the user commits a chat's work from a terminal: the review watcher hears of the work only
-at a turn's end otherwise.
+at a turn's end otherwise. A turn that changed a file another chat's review holds asks for
+the same, so its own end never waits for the other chats' diffs.
 """
 
 import asyncio
@@ -24,16 +25,29 @@ class ReviewRecheck:
         self._recheck = recheck
         self._due: set[str] = set()
         self._wake = asyncio.Event()
-        self._tasks: list[asyncio.Task[None]] = []
+        self._listener: asyncio.Task[None] | None = None
+        self._worker: asyncio.Task[None] | None = None
+        self._stopped = False
 
     async def start(self) -> None:
-        self._tasks = [asyncio.create_task(self._listen()), asyncio.create_task(self._work())]
+        self._listener = asyncio.create_task(self._listen())
+
+    def ask(self, repo: str) -> None:
+        """Check the project's pending reviews soon; asks while one waits are one check."""
+        if self._stopped:
+            return
+        self._due.add(repo)
+        self._wake.set()
+        if self._worker is None:
+            self._worker = asyncio.create_task(self._work())
 
     async def stop(self) -> None:
-        for task in self._tasks:
+        self._stopped = True
+        tasks = [task for task in (self._listener, self._worker) if task is not None]
+        for task in tasks:
             task.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
-        self._tasks = []
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._listener = self._worker = None
 
     async def _listen(self) -> None:
         while True:
@@ -42,11 +56,10 @@ class ReviewRecheck:
                     self._bus.subscribe(accepts=only(types.REPO_BRANCHES_CHANGED))
                 ) as events:
                     async for event in events:
-                        self._due.add(str(event.payload["name"]))
-                        self._wake.set()
+                        self.ask(str(event.payload["name"]))
             except SubscriptionOverflowError:
-                self._due.update(repo.name for repo in self._repos.list_repos())
-                self._wake.set()
+                for repo in self._repos.list_repos():
+                    self.ask(repo.name)
 
     async def _work(self) -> None:
         """One project at a time; branches moving again meanwhile checks it once more."""

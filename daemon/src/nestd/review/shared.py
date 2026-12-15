@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from nestd.gitops import snapshots
-from nestd.gitops.runner import GitError, run_git
+from nestd.gitops.runner import GitError, batches, run_git
 from nestd.gitops.safety import HARDENED
 from nestd.gitops.snapshots import ABSENT_OID
 from nestd.review.diff_parser import parse_raw
@@ -105,6 +105,11 @@ class SharedFiles:
             if not _mine_recorded(folder.records.get(path, []), session.id)
             or session.id in _editors(path, folder, work_oid=None, head_oid=None).chats
         }
+
+    async def changed_by(self, session: Session, cwd: Path, paths: Collection[str]) -> bool:
+        """Whether a turn of `session` changed any of `paths`."""
+        records = await self._store.turn_file_changes_in(cwd, paths)
+        return _mine_recorded(records, session.id)
 
     async def not_mine(self, session: Session, cwd: Path, paths: Collection[str]) -> set[str]:
         """The paths among `paths` that only other chats changed: a rewind leaves them."""
@@ -449,18 +454,19 @@ async def _committed_blobs(
     oldest = min(records, key=lambda r: r.id).head_commit
     paths = sorted({r.path for r in records})
     base = [*HARDENED, "log", "--format=", "--raw", "-z", "--no-abbrev", "--no-renames"]
-    try:
-        out = await run_git([*base, f"{oldest}..{head}" if oldest else head, "--", *paths], cwd)
-    except GitError:
-        # A rewritten or unreachable commit: look back a fixed number of commits.
-        try:
-            out = await run_git([*base, f"-{_FALLBACK_COMMITS}", head, "--", *paths], cwd)
-        except GitError as error:
-            logger.warning("could not read the commits of %s: %s", cwd, error)
-            return {}
     found: dict[str, set[str]] = defaultdict(set)
-    for entry in parse_raw(out):
-        found[entry.path].add(entry.new_oid)
+    for some in batches(paths):
+        try:
+            out = await run_git([*base, f"{oldest}..{head}" if oldest else head, "--", *some], cwd)
+        except GitError:
+            # A rewritten or unreachable commit: look back a fixed number of commits.
+            try:
+                out = await run_git([*base, f"-{_FALLBACK_COMMITS}", head, "--", *some], cwd)
+            except GitError as error:
+                logger.warning("could not read the commits of %s: %s", cwd, error)
+                return {}
+        for entry in parse_raw(out):
+            found[entry.path].add(entry.new_oid)
     return found
 
 
@@ -469,11 +475,14 @@ async def _head_oids(cwd: Path, paths: Sequence[str]) -> dict[str, str]:
     if not paths:
         return {}
     try:
-        out = await run_git([*HARDENED, "ls-tree", "-z", "HEAD", "--", *paths], cwd)
+        listings = [
+            await run_git([*HARDENED, "ls-tree", "-z", "HEAD", "--", *some], cwd)
+            for some in batches(paths)
+        ]
     except GitError:
         return {}
     found: dict[str, str] = {}
-    for line in filter(None, out.split("\0")):
+    for line in filter(None, "\0".join(listings).split("\0")):
         meta, _, name = line.partition("\t")
         found[name] = meta.split(" ")[2]
     return found

@@ -60,10 +60,13 @@ class SessionReactions:
         engine: EngineInfo,
         repos: RepoService,
         session: Callable[[str], Awaitable[Session]],
+        recheck: Callable[[str], None],
         followers: Sequence[StateFollower] = (),
     ) -> None:
+        """`recheck` has a project's pending reviews checked again in the background."""
         self._holds = ReviewHold(self._settle)
         self._session = session
+        self._recheck = recheck
         self._followers = followers
         self._repos = repos
         self._commands = commands
@@ -222,8 +225,13 @@ class SessionReactions:
             and await self._reviewable(session)
             and await self._reviews.turn_ended(session) is not None
         )
-        if not helpers and session.mode == "in_place" and await self._reviewable(session):
-            await self.refs_moved(session.repo, exclude=session.id)
+        if (
+            not helpers
+            and session.mode == "in_place"
+            and await self._reviewable(session)
+            and await self._reviews.touched_by(session)
+        ):
+            self._recheck(session.repo)
         if session.limit_pause is not None:
             # The usage limit cut the turn off: the chat goes on by itself (B78).
             await self._notify(session, "usage_limit", _limit_text(session.limit_pause))

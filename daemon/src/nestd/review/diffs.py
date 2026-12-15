@@ -28,13 +28,13 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 
-from nestd.gitops.runner import GitError, run_git
+from nestd.gitops.runner import GitError, batches, run_git
 from nestd.gitops.safety import GIT_CONFIG_LIST, HARDENED, filter_overrides, repo_settings
 from nestd.gitops.snapshots import ABSENT_OID
 from nestd.review.diff_parser import PatchFile, RawEntry, by_path, parse_patch, parse_raw
 from nestd.review.head import read_head
 from nestd.review.models import DiffStats, FileDiff, ReviewHead, SessionDiff
-from nestd.review.snapshot import IndexEntry, WorkIndex, batches, parse_entries, work_index
+from nestd.review.snapshot import IndexEntry, WorkIndex, parse_entries, work_index
 from nestd.review.untracked import REGULAR, SYMLINK, is_text, untracked_diff
 
 MAX_LINES_PER_FILE = 2000

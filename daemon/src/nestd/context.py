@@ -647,6 +647,9 @@ class AppContext:
         )
         shared_files = SharedFiles(store)
         review_scope = ReviewScope(store.changed_paths, shared=shared_files)
+        review_recheck = ReviewRecheck(
+            bus=bus, repos=repos, recheck=lambda repo: reactions.refs_moved(repo)
+        )
         reactions = SessionReactions(
             tracking,
             ReviewWatcher(approvals, tracking, review_scope, shared=shared_files),
@@ -657,6 +660,7 @@ class AppContext:
             engine,
             repos,
             store.get,
+            recheck=review_recheck.ask,
             followers=followers,
         )
         worktrees = WorktreeManager(
@@ -1115,7 +1119,7 @@ class AppContext:
             notifications=notifications,
             claude_chats=claude_chats,
             branch_watch=BranchWatch(repos=repos, bus=bus),
-            review_recheck=ReviewRecheck(bus=bus, repos=repos, recheck=reactions.refs_moved),
+            review_recheck=review_recheck,
             merged_worktrees=MergedWorktrees(
                 repos=repos,
                 store=store,

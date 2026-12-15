@@ -19,7 +19,7 @@ from tests.async_support import until
 from tests.fake_provider import FakeRun, Turn, reply
 from tests.fakes import FakeClock, FakeSecretStore
 from tests.git_support import git, init_repo, with_origin
-from tests.test_api_sessions import create, reach
+from tests.test_api_sessions import create, notified, reach
 
 APPROVE = {"commit_message": "Commit work", "open_pr": False, "push": False}
 
@@ -149,6 +149,26 @@ async def test_two_chats_at_once_on_different_files_each_approve_their_own(api: 
     assert (await approve(api, chat_b, {**APPROVE, "files": ["only_b.txt"]})).status_code == 200
     assert git(repo, "show", "HEAD~1:only_a.txt") == "a\n"
     assert git(repo, "show", "HEAD:only_b.txt") == "b\n"
+
+
+async def test_a_turn_has_other_reviews_checked_again_only_when_it_changed_their_files(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every check reads the whole folder, for each chat that waits for review."""
+    checked: list[str] = []
+
+    async def refs_moved(repo: str) -> None:
+        checked.append(repo)
+
+    monkeypatch.setattr(api.ctx.reactions, "refs_moved", refs_moved)
+    api.provider.script(edits({"a.txt": "a\n"}), edits({"b.txt": "b\n"}), edits({"a.txt": "c\n"}))
+    for prompt in ("Chat A", "Chat B"):
+        chat = str((await create(api, mode="in_place", prompt=prompt))["id"])
+        await notified(api, chat, "review_ready")
+    assert checked == []
+
+    await create(api, mode="in_place", prompt="Chat C")
+    await until(lambda: checked == ["repo"])
 
 
 async def test_the_same_file_is_held_back_and_one_pick_updates_the_reviews_in_place(

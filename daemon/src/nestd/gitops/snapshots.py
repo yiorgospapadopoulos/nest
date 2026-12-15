@@ -32,7 +32,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from nestd.gitops.runner import TIMEOUT_SECONDS, CommandError, GitError, run_command
+from nestd.gitops.runner import TIMEOUT_SECONDS, CommandError, GitError, batches, run_command
 from nestd.gitops.safety import GIT_CONFIG_LIST, HARDENED, filter_overrides, repo_settings
 
 REF_ROOT = "refs/nest/checkpoints"
@@ -144,9 +144,9 @@ async def work_tree_oids(folder: Path, paths: Sequence[str]) -> dict[str, str]:
         return {}
     git = await _Git.top_at(folder)
     now = await git.commit_of_work_tree()
-    listing = await git.run(["ls-tree", "-r", "-z", now, "--", *paths])
+    listings = [await git.run(["ls-tree", "-r", "-z", now, "--", *some]) for some in batches(paths)]
     found = dict.fromkeys(paths, ABSENT_OID)
-    for entry in listing.split("\0"):
+    for entry in "\0".join(listings).split("\0"):
         if not entry:
             continue
         meta, _, path = entry.partition("\t")

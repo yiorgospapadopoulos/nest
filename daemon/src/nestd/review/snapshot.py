@@ -14,13 +14,11 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from nestd.gitops.runner import run_git
+from nestd.gitops.runner import batches, run_git
 from nestd.gitops.safety import HARDENED
 
 # The mode of a path the work deletes.
 DELETED = "000000"
-# Paths per git command, well under the system's limit on a command line.
-_BATCH = 500
 
 
 @dataclass(frozen=True)
@@ -64,11 +62,6 @@ def parse_entries(raw: str) -> list[IndexEntry]:
         _, new_mode, _, new_oid, _ = meta.removeprefix(":").split(" ")
         entries.append(IndexEntry(new_mode, new_oid, next(tokens)))
     return entries
-
-
-def batches[T](items: Sequence[T]) -> list[Sequence[T]]:
-    """`items` in slices small enough for one command line each."""
-    return [items[start : start + _BATCH] for start in range(0, len(items), _BATCH)]
 
 
 def index_updates(entries: Sequence[IndexEntry]) -> list[list[str]]:

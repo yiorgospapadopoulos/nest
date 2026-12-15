@@ -83,6 +83,21 @@ class ReviewWatcher:
         pending = await self._approvals.list_approvals(ApprovalStatus.PENDING, repo)
         return list(dict.fromkeys(a.session_id for a in pending if a.kind is ApprovalKind.REVIEW))
 
+    async def touched_by(self, session: Session) -> bool:
+        """Whether the in-place chat changed a file that another chat's pending review of the
+        project holds, so who that file belongs to may have changed (B177.3).
+        """
+        if self._shared is None:
+            return False
+        pending = await self._approvals.list_approvals(ApprovalStatus.PENDING, session.repo)
+        paths = {
+            path
+            for item in pending
+            if item.kind is ApprovalKind.REVIEW and item.session_id != session.id
+            for path in _paths(item.payload)
+        }
+        return await self._shared.changed_by(session, require_cwd(session), paths)
+
     async def recheck(self, session: Session) -> None:
         """Commits were made while the chat was idle: a pending review with no work left
         goes, one whose files or counts changed is made again, any other stays as it is.
@@ -194,6 +209,11 @@ def _payload(diff: SessionDiff) -> dict[str, JsonValue]:
     if held_back:
         payload["held_back_paths"] = held_back
     return payload
+
+
+def _paths(payload: dict[str, JsonValue]) -> list[str]:
+    paths = payload.get("paths")
+    return [path for path in paths if isinstance(path, str)] if isinstance(paths, list) else []
 
 
 def _updated(pending: Approval, diff: SessionDiff) -> dict[str, JsonValue]:

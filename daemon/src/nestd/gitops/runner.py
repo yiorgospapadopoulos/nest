@@ -21,6 +21,13 @@ TIMEOUT_SECONDS = 300.0
 # such as a test fake keeps the plain CommandRunner signature.
 _tail: ContextVar[int | None] = ContextVar("output_tail", default=None)
 _READ_SIZE = 64 * 1024
+# Paths per git command, well under the system's limit on a command line.
+_BATCH = 500
+
+
+def batches[T](items: Sequence[T]) -> list[Sequence[T]]:
+    """`items` in slices small enough for one command line each."""
+    return [items[start : start + _BATCH] for start in range(0, len(items), _BATCH)]
 
 
 @contextmanager
