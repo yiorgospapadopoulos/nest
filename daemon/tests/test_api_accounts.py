@@ -513,8 +513,9 @@ async def test_switching_codex_asks_codex_again_on_the_new_home(api: Api) -> Non
     assert api.codex.homes()[-1] == profile
     [usage] = await published(api, types.USAGE_PROVIDER_UPDATED)
     assert [w["minutes"] for w in usage["windows"]] == [300, 10080]
-    [event] = await published(api, types.ACCOUNT_CODEX)
-    assert event["email"] == "work@example.com"
+    # The sign-in's own announcement can come after the switch, with the same account.
+    told = await published(api, types.ACCOUNT_CODEX)
+    assert {event["email"] for event in told} == {"work@example.com"}
 
 
 async def test_signing_out_of_an_added_account_runs_with_its_profile_only(api: Api) -> None:
