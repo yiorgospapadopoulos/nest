@@ -149,7 +149,7 @@ export function Transcript({
   const [windowed, setWindowed] = useState(false);
   const virtual = windowed || (items.length >= VIRTUAL_FROM && !away);
   if (virtual && !windowed) setWindowed(true);
-  const nearTop = useOlderHistory(id, box, items[0]?.key, focus, virtual);
+  const nearTop = useOlderHistory(id, box, focus, virtual);
   const [rewinding, setRewinding] = useState<Rewinding>(null);
   const draft = draftKey({ session: id });
   const { fill, ask } = usePrefill(draft);

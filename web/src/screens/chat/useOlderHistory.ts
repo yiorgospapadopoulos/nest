@@ -1,39 +1,49 @@
 // A chat opens on its newest events (B177.8.2). Its earlier ones load as the reader nears
 // the top, and back to a search hit older than what is loaded. Items that come in above
-// keep the reader's place: a virtual list holds it itself, a full one is moved here.
+// what is read keep the reader's place: a virtual list holds it itself, a full one is
+// moved here. They can land under the first item, as the newest page starts with the last
+// message however old it is, so the item being read is held, not the first one.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useStore } from "../../store/context.ts";
 
 // How close to the top a scroll starts loading the page before.
 const NEAR_TOP = 600;
 
-// The item at the top when the page was asked for, and where it was.
+// An item and where it was in the scrolled content.
 interface Anchor {
   node: HTMLElement;
   top: number;
 }
 
-function topItem(el: HTMLElement): Anchor | null {
-  const node = el.querySelector<HTMLElement>("[data-ev]");
-  return node === null ? null : { node, top: node.offsetTop };
+/** The item in the middle of the view and those after it, as one can be drawn anew when the
+ * page before joins its group of tool calls. */
+function readItems(el: HTMLElement): Anchor[] {
+  const view = el.getBoundingClientRect();
+  const middle = view.top + el.clientHeight / 2;
+  return [...el.querySelectorAll<HTMLElement>("[data-ev]")].flatMap((node) => {
+    const { top, bottom } = node.getBoundingClientRect();
+    return bottom > middle ? [{ node, top: top - view.top + el.scrollTop }] : [];
+  });
 }
 
 /** Moves the view by as much as the item it showed moved down. */
-function holdPlace(el: HTMLElement, held: Anchor): void {
-  if (held.node.isConnected) el.scrollTop += held.node.offsetTop - held.top;
+function holdPlace(el: HTMLElement, held: Anchor[]): void {
+  const still = held.find(({ node }) => node.isConnected);
+  if (still === undefined) return;
+  const top = still.node.getBoundingClientRect().top - el.getBoundingClientRect().top;
+  el.scrollTop += top + el.scrollTop - still.top;
 }
 
 /** Returns what the transcript's scroll handler calls with its scrolling element. */
 export function useOlderHistory(
   id: string,
   box: RefObject<HTMLElement | null>,
-  firstKey: string | undefined,
   focus: number | null,
   virtual: boolean,
 ): (el: HTMLElement) => void {
   const { state, actions } = useStore();
   const older = state.older[id];
-  const anchor = useRef<Anchor | null>(null);
+  const anchor = useRef<Anchor[]>([]);
 
   useEffect(() => {
     if (focus !== null && older !== undefined && focus < older) {
@@ -44,9 +54,9 @@ export function useOlderHistory(
   useLayoutEffect(() => {
     const held = anchor.current;
     const el = box.current;
-    anchor.current = null;
-    if (held !== null && el !== null && !virtual) holdPlace(el, held);
-  }, [firstKey, virtual, box]);
+    anchor.current = [];
+    if (el !== null && !virtual) holdPlace(el, held);
+  }, [older, virtual, box]);
 
   // A page too short to scroll loads the one before it at once. Its height, not where it
   // is scrolled: a chat that opens scrolls to its end only on the next frame.
@@ -59,7 +69,7 @@ export function useOlderHistory(
 
   return (el) => {
     if (older === undefined || el.scrollTop >= NEAR_TOP) return;
-    anchor.current = topItem(el);
+    anchor.current = readItems(el);
     void actions.loadOlder(id, older);
   };
 }

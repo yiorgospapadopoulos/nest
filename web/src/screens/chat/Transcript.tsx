@@ -165,7 +165,7 @@ export function Transcript({
   const [windowed, setWindowed] = useState(false);
   const virtual = windowed || (items.length >= VIRTUAL_FROM && !away);
   if (virtual && !windowed) setWindowed(true);
-  const nearTop = useOlderHistory(session.id, box, items[0]?.key, focus, virtual);
+  const nearTop = useOlderHistory(session.id, box, focus, virtual);
   const spoken = useAnnouncement(items, loaded);
   // The user message whose actions are open, being rewound to, or edited after files changed.
   const [sheet, setSheet] = useState<
