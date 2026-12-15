@@ -483,6 +483,8 @@ struct EngineMark: View {
     static let openCode = "opencode"
     static let cursor = "cursor"
     static let copilot = "copilot"
+    /// The models of the user's own servers.
+    static let local = "local"
 
     let provider: String
     let size: Double

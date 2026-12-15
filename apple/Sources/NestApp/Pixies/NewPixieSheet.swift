@@ -2,10 +2,9 @@ import NestKit
 import SwiftUI
 
 extension View {
-    /// New pixie's sheet (B171). From Settings, a created pixie brings the main window
-    /// forward.
-    func newPixieSheet(isPresented: Binding<Bool>, fromSettings: Bool = false) -> some View {
-        sheet(isPresented: isPresented) { NewPixieSheet(fromSettings: fromSettings) }
+    /// New pixie's sheet (B171).
+    func newPixieSheet(isPresented: Binding<Bool>) -> some View {
+        sheet(isPresented: isPresented) { NewPixieSheet() }
     }
 }
 
@@ -17,7 +16,6 @@ struct NewPixieSheet: View {
     /// What the daemon takes as a description.
     static let descriptionLimit = 2000
 
-    let fromSettings: Bool
     @Environment(Shell.self) private var shell
     @Environment(\.dismiss) private var dismiss
     @State private var description = ""
@@ -118,9 +116,6 @@ struct NewPixieSheet: View {
     private func blank() {
         dismiss()
         shell.createPixie(CreatePixieRequest(name: "New pixie"), details: true)
-        if fromSettings {
-            shell.showMainWindow()
-        }
     }
 
     /// Creates the pixie, then closes the sheet and opens its pane; a failure stays in
@@ -133,9 +128,6 @@ struct NewPixieSheet: View {
             do {
                 let pixie = try await creation()
                 dismiss()
-                if fromSettings {
-                    shell.showMainWindow()
-                }
                 shell.showCreatedPixie(pixie, details: false)
             } catch {
                 failure = Shell.describe(error)

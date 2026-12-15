@@ -8,11 +8,11 @@ struct UsagePage: View {
     @State private var narrow = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 34) {
+        VStack(alignment: .leading, spacing: 44) {
             LimitsSection(narrow: narrow)
             UsagePeriodView(narrow: narrow)
         }
-        .padding(.top, 12)
+        .padding(.top, 36)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: Bool.self) {
             $0.size.width < 600
@@ -21,7 +21,6 @@ struct UsagePage: View {
         }
         .task { try? await shell.model.usage.loadPeriod() }
         TopBarSection()
-        UsageLimitsSection()
     }
 }
 
@@ -39,15 +38,13 @@ private struct LimitsSection: View {
             accounts, providers: shell.providers.providers)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 16) {
-                Text("Limits")
-                    .font(.ui(TypeSize.callout, .semibold))
-                    .accessibilityAddTraits(.isHeader)
+                SettingsTitle(title: "Limits")
                 Spacer(minLength: 0)
                 UsageRefresh(groups: groups)
                 HStack(spacing: 8) {
                     Text("Check limits").foregroundStyle(Palette.t2)
                     DropdownMenu(
-                        title: UsageText.refreshInterval(usage.refreshMinutes), width: 130
+                        title: UsageText.refreshInterval(usage.refreshMinutes)
                     ) {
                         ForEach(UsageText.refreshChoices, id: \.self) { minutes in
                             Button(UsageText.refreshInterval(minutes)) {
@@ -80,6 +77,7 @@ private struct LimitsSection: View {
             }
         }
         .font(.ui(TypeSize.ui))
+        .task { try? await usage.loadSettings() }
         .limitResetConfirmation($resetting)
     }
 }
@@ -103,28 +101,29 @@ private struct TopBarSection: View {
         let settings = shell.settings
         let entries = UsageMeter.entries(shell.model.accounts.accounts, choice: settings.usageMeter)
         let ids = entries.map(\.id)
-        SettingsSection(
-            title: "Top bar shows", large: true, help: UsageMeter.topBarHelp,
-            hint: (Icon.grip, "Drag to reorder")
-        ) {
+        SettingsSection(title: "Top bar shows", help: UsageMeter.topBarHelp) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 let dragged = drag?.id == entry.id
-                SettingsRow(label: entry.name) {
-                    Image(systemName: Icon.grip)
-                        .font(.system(size: 10))
-                        .foregroundStyle(Palette.t3)
-                        .frame(width: 14, height: 20)
-                        .contentShape(Rectangle())
-                        .pointerStyle(.grabIdle)
-                        .gesture(reorder(entry.id, at: index, ids: ids))
-                        .accessibilityHidden(true)
-                    EngineMark(provider: entry.provider, size: 12)
-                        .foregroundStyle(Palette.t2)
-                } control: {
+                SettingsRow(
+                    label: entry.name,
+                    leading: {
+                        Image(systemName: Icon.grip)
+                            .font(.system(size: 10))
+                            .foregroundStyle(Palette.t3)
+                            .frame(width: 14, height: 20)
+                            .contentShape(Rectangle())
+                            .pointerStyle(.grabIdle)
+                            .gesture(reorder(entry.id, at: index, ids: ids))
+                            .help("Drag to reorder")
+                            .accessibilityHidden(true)
+                        EngineMark(provider: entry.provider, size: 12)
+                            .foregroundStyle(Palette.t2)
+                    }
+                ) {
                     if !entry.detail.isEmpty {
                         Text(entry.detail)
-                            .font(.ui(TypeSize.meta))
-                            .foregroundStyle(Palette.t3)
+                            .font(.ui(TypeSize.button))
+                            .foregroundStyle(Palette.t2)
                     }
                     SettingsCheckBox(on: entry.shown)
                 }
@@ -191,43 +190,5 @@ private struct TopBarSection: View {
                     drag = nil
                 }
             }
-    }
-}
-
-/// The warning before a limit is reached.
-private struct UsageLimitsSection: View {
-    @Environment(Shell.self) private var shell
-
-    var body: some View {
-        let usage = shell.model.usage
-        let settings = usage.settings
-        SettingsSection(
-            title: "Usage limits", large: true,
-            link: ("Notify me when a limit pauses work ›", { shell.openSettings(.notifications) })
-        ) {
-            SettingsRow(label: "Warn me at") {
-                DropdownMenu(
-                    title: settings.map { UsageText.warnLevel($0.warnPercent) } ?? "-", width: 100
-                ) {
-                    ForEach(UsageText.warnChoices, id: \.self) { percent in
-                        Button(UsageText.warnLevel(percent)) {
-                            change { try await usage.setWarnPercent(percent) }
-                        }
-                    }
-                }
-                .disabled(settings == nil)
-            }
-            SettingsRow(label: "Also as a notification") {
-                let on = settings?.warnNotify ?? false
-                Switch(isOn: on) { change { try await usage.setWarnNotify(!on) } }
-                    .disabled(settings == nil || settings?.warnPercent == nil)
-                    .accessibilityLabel("Usage warning as a notification")
-            }
-        }
-        .task { try? await usage.loadSettings() }
-    }
-
-    private func change(_ action: @escaping @MainActor () async throws -> Void) {
-        shell.settingsChange("Could not change the usage settings", action)
     }
 }

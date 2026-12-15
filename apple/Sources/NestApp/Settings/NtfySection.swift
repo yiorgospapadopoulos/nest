@@ -4,61 +4,53 @@ import SwiftUI
 /// ntfy's switch in Settings > Notifications, with its fields under it while on, saved on the
 /// daemon as they change; a refused one goes back (B130). The daemon turns it on only with a
 /// topic, so turning it on with none makes a long random one, which the user can change.
-struct NtfyFields: View {
+struct NtfySection: View {
     @Environment(Shell.self) private var shell
 
     var body: some View {
-        let store = shell.model.notificationRules
-        // A stack, not a group: with no rules yet a group is nothing, and nothing has no task.
-        VStack(alignment: .leading, spacing: 0) {
-            if let ntfy = store.rules?.ntfy {
-                VStack(alignment: .leading, spacing: 0) {
-                    SettingsRow(label: "Send to ntfy") {
-                        Switch(isOn: ntfy.enabled) {
-                            shell.saveNtfy {
-                                if $0.enabled {
-                                    $0.enabled = false
-                                } else {
-                                    $0.turnOn()
-                                }
+        SettingsSection(title: "ntfy") {
+            if let ntfy = shell.model.notificationRules.rules?.ntfy {
+                SettingsRow(label: "Send to ntfy") {
+                    Switch(isOn: ntfy.enabled) {
+                        shell.saveNtfy {
+                            if $0.enabled {
+                                $0.enabled = false
+                            } else {
+                                $0.turnOn()
                             }
                         }
-                        .accessibilityLabel("Send to ntfy")
                     }
-                    if ntfy.enabled {
-                        NtfyDetails(ntfy: ntfy)
-                    }
+                    .accessibilityLabel("Send to ntfy")
                 }
-                .overlay(alignment: .top) { Separator() }
+                if ntfy.enabled {
+                    NtfyDetails(ntfy: ntfy)
+                }
             }
         }
-        .task { try? await store.load() }
+        .task { try? await shell.model.notificationRules.load() }
     }
 }
 
-/// The server, topic and link address, and the warning about public topics.
-struct NtfyDetails: View {
-    private static let warning =
-        "Anyone who knows a public topic can read it. Use a long, random one."
-
+/// The server, topic and link address, and the risk of a public topic.
+private struct NtfyDetails: View {
     let ntfy: NtfySettings
     @Environment(Shell.self) private var shell
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            NtfyField(label: "Server", value: ntfy.server) { server in
-                shell.saveNtfy { $0.server = server.trimmingCharacters(in: .whitespaces) }
-            }
-            NtfyField(label: "Topic", value: ntfy.topic ?? "") { topic in
-                shell.saveNtfy { $0.topic = Self.optional(topic) }
-            }
-            NtfyField(
-                label: "Link address", value: ntfy.clickBaseURL ?? "",
-                placeholder: "https://computer.tailnet.ts.net"
-            ) { address in
-                shell.saveNtfy { $0.clickBaseURL = Self.optional(address) }
-            }
-            WarningLine(text: Self.warning).padding(.top, 10)
+        NtfyField(label: "Server", value: ntfy.server) { server in
+            shell.saveNtfy { $0.server = server.trimmingCharacters(in: .whitespaces) }
+        }
+        NtfyField(
+            label: "Topic", value: ntfy.topic ?? "",
+            risk: "Anyone who knows the topic can read its messages"
+        ) { topic in
+            shell.saveNtfy { $0.topic = Self.optional(topic) }
+        }
+        NtfyField(
+            label: "Link address", value: ntfy.clickBaseURL ?? "",
+            placeholder: "https://computer.tailnet.ts.net"
+        ) { address in
+            shell.saveNtfy { $0.clickBaseURL = Self.optional(address) }
         }
     }
 
@@ -81,18 +73,25 @@ private struct NtfyField: View {
     let label: String
     let value: String
     var placeholder = ""
+    var risk: String?
     let save: (String) -> Void
     @State private var typed: String?
 
     var body: some View {
-        SettingsRow(label: label) {
+        SettingsRow(
+            label: label,
+            middle: {
+                if let risk { SettingsRisk(text: risk) }
+            }
+        ) {
             CardField(
                 placeholder: placeholder,
                 text: Binding(get: { typed ?? value }, set: { typed = $0 }),
                 submit: commit, blur: commit
             )
+            .font(.mono(TypeSize.meta))
             .accessibilityLabel(label)
-            .frame(width: 280)
+            .frame(width: 210)
         }
         .onDisappear(perform: commit)
     }
@@ -102,11 +101,5 @@ private struct NtfyField: View {
             save(typed)
         }
         typed = nil
-    }
-}
-
-struct NtfySection: View {
-    var body: some View {
-        SettingsSection(title: "ntfy", bare: true) { NtfyFields() }
     }
 }

@@ -247,7 +247,7 @@ private struct NoProjectView: View {
 /// Shown while the daemon cannot be reached or refuses this Mac, with a Retry. While it
 /// cannot be reached it also offers to start the Nest service, and shows how to
 /// install the service when it is missing.
-/// A usage limit reached the warning level set in Settings > Agents (B81), until dismissed.
+/// A usage limit reached the warning level set in Settings > Notifications (B81), until dismissed.
 private struct UsageWarningBanner: View {
     @Environment(Shell.self) private var shell
     @Environment(\.reducedMotion) private var reduceMotion

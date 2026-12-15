@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The MCP servers and claude.ai connectors Claude Code reported, grouped, with their
 /// status and where to set them up; Sign in opens Claude Code's `/mcp` in the terminal, or
-/// claude.ai for its connectors (B59). Settings > Extensions > Connections (B81).
+/// claude.ai for its connectors (B59).
 struct ConnectorsList: View {
     @Environment(Shell.self) private var shell
 
@@ -28,52 +28,27 @@ struct ConnectorsList: View {
     }
 }
 
-/// A folding group of connectors: its title, count and any trouble, with the rows below
-/// once it is unfolded.
+/// A group of connectors under its title, count and any trouble.
 private struct ConnectorGroup: View {
     let section: ConnectorSection
-    @Environment(Shell.self) private var shell
 
     var body: some View {
-        let open = shell.connectorGroupsOpen.contains(section.kind)
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.smooth(duration: 0.2)) {
-                    if open {
-                        shell.connectorGroupsOpen.remove(section.kind)
-                    } else {
-                        shell.connectorGroupsOpen.insert(section.kind)
-                    }
+            HStack(spacing: 6) {
+                Text(section.title)
+                Text("\(section.connectors.count)").monospacedDigit()
+                if let attention = section.attention {
+                    StatusLabel(tone: .waiting, label: attention)
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: Icon.chevron)
-                        .font(.system(size: 8, weight: .semibold))
-                        .rotationEffect(.degrees(open ? 0 : -90))
-                    Text(section.title)
-                    Text("\(section.connectors.count)").monospacedDigit()
-                    if let attention = section.attention {
-                        StatusLabel(tone: .waiting, label: attention)
-                    }
-                    Spacer(minLength: 8)
-                }
-                .font(.ui(TypeSize.meta))
-                .foregroundStyle(Palette.t3)
-                .padding(.top, 14)
-                .padding(.bottom, 2)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .pointerStyle(.link)
-            .accessibilityLabel(
-                "\(section.title), \(section.connectors.count)\(section.attention.map { ", \($0)" } ?? "")"
-            )
-            .accessibilityValue(open ? "Expanded" : "Collapsed")
-            if open {
-                ForEach(Array(section.connectors.enumerated()), id: \.element.id) {
-                    index, connector in
-                    ConnectorRow(connector: connector, first: index == 0)
-                }
+            .font(.ui(TypeSize.meta))
+            .foregroundStyle(Palette.t2)
+            .padding(.top, 14)
+            .padding(.bottom, 2)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            ForEach(Array(section.connectors.enumerated()), id: \.element.id) { index, connector in
+                ConnectorRow(connector: connector, first: index == 0)
             }
         }
     }

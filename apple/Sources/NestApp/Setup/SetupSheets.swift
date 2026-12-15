@@ -2,8 +2,9 @@ import AppKit
 import NestKit
 import SwiftUI
 
-/// What Settings > General opens over Settings (B130).
+/// What Settings > About Nest opens over Settings (B130).
 enum SetupSheet: Equatable {
+    case releases
     case checks
     case report(SetupReport)
     case uninstall
@@ -20,6 +21,11 @@ struct SetupSheets: View {
                     .onTapGesture { shell.setupSheet = nil }
                 Group {
                     switch sheet {
+                    case .releases:
+                        SettingsSheetFrame(title: "What's new", close: { shell.setupSheet = nil }) {
+                            ReleaseNotesList()
+                        } footer: {
+                        }
                     case .checks: CheckNestSheet()
                     case .report(let report): BugReportSheet(report: report)
                     case .uninstall: UninstallSheet()
@@ -36,39 +42,6 @@ struct SetupSheets: View {
     }
 }
 
-/// A sheet's title, scrolling body and footer.
-private struct SetupSheetFrame<Content: View, Footer: View>: View {
-    let title: String
-    var width = 560.0
-    @ViewBuilder let content: () -> Content
-    @ViewBuilder let footer: () -> Footer
-    @Environment(Shell.self) private var shell
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.ui(TypeSize.body, .semibold))
-                .padding(.bottom, 12)
-                .accessibilityAddTraits(.isHeader)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0, content: content)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: 520)
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                footer()
-                Button("Close") { shell.setupSheet = nil }.buttonStyle(.nest(.soft, height: 30))
-            }
-            .padding(.top, 14)
-        }
-        .foregroundStyle(Palette.t1)
-        .padding(20)
-        .frame(width: width)
-        .sheetSurface()
-    }
-}
-
 /// Every check with its message and fix, the same list `nest doctor` prints: one list, what
 /// matters most on top.
 private struct CheckNestSheet: View {
@@ -77,7 +50,7 @@ private struct CheckNestSheet: View {
     var body: some View {
         let store = shell.model.setup
         let checks = shell.setupChecks.map(SetupCheck.ranked)
-        SetupSheetFrame(title: "Set up Nest") {
+        SettingsSheetFrame(title: "Check setup", close: { shell.setupSheet = nil }) {
             if let checks {
                 ForEach(checks) { CheckRow(check: $0) }
             } else if !store.checking {
@@ -150,7 +123,7 @@ private struct BugReportSheet: View {
 
     var body: some View {
         let path = (report.path as NSString).abbreviatingWithTildeInPath
-        SetupSheetFrame(title: "Bug report", width: 680) {
+        SettingsSheetFrame(title: "Bug report", width: 680, close: { shell.setupSheet = nil }) {
             SetupLine(text: "Nest sends nothing. Saved as \(path)").padding(.bottom, 10)
             Text(report.text)
                 .font(.mono(TypeSize.meta))

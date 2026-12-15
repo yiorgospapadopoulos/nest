@@ -2,28 +2,41 @@ import AppKit
 import NestKit
 import SwiftUI
 
-/// Every command's shortcut by group: Change, then the new keys; Escape cancels (B81).
+/// Every command's shortcut by group: a click on the keys, then the new ones; another click or
+/// Escape cancels (B81).
 struct ShortcutsPage: View {
     @Environment(Shell.self) private var shell
     @State private var recorder = ShortcutRecorder()
 
+    /// The window's commands are about as many as all the others.
+    private static let columns: [[ShortcutGroup]] = [
+        [.window], ShortcutGroup.allCases.filter { $0 != .window },
+    ]
+
     var body: some View {
-        let shortcuts = shell.shortcuts
-        ForEach(ShortcutGroup.allCases, id: \.self) { group in
-            SettingsSection(title: group.rawValue) {
-                ForEach(group.actions, id: \.self) { action in
-                    ShortcutRow(action: action, recorder: recorder)
+        SettingsHalves(Self.columns) { groups in
+            ForEach(groups, id: \.self) { group in
+                SettingsSection(title: group.rawValue) {
+                    ForEach(group.actions, id: \.self) { action in
+                        ShortcutRow(action: action, recorder: recorder)
+                    }
                 }
             }
         }
-        Button("Restore defaults") {
-            recorder.stop()
-            shortcuts.restoreDefaults()
-        }
-        .buttonStyle(.nest(.soft))
-        .disabled(!shortcuts.hasChanges)
-        .padding(.top, 14)
+        // Restore defaults is in the page's header.
+        .onChange(of: shell.shortcuts.hasChanges) { recorder.stop() }
         .onDisappear { recorder.stop() }
+    }
+}
+
+/// Puts every command's keys back, in the page's header.
+struct RestoreShortcuts: View {
+    @Environment(Shell.self) private var shell
+
+    var body: some View {
+        Button("Restore defaults") { shell.shortcuts.restoreDefaults() }
+            .buttonStyle(.nest(.soft))
+            .disabled(!shell.shortcuts.hasChanges)
     }
 }
 
@@ -31,7 +44,6 @@ private struct ShortcutRow: View {
     let action: ShortcutAction
     let recorder: ShortcutRecorder
     @Environment(Shell.self) private var shell
-    @Environment(\.accentColors) private var accent
 
     var body: some View {
         let shortcuts = shell.shortcuts
@@ -41,29 +53,64 @@ private struct ShortcutRow: View {
                 Text(message)
                     .font(.ui(TypeSize.meta))
                     .foregroundStyle(StatusTone.failed.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.trailing)
             }
-            Text(recording ? "Press keys" : shortcuts.shortcut(for: action).display)
-                .font(.mono(11, .medium))
-                .foregroundStyle(recording ? Palette.t2 : Palette.t1)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .frame(minWidth: 44)
-                .background(Palette.soft, in: .rounded(5))
-                .overlay {
-                    if recording {
-                        RoundedRectangle.rounded(5).strokeBorder(accent.focus, lineWidth: 1)
-                    }
-                }
-            Button(recording ? "Cancel" : "Change") {
+            Button {
                 if recording {
                     recorder.stop()
                 } else {
                     recorder.start(action, in: shortcuts)
                 }
+            } label: {
+                if recording {
+                    Text("Press the new keys")
+                        .font(.ui(TypeSize.button))
+                        .foregroundStyle(Palette.t2)
+                        .padding(.horizontal, 7)
+                        .frame(height: 21)
+                        .overlay {
+                            RoundedRectangle.rounded(5).strokeBorder(Palette.t1, lineWidth: 1.5)
+                        }
+                        .contentShape(Rectangle())
+                } else {
+                    KeyCaps(shortcut: shortcuts.shortcut(for: action))
+                }
             }
-            .buttonStyle(.nest(.soft))
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .fixedSize()
             .accessibilityLabel(recording ? "Cancel" : "Change \(action.title)")
+            .accessibilityValue(recording ? "" : shortcuts.shortcut(for: action).display)
+        }
+    }
+}
+
+/// A cap for each key; Project 1 to 9 as its two ends.
+private struct KeyCaps: View {
+    let shortcut: Shortcut
+
+    var body: some View {
+        HoverReader { hovering in
+            HStack(spacing: 8) {
+                ForEach(Array(shortcut.caps.enumerated()), id: \.offset) { index, keys in
+                    if index > 0 {
+                        Text("to").foregroundStyle(Palette.t2)
+                    }
+                    HStack(spacing: 3) {
+                        ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
+                            Text(key)
+                                .padding(.horizontal, 6)
+                                .frame(minWidth: 20, minHeight: 21)
+                                .background(
+                                    hovering ? Palette.controlHover : Palette.selection,
+                                    in: .rounded(4))
+                        }
+                    }
+                }
+            }
+            .font(.ui(TypeSize.button))
+            .contentShape(Rectangle())
         }
     }
 }
