@@ -75,7 +75,6 @@ async def test_without_choices_the_first_engines_default_model_medium_and_ask_ar
         "effort": "medium",
         "permission_mode": "default",
         "default_mode": "in_place",
-        "sandbox": "alone",
         "idle_close_minutes": 15,
     }
 
@@ -138,7 +137,6 @@ async def test_older_defaults_that_left_choices_to_claude_code_become_concrete(
         "model": "haiku",
         "permission_mode": "default",
         "default_mode": "in_place",
-        "sandbox": "alone",
         "idle_close_minutes": 20,
     }
 

@@ -72,7 +72,9 @@ async def test_the_setting_is_off_until_turned_on_and_stays_on(api: Api, tmp_pat
     assert saved.json() == on
     assert (await api.http.get("/api/limits/settings")).json() == on
     paths = AppPaths(config_dir=tmp_path / "config", data_dir=tmp_path / "data")
-    assert tomllib.loads(paths.settings_file.read_text(encoding="utf-8"))["limits"] == on
+    # Keys new in 0.1.3 stay out of the file while they hold their default (B177.9).
+    stored = tomllib.loads(paths.settings_file.read_text(encoding="utf-8"))["limits"]
+    assert stored == {"can_push": True}
     assert load_settings(paths).limits.can_push is True
 
 

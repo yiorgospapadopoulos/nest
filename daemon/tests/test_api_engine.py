@@ -176,7 +176,6 @@ async def test_agent_defaults_are_saved_and_used_for_new_sessions(api: Api) -> N
         "effort": "high",
         "permission_mode": "plan",
         "default_mode": "worktree",
-        "sandbox": "alone",
         "idle_close_minutes": 20,
     }
     assert data["usage"] == {"refresh_minutes": 5}
