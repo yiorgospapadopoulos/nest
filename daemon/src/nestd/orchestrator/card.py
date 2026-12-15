@@ -8,10 +8,15 @@ from dataclasses import dataclass
 from pydantic import JsonValue
 
 from nestd.config.models import Effort, PermissionMode
-from nestd.tracking.steps import one_line
 
 START_CHAT_TOOL = "start_chat"
-PROMPT_CHARS = 300
+_EFFORT: dict[Effort, str] = {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "xhigh": "Extra high",
+    "max": "Max",
+}
 # The words of the composer's mode menu, for the card's text.
 _MODES: dict[PermissionMode, str] = {
     "default": "Ask",
@@ -58,7 +63,8 @@ def question(chats: list[Proposed]) -> str:
 
 def payload(chats: list[Proposed]) -> dict[str, JsonValue]:
     """A permission card with the chats as text too: the phone and the Mac's Activity panel
-    show a permission card's text, and nobody should start chats they have not seen.
+    show a permission card's text, and nobody should start chats whose whole task they have
+    not seen.
     """
     title = question(chats)
     return {
@@ -77,5 +83,7 @@ def _described(index: int, chat: Proposed) -> str:
     place = "Project folder"
     if chat.worktree:
         place = "Own worktree" if chat.branch is None else f"Own worktree on {chat.branch}"
-    details = ", ".join([chat.project, model, place, _MODES[chat.permission_mode]])
-    return f"{index}. {chat.title}\n{details}\n{one_line(chat.prompt, PROMPT_CHARS)}"
+    details = [chat.project, model, place, _MODES[chat.permission_mode]]
+    if chat.effort is not None:
+        details.append(f"Thinking: {_EFFORT[chat.effort]}")
+    return f"{index}. {chat.title}\n{', '.join(details)}\n{chat.prompt.strip()}"

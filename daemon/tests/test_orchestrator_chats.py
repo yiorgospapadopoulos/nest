@@ -87,6 +87,23 @@ async def start(tools: dict[str, AgentTool], *prompts: str) -> "asyncio.Task[str
     return asyncio.create_task(tool_text(tools["start_chat"], {"chats": chats}))
 
 
+async def test_the_cards_text_holds_each_chats_whole_task(
+    ctx: AppContext, provider: FakeProvider
+) -> None:
+    """The Mac's Needs you shows only this text, so a cut task would be approved unseen."""
+    _, tools = await orchestrator(ctx, provider)
+    task = "Fix the typo.\n\nThen delete the old tests."
+
+    call = await start(tools, task, "Write the notes")
+    shown = await answer(ctx, "deny")
+    with pytest.raises(ToolRefusedError):
+        await call
+
+    reason = str(shown.payload["reason"])
+    assert task in reason
+    assert "Write the notes" in reason
+
+
 @pytest.mark.parametrize("can_push", [False, True])
 async def test_a_started_chat_works_apart_reports_back_and_cannot_start_chats(
     ctx: AppContext, provider: FakeProvider, can_push: bool
