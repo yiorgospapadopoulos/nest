@@ -1,7 +1,7 @@
 import NestKit
 import SwiftUI
 
-/// A form over Settings > Configuration or a project's Configuration tab (B97).
+/// A form over Instructions and tools, the page's or a project's tab (B97).
 enum ConfigurationForm: Equatable {
     /// Add or edit a server; a repo's go to its `.mcp.json`.
     case server(MCPServerForm, repo: String?)
@@ -9,8 +9,8 @@ enum ConfigurationForm: Equatable {
     case skill(repo: String?)
 }
 
-/// The editor sheet, the copy popup and the forms, a project trigger's among them (B148),
-/// drawn over Settings with a scrim, as the main window draws its sheets.
+/// The editor sheet, the copy popup, the forms and the plugins' and connectors' lists, drawn
+/// over Settings with a scrim, as the main window draws its sheets.
 struct ConfigurationModals: View {
     @Environment(Shell.self) private var shell
 
@@ -31,9 +31,9 @@ struct ConfigurationModals: View {
                 case .skill(let repo):
                     SkillFormSheet(repo: repo).padding(40)
                 }
-            } else if let form = shell.triggerForm {
-                scrim { shell.triggerForm = nil }
-                TriggerFormSheet(form: form).padding(40)
+            } else if let sheet = shell.toolsSheet {
+                scrim { shell.toolsSheet = nil }
+                ToolsSheetView(sheet: sheet).padding(40)
             }
         }
         .animation(.smooth(duration: 0.15), value: store.editor?.id)

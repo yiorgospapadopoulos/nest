@@ -101,8 +101,10 @@ class FailingHooks(RecordingHooks):
         await super().message(session_id, blocks)
         self.check("message")
 
-    async def turn_result(self, session_id: str, info: ResultInfo) -> None:
-        await super().turn_result(session_id, info)
+    async def turn_result(
+        self, session_id: str, info: ResultInfo, account_id: str | None = None
+    ) -> None:
+        await super().turn_result(session_id, info, account_id)
         self.check("turn_result")
 
     async def connectors_reported(self, session_id: str, servers: list[McpServer]) -> None:

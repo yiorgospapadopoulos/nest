@@ -1,8 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { usagePeriod } from "../../test/fixtures.ts";
 import {
-  barHeight,
+  barLabel,
   barTip,
   chatCount,
   isoDay,
@@ -12,7 +11,6 @@ import {
   projectRows,
   share,
   stepDate,
-  ticks,
 } from "./usageText.ts";
 
 // Saturday 17 October 2026, mid-morning.
@@ -54,11 +52,14 @@ describe("usage periods", () => {
     expect(periodTitle("year", "2025-10-03", today)).toBe("2025");
   });
 
-  it("labels the axis of each period", () => {
-    expect(ticks("day", "2026-10-17")).toEqual(["0", "6", "12", "18", "23"]);
-    expect(ticks("week", "2026-10-17")).toEqual(["Mo", "We", "Fr", "Su"]);
-    expect(ticks("month", "2026-09-17")).toEqual(["1", "8", "15", "22", "30"]);
-    expect(ticks("year", "2026-09-17")).toEqual(["Jan", "Apr", "Jul", "Oct", "Dec"]);
+  it("names every day of a week, and now and then one of a longer period", () => {
+    const bar = (start: string) => ({ start: `${start}+03:00`, tokens: 1, sessions: 1 });
+    expect(barLabel("week", bar("2026-10-18T00:00:00"))).toBe("Sun");
+    expect(barLabel("year", bar("2026-10-01T00:00:00"))).toBe("Oct");
+    expect(barLabel("day", bar("2026-10-17T06:00:00"))).toBe("6");
+    expect(barLabel("day", bar("2026-10-17T07:00:00"))).toBe("");
+    expect(barLabel("month", bar("2026-10-15T00:00:00"))).toBe("15");
+    expect(barLabel("month", bar("2026-10-16T00:00:00"))).toBe("");
   });
 });
 
@@ -71,13 +72,6 @@ describe("usage numbers", () => {
     expect(barTip("year", { ...bar, tokens: 0, sessions: 0 })).toBe("October: 0 tokens, 0 chats");
     const sunday = { start: "2026-09-27T00:00:00+03:00", tokens: 5, sessions: 1 };
     expect(barTip("month", sunday)).toBe("Sun 27 Sep: 5 tokens, 1 chat");
-  });
-
-  it("sizes bars against the busiest one, with a floor for small ones", () => {
-    expect(barHeight(3_650_000, 3_650_000)).toBe(64);
-    expect(barHeight(1, 3_650_000)).toBe(3);
-    expect(barHeight(0, 3_650_000)).toBe(1);
-    expect(barHeight(0, 0)).toBe(1);
   });
 
   it("counts chats", () => {
@@ -94,16 +88,32 @@ describe("usage numbers", () => {
     expect(share(0, 0)).toBe("0%");
   });
 
-  it("keeps the top four projects and folds the rest into Others", () => {
-    const rows = projectRows(usagePeriod().projects);
-    expect(rows).toEqual([
-      { name: "DEMO", tokens: 7_160_000 },
-      { name: "Todo-ui", tokens: 2_210_000 },
-      { name: "b59-live", tokens: 1_390_000 },
-      { name: "Pixies", tokens: 1_120_000 },
-      { name: "Others (2)", tokens: 1_520_000 },
-    ]);
-    expect(projectRows(usagePeriod().projects.slice(0, 4))).toHaveLength(4);
+  it("keeps the top six projects and folds the rest, engine by engine, into Others", () => {
+    const project = (name: string, claude: number, codex: number) => ({
+      name,
+      tokens: claude + codex,
+      pixies: false,
+      engines: [
+        { provider: "claude", tokens: claude },
+        { provider: "codex", tokens: codex },
+      ],
+    });
+    const eight = Array.from({ length: 8 }, (_, i) => project(`p${String(i)}`, 10 - i, 1));
+    // A folded project may list its engines in another order than the period does.
+    eight[6]?.engines.reverse();
+    const engines = ["claude", "codex"].map((provider) => ({ provider, tokens: 1, sessions: 1 }));
+    const rows = projectRows({ projects: eight, engines });
+    expect(rows).toHaveLength(7);
+    expect(rows[0]).toMatchObject({ name: "p0", tokens: 11 });
+    expect(rows[6]).toEqual({
+      name: "Others (2)",
+      tokens: 9,
+      engines: [
+        { provider: "claude", tokens: 7 },
+        { provider: "codex", tokens: 2 },
+      ],
+    });
+    expect(projectRows({ projects: eight.slice(0, 6), engines })).toHaveLength(6);
   });
 
   it("describes the usage checks, or nothing when there were none", () => {

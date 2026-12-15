@@ -61,6 +61,8 @@ private let tuesday = Date(timeIntervalSince1970: 1_791_288_000)
         #expect(
             store.sections[1].connectors.map(\.name)
                 == ["plugin:engineering:github", "serena", "mystery"])
+        // With no room for all, those that need the user come first.
+        #expect(store.shown(2).allSatisfy { [.needsSignIn, .failed].contains($0.state) })
         #expect(store.sections.map(\.attention) == ["1 needs sign-in", "2 failed"])
         #expect(ConnectorsStore.claudeAISettings.absoluteString.hasSuffix("/settings/connectors"))
 
@@ -156,14 +158,11 @@ private let tuesday = Date(timeIntervalSince1970: 1_791_288_000)
         api.set { $0.devices += [phone] }
         try await store.load()
         #expect(store.devices.map(\.id) == ["dev-local", "phone"])
-        #expect(store.lastSeenText(store.devices[0]) == "This device")
-        #expect(store.lastSeenText(phone) == "Last seen 5m ago")
+        #expect(store.seenText(store.devices[0]) == "Now")
+        #expect(store.seenText(phone) == "5m ago")
         #expect(!store.canRevoke(store.devices[0]))
         #expect(store.canRevoke(phone))
-        #expect(store.lastSeenText(device("new")) == "Not seen yet")
-        #expect(
-            store.lastSeenText(device("now", seen: Date(timeIntervalSince1970: 1_791_288_000)))
-                == "Last seen now")
+        #expect(store.seenText(device("new")) == "Not seen yet")
     }
 
     /// Regression (B170): the guide's pairing step asks this to end by itself. The fixture's
@@ -178,7 +177,7 @@ private let tuesday = Date(timeIntervalSince1970: 1_791_288_000)
 
     @Test func theClockDefaultsToNow() {
         let live = DevicesStore(api: api)
-        #expect(live.lastSeenText(device("phone", seen: Date())) == "Last seen now")
+        #expect(live.seenText(device("phone", seen: Date())) == "Now")
     }
 
     @Test func revokesADevice() async throws {

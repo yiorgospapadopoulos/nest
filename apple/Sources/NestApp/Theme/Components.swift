@@ -508,6 +508,7 @@ struct NestButtonStyle: ButtonStyle {
     var sidePadding: Double?
     @Environment(\.accentColors) private var accent
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.settingsLook) private var settingsLook
 
     func makeBody(configuration: Configuration) -> some View {
         HoverReader { hovering in
@@ -545,13 +546,16 @@ struct NestButtonStyle: ButtonStyle {
     private func background(hovering: Bool) -> Color {
         switch kind {
         case .primary: hovering ? accent.accent.opacity(0.85) : accent.accent
-        case .soft: hovering ? Palette.selection : Palette.soft
+        case .soft: hovering ? softHover : softFill
         case .plain, .link: hovering ? Palette.hover : .clear
-        case .danger: hovering ? StatusTone.failed.soft : Palette.soft
+        case .danger: hovering ? StatusTone.failed.soft : softFill
         case .destructive:
             hovering ? StatusTone.failed.color.opacity(0.85) : StatusTone.failed.color
         }
     }
+
+    private var softFill: Color { settingsLook ? Palette.selection : Palette.soft }
+    private var softHover: Color { settingsLook ? Palette.controlHover : Palette.selection }
 }
 
 extension ButtonStyle where Self == NestButtonStyle {

@@ -35,6 +35,7 @@ import type {
   Marketplace,
   LimitSettings,
   WorktreeSettings,
+  ArtifactSettings,
   ComputerUseSettings,
   PixieDefaults,
   StorageSettings,
@@ -45,7 +46,6 @@ import type {
   EngineLimits,
   ModelList,
   ProjectConfiguration,
-  FeaturesCatalog,
   ProviderInfo,
   ReleaseNotes,
 } from "../api/types.ts";
@@ -126,6 +126,7 @@ export interface SettingsState {
   worktrees: WorktreeSettings | null;
   // Computer use (B150); the composers ask for it too, to show the chat's switch.
   computer: ComputerUseSettings | null;
+  artifacts: ArtifactSettings | null;
   github: GithubAccount | null;
   claude: ClaudeAccount | null;
   install: InstallProgress | null;
@@ -137,8 +138,6 @@ export interface SettingsState {
   // Settings > Configuration (B97), once the page asked; each project's part by its name.
   configuration: ConfigurationPage | null;
   projectConfiguration: Record<string, ProjectConfiguration>;
-  // Settings > Features (B103), loaded with the settings and refreshed by each report.
-  features: FeaturesCatalog | null;
   // Every version's notes and what is news on this device (B175), read on every connect.
   releaseNotes: ReleaseNotes | null;
   // Every engine's accounts (B98), once asked; kept current by `accounts.changed`.
@@ -170,6 +169,7 @@ export const NO_SETTINGS: SettingsState = {
   storage: null,
   pixies: null,
   limits: null,
+  artifacts: null,
   worktrees: null,
   computer: null,
   github: null,
@@ -180,7 +180,6 @@ export const NO_SETTINGS: SettingsState = {
   codex: null,
   configuration: null,
   projectConfiguration: {},
-  features: null,
   releaseNotes: null,
 };
 

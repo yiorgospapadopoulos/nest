@@ -1,13 +1,10 @@
-import { useState } from "react";
 import type { Autonomy, PixieDefaults, ProjectAccess } from "../../api/types.ts";
-import { useStore } from "../../store/context.ts";
 import { CLAUDE, modelLabel } from "../../store/catalog.ts";
-import { catalogFor, pixieList } from "../../store/selectors.ts";
+import { useStore } from "../../store/context.ts";
+import { catalogFor } from "../../store/selectors.ts";
 import { AUTONOMY, HABIT_USAGE_LABEL, PROJECT_ACCESS } from "../pixies/options.ts";
-import type { PixieTab } from "../pixies/PixieView.tsx";
-import { Sprite } from "../pixies/Sprite.tsx";
-import { Loading, Section, SegRow, SelectRow, SwitchRow, type Choice } from "./rows.tsx";
 import { withCurrent } from "./choices.ts";
+import { Loading, Section, SegRow, SelectRow, SwitchRow, type Choice } from "./rows.tsx";
 
 const RUNNING = [1, 2, 3, 5];
 const PER_DAY = [3, 5, 10, 20];
@@ -19,89 +16,18 @@ const pick = <T extends string>(choices: Record<T, { label: string }>): Choice<T
     label,
   }));
 
-interface Props {
-  onOpenPixie: (id: string, tab: PixieTab) => void;
-}
-
-/** Your pixies, then what new ones start with and the habits (B81). */
-export function PixiesPage({ onOpenPixie }: Props) {
+/** The habits' switch, what new pixies start with, and the limits every pixie has (B81). */
+export function PixiesPage() {
   const { state } = useStore();
   const settings = state.settings.pixies;
-  return (
-    <>
-      <PixieList onOpenPixie={onOpenPixie} />
-      {settings === null ? (
-        <Loading title="New pixies start with" />
-      ) : (
-        <Defaults settings={settings} />
-      )}
-    </>
+  return settings === null ? (
+    <Loading title="New pixies start with" />
+  ) : (
+    <Rows settings={settings} />
   );
 }
 
-function PixieList({ onOpenPixie }: Props) {
-  const { state, actions } = useStore();
-  const limits = state.settings.limits;
-  const [showHidden, setShowHidden] = useState(false);
-  const pixies = pixieList(state, showHidden);
-  const hidden = pixieList(state, true).length - pixieList(state).length;
-  const create = async () => {
-    const created = await actions.createPixie({ name: "New pixie" });
-    if (created !== null) onOpenPixie(created.id, "details");
-  };
-  return (
-    <Section title="Your pixies">
-      {pixies.map((p) => (
-        <div key={p.id} className="srow">
-          <span className="cn">
-            <span className="sico" aria-hidden="true">
-              <Sprite mascot={p.mascot} color={p.color} size={24} />
-            </span>
-            <span className="slab">
-              {p.name}
-              <span className="hint">{AUTONOMY[p.autonomy].label}</span>
-            </span>
-          </span>
-          <button
-            className="b"
-            aria-label={`Open ${p.name}`}
-            onClick={() => {
-              onOpenPixie(p.id, "details");
-            }}
-          >
-            Open
-          </button>
-        </div>
-      ))}
-      {hidden > 0 && (
-        <SwitchRow
-          label="Show hidden pixies"
-          on={showHidden}
-          onToggle={() => {
-            setShowHidden(!showHidden);
-          }}
-        />
-      )}
-      <SwitchRow
-        label="Pixies and subagents can push"
-        on={limits?.can_push ?? false}
-        disabled={limits === null}
-        onToggle={() => {
-          if (limits !== null) {
-            void actions.saveSection("limits", { ...limits, can_push: !limits.can_push }, limits);
-          }
-        }}
-      />
-      <div className="srow">
-        <button className="b" onClick={() => void create()}>
-          New pixie
-        </button>
-      </div>
-    </Section>
-  );
-}
-
-function Defaults({ settings }: { settings: PixieDefaults }) {
+function Rows({ settings }: { settings: PixieDefaults }) {
   const { state, actions } = useStore();
   const save = (change: Partial<PixieDefaults>) =>
     void actions.saveSection("pixies", { ...settings, ...change }, settings);
@@ -115,6 +41,15 @@ function Defaults({ settings }: { settings: PixieDefaults }) {
   ];
   return (
     <>
+      <Section title="Habits">
+        <SwitchRow
+          label="Pause all habits"
+          on={settings.habits_paused}
+          onToggle={() => {
+            save({ habits_paused: !settings.habits_paused });
+          }}
+        />
+      </Section>
       <Section title="New pixies start with">
         <SelectRow
           label="Model"
@@ -140,6 +75,19 @@ function Defaults({ settings }: { settings: PixieDefaults }) {
             save({ project_access });
           }}
         />
+      </Section>
+      <Section title="Limits">
+        <SelectRow
+          label={HABIT_USAGE_LABEL}
+          value={settings.habit_usage_percent}
+          choices={withCurrent(HABIT_PERCENT, settings.habit_usage_percent).map((n) => ({
+            value: n,
+            label: `${String(n)}%`,
+          }))}
+          onChange={(habit_usage_percent) => {
+            save({ habit_usage_percent });
+          }}
+        />
         <SelectRow
           label="Chats running at once"
           value={settings.max_running}
@@ -160,26 +108,6 @@ function Defaults({ settings }: { settings: PixieDefaults }) {
           }))}
           onChange={(max_per_day) => {
             save({ max_per_day });
-          }}
-        />
-      </Section>
-      <Section title="Habits">
-        <SwitchRow
-          label="Pause all habits"
-          on={settings.habits_paused}
-          onToggle={() => {
-            save({ habits_paused: !settings.habits_paused });
-          }}
-        />
-        <SelectRow
-          label={HABIT_USAGE_LABEL}
-          value={settings.habit_usage_percent}
-          choices={withCurrent(HABIT_PERCENT, settings.habit_usage_percent).map((n) => ({
-            value: n,
-            label: `${String(n)}%`,
-          }))}
-          onChange={(habit_usage_percent) => {
-            save({ habit_usage_percent });
           }}
         />
       </Section>

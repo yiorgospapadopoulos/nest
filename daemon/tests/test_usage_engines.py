@@ -70,7 +70,7 @@ async def test_earlier_turns_and_windows_become_claudes(tmp_path: Path) -> None:
     assert limits.five_hour is not None
     assert limits.five_hour.utilization == 0.4
     assert codex.windows == []
-    assert [e.model_dump() for e in day.engines] == [
+    assert [e.model_dump(exclude={"models"}) for e in day.engines] == [
         {"provider": "claude", "tokens": 10, "sessions": 1}
     ]
 
@@ -123,12 +123,39 @@ async def test_a_period_counts_every_engine_and_splits_them(db: Database, clock:
 
     assert day.tokens.total == 46
     assert sum(bar.tokens for bar in day.bars) == 46
-    assert [e.model_dump() for e in day.engines] == [
+    assert [e.model_dump(exclude={"models"}) for e in day.engines] == [
         {"provider": "claude", "tokens": 16, "sessions": 2},
         {"provider": "codex", "tokens": 30, "sessions": 2},
     ]
     clock.advance(timedelta(days=2))
     assert (await usage.period("day", clock.now().date())).engines == []
+
+
+async def test_a_period_splits_by_account(db: Database, clock: FakeClock) -> None:
+    sessions = SessionStore(db, clock)
+    usage = UsageStore(db, clock, UTC)
+    claude = await sessions.create(new_session(provider="claude"))
+    other = await sessions.create(new_session(provider="claude"))
+    codex = await sessions.create(new_session(provider="codex"))
+    local = await sessions.create(new_session(provider="claude", model="local:small"))
+    await usage.record_turn(claude.id, TokenUsage(input_tokens=1))
+    await usage.record_turn(claude.id, TokenUsage(input_tokens=2), None, "claude-main")
+    await usage.record_turn(other.id, TokenUsage(input_tokens=4), None, "claude-work")
+    await usage.record_subagent(
+        claude.id, "msg_1", TokenUsage(output_tokens=8), ran_by=codex.id, account_id="codex-main"
+    )
+    await usage.record_turn(local.id, TokenUsage(input_tokens=16))
+
+    day = await usage.period("day", clock.now().date())
+
+    assert [(a.provider, a.id, a.tokens) for a in day.accounts] == [
+        ("claude", None, 1),
+        ("claude", "claude-main", 2),
+        ("claude", "claude-work", 4),
+        ("codex", "codex-main", 8),
+    ]
+    [bar] = [bar for bar in day.bars if bar.sessions]
+    assert bar.sessions == 3
 
 
 async def test_each_engine_keeps_its_own_windows(db: Database, clock: FakeClock) -> None:
@@ -282,7 +309,9 @@ async def test_a_codex_turn_counts_as_codex_and_its_limits_as_codexs(
     params = {"unit": "day", "date": "2026-01-01"}
     day = (await api.http.get("/api/usage/period", params=params)).json()
     assert day["tokens"]["total"] == 120
-    assert day["engines"] == [{"provider": "codex", "tokens": 120, "sessions": 1}]
+    [engine] = day["engines"]
+    assert (engine["provider"], engine["tokens"], engine["sessions"]) == ("codex", 120, 1)
+    assert [m["label"] for m in engine["models"]] == ["GPT-6.1 Sol"]
     codex = (await api.http.get("/api/usage/limits", params={"provider": "codex"})).json()
     assert [w["utilization"] for w in codex["windows"]] == [0.3, 0.815]
     claude = (await api.http.get("/api/usage/limits")).json()

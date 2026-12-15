@@ -52,7 +52,7 @@ async function pairADevice(stage: string) {
   fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
   const pages = screen.getByRole("navigation", { name: "Settings pages" });
   fireEvent.click(within(pages).getByRole("button", { name: "Devices" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Pair a device" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Show a code" }));
   return api;
 }
 
@@ -70,7 +70,7 @@ describe("Pair a device", () => {
 
     // Opened this way, the guide can be left, back to Settings.
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(await screen.findByRole("button", { name: "Pair a device" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Show a code" })).toBeInTheDocument();
   });
 
   it("shows a code once Nest is shared", async () => {

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Settings > Extensions: the Claude Code on this Mac and installing it, and its plugins,
+/// Settings > Instructions and tools: the Claude Code on this Mac and installing it, and its plugins,
 /// skills and marketplaces, all through Claude Code's own commands on the daemon (B81).
 @MainActor @Observable
 public final class ExtensionsStore {

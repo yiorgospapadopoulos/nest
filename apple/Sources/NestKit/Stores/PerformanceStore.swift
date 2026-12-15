@@ -10,18 +10,6 @@ public enum PerfPageState: Sendable, Hashable {
     case finished
 }
 
-/// One metric's bars, as shares of the tallest of its unit in its section: the previous
-/// run's and this one's, nil where there is no value.
-public struct PerfBar: Sendable, Hashable {
-    public let previous: Double?
-    public let current: Double?
-
-    public init(previous: Double?, current: Double?) {
-        self.previous = previous
-        self.current = current
-    }
-}
-
 /// Settings > Performance (B115): the daemon's latest results, its runs, and the Mac app's
 /// own section, which this app measures itself (C14).
 @MainActor @Observable
@@ -172,9 +160,6 @@ public final class PerformanceStore {
         }
     }
 
-    public var mainSections: [PerfSection] { (view?.sections ?? []).filter { !$0.advanced } }
-    public var advancedSections: [PerfSection] { (view?.sections ?? []).filter(\.advanced) }
-
     // MARK: Events
 
     /// A run started or finished somewhere: the open page reads the results again.
@@ -203,39 +188,9 @@ public final class PerformanceStore {
     }
 }
 
-/// The bars of a section: each metric's previous and current value against the largest
-/// value or previous among its section's metrics of the same unit.
-public enum PerfBars {
-    public static func scale(_ metrics: [PerfMetric]) -> [String: PerfBar] {
-        // A share is drawn against the whole: 13% of the context window is a short bar.
-        var peaks: [PerfUnit: Double] = [.percent: 100]
-        for metric in metrics {
-            let top = max(metric.value ?? 0, metric.previous ?? 0)
-            peaks[metric.unit] = max(peaks[metric.unit] ?? 0, top)
-        }
-        var bars: [String: PerfBar] = [:]
-        for metric in metrics {
-            let peak = peaks[metric.unit] ?? 0
-            func share(_ value: Double?) -> Double? {
-                guard let value else { return nil }
-                return peak > 0 ? min(max(value / peak, 0), 1) : 0
-            }
-            bars[metric.id] = PerfBar(
-                previous: share(metric.previous), current: share(metric.value))
-        }
-        return bars
-    }
-
-    /// A day series' bars as shares of its largest day.
-    public static func days(_ series: PerfSeries) -> [Double] {
-        let peak = series.points.map(\.value).max() ?? 0
-        return series.points.map { peak > 0 ? min(max($0.value / peak, 0), 1) : 0 }
-    }
-}
-
 /// The page's own words; the daemon formats everything else.
 public enum PerfText {
-    /// "Last run today 10:58 · 1 min 42 s", "Running since 10:58", "Not run yet".
+    /// "Last run today 10:58, 1 min 42 s", "Running since 10:58", "Not run yet".
     public static func header(
         _ view: PerfView?, measuringMac: Bool, now: Date, calendar: Calendar = .current
     ) -> String {
@@ -247,7 +202,7 @@ public enum PerfText {
         }
         guard let last = view?.lastRun else { return "Not run yet" }
         let when = time(last.finishedAt, now: now, calendar: calendar)
-        return "Last run \(when) · \(duration(ms: last.durationMs))"
+        return "Last run \(when), \(duration(ms: last.durationMs))"
     }
 
     /// "today 10:58", "yesterday 18:02", "12 Oct 09:30".

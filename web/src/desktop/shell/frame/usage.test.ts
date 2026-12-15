@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import type { AccountWindow, EngineAccount } from "../../../api/types.ts";
 import { NO_METER_CHOICE } from "../../../store/usageMeter.ts";
-import { duration, meterLines, usageChip } from "./usage.ts";
+import { duration } from "../../../screens/settings/limitTimeline.ts";
+import { meterLines, usageChip } from "./usage.ts";
 
 const noon = new Date("2026-10-20T12:00:00Z");
 const later = (ms: number) => new Date(noon.getTime() + ms).toISOString();

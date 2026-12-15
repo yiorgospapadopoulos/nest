@@ -3,6 +3,7 @@ import type { Connector } from "../../../api/types.ts";
 import { useStore } from "../../../store/context.ts";
 import { useBridge } from "../../context.ts";
 import { Button } from "../../ui/controls.tsx";
+import { needsSignIn } from "./connectorState.ts";
 import { FoldChevron, StatusLabel, type StatusTone } from "./parts.tsx";
 
 // The MCP servers and claude.ai connectors Claude Code reported, grouped, with their
@@ -31,7 +32,6 @@ function stateOf(connector: Connector): { tone: StatusTone; label: string } {
   );
 }
 
-const needsSignIn = (c: Connector) => c.status === "needs-auth" || c.status === "needs_auth";
 const managedOnClaudeAI = (c: Connector) =>
   c.group === "claude.ai" || c.manage_hint === "claude.ai";
 
@@ -48,7 +48,7 @@ function attention(connectors: Connector[]): string | null {
 
 export function ConnectorsList() {
   const { state, actions } = useStore();
-  const [open, setOpen] = useState<Group[]>([]);
+  const [open, setOpen] = useState<Group[]>(["claudeAI", "claudeCode"]);
   useEffect(() => {
     void actions.loadConnectors();
   }, [actions]);

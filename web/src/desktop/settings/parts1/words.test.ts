@@ -7,14 +7,13 @@ import {
   archiveLabel,
   attachmentSource,
   bytes,
-  ledger,
-  linuxKeys,
+  flowBands,
+  linePath,
   movedBy,
-  PART_NAMES,
   refreshInterval,
-  segments,
+  runPlace,
   shareText,
-  shares,
+  storageParts,
   stuckChoices,
   STUCK_THRESHOLDS,
   warnLevel,
@@ -50,80 +49,19 @@ describe("storage words", () => {
     ]);
   });
 
-  it("shares each part of the total, none while empty", () => {
-    const parts = shares(
-      usage(1_000_000_000, 400_000_000, 200_000_000, 0, 100_000_000, {
-        engines: 200_000_000,
-        backups: 100_000_000,
-      }),
+  it("lists every part, the largest first, with its share of the total", () => {
+    const parts = storageParts(
+      usage(1_000_000_000, 400_000_000, 200_000_000, 0, 100_000_000, { engines: 300_000_000 }),
     );
-    expect(parts.map((p) => p.share)).toEqual([0.4, 0.2, 0, 0.2, 0.1, 0, 0, 0.1]);
-    expect(shares(usage(0, 0, 0, 0, 0))).toEqual([]);
-  });
-
-  it("names the ledger's parts with sizes and whole percents", () => {
-    expect([0, 0.0004, 0.0099, 0.01, 0.746, 1].map(shareText)).toEqual([
-      "0%",
-      "<1%",
-      "<1%",
-      "1%",
-      "75%",
-      "100%",
+    expect(parts.slice(0, 4).map((p) => [p.part, p.share])).toEqual([
+      ["chats", 0.4],
+      ["engines", 0.3],
+      ["attachments", 0.2],
+      ["other", 0.1],
     ]);
-    const lines = ledger(
-      usage(18_900_000, 14_000_000, 1_500_000, 8_000, 392_000, { logs: 3_000_000 }),
-    );
-    expect(lines.map((l) => PART_NAMES[l.part])).toEqual([
-      "Chats",
-      "Attachments",
-      "Artifacts",
-      "Engines",
-      "Backups",
-      "Logs",
-      "Nest itself",
-      "Other",
-    ]);
-    expect(lines.map((l) => l.size)).toEqual([
-      "14 MB",
-      "2 MB",
-      "8 KB",
-      "0 bytes",
-      "0 bytes",
-      "3 MB",
-      "0 bytes",
-      "392 KB",
-    ]);
-    expect(lines.map((l) => l.share)).toEqual(["74%", "8%", "<1%", "0%", "0%", "16%", "0%", "2%"]);
-    expect(ledger(usage(0, 0, 0, 0, 0)).map((l) => l.share)).toEqual(Array(8).fill("0%"));
-  });
-
-  it("keeps tiny parts visible and fills the width", () => {
-    const widths = segments(
-      [
-        { part: "chats", share: 0.75 },
-        { part: "attachments", share: 0.25 },
-        { part: "artifacts", share: 0 },
-        { part: "other", share: 0 },
-      ],
-      300,
-      2,
-      3,
-    );
-    expect(widths).toEqual([
-      { part: "chats", width: 223.5 },
-      { part: "attachments", width: 74.5 },
-    ]);
-    const tiny = segments(
-      [
-        { part: "chats", share: 0.999 },
-        { part: "artifacts", share: 0.001 },
-      ],
-      102,
-      2,
-      3,
-    );
-    expect(tiny.map((s) => s.width)).toEqual([97, 3]);
-    expect(segments([], 100, 2, 3)).toEqual([]);
+    expect(parts).toHaveLength(8);
+    expect(storageParts(usage(0, 0, 0, 0, 0)).every((p) => p.share === 0)).toBe(true);
+    expect([0, 0.0004, 0.01, 0.746].map(shareText)).toEqual(["0%", "under 1%", "1%", "75%"]);
   });
 
   it("words archiving and where an attachment came from", () => {
@@ -162,12 +100,15 @@ describe("usage settings words", () => {
   });
 });
 
-describe("feature keys", () => {
-  it("names the Mac's modifier symbols as Linux keys", () => {
-    expect(linuxKeys("⌘K")).toBe("Ctrl+K");
-    expect(linuxKeys("⌘1 to ⌘9")).toBe("Ctrl+1 to Ctrl+9");
-    expect(linuxKeys("⇧⌥⌘T")).toBe("Ctrl+Alt+Shift+T");
-    expect(linuxKeys("Project menu")).toBe("Project menu");
+describe("performance drawings", () => {
+  it("draws nothing it cannot scale, and keeps a run far off on the track", () => {
+    expect(flowBands([0, 0], 396)).toEqual({ height: 0, bands: [] });
+    expect(linePath([0, 0], { left: 0, right: 10, top: 0, bottom: 20 })).toBe("M0 20L10 20");
+    expect(runPlace(5, null)).toBeNull();
+    expect(runPlace(0, 0)).toBe(0.5);
+    expect(runPlace(3, 0)).toBe(0.94);
+    expect(runPlace(1000, 10)).toBe(0.94);
+    expect(runPlace(90, 100)).toBeCloseTo(0.39);
   });
 });
 

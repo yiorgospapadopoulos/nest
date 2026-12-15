@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Every version's release notes (B175): read on every connect, so the notes of the version
-/// Nest was updated to show once after the restart, and kept for Settings > Features. A
+/// Nest was updated to show once after the restart, and kept for Settings > About Nest. A
 /// daemon without them, or a failed read, shows nothing.
 @MainActor @Observable
 public final class ReleaseNotesStore {

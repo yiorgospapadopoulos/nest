@@ -3,34 +3,23 @@ import type { RepoConfig } from "../../../api/types.ts";
 import { useActions, useStore } from "../../../store/context.ts";
 import { useArchivedChats } from "../../../store/useLookups.ts";
 import { useApi } from "../../context.ts";
-import { Button } from "../../ui/controls.tsx";
-import { SettingsRow, SettingsSection, Value } from "../rows.tsx";
 import { Confirm } from "../../sheets/Alert.tsx";
+import { Button } from "../../ui/controls.tsx";
 import { shortPath, useSettingsChange } from "../config/util.ts";
+import { Dropdown, SettingsRow, SettingsSection, Value } from "../rows.tsx";
+import { LookSection } from "./LookSection.tsx";
 import { TextAlert } from "./parts.tsx";
-import { Dropdown } from "../rows.tsx";
 import type { SaveProject } from "./useProjectSaver.ts";
 import { removalConsequence } from "./worktree.ts";
 
-/** A project's name, folder and kind, its git settings, and Remove (ProjectPage.swift). */
+/** A project's folder, its git settings, its look, and Remove. */
 export function GeneralTab({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
   const api = useApi();
-  const { state, actions } = useStore();
   const change = useSettingsChange();
-  const [removing, setRemoving] = useState(false);
-  useArchivedChats();
-  // Open and archived chats; the daemon deletes them with the project.
-  const chats = Object.values(state.sessions)
-    .filter((s) => s.repo === repo.name)
-    .map((s) => s.id);
   return (
     <>
       <SettingsSection title="Project">
-        <SettingsRow label="Name">
-          <Value text={repo.name} />
-        </SettingsRow>
-        <SettingsRow label="Folder">
-          <Value text={shortPath(repo.path)} mono />
+        <SettingsRow label="Folder" mid={<Value text={shortPath(repo.path)} mono />}>
           <Button
             onClick={() => {
               change("Could not open the folder", () => api.openRepo(repo.name, "finder"));
@@ -42,20 +31,35 @@ export function GeneralTab({ repo, save }: { repo: RepoConfig; save: SaveProject
         <SettingsRow label="Kind">
           <Value text={repo.git ? "Git repository" : "Plain folder"} />
         </SettingsRow>
+        {repo.git && <GitRows repo={repo} save={save} />}
       </SettingsSection>
-      {repo.git && <GitSection repo={repo} save={save} />}
-      <SettingsSection title="Remove">
-        <SettingsRow label={`Remove ${repo.name} from Nest`}>
-          <Button
-            kind="danger"
-            onClick={() => {
-              setRemoving(true);
-            }}
-          >
-            Remove
-          </Button>
-        </SettingsRow>
-      </SettingsSection>
+      <LookSection repo={repo} save={save} />
+      <RemoveRow repo={repo} />
+    </>
+  );
+}
+
+function RemoveRow({ repo }: { repo: RepoConfig }) {
+  const { state, actions } = useStore();
+  const [removing, setRemoving] = useState(false);
+  useArchivedChats();
+  // Open and archived chats; the daemon deletes them with the project.
+  const chats = Object.values(state.sessions)
+    .filter((s) => s.repo === repo.name)
+    .map((s) => s.id);
+  return (
+    <div className="dks-apart">
+      <SettingsRow label="Remove from Nest">
+        <Value text="Your files stay where they are" />
+        <Button
+          kind="danger"
+          onClick={() => {
+            setRemoving(true);
+          }}
+        >
+          Remove
+        </Button>
+      </SettingsRow>
       {removing && (
         <Confirm
           title={`Remove ${repo.name} from Nest?`}
@@ -68,11 +72,11 @@ export function GeneralTab({ repo, save }: { repo: RepoConfig; save: SaveProject
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
-function GitSection({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
+function GitRows({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
   const actions = useActions();
   const [branches, setBranches] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
@@ -87,12 +91,11 @@ function GitSection({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
   }, [actions, repo.name]);
   const url = repo.remote_url;
   return (
-    <SettingsSection title="Git">
+    <>
       <SettingsRow label="Default branch">
         <Dropdown
           label="Default branch"
           title={repo.default_branch ?? "-"}
-          width={140}
           disabled={branches.length === 0}
           items={() =>
             branches.map((branch) => ({
@@ -108,13 +111,15 @@ function GitSection({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
         />
       </SettingsRow>
       <SettingsRow label="Push to">
-        {url === null ? <span className="dkp-none">No remote yet</span> : <Value text={url} mono />}
         <Button
+          className={url === null ? undefined : "dkp-mono"}
+          aria-label={url === null ? undefined : "Change the push address"}
+          title={url ?? undefined}
           onClick={() => {
             setEditing(true);
           }}
         >
-          {url === null ? "Set remote" : "Change"}
+          <span>{url ?? "Set remote"}</span>
         </Button>
       </SettingsRow>
       {editing && (
@@ -134,6 +139,6 @@ function GitSection({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
           }}
         />
       )}
-    </SettingsSection>
+    </>
   );
 }

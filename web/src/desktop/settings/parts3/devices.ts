@@ -4,7 +4,7 @@ import { ago } from "../../../format.ts";
 // The words and rules of Settings > Devices, as NestKit's DevicesStore. On Linux the Mac's
 // "This Mac" reads "This computer".
 
-export const THIS_COMPUTER = "This computer";
+const THIS_COMPUTER = "This computer";
 
 /** Devices that are not revoked, this computer's first. */
 export function shownDevices(devices: readonly ListedDevice[]): ListedDevice[] {
@@ -23,12 +23,12 @@ export function deviceTitle(device: ListedDevice): string {
   return device.is_local && device.name === OLD_LOCAL_NAME ? THIS_COMPUTER : device.name;
 }
 
-/** "This computer" for this one's device, else when it was last seen. */
-export function deviceDetail(device: ListedDevice, now: Date): string {
-  if (device.is_local || device.this_device) return THIS_COMPUTER;
+/** "Now", "5m ago" or "Not seen yet"; this computer's device is always seen now. */
+export function seenText(device: ListedDevice, now: Date): string {
+  if (device.is_local || device.this_device) return "Now";
   if (device.last_seen_at === null) return "Not seen yet";
   const elapsed = ago(device.last_seen_at, now);
-  return elapsed === "now" ? "Last seen now" : `Last seen ${elapsed} ago`;
+  return elapsed === "now" ? "Now" : `${elapsed} ago`;
 }
 
 /** This computer's own token cannot be revoked from here: it would lock the app out. */

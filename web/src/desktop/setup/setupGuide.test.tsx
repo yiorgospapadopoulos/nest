@@ -96,7 +96,7 @@ describe("the setup guide on a new install", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
 
     await user.click(await screen.findByRole("button", { name: /Show/ }));
-    const more = screen.getByRole("group", { name: "More engines" });
+    const more = screen.getByRole("group", { name: "Other engines" });
     expect(within(more).getByRole("button", { name: "Copy sign-in command" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Sign in to an engine" })).toBeInTheDocument();
 

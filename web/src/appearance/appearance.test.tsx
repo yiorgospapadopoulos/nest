@@ -88,9 +88,9 @@ describe("appearance", () => {
   it("renders the defaults without a provider", () => {
     render(<AppearancePage />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Dark" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
 
-    expect(screen.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Auto" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("button", { name: "Accent" })).toHaveAttribute("aria-pressed", "true");
   });
 });

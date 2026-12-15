@@ -60,7 +60,7 @@ export function accountDetail(account: EngineAccount): string | null {
 /** Where a sign-in that started goes on: Claude Code's own login runs in a terminal
  * (B162), Codex's page in the browser. */
 export function finishSignIn(provider: string): string {
-  return provider === "claude" ? "Finish in the terminal" : "Finish in the browser";
+  return provider === "codex" ? "Finish in the browser" : "Finish in the terminal";
 }
 
 /** The login in a word; signing in is optional while local models run chats (B106). */
@@ -79,15 +79,18 @@ export function accountState(
 /** What the Mac says before signing out of an engine's first account. */
 export function signOutNote(account: EngineAccount, optional: boolean): string {
   if (!account.first || optional) return "";
-  return account.provider === "claude"
-    ? "Claude Code on this Mac signs out too. Chats cannot run until you sign in again."
-    : "Codex on this Mac signs out too. Codex chats cannot run until you sign in again.";
+  if (account.provider === "claude") {
+    return "Claude Code on this Mac signs out too. Chats cannot run until you sign in again.";
+  }
+  const engine = account.provider === "codex" ? "Codex" : "Antigravity";
+  return `${engine} on this Mac signs out too. ${engine} chats cannot run until you sign in again.`;
 }
 
 // Claude Code's limit reset (B161), as the Mac's AccountText words it.
 export const LIMIT_RESET = {
-  row: "Limit reset",
   action: "Reset in Terminal",
+  // In an account's menu.
+  menu: "Limit reset in Terminal…",
   message:
     "Claude Code opens in a terminal on your computer and runs /limit-reset, which uses this account's limit reset if it has one.",
 };
@@ -298,4 +301,14 @@ export function localEngineName(engine: string): string {
 export function localNote(engine: string): string {
   const other = engine === "claude" ? "codex" : "claude";
   return `Chats on a local model run on ${localEngineName(engine)}; to use ${localEngineName(other)}, change "Tools for local models from" in a model menu. No limits apply, so Usage shows token counts only.`;
+}
+
+/**
+ * The account's own windows, shortest first: its 5 hour and weekly ones. The per-model
+ * ones (B161) show only in the hover and in Usage.
+ */
+export function ownWindows(account: EngineAccount): AccountWindow[] {
+  return account.limits
+    .filter((window) => window.scope === null)
+    .sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity));
 }

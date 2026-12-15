@@ -676,23 +676,24 @@ struct LinkButtonStyle: ButtonStyle {
 
 struct Switch: View {
     let isOn: Bool
-    /// In the user's accent at a smaller size, as Settings > Configuration draws its
+    /// In the user's accent at a smaller size, as Settings draws its
     /// switches (B97).
     var accent = false
     let toggle: () -> Void
     @Environment(\.accentColors) private var accentColors
+    @Environment(\.settingsLook) private var settingsLook
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        let width = accent ? 28.0 : 38
-        let height = accent ? 16.0 : 22
+        let width = settingsLook ? 26.0 : accent ? 28 : 38
+        let height = settingsLook ? 15.0 : accent ? 16 : 22
         let track = Capsule()
             .fill(fill)
             .frame(width: width, height: height)
             .overlay(alignment: isOn ? .trailing : .leading) {
                 Circle()
-                    .fill(accent && isOn ? accentColors.onAccent : .white)
-                    .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
+                    .fill(knob)
+                    .shadow(color: .black.opacity(settingsLook ? 0 : 0.3), radius: 1.5, y: 1)
                     .frame(width: height - 4, height: height - 4)
                     .padding(2)
             }
@@ -712,8 +713,13 @@ struct Switch: View {
         .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
     }
 
+    private var knob: Color {
+        if settingsLook { return isOn ? Palette.windowOpaque : Palette.t2 }
+        return accent && isOn ? accentColors.onAccent : .white
+    }
+
     private var onFill: Color {
-        accent ? accentColors.accent : StatusTone.review.color
+        settingsLook ? Palette.t1 : accent ? accentColors.accent : StatusTone.review.color
     }
 
     private var fill: Color {

@@ -30,10 +30,10 @@ tool for runs whose main agent is the only caller.
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import uuid4
 
 from pydantic import JsonValue
@@ -117,8 +117,18 @@ _STATUS: dict[BridgedState, TaskEnd] = {
     "interrupted": "stopped",
 }
 
+
 # Records a called session's turn as its caller's subagent usage (B84).
-type SubagentUsage = Callable[[str, str, TokenUsage], Awaitable[None]]
+class SubagentUsage(Protocol):
+    async def __call__(
+        self,
+        session_id: str,
+        message_id: str,
+        tokens: TokenUsage,
+        model: str | None,
+        ran_by: str,
+        account_id: str | None,
+    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -280,14 +290,22 @@ class PixieCallRuns:
             payload = {**payload, "parent_tool_use_id": call.tool_use_id}
         await self._emit(call.caller, event_type, payload, call.agents)
 
-    async def turn_tokens(self, session_id: str, tokens: TokenUsage) -> bool:
+    async def turn_tokens(
+        self,
+        session_id: str,
+        tokens: TokenUsage,
+        model: str | None = None,
+        account_id: str | None = None,
+    ) -> bool:
         call = self._calls.get(session_id)
         if call is None or self._usage is None:
             return False
         top = call.caller
         while (above := self._calls.get(top)) is not None:
             top = above.caller
-        await self._usage(top, f"call-{session_id}-{uuid4().hex}", tokens)
+        # On the called pixie's engine, which need not be the caller's.
+        message_id = f"call-{session_id}-{uuid4().hex}"
+        await self._usage(top, message_id, tokens, model, session_id, account_id)
         return True
 
     async def stop(self, session_id: str, task_id: str) -> bool:

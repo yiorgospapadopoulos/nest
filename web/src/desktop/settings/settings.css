@@ -1,14 +1,15 @@
-/* A 216 px sidebar, then the page's header and a body up to 720 px wide. */
+/* A 208 px list of pages, then the page's header and its body (B177.8.9). */
 .dks {
   flex: 1;
   min-height: 0;
   display: flex;
   background: var(--bg);
   color: var(--t1);
+  font-size: 13px;
 }
 .dks-side {
   flex: none;
-  width: 216px;
+  width: 208px;
   display: flex;
   flex-direction: column;
   background: var(--dk-side);
@@ -19,7 +20,7 @@
   align-items: center;
   gap: 6px;
   height: 26px;
-  margin: 12px 10px 8px;
+  margin: 14px 10px 5px;
   padding: 0 8px;
   border-radius: 7px;
   background: var(--soft);
@@ -47,49 +48,49 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 0 8px 8px;
+  padding: 0 10px 10px;
   scrollbar-width: none;
 }
 .dks-item {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 26px;
-  padding: 0 8px;
+  gap: 7px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 18px;
   border-radius: 6px;
   font-size: 12px;
   text-align: left;
-  color: var(--t1);
+  color: var(--t2);
 }
 .dks-item:hover {
   background: var(--mac-hover);
 }
 .dks-item.on {
+  color: var(--t1);
   background: var(--dk-sel);
 }
-.dks-item > .ic,
-.dks-head > .ic {
+.dks-item > .ic {
   flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--t2);
+  width: 14px;
+  height: 14px;
 }
 .dks-item > svg {
   flex: none;
 }
-/* A project's initials at the icon size, as the Mac's ProjectIcon at 16 points. */
+/* A project's initials at the icon size, as the Mac's ProjectIcon. */
 .dks-item > .pico,
 .dks-head > .pico {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  font-size: 7.5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 3.5px;
+  font-size: 7px;
 }
 .dks-head > .pico {
   width: 18px;
   height: 18px;
+  border-radius: 4.5px;
   font-size: 8.5px;
 }
 .dks-itemt {
@@ -99,26 +100,12 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.dks-new {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--run);
-}
-.dks-new i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
 .dks-group {
   margin: 0;
-  padding: 12px 8px 4px;
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--t3);
+  padding: 20px 8px 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--t1);
 }
 .dks-foot {
   flex: none;
@@ -136,9 +123,6 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--ok);
-}
-.dks-foot i.wait {
   background: var(--wait);
 }
 .dks-detail {
@@ -151,31 +135,25 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 16px 16px 12px 28px;
+  gap: 8px;
+  height: 50px;
+  box-sizing: border-box;
+  padding: 0 16px 0 40px;
   border-bottom: 1px solid var(--dk-line);
 }
-.dks-headt {
+.dks-head h1 {
+  flex: none;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+/* A page's own controls: a project's tabs, or what the whole page does. */
+.dks-headslot {
   flex: 1;
   min-width: 0;
-  display: grid;
-  gap: 1px;
-}
-.dks-head h1 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.dks-path {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--t2);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  -webkit-user-select: text;
-  user-select: text;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .dks-body {
   flex: 1;
@@ -183,27 +161,27 @@
   overflow-y: auto;
 }
 .dks-page {
-  max-width: calc(720px + 2 * 28px);
-  padding: 6px 28px 40px;
+  max-width: calc(872px + 2 * 40px);
+  padding: 0 40px 56px;
+  box-sizing: border-box;
 }
 
 /* Rows (rows.tsx), as SettingsSection, SettingsRow and SettingsListRow. */
-.dks-sec {
-  padding-top: 18px;
-}
 .dks-sech {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 16px;
-  margin-bottom: 6px;
-  color: var(--t3);
+  gap: 8px;
+  padding: 36px 0 10px;
+  color: var(--t2);
 }
 .dks-sech h2 {
   margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--t2);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--t1);
+}
+.dks-page > .dks-sec:first-child > .dks-sech:first-child {
+  padding-top: 20px;
 }
 .dks-hint {
   margin-left: auto;
@@ -224,19 +202,6 @@
 }
 .dks-hint + .dks-tools {
   margin-left: 8px;
-}
-/* A section's link to the page that holds the other half (B173). */
-.dks-seclink {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 11px;
-  color: var(--link);
-  cursor: pointer;
-}
-.dks-seclink:hover {
-  text-decoration: underline;
 }
 /* A label's help (B173): it shows under a resting pointer, with nothing to see before. */
 .dks-helped {
@@ -260,17 +225,25 @@
   color: var(--t1);
   pointer-events: none;
 }
-.dks-rows {
-  border-top: 1px solid var(--dk-line);
-}
 .dks-row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 36px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--dk-line);
+  gap: 4px 20px;
+  min-height: 44px;
+  padding: 8px 0;
+  border-top: 1px solid var(--dk-line);
   box-sizing: border-box;
+}
+/* A page that starts with a row starts without a line. */
+/* Nothing in it yet: the heading keeps its line. */
+.dks-rows:empty {
+  border-top: 1px solid var(--dk-line);
+}
+.dks-page > .dks-sec:first-child > .dks-rows:first-child {
+  padding-top: 10px;
+}
+.dks-page > .dks-sec:first-child > .dks-rows:first-child > .dks-row:first-child {
+  border-top: 0;
 }
 .dks-lab {
   flex: 1;
@@ -278,22 +251,51 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* The label, its value, then the control. */
+.dks-row.drawn {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) max-content;
+  gap: 0 20px;
+}
+.dks-row.drawn > .dks-ctl {
+  grid-column: 3;
+  justify-self: end;
+}
+.dks-mid {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
   font-size: 12px;
-  font-weight: 500;
+  color: var(--t2);
+}
+/* On the accent's fill a white knob would not show. */
+.dks-page .dk-switch[aria-checked="true"] > span {
+  background: var(--bg);
+}
+.dks-plot {
+  flex: 1;
+  min-width: 0;
 }
 .dks-ctl {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 60%;
+}
+.dks-row.drawn > .dks-ctl {
+  max-width: none;
 }
 .dks-lrow {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   padding: 8px 0;
-  border-bottom: 1px solid var(--dk-line);
+  box-sizing: border-box;
+  border-top: 1px solid var(--dk-line);
 }
 .dks-ltext {
   flex: 1;
@@ -302,8 +304,6 @@
   gap: 1px;
 }
 .dks-ltitle {
-  font-size: 12px;
-  font-weight: 500;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -312,8 +312,8 @@
   max-width: 220px;
 }
 .dks-ldetail {
-  font-size: 11px;
-  color: var(--t3);
+  font-size: 11.5px;
+  color: var(--t2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -326,16 +326,16 @@
 .dks-warn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--wait);
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--t2);
 }
 .dks-warn svg {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   flex: none;
   fill: none;
-  stroke: currentColor;
+  stroke: var(--engine-nearly-full);
   stroke-width: 1.3;
   stroke-linejoin: round;
   stroke-linecap: round;
@@ -398,7 +398,7 @@
   height: 13px;
 }
 .dks-val {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--t2);
   overflow: hidden;
   white-space: nowrap;
@@ -409,6 +409,9 @@
 .dks-val.mono {
   font-size: 11px;
 }
+.dks-plot > .dks-val {
+  display: block;
+}
 .dks-val.fail {
   color: var(--bad);
 }
@@ -418,19 +421,23 @@
 }
 .dks-tabs {
   display: flex;
-  gap: 4px;
-  margin: 8px 0 4px;
-  border-bottom: 1px solid var(--dk-line);
+  gap: 2px;
 }
 .dks-tabs button {
-  padding: 7px 10px;
-  font-size: 12px;
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
   color: var(--t2);
-  box-shadow: inset 0 -2px transparent;
+}
+.dks-tabs button:hover {
+  color: var(--t1);
 }
 .dks-tabs button.on {
+  background: var(--dk-sel);
   color: var(--t1);
-  box-shadow: inset 0 -2px var(--t1);
 }
 .dks-fail {
   margin: 0;
@@ -442,17 +449,18 @@
 }
 .dks-note {
   margin: 0;
-  padding: 9px 0;
-  font-size: 12px;
-  color: var(--t3);
-  border-bottom: 1px solid var(--dk-line);
+  padding: 6px 0;
+  font-size: 11.5px;
+  color: var(--t2);
+  border-top: 1px solid var(--dk-line);
 }
 /* The Mac's DropdownMenu. */
 .dks-drop {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: var(--w);
+  gap: 7px;
+  width: var(--w, auto);
+  max-width: 220px;
   height: var(--spacing-mac-button-height);
   padding: 0 8px 0 9px;
   border-radius: var(--radius-mac-button);
@@ -490,17 +498,6 @@
 }
 
 /* Computer use (B150): a blocked permission's red line with Open, and the kinds' status. */
-.dks-cu-lab {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.dks-cu-fail {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--bad);
-}
-.dks-cu-fail button,
 .dks-cu-link {
   margin-left: 6px;
   padding: 0;
@@ -513,31 +510,20 @@
   text-decoration: none;
   cursor: pointer;
 }
-.dks-cu-ok {
-  font-size: 12px;
-  color: var(--ok);
+
+/* A heading's quiet action with a plus. */
+.dk-btn.dks-addb {
+  margin-right: -6px;
 }
-.dks-cu-x {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-mac-button);
-  background: none;
-  color: var(--t3);
-  cursor: pointer;
+.dks-addb .ic {
+  width: 10px;
+  height: 10px;
 }
-.dks-cu-x:hover {
-  background: var(--soft);
-  color: var(--t1);
+
+/* The last window and the last colour end where every other control ends. */
+.dks-row .th-modes {
+  margin-right: -4px;
 }
-.dks-cu-x svg {
-  width: 8px;
-  height: 8px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.3;
-  stroke-linecap: round;
+.dks-row .th-accents {
+  margin-right: -16px;
 }

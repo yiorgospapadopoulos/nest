@@ -26,19 +26,20 @@ describe("the notes after an update, on the phone", () => {
     expect(api.markReleaseNotesSeen).toHaveBeenCalledWith("0.3.0", "note");
   });
 
-  it("stay in Settings > Features, only the new version open and marked new", async () => {
+  it("stay in About Nest, only the new version open and marked new", async () => {
     const api = fakeApi();
     const notes = releaseNotes();
     api.releaseNotes.mockResolvedValue({
       ...notes,
       releases: notes.releases.map((release, index) => ({ ...release, new: index === 0 })),
     });
-    const { sockets } = await openSettings("Features", { api });
+    const { user, sockets } = await openSettings("about", { api });
     act(() => {
       sockets.last().open();
     });
 
-    const list = await screen.findByRole("region", { name: "Release notes" });
+    await user.click(await screen.findByRole("button", { name: "All versions" }));
+    const list = await screen.findByRole("dialog", { name: "What's new" });
     const newest = within(list).getByRole("button", { name: "Nest 0.3.0" });
     expect(newest).toHaveTextContent("New");
     expect(within(list).getByText("Pin a chat to the top of the list.")).toBeInTheDocument();

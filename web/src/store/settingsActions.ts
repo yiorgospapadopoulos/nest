@@ -1,5 +1,6 @@
 import { ApiError, type Api } from "../api/client.ts";
 import { str } from "../api/payloads.ts";
+import { isoDay } from "../format.ts";
 import type {
   AvailablePlugin,
   CodexMarketplace,
@@ -30,6 +31,7 @@ import type {
   RepoPatch,
   StorageUsage,
   StoredAttachment,
+  UsagePeriod,
 } from "../api/types.ts";
 import type { Action, SettingsState, Toast } from "./state.ts";
 
@@ -47,7 +49,8 @@ interface Tools {
 export type FileSave = { version: string } | { conflict: string | null };
 
 // The settings sections saved whole with PUT, by their key in the state.
-type Section = "usage" | "stuck" | "storage" | "pixies" | "limits" | "worktrees" | "computer";
+type Section =
+  "usage" | "stuck" | "storage" | "pixies" | "limits" | "worktrees" | "computer" | "artifacts";
 type Saved<K extends Section> = NonNullable<SettingsState[K]>;
 
 /** What the Settings pages do (B81): load and save the daemon's sections and accounts. */
@@ -120,6 +123,7 @@ export function settingsActions(api: Api, { dispatch, attempt, quietly, toast }:
     limits: (value) => api.saveLimitSettings(value),
     worktrees: (value) => api.saveWorktreeSettings(value),
     computer: (value) => api.saveComputerSettings(value),
+    artifacts: (value) => api.saveArtifactSettings(value),
   };
 
   return {
@@ -136,10 +140,10 @@ export function settingsActions(api: Api, { dispatch, attempt, quietly, toast }:
         limits,
         worktrees,
         computer,
+        artifacts,
         github,
         claude,
         codex,
-        features,
       ] = await Promise.all([
         quietly(() => api.usageSettings()),
         quietly(() => api.stuckSettings()),
@@ -148,10 +152,10 @@ export function settingsActions(api: Api, { dispatch, attempt, quietly, toast }:
         quietly(() => api.limitSettings()),
         quietly(() => api.worktreeSettings()),
         quietly(() => api.computerSettings()),
+        quietly(() => api.artifactSettings()),
         quietly(() => api.github()),
         quietly(() => api.claudeAccount()),
         quietly(() => api.codexAccount()),
-        quietly(() => api.features()),
       ]);
       const found = {
         usage,
@@ -161,10 +165,10 @@ export function settingsActions(api: Api, { dispatch, attempt, quietly, toast }:
         limits,
         worktrees,
         computer,
+        artifacts,
         github,
         claude,
         codex,
-        features,
       };
       const loaded: Partial<SettingsState> = Object.fromEntries(
         Object.entries(found).filter(([, value]) => value !== null),
@@ -282,13 +286,6 @@ export function settingsActions(api: Api, { dispatch, attempt, quietly, toast }:
       return health?.version ?? null;
     },
 
-    /** Tells the Mac which features this device shows (B103); quiet, as nothing waits on it. */
-    async markFeaturesShown(ids: string[]): Promise<void> {
-      if (ids.length === 0) return;
-      const features = await quietly(() => api.markFeaturesSeen(ids));
-      if (features !== null) set({ features });
-    },
-
     /** Every version's notes and what is news on this device (B175); quiet. */
     async loadReleaseNotes(): Promise<void> {
       const releaseNotes = await quietly(() => api.releaseNotes());
@@ -311,6 +308,11 @@ export function settingsActions(api: Api, { dispatch, attempt, quietly, toast }:
     async markReleaseNotesListed(version: string): Promise<void> {
       const releaseNotes = await quietly(() => api.markReleaseNotesSeen(version, "list"));
       if (releaseNotes !== null) set({ releaseNotes });
+    },
+
+    /** This week's usage, for the tokens of each account; quiet, as they can be missing. */
+    accountsWeek(): Promise<UsagePeriod | null> {
+      return quietly(() => api.usagePeriod("week", isoDay(new Date())));
     },
 
     devices(): Promise<ListedDevice[] | null> {

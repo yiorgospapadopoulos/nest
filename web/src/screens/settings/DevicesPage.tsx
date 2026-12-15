@@ -34,7 +34,7 @@ export function DevicesPage() {
 
   return (
     <>
-      <Section>
+      <Section title="Paired devices">
         {devices === null && <div className="srow note">Loading...</div>}
         {shown.map((device) => (
           <div key={device.id} className="srow">

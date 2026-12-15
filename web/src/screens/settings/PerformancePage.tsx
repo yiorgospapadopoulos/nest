@@ -2,8 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { PerfMetric, PerfSection, PerfSeries, PerfTone, PerfView } from "../../api/types.ts";
 import { activityTime } from "../../format.ts";
 import { useActions } from "../../store/context.ts";
-import { Icon } from "../../ui/Icon.tsx";
-import { barWidths, durationText } from "./perfText.ts";
+import { barWidths, durationText, engineSplit, isOneEngineOf } from "./perfText.ts";
 import { Loading, Section } from "./rows.tsx";
 
 const TONE: Record<PerfTone, string> = { better: "pf-better", worse: "pf-worse", same: "pf-same" };
@@ -22,7 +21,6 @@ export function PerformancePage() {
   const [failed, setFailed] = useState(false);
   // A run or clear asked for and not answered yet.
   const [asking, setAsking] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
   const live = useRef(true);
 
   const reload = useCallback(
@@ -135,21 +133,6 @@ export function PerformancePage() {
         </div>
       )}
       {main.map(card)}
-      {more.length > 0 && (
-        <section className="pf-adv">
-          <button
-            className="ft-row pf-advb"
-            aria-expanded={advanced}
-            onClick={() => {
-              setAdvanced(!advanced);
-            }}
-          >
-            <span className="ft-name">Advanced</span>
-            <Icon name="chevr" className="ft-cv" />
-          </button>
-          {advanced && more.map(card)}
-        </section>
-      )}
       {view.changes.length > 0 && (
         <Section title="What changed">
           {view.changes.map((c) => (
@@ -160,6 +143,7 @@ export function PerformancePage() {
           ))}
         </Section>
       )}
+      {more.map(card)}
     </div>
   );
 }
@@ -278,9 +262,16 @@ function SectionCard({
       <div className="lgrp gl">
         {section.error !== null && <div className="srow note pf-err">{section.error}</div>}
         {section.series !== null && <Days series={section.series} />}
-        {section.metrics.map((m) => (
-          <MetricRow key={m.id} metric={m} widths={widths.get(m.id)} />
-        ))}
+        {section.metrics
+          .filter((m) => !section.metrics.some((all) => isOneEngineOf(m, all)))
+          .map((m) => (
+            <MetricRow
+              key={m.id}
+              metric={m}
+              engines={engineSplit(m, section.metrics)}
+              widths={widths.get(m.id)}
+            />
+          ))}
         {empty && section.error === null && <div className="srow note">Not run yet</div>}
         {section.note !== null && !empty && <div className="srow note">{section.note}</div>}
       </div>
@@ -288,11 +279,14 @@ function SectionCard({
   );
 }
 
+/** A number with its two bars; each engine's own is in the line under them. */
 function MetricRow({
   metric,
+  engines,
   widths = { previous: 0, value: 0 },
 }: {
   metric: PerfMetric;
+  engines: string[];
   widths?: { previous: number; value: number } | undefined;
 }) {
   const bars = [
@@ -315,6 +309,7 @@ function MetricRow({
           <i className="pf-now" style={{ width: `${String(widths.value)}%` }} />
         )}
       </span>
+      {engines.length > 0 && <span className="hint pf-eng">{engines.join(", ")}</span>}
     </div>
   );
 }

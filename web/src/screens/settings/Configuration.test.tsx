@@ -4,10 +4,9 @@ import { ApiError } from "../../api/client.ts";
 import type { ConfigurationPage } from "../../api/types.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
 import { configurationPage, copyPreview, engineSection, skillItem } from "../../test/fixtures.ts";
-import { renderApp } from "../../test/render.tsx";
 import { openSettings } from "../../test/settings.ts";
 
-const openConfiguration = (api = fakeApi()) => openSettings("Configuration", { api });
+const openConfiguration = (api = fakeApi()) => openSettings("tools", { api });
 const region = (name: string | RegExp) => screen.getByRole("region", { name });
 const none = { instructions: false, skills: [], mcp_servers: [] };
 
@@ -34,85 +33,33 @@ function withPage(page: ConfigurationPage) {
   return api;
 }
 
-describe("configuration page", () => {
-  it("opens from Extensions' old address", async () => {
-    window.history.replaceState(null, "", "/settings/extensions");
-    const { api } = await renderApp();
+describe("instructions and tools page", () => {
+  it("shows the shared files, then every signed-in engine, and follows the Mac", async () => {
+    const api = withPage(configurationPage({ engines: [engineSection(), codex] }));
+    const { push } = await openConfiguration(api);
 
-    expect(await screen.findByRole("heading", { name: "Configuration" })).toBeInTheDocument();
-    expect(api.configuration).toHaveBeenCalled();
-    window.history.replaceState(null, "", "/");
-  });
-
-  it("shows the intro, Shared, the engines and the footer, with no Mac-only buttons", async () => {
-    const api = fakeApi();
-    const { user } = await openConfiguration(api);
-
-    expect(window.location.pathname).toBe("/settings/configuration");
-    expect(screen.getByText(/What your agents read/)).toBeInTheDocument();
-    const shared = await screen.findByRole("region", { name: "Shared" });
-    expect(within(shared).getByText("AGENTS.md")).toBeInTheDocument();
-    expect(within(shared).getByText(/Read by Codex as it is/)).toHaveTextContent(
-      "Read by Codex as it is; Claude's CLAUDE.md imports it. ~/.agents/AGENTS.md",
-    );
-    expect(within(shared).getByRole("button", { name: /^Skills/ })).toHaveTextContent("Skills 1");
-    expect(within(shared).getByRole("button", { name: /^MCP servers/ })).toHaveTextContent(
-      "MCP servers 1",
-    );
-    expect(screen.getByText(/Other engines appear here/)).toBeInTheDocument();
+    const shared = await screen.findByRole("region", { name: "Instructions" });
+    expect(within(shared).getByText("~/.agents/AGENTS.md")).toBeInTheDocument();
     expect(screen.queryByText(/Open in VS Code|Open folder|Reveal in Finder/)).toBeNull();
 
-    // The first engine opens until the user picks one.
-    const claude = region("Claude");
-    expect(within(claude).getByRole("button", { name: /^Claude/ })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(within(claude).getByText("me@example.com · Claude Max")).toBeInTheDocument();
-    expect(within(claude).getByText("Claude Code 2.1.1, bundled with Nest")).toBeInTheDocument();
-    expect(within(claude).getByText("~/.claude")).toBeInTheDocument();
-    expect(within(claude).getByText("Hooks")).toBeInTheDocument();
-    expect(within(claude).getByText("2")).toBeInTheDocument();
-    expect(within(claude).getByText("Edit these as files on the Mac.")).toBeInTheDocument();
-    // Nothing missing: no copy offered.
-    expect(within(claude).queryByRole("button", { name: /Copy Claude/ })).toBeNull();
+    const claude = within(region("Claude"));
+    expect(claude.getByText("me@example.com · Claude Max")).toBeInTheDocument();
+    expect(claude.getByText("Claude Code 2.1.1, bundled with Nest")).toBeInTheDocument();
+    expect(claude.getByText("Hooks")).toBeInTheDocument();
+    expect(claude.queryByRole("button", { name: /Copy Claude/ })).toBeNull();
 
-    await user.click(within(claude).getByRole("button", { name: /^Claude/ }));
-    expect(within(claude).queryByText("Hooks")).toBeNull();
-  });
-
-  it("opens one engine at a time, and closes one that is gone", async () => {
-    const api = withPage(configurationPage({ engines: [engineSection(), codex] }));
-    const { user, push } = await openConfiguration(api);
-
-    const codexBox = await screen.findByRole("region", { name: "Codex" });
-    const codexHeader = within(codexBox).getByRole("button", { name: /^Codex/ });
-    expect(codexHeader).toHaveAttribute("aria-expanded", "false");
-    await user.click(codexHeader);
-    expect(codexHeader).toHaveAttribute("aria-expanded", "true");
-    expect(within(region("Claude")).getByRole("button", { name: /^Claude/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-    expect(within(codexBox).getByText("Codex 0.40.0, bundled with Nest")).toBeInTheDocument();
-    expect(within(codexBox).getByText("Rules")).toBeInTheDocument();
-    expect(within(codexBox).getByText("Codex's own · none")).toBeInTheDocument();
-    expect(
-      within(codexBox).getByRole("switch", { name: "Uses shared instructions" }),
-    ).toBeDisabled();
-    expect(within(codexBox).getByText("Codex's own AGENTS.md is the shared one.")).toBeVisible();
-    expect(within(codexBox).getByRole("switch", { name: "Uses shared skills" })).not.toBeChecked();
+    const own = within(region("Codex"));
+    expect(own.getByText("Codex 0.40.0, bundled with Nest")).toBeInTheDocument();
+    expect(own.getByText("Codex's own · none")).toBeInTheDocument();
+    expect(own.getByRole("switch", { name: "Uses shared instructions" })).toBeDisabled();
+    expect(own.getByText("Codex's own AGENTS.md is the shared one.")).toBeVisible();
+    expect(own.getByRole("switch", { name: "Uses shared skills" })).not.toBeChecked();
 
     api.configuration.mockResolvedValue(configurationPage());
     push({ type: "configuration.changed", payload: { scope: "global" } });
     await waitFor(() => {
       expect(screen.queryByRole("region", { name: "Codex" })).toBeNull();
     });
-    // The open engine went; none is opened for the user.
-    expect(within(region("Claude")).getByRole("button", { name: /^Claude/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
   });
 
   it("switches what an engine uses from Shared", async () => {
@@ -159,9 +106,9 @@ describe("configuration page", () => {
     };
     await openConfiguration(withPage(page));
 
-    expect(await screen.findByText(/Your rules are in Claude's CLAUDE.md/)).toHaveTextContent(
-      "Empty. Your rules are in Claude's CLAUDE.md; copy them here to share them with every engine. ~/.agents/AGENTS.md",
-    );
+    expect(
+      await screen.findByText("Empty, your rules are in Claude's CLAUDE.md"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -200,7 +147,7 @@ describe("shared skills", () => {
   it("lists the skills with where they come from, four until asked for all", async () => {
     const { user } = await openConfiguration(withPage(page()));
 
-    await user.click(await screen.findByRole("button", { name: /^Skills/ }));
+    await screen.findByRole("region", { name: "Skills" });
     const list = screen.getByRole("list", { name: "Shared skills" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(4);
     expect(within(list).getByText("Writes release notes")).toBeInTheDocument();
@@ -217,9 +164,6 @@ describe("shared skills", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(5);
     await user.click(screen.getByRole("button", { name: "Show fewer" }));
     expect(within(list).getAllByRole("listitem")).toHaveLength(4);
-
-    await user.click(screen.getByRole("button", { name: /^Skills/ }));
-    expect(screen.queryByRole("list", { name: "Shared skills" })).toBeNull();
   });
 
   it("loads a skill in Codex, makes one shared, and removes one after a question", async () => {
@@ -228,7 +172,7 @@ describe("shared skills", () => {
     api.makeSkillShared.mockResolvedValue(page());
     api.deleteSkill.mockResolvedValue(page());
     const { user } = await openConfiguration(api);
-    await user.click(await screen.findByRole("button", { name: /^Skills/ }));
+    await screen.findByRole("region", { name: "Skills" });
 
     await user.click(screen.getByRole("switch", { name: "Load chrome in Codex" }));
     expect(api.setCodexSkill).toHaveBeenCalledWith("chrome", true);
@@ -250,7 +194,7 @@ describe("shared skills", () => {
   it("makes a new skill, then opens it in the editor", async () => {
     const api = fakeApi();
     const { user } = await openConfiguration(api);
-    await user.click(await screen.findByRole("button", { name: /^Skills/ }));
+    await screen.findByRole("region", { name: "Skills" });
 
     await user.click(screen.getByRole("button", { name: "New skill" }));
     const form = screen.getByRole("dialog", { name: "New skill" });
@@ -276,7 +220,7 @@ describe("shared skills", () => {
     const api = fakeApi();
     api.createSkill.mockRejectedValue(new ApiError(409, "a skill with this name exists"));
     const { user } = await openConfiguration(api);
-    await user.click(await screen.findByRole("button", { name: /^Skills/ }));
+    await screen.findByRole("region", { name: "Skills" });
     await user.click(screen.getByRole("button", { name: "New skill" }));
     await user.type(screen.getByLabelText("Name"), "review");
     await user.click(screen.getByRole("button", { name: "Create" }));
@@ -444,7 +388,7 @@ describe("configuration editor", () => {
   it("edits a skill", async () => {
     const api = fakeApi();
     const { user } = await openConfiguration(api);
-    await user.click(await screen.findByRole("button", { name: /^Skills/ }));
+    await screen.findByRole("region", { name: "Skills" });
     await user.click(screen.getByRole("button", { name: "Edit review" }));
 
     expect(await screen.findByRole("dialog", { name: "review" })).toHaveTextContent(
@@ -477,21 +421,20 @@ describe("shared mcp servers", () => {
   };
 
   it("lists the servers with the engines that use them", async () => {
-    const { user } = await openConfiguration(withPage(page()));
-    await user.click(await screen.findByRole("button", { name: /^MCP servers/ }));
+    await openConfiguration(withPage(page()));
+    await screen.findByRole("region", { name: "MCP servers" });
 
     const list = screen.getByRole("list", { name: "Shared MCP servers" });
     const [docs, linear, odd] = within(list).getAllByRole("listitem");
     expect(docs).toHaveTextContent("docshttps://docs.example.com/mcpClaude · CodexEdit");
     expect(linear).toHaveTextContent("Claude only: Codex cannot connect to SSE servers");
     expect(odd).toHaveTextContent("odd-serverClaude onlyEdit");
-    expect(screen.getByText(/Set up once; Nest writes each/)).toBeInTheDocument();
   });
 
   it("adds a command server", async () => {
     const api = fakeApi();
     const { user } = await openConfiguration(api);
-    await user.click(await screen.findByRole("button", { name: /^MCP servers/ }));
+    await screen.findByRole("region", { name: "MCP servers" });
     await user.click(screen.getByRole("button", { name: "Add server" }));
 
     const form = screen.getByRole("dialog", { name: "Add server" });
@@ -522,7 +465,7 @@ describe("shared mcp servers", () => {
     const api = fakeApi();
     api.putMcpServer.mockRejectedValueOnce(new ApiError(422, "bad URL"));
     const { user } = await openConfiguration(api);
-    await user.click(await screen.findByRole("button", { name: /^MCP servers/ }));
+    await screen.findByRole("region", { name: "MCP servers" });
     await user.click(screen.getByRole("button", { name: "Edit docs" }));
 
     const form = await screen.findByRole("dialog", { name: "Edit docs" });
@@ -558,7 +501,7 @@ describe("shared mcp servers", () => {
     const api = fakeApi();
     api.mcpServer.mockRejectedValue(new ApiError(404, "no such server"));
     const { user } = await openConfiguration(api);
-    await user.click(await screen.findByRole("button", { name: /^MCP servers/ }));
+    await screen.findByRole("region", { name: "MCP servers" });
     await user.click(screen.getByRole("button", { name: "Edit docs" }));
 
     expect(await screen.findByText("no such server")).toBeInTheDocument();
@@ -569,7 +512,7 @@ describe("shared mcp servers", () => {
     const api = fakeApi();
     api.deleteMcpServer.mockRejectedValue(new ApiError(502, "cannot write"));
     const { user } = await openConfiguration(api);
-    await user.click(await screen.findByRole("button", { name: /^MCP servers/ }));
+    await screen.findByRole("region", { name: "MCP servers" });
     await user.click(screen.getByRole("button", { name: "Edit docs" }));
     const form = await screen.findByRole("dialog", { name: "Edit docs" });
     await user.click(within(form).getByRole("button", { name: "Remove" }));
@@ -725,50 +668,5 @@ describe("claude code engine line", () => {
       await screen.findByText("Also on this Mac: /opt/homebrew/bin/claude 2.1.0"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Install Claude Code" })).toBeNull();
-  });
-
-  it("says why the install could not start, and offers it again", async () => {
-    const api = fakeApi();
-    api.installClaudeCode.mockRejectedValue(new ApiError(409, "already installing"));
-    const { user } = await openConfiguration(api);
-    const claude = await screen.findByRole("region", { name: "Claude" });
-
-    await user.click(within(claude).getByRole("button", { name: "Install Claude Code" }));
-    await user.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Install" }),
-    );
-
-    expect(await screen.findByText("already installing")).toBeInTheDocument();
-    expect(within(claude).queryByText("Installing")).toBeNull();
-    expect(within(claude).getByRole("button", { name: "Install Claude Code" })).toBeEnabled();
-  });
-
-  it("installs Claude Code after a confirmation and follows the progress", async () => {
-    const api = fakeApi();
-    const { user, push } = await openConfiguration(api);
-    const claude = await screen.findByRole("region", { name: "Claude" });
-
-    await user.click(within(claude).getByRole("button", { name: "Install Claude Code" }));
-    await user.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
-    );
-    expect(api.installClaudeCode).not.toHaveBeenCalled();
-    await user.click(within(claude).getByRole("button", { name: "Install Claude Code" }));
-    const confirm = screen.getByRole("alertdialog", { name: "Install Claude Code?" });
-    expect(confirm).toHaveTextContent("Nest runs Anthropic's installer");
-    await user.click(within(confirm).getByRole("button", { name: "Install" }));
-
-    expect(api.installClaudeCode).toHaveBeenCalled();
-    expect(await within(claude).findByText("Installing")).toBeInTheDocument();
-    push({ type: "claude_code.install", payload: { state: "running", message: "Downloading" } });
-    expect(within(claude).getByText("Downloading")).toBeInTheDocument();
-    push({ type: "claude_code.install", payload: { state: "failed", message: "No network" } });
-    expect(within(claude).getByRole("alert")).toHaveTextContent("Installing failed: No network");
-    push({ type: "claude_code.install", payload: { state: "failed", message: null } });
-    expect(within(claude).getByRole("alert")).toHaveTextContent(
-      "Installing failed: no reason given",
-    );
-    push({ type: "claude_code.install", payload: { state: "done", message: null } });
-    expect(within(claude).queryByRole("alert")).toBeNull();
   });
 });

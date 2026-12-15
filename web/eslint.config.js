@@ -57,13 +57,15 @@ const DESKTOP_SHARED = [
   "screens/settings/addLocal.ts",
   "screens/settings/choices.ts",
   "screens/settings/configText.ts",
-  "screens/settings/featureNew.ts",
-  "screens/settings/featureText.ts",
   "screens/settings/perfText.ts",
   "screens/settings/terminalAgents.ts",
+  "screens/settings/limitTimeline.ts",
+  "screens/settings/usageSplit.ts",
   "screens/settings/usageText.ts",
   "screens/settings/useAddLocal.ts",
   "screens/settings/useUsage.ts",
+  "screens/settings/useWeekUsage.ts",
+  "screens/settings/weekTokens.ts",
 ];
 
 // A regex, as gitignore patterns cannot let a file through once its folder is excluded.

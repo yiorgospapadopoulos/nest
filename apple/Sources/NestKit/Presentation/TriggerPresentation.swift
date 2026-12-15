@@ -4,7 +4,7 @@ import Foundation
 // habit's editor edits its first GitHub trigger and keeps any others a pixie made.
 
 extension GitHubEventKind {
-    /// The editors' checkbox.
+    /// The editors' choice.
     public var label: String {
         switch self {
         case .issueOpened: "An issue is opened"
@@ -53,6 +53,8 @@ public enum TriggerText {
     /// (D179).
     public static let outsidersWarning =
         "People without write access can start these too, and their text goes straight to the agent."
+    /// The same beside a trigger's From, in a few words.
+    public static let outsidersRisk = "Anyone on GitHub could then tell this chat what to do"
     public static let noRemote = "Add the project's GitHub address in General to use triggers."
 
     /// "On GitHub when an issue is opened or CI fails"; nil without known events.
@@ -68,22 +70,25 @@ public enum TriggerText {
     /// it. A new trigger starts in Ask.
     public static let modes = PermissionMode.selectable
 
-    /// "When CI fails · on main · labelled bug · anyone but bots · Bypass", for a trigger's
-    /// row.
+    /// "CI fails on main, label bug, anyone but bots, Bypass", for a trigger's row.
     public static func summary(_ trigger: ChatTrigger) -> String {
-        let when = github(trigger.events).map { "When" + $0.dropFirst("On GitHub when".count) }
+        let events = (github(trigger.events) ?? "").dropFirst("On GitHub when ".count)
+        let branches = trigger.branches.joined(separator: ", ")
+        let when = [
+            events.prefix(1).uppercased() + events.dropFirst(),
+            branches.isEmpty ? "" : "on \(branches)",
+        ].filter { !$0.isEmpty }.joined(separator: " ")
         return [
             when,
-            trigger.branches.isEmpty ? nil : "on " + trigger.branches.joined(separator: ", "),
-            trigger.labels.isEmpty ? nil : "labelled " + trigger.labels.joined(separator: ", "),
-            trigger.authors == .members ? nil : trigger.authors.label.lowercased(),
-            trigger.permissionMode == .default ? nil : trigger.permissionMode.label,
+            trigger.labels.isEmpty ? "" : "label " + trigger.labels.joined(separator: ", "),
+            trigger.authors == .members ? "" : trigger.authors.label.lowercased(),
+            trigger.permissionMode == .default ? "" : trigger.permissionMode.label,
         ]
-        .compactMap { $0 }
-        .joined(separator: " · ")
+        .filter { !$0.isEmpty }
+        .joined(separator: ", ")
     }
 
-    /// "Started a chat 14:02", "Skipped 09:12 (usage)"; nil when it never did anything.
+    /// "Started a chat 14:02", "Skipped 09:12, usage"; nil when it never did anything.
     public static func activity(
         _ activity: TriggerActivity?, now: Date, calendar: Calendar = .current
     ) -> String? {
@@ -96,8 +101,7 @@ public enum TriggerText {
             case .failed, .unknown: "Could not start a chat"
             }
         let time = PixieActivityText.time(activity.at, now: now, calendar: calendar)
-        let why = activity.reason.map { " (\($0))" } ?? ""
-        return "\(words) \(time)\(why)"
+        return "\(words) \(time)" + (activity.reason.map { ", \($0)" } ?? "")
     }
 
     /// Comma separated words, each once, as typed into a Labels or Branches field.

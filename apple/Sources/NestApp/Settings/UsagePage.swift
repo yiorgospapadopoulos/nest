@@ -1,14 +1,84 @@
 import NestKit
 import SwiftUI
 
-/// Settings > Usage (B86): what the usage popover shows, at the page's width, then the
-/// usage settings.
+/// Settings > Usage (B177.8.9): every account's limits on a clock, the tokens of a day, week,
+/// month or year by engine and model with what used them, then the usage settings.
 struct UsagePage: View {
+    @Environment(Shell.self) private var shell
+    @State private var narrow = false
+
     var body: some View {
-        UsagePanel(title: "Limits")
-            .padding(.top, 18)
+        VStack(alignment: .leading, spacing: 44) {
+            LimitsSection(narrow: narrow)
+            UsagePeriodView(narrow: narrow)
+        }
+        .padding(.top, 36)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width < 600
+        } action: {
+            narrow = $0
+        }
+        .task { try? await shell.model.usage.loadPeriod() }
         TopBarSection()
-        UsageLimitsSection()
+    }
+}
+
+/// The limits, how fresh they are and how often the daemon asks for them (D031).
+private struct LimitsSection: View {
+    let narrow: Bool
+    @Environment(Shell.self) private var shell
+    @State private var resetting: EngineAccount?
+
+    var body: some View {
+        let accounts = shell.model.accounts.accounts
+        let usage = shell.model.usage
+        let groups = UsageMeter.allGroups(accounts, choice: shell.settings.usageMeter)
+        let without = UsageMeter.enginesWithoutLimits(
+            accounts, providers: shell.providers.providers)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 16) {
+                SettingsTitle(title: "Limits")
+                Spacer(minLength: 0)
+                UsageRefresh(groups: groups)
+                HStack(spacing: 8) {
+                    Text("Check limits").foregroundStyle(Palette.t2)
+                    DropdownMenu(
+                        title: UsageText.refreshInterval(usage.refreshMinutes)
+                    ) {
+                        ForEach(UsageText.refreshChoices, id: \.self) { minutes in
+                            Button(UsageText.refreshInterval(minutes)) {
+                                shell.settingsChange("Could not change the usage settings") {
+                                    try await usage.setRefreshMinutes(minutes)
+                                }
+                            }
+                        }
+                    }
+                    .disabled(usage.settings == nil)
+                }
+            }
+            .padding(.bottom, 14)
+            TimelineView(.everyMinute) { _ in
+                LimitsTimelineView(groups: groups, now: usage.now(), narrow: narrow) { group in
+                    resetting = accounts.first { $0.id == group.id }
+                }
+            }
+            if !without.isEmpty {
+                Separator().padding(.top, 10).padding(.bottom, 8)
+                FlowLayout(spacing: 22) {
+                    ForEach(without, id: \.self) { provider in
+                        HStack(spacing: 7) {
+                            EngineMark(provider: provider, size: 13)
+                            Text(AccountText.engine(provider)).foregroundStyle(Palette.t2)
+                        }
+                    }
+                    Text("No limits reported").foregroundStyle(Palette.t3)
+                }
+            }
+        }
+        .font(.ui(TypeSize.ui))
+        .task { try? await usage.loadSettings() }
+        .limitResetConfirmation($resetting)
     }
 }
 
@@ -31,28 +101,29 @@ private struct TopBarSection: View {
         let settings = shell.settings
         let entries = UsageMeter.entries(shell.model.accounts.accounts, choice: settings.usageMeter)
         let ids = entries.map(\.id)
-        SettingsSection(
-            title: "Top bar shows", help: UsageMeter.topBarHelp,
-            hint: (Icon.grip, "Drag to reorder")
-        ) {
+        SettingsSection(title: "Top bar shows", help: UsageMeter.topBarHelp) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 let dragged = drag?.id == entry.id
-                SettingsRow(label: entry.name) {
-                    Image(systemName: Icon.grip)
-                        .font(.system(size: 10))
-                        .foregroundStyle(Palette.t3)
-                        .frame(width: 14, height: 20)
-                        .contentShape(Rectangle())
-                        .pointerStyle(.grabIdle)
-                        .gesture(reorder(entry.id, at: index, ids: ids))
-                        .accessibilityHidden(true)
-                    EngineMark(provider: entry.provider, size: 12)
-                        .foregroundStyle(Palette.t2)
-                } control: {
+                SettingsRow(
+                    label: entry.name,
+                    leading: {
+                        Image(systemName: Icon.grip)
+                            .font(.system(size: 10))
+                            .foregroundStyle(Palette.t3)
+                            .frame(width: 14, height: 20)
+                            .contentShape(Rectangle())
+                            .pointerStyle(.grabIdle)
+                            .gesture(reorder(entry.id, at: index, ids: ids))
+                            .help("Drag to reorder")
+                            .accessibilityHidden(true)
+                        EngineMark(provider: entry.provider, size: 12)
+                            .foregroundStyle(Palette.t2)
+                    }
+                ) {
                     if !entry.detail.isEmpty {
                         Text(entry.detail)
-                            .font(.ui(TypeSize.meta))
-                            .foregroundStyle(Palette.t3)
+                            .font(.ui(TypeSize.button))
+                            .foregroundStyle(Palette.t2)
                     }
                     SettingsCheckBox(on: entry.shown)
                 }
@@ -119,53 +190,5 @@ private struct TopBarSection: View {
                     drag = nil
                 }
             }
-    }
-}
-
-/// How often the daemon asks Claude for the limits (D031), and the warning before them.
-private struct UsageLimitsSection: View {
-    @Environment(Shell.self) private var shell
-
-    var body: some View {
-        let usage = shell.model.usage
-        let settings = usage.settings
-        SettingsSection(
-            title: "Usage limits",
-            link: ("Notify me when a limit pauses work ›", { shell.openSettings(.notifications) })
-        ) {
-            SettingsRow(label: "Check limits") {
-                DropdownMenu(title: UsageText.refreshInterval(usage.refreshMinutes)) {
-                    ForEach(UsageText.refreshChoices, id: \.self) { minutes in
-                        Button(UsageText.refreshInterval(minutes)) {
-                            change { try await usage.setRefreshMinutes(minutes) }
-                        }
-                    }
-                }
-                .disabled(settings == nil)
-            }
-            SettingsRow(label: "Warn me at") {
-                DropdownMenu(
-                    title: settings.map { UsageText.warnLevel($0.warnPercent) } ?? "-", width: 100
-                ) {
-                    ForEach(UsageText.warnChoices, id: \.self) { percent in
-                        Button(UsageText.warnLevel(percent)) {
-                            change { try await usage.setWarnPercent(percent) }
-                        }
-                    }
-                }
-                .disabled(settings == nil)
-            }
-            SettingsRow(label: "Also as a notification") {
-                let on = settings?.warnNotify ?? false
-                Switch(isOn: on) { change { try await usage.setWarnNotify(!on) } }
-                    .disabled(settings == nil || settings?.warnPercent == nil)
-                    .accessibilityLabel("Usage warning as a notification")
-            }
-        }
-        .task { try? await usage.loadSettings() }
-    }
-
-    private func change(_ action: @escaping @MainActor () async throws -> Void) {
-        shell.settingsChange("Could not change the usage settings", action)
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Computer use (B150): Settings > Computer use, and what each chat holds now with its
+/// Computer use (B150): Settings > Permissions, and what each chat holds now with its
 /// latest screenshot, for the composer's preview.
 @MainActor @Observable
 public final class ComputerStore {

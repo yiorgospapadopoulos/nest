@@ -175,7 +175,7 @@ describe("project page", () => {
 
   it("sets where the project's new chats work", async () => {
     const { user, api } = await openFromProjects();
-    await user.click(tab("Chats"));
+    await user.click(tab("Chats and worktrees"));
     const modes = screen.getByRole("group", { name: "Work in" });
 
     expect(pressed(modes)).toEqual(["New worktree"]);
@@ -183,7 +183,7 @@ describe("project page", () => {
     await waitFor(() => {
       expect(pressed(modes)).toEqual(["Current branch"]);
     });
-    await user.click(within(modes).getByRole("button", { name: "Follow default" }));
+    await user.click(within(modes).getByRole("button", { name: "Same as Settings" }));
 
     expect(api.updateRepo.mock.calls).toEqual([
       ["todo-ui", { default: false }],
@@ -195,7 +195,7 @@ describe("project page", () => {
     const api = withRepos();
     api.updateRepo.mockRejectedValueOnce(new ApiError(500, "Could not write the config"));
     const { user } = await openFromProjects(undefined, undefined, api);
-    await user.click(tab("Chats"));
+    await user.click(tab("Chats and worktrees"));
 
     await user.click(screen.getByRole("button", { name: "Current branch" }));
 
@@ -214,7 +214,7 @@ describe("project page", () => {
       },
     };
     const { user, api } = await openFromProjects([configured]);
-    await user.click(tab("Worktrees"));
+    await user.click(tab("Chats and worktrees"));
 
     await user.click(screen.getByRole("button", { name: "Add to Setup commands" }));
     await user.type(screen.getByRole("textbox", { name: "Setup commands" }), "npm ci{Enter}");
@@ -242,15 +242,15 @@ describe("project page", () => {
 
   it("sets the project's own worktree choices, and follows the default again", async () => {
     const { user, api } = await openFromProjects();
-    await user.click(tab("Worktrees"));
+    await user.click(tab("Chats and worktrees"));
     const clean = screen.getByRole("group", { name: "Remove merged worktrees" });
 
-    expect(pressed(clean)).toEqual(["Follow default"]);
+    expect(pressed(clean)).toEqual(["Same as Settings"]);
     await user.click(within(clean).getByRole("button", { name: "On" }));
     await waitFor(() => {
       expect(pressed(clean)).toEqual(["On"]);
     });
-    await user.click(within(clean).getByRole("button", { name: "Follow default" }));
+    await user.click(within(clean).getByRole("button", { name: "Same as Settings" }));
     await user.click(screen.getByRole("button", { name: "Change Worktrees folder" }));
     await user.type(screen.getByRole("textbox", { name: "Worktrees folder" }), "~/wt{Enter}");
     await waitFor(() => {
@@ -272,8 +272,9 @@ describe("project page", () => {
 
   it("sets the tab icon and its colour", async () => {
     const { user, api } = await openFromProjects();
-    await user.click(tab("Look"));
+    api.updateRepo.mockResolvedValue({ ...repo("todo-ui"), icon: "moth" });
     expect(screen.queryByRole("group", { name: "Sprite" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Default colour" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Pixie sprite" }));
     expect(api.updateRepo).toHaveBeenLastCalledWith("todo-ui", { icon: "bluebell" });
@@ -289,7 +290,6 @@ describe("project page", () => {
   it("keeps a chosen sprite when switching from initials and back", async () => {
     const styled = { ...repo("todo-ui"), icon: "dragonfly" as const, icon_color: "#46A758" };
     const { user, api } = await openFromProjects([styled]);
-    await user.click(tab("Look"));
 
     expect(
       within(screen.getByRole("group", { name: "Sprite" })).getByRole("button", {
@@ -306,7 +306,7 @@ describe("project page", () => {
     const api = fakeApi();
     api.artifacts.mockResolvedValue([{ id: "a" } as Artifact, { id: "b" } as Artifact]);
     const { user } = await openFromProjects(undefined, undefined, api);
-    await user.click(tab("Artifacts"));
+    await user.click(tab("Chats and worktrees"));
 
     expect(await screen.findByText("2 artifacts")).toBeInTheDocument();
     expect(api.artifacts).toHaveBeenCalledWith({ repo: "todo-ui" });
@@ -335,7 +335,7 @@ describe("project page", () => {
     const api = fakeApi();
     api.artifacts.mockImplementation(answer);
     const { user } = await openFromProjects(undefined, undefined, api);
-    await user.click(tab("Artifacts"));
+    await user.click(tab("Chats and worktrees"));
 
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.queryByText("Not Found")).not.toBeInTheDocument();
@@ -350,7 +350,7 @@ describe("project page", () => {
       }),
     );
     const { user } = await openFromProjects(undefined, undefined, api);
-    await user.click(tab("Artifacts"));
+    await user.click(tab("Chats and worktrees"));
     expect(screen.getByText("Loading...")).toBeInTheDocument();
     await user.click(tab("General"));
 
@@ -360,17 +360,20 @@ describe("project page", () => {
     });
   });
 
-  it("shows only General, Look and Artifacts for a plain folder", async () => {
+  it("shows no worktree settings for a plain folder", async () => {
     const folder = { ...repo("todo-ui"), git: false, default_branch: null };
-    await openFromProjects([folder]);
+    const { user } = await openFromProjects([folder]);
 
     expect(
       within(screen.getByRole("group", { name: "Project settings" }))
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["General", "Configuration", "Look", "Artifacts"]);
+    ).toEqual(["General", "Chats and worktrees", "Instructions and tools"]);
     expect(screen.getByText("Plain folder")).toBeInTheDocument();
     expect(screen.queryByLabelText("Default branch")).toBeNull();
+    await user.click(tab("Chats and worktrees"));
+    expect(screen.getByRole("region", { name: "Artifacts" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Work in" })).toBeNull();
   });
 
   it("remove a project without chats after confirming; its folder stays", async () => {
@@ -445,7 +448,7 @@ describe("project page", () => {
 describe("project configuration", () => {
   async function openConfiguration(api = fakeApi()) {
     const rendered = await openSettings("todo-ui", { api: withRepos(undefined, [], api) });
-    await rendered.user.click(tab("Configuration"));
+    await rendered.user.click(tab("Instructions and tools"));
     return rendered;
   }
 
@@ -472,7 +475,6 @@ describe("project configuration", () => {
     );
     const { user } = await openConfiguration(api);
 
-    expect(screen.getByText(/This project's own instructions/)).toBeInTheDocument();
     expect(api.projectConfiguration).toHaveBeenCalledWith("todo-ui");
     const instructions = await screen.findByRole("region", { name: "Instructions" });
     expect(within(instructions).getByText("Not made yet")).toBeInTheDocument();

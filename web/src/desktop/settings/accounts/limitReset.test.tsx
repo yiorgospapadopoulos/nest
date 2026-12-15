@@ -76,8 +76,15 @@ describe("per-model limits", () => {
     fireEvent.keyDown(window, { key: "Escape" });
 
     await openAccounts();
-    expect(await screen.findByText("Fable weekly 42%")).toBeInTheDocument();
-    expect(screen.queryByText("Limit reset")).toBeNull();
+    // The row shows the account's own limits; a model's shows while the pointer rests on them.
+    const weekly = await screen.findByText("25%");
+    expect(weekly.parentElement).toHaveTextContent("25% Weekly");
+    expect(weekly.closest(".dks-helped")).toHaveAttribute(
+      "aria-description",
+      expect.stringContaining("Fable weekly") as string,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Personal" }));
+    expect(screen.queryByRole("menuitem", { name: /Limit reset/ })).toBeNull();
   });
 });
 
@@ -86,7 +93,11 @@ describe("Claude Code's limit reset", () => {
     const api = withFable(true);
     await openAccounts();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Reset in Terminal for Personal" }));
+    const choose = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Actions for Personal" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Limit reset/ }));
+    };
+    await choose();
     const confirm = screen.getByRole("alertdialog", {
       name: "Use the limit reset on Personal?",
     });
@@ -94,7 +105,7 @@ describe("Claude Code's limit reset", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(api.openLimitReset).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Reset in Terminal for Personal" }));
+    await choose();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reset in Terminal" }),
     );

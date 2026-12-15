@@ -2,7 +2,7 @@
     import Foundation
     import NestKit
 
-    /// Settings > Configuration's sample setup (B97), as the mockup shows it: Claude with
+    /// Settings > Instructions and tools' sample setup (B97), as the mockup shows it: Claude with
     /// instructions, skills and a server Shared lacks, and Codex on Nest's own copy.
     struct SampleConfiguration {
         static let home = NSHomeDirectory()
@@ -39,7 +39,9 @@
         func page(codexSignedIn: Bool) -> ConfigurationPage {
             ConfigurationPage(
                 shared: SharedConfiguration(
-                    instructions: ConfigFileRef(path: Self.shared, exists: true, version: "s1"),
+                    instructions: ConfigFileRef(
+                        path: Self.shared, exists: true, version: "s1", lines: 112,
+                        characters: 6_200),
                     skills: SharedSkills(folder: "\(Self.home)/.claude/skills", items: skills),
                     mcpServers: servers),
                 engines: codexSignedIn ? [claude, codex] : [claude])

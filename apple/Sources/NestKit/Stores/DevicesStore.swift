@@ -29,24 +29,22 @@ public final class DevicesStore {
     /// This Mac's device on a remote daemon; nil on This Mac's, where it is the local one.
     public var thisMacDevice: String? { link.remote?.deviceID }
 
-    /// "Paired with This Mac", or with the remote machine.
-    public var pairedWith: String { "Paired with \(link.machineName)" }
+    /// "Paired with Mac mini" while connected to a remote; This Mac's list needs no title.
+    public var pairedWith: String? { link.isRemote ? "Paired with \(link.machineName)" : nil }
 
     /// A remote daemon's own device goes by its machine's name.
     public func title(_ device: Device) -> String {
         link.isRemote && device.isLocal ? link.machineName : device.name
     }
 
-    /// "This Mac" for this Mac's device, "The daemon's machine" for a remote's own, else
-    /// when it was last seen.
-    public func detail(_ device: Device) -> String {
-        if link.isRemote && device.isLocal {
-            return "The daemon's machine"
-        }
-        if device.isLocal || device.id == thisMacDevice {
-            return DaemonText.thisMac
-        }
-        return lastSeenText(device)
+    /// "this one" beside this Mac's device, "its own" beside a remote's; nil for the others.
+    public func note(_ device: Device) -> String? {
+        if link.isRemote && device.isLocal { return "its own" }
+        return isInUse(device) ? "this one" : nil
+    }
+
+    private func isInUse(_ device: Device) -> Bool {
+        device.isLocal || device.id == thisMacDevice
     }
 
     public func load() async throws {
@@ -65,13 +63,12 @@ public final class DevicesStore {
         pushDevices = try await api.pushStatus().devices
     }
 
-    /// "On for 2 devices", "Off" with none, "-" before it was read.
-    public var pushText: String {
+    /// "2 devices"; nil with none, or before it was read.
+    public var pushText: String? {
         switch pushDevices {
-        case nil: "-"
-        case 0: "Off"
-        case 1: "On for 1 device"
-        case let count?: "On for \(count) devices"
+        case nil, 0: nil
+        case 1: "1 device"
+        case let count?: "\(count) devices"
         }
     }
 
@@ -113,13 +110,11 @@ public final class DevicesStore {
         !device.isLocal && device.id != thisMacDevice
     }
 
-    /// "This device", "Last seen 5m ago", "Last seen now" or "Not seen yet".
-    public func lastSeenText(_ device: Device) -> String {
-        if device.isLocal {
-            return "This device"
-        }
+    /// "Now", "5m ago" or "Not seen yet"; this Mac's and the daemon's own are always seen.
+    public func seenText(_ device: Device) -> String {
+        guard !isInUse(device) else { return "Now" }
         guard let seen = device.lastSeenAt else { return "Not seen yet" }
         let elapsed = Elapsed.short(from: seen, to: now())
-        return elapsed == "now" ? "Last seen now" : "Last seen \(elapsed) ago"
+        return elapsed == "now" ? "Now" : "\(elapsed) ago"
     }
 }

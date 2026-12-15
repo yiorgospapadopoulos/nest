@@ -1,8 +1,7 @@
 import NestKit
 import SwiftUI
 
-/// Claude's installed plugins in Settings > Configuration (B97, from B81's Extensions):
-/// each with its switch, removed from its context menu. Plugins change through Claude
+/// Claude's installed plugins (B97): each with its switch, removed from its context menu. Plugins change through Claude
 /// Code's own commands.
 struct ClaudePluginRows: View {
     @Environment(Shell.self) private var shell
@@ -12,10 +11,10 @@ struct ClaudePluginRows: View {
         let extensions = shell.model.extensions
         VStack(alignment: .leading, spacing: 0) {
             if let plugins = extensions.plugins, plugins.isEmpty {
-                ConfigSubRow { Text("No plugins installed").foregroundStyle(Palette.t3) }
+                PluginRow { Text("No plugins installed").foregroundStyle(Palette.t3) }
             }
             ForEach(extensions.plugins ?? []) { plugin in
-                ConfigSubRow {
+                PluginRow {
                     HStack(spacing: 0) {
                         Text(plugin.name).font(.ui(TypeSize.ui, .medium))
                         Text(" · \(plugin.marketplace)").foregroundStyle(Palette.t3)
@@ -72,12 +71,13 @@ struct BrowseSection: View {
     @State private var shown = BrowseSection.page
     /// Searches every plugin the marketplaces offer, not only the rows drawn.
     @State private var query = ""
+    @State private var failed = false
 
     private static let page = 10
 
     var body: some View {
         let extensions = shell.model.extensions
-        SettingsSection(title: "Browse", bare: true) {
+        Group {
             if let all = extensions.available {
                 let available = all.matching(query)
                 VStack(alignment: .leading, spacing: 0) {
@@ -110,16 +110,13 @@ struct BrowseSection: View {
                         .padding(.top, 10)
                     }
                 }
-                .overlay(alignment: .top) { Separator() }
+            } else if failed {
+                Button("Try again") { load() }.buttonStyle(.nest(.soft))
             } else {
-                Button("Browse plugins") {
-                    shell.settingsChange("Could not list the marketplaces' plugins") {
-                        try await extensions.loadAvailable()
-                    }
-                }
-                .buttonStyle(.nest(.primary))
+                Fireflies()
             }
         }
+        .task { if extensions.available == nil { load() } }
         .confirmationDialog(
             "Install \(installing?.name ?? "this plugin")?", isPresented: installBinding,
             titleVisibility: .visible
@@ -141,6 +138,19 @@ struct BrowseSection: View {
 
     private var installBinding: Binding<Bool> {
         Binding(get: { installing != nil }, set: { if !$0 { installing = nil } })
+    }
+
+    private func load() {
+        failed = false
+        let extensions = shell.model.extensions
+        Task {
+            do {
+                try await extensions.loadAvailable()
+            } catch {
+                failed = true
+                shell.show(error, doing: "Could not list the marketplaces' plugins")
+            }
+        }
     }
 
     private func toggle(_ plugin: AvailablePlugin) {
@@ -217,7 +227,6 @@ private struct AvailableRow: View {
                 .foregroundStyle(Palette.t2)
                 .padding(.leading, 36)
                 .padding(.vertical, 8)
-                .overlay(alignment: .bottom) { Separator() }
             }
         }
     }
@@ -230,7 +239,7 @@ struct MarketplacesSection: View {
 
     var body: some View {
         let extensions = shell.model.extensions
-        SettingsSection(title: "Marketplaces", bare: true) {
+        VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(extensions.marketplaces) { marketplace in
                     SettingsListRow(
@@ -244,7 +253,6 @@ struct MarketplacesSection: View {
                     }
                 }
             }
-            .overlay(alignment: .top) { Separator() }
             HStack(spacing: 6) {
                 CardField(placeholder: "URL, path or GitHub repo", text: $source, submit: add)
                 Button("Add", action: add)
@@ -286,6 +294,18 @@ struct MarketplacesSection: View {
     }
 }
 
+/// A line of a plugin list: its name, its description and its control.
+struct PluginRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 10) { content() }
+            .font(.ui(TypeSize.meta))
+            .frame(minHeight: 34)
+            .overlay(alignment: .top) { Separator() }
+    }
+}
+
 struct EmptyLine: View {
     let text: String
 
@@ -295,6 +315,6 @@ struct EmptyLine: View {
             .foregroundStyle(Palette.t3)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { Separator() }
+            .overlay(alignment: .top) { Separator() }
     }
 }

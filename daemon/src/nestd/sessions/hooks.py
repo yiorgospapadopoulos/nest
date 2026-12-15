@@ -37,8 +37,12 @@ class SessionHooks(Protocol):
         own, by the id of its event."""
         ...
 
-    async def turn_result(self, session_id: str, info: ResultInfo) -> None:
-        """A turn ended with this result; called before the session's state changes."""
+    async def turn_result(
+        self, session_id: str, info: ResultInfo, account_id: str | None = None
+    ) -> None:
+        """A turn ended with this result; called before the session's state changes.
+        `account_id` is the account the run opened on (B177.8.9).
+        """
         ...
 
     async def usage(self, info: UsageInfo, account_id: str | None) -> None:
@@ -47,7 +51,14 @@ class SessionHooks(Protocol):
         """
         ...
 
-    async def subagent_usage(self, session_id: str, message_id: str, tokens: TokenUsage) -> None:
+    async def subagent_usage(
+        self,
+        session_id: str,
+        message_id: str,
+        tokens: TokenUsage,
+        model: str | None = None,
+        account_id: str | None = None,
+    ) -> None:
         """A subagent's API reply used these tokens; reported again as the reply grows."""
         ...
 

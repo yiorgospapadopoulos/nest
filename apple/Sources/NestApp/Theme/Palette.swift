@@ -62,6 +62,8 @@ enum Palette {
     static let soft = Color(Mac.soft)
     /// Hovered rows and buttons.
     static let hover = Color(Mac.hover)
+    /// A hovered button or menu in Settings, whose controls rest on `selection`.
+    static let controlHover = t1.opacity(0.15)
     /// The user's message and the tracks of bars.
     static let raised = Color(Mac.raised)
     /// 1 point lines between areas and sections.

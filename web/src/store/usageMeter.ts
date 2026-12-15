@@ -1,4 +1,4 @@
-import type { AccountWindow, EngineAccount } from "../api/types.ts";
+import type { AccountWindow, EngineAccount, ProviderInfo } from "../api/types.ts";
 
 // Which accounts Settings > Usage shows and "Top bar shows" checks, on this device only (B98),
 // as the Mac's UsageMeter (NestKit Presentation/UsageMeter.swift) has them.
@@ -26,14 +26,17 @@ export interface MeterAccount {
   shown: boolean;
 }
 
-/** One account's windows on the Usage page, under "<Engine> · <title>". */
+/** One account's windows in Usage, under "<Engine> · <title>". */
 export interface LimitGroup {
   id: string;
   provider: string;
   title: string;
-  // Turns run on it: `SELECTED`.
-  active: boolean;
+  plan: string | null;
+  // Turns run on it, and another account of the same engine shows too: `SELECTED`.
+  selected: boolean;
   limits: AccountWindow[];
+  // It can open Claude Code's limit reset in the terminal (B161).
+  resettable: boolean;
 }
 
 const ENGINES: Record<string, string> = {
@@ -45,6 +48,8 @@ const ENGINES: Record<string, string> = {
   copilot: "Copilot CLI",
   antigravity: "Antigravity",
   grok: "Grok Build",
+  // Local models, whichever engine runs them.
+  local: "Local models",
 };
 
 /** "Claude", "Codex", the other known engines' names, else the name capitalized. */
@@ -58,8 +63,10 @@ function shows(choice: UsageMeterChoice, account: EngineAccount): boolean {
     : choice.shown.includes(account.id);
 }
 
+/** "Claude · Personal", or only the engine for an account without a name of its own. */
 function nameOf(account: EngineAccount): string {
-  return `${engineTitle(account.provider)} · ${account.title}`;
+  const engine = engineTitle(account.provider);
+  return account.title === engine ? engine : `${engine} · ${account.title}`;
 }
 
 /** Accounts with limits to show: Claude's and Codex's, and any other that reported some. */
@@ -94,25 +101,57 @@ export function meterEntries(accounts: EngineAccount[], choice: UsageMeterChoice
   });
 }
 
+function groupsOf(accounts: EngineAccount[]): LimitGroup[] {
+  return accounts.map((account) => ({
+    id: account.id,
+    provider: account.provider,
+    title: nameOf(account),
+    plan: account.plan,
+    selected:
+      account.active &&
+      accounts.some((other) => other.provider === account.provider && other.id !== account.id),
+    limits: account.limits,
+    resettable: account.limit_reset,
+  }));
+}
+
 /**
- * The checked accounts that are not signed out, in the user's order: the Usage page's
+ * The checked accounts that are not signed out, in the user's order: the usage popover's
  * limits; else the first account in use, so the limits stay.
  */
 export function limitGroups(accounts: EngineAccount[], choice: UsageMeterChoice): LimitGroup[] {
   const shown = ordered(accounts, choice).filter((a) => shows(choice, a) && a.signed_in !== false);
-  const groups =
+  return groupsOf(
     shown.length > 0
       ? shown
       : metered(accounts)
           .filter((a) => a.active)
-          .slice(0, 1);
-  return groups.map((account) => ({
-    id: account.id,
-    provider: account.provider,
-    title: nameOf(account),
-    active: account.active,
-    limits: account.limits,
-  }));
+          .slice(0, 1),
+  );
+}
+
+/**
+ * Every account with limits that is not signed out, in the user's order: the Usage page's
+ * limits, whatever the top bar shows (B177.8.9).
+ */
+export function allLimitGroups(accounts: EngineAccount[], choice: UsageMeterChoice): LimitGroup[] {
+  return groupsOf(ordered(accounts, choice).filter((a) => a.signed_in !== false));
+}
+
+/** The engines ready to run that report no limits, by their names. */
+export function enginesWithoutLimits(
+  accounts: EngineAccount[],
+  providers: ProviderInfo[],
+): string[] {
+  const reporting = new Set(metered(accounts).map((a) => a.provider));
+  const signedOut = (provider: string) => {
+    const own = accounts.filter((a) => a.provider === provider);
+    return own.length > 0 && own.every((a) => a.signed_in === false);
+  };
+  return providers
+    .filter((p) => p.state === "ready" && p.signed_in !== false)
+    .map((p) => p.name)
+    .filter((name) => !reporting.has(name) && !signedOut(name));
 }
 
 /** One account in the Chats header's usage (B116): its shortest window. */

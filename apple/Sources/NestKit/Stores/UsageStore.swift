@@ -1,24 +1,26 @@
 import Foundation
 import Observation
 
-/// One bar of the usage chart.
+/// One column of the usage chart.
 public struct UsageBarCell: Sendable, Hashable, Identifiable {
     /// Its place in the period.
     public let id: Int
-    /// In points, of `UsageStore.barsHeight`.
-    public let height: Double
-    /// After now: drawn as an empty slot.
-    public let isFuture: Bool
-    /// "Wed 14 Oct: 3.4M tokens, 12 chats"; nil for a future bar.
+    /// The name under it; empty for most hours and days of a month.
+    public let label: String
+    /// Its height, the busiest being 1.
+    public let fraction: Double
+    /// "3.4M"; nil without tokens.
+    public let total: String?
+    /// Its engines from the bottom up.
+    public let blocks: [UsageSplit.Block]
+    /// "Wed 14 Oct: 3.4M tokens, 12 chats"; nil for a bar after now.
     public let tip: String?
 }
 
-/// The token chart of the usage popover: a day, week, month or year at a time, with its
-/// breakdown, and the usage settings. The limits are the accounts' (B98).
+/// The tokens of a day, week, month or year at a time, this week's for the popover, and the
+/// usage settings. The limits are the accounts' (B98).
 @MainActor @Observable
 public final class UsageStore {
-    /// The tallest bar, in points.
-    public static let barsHeight = 64.0
     /// The shown period's numbers; nil while it loads.
     public private(set) var period: UsagePeriod?
     public private(set) var unit = UsageUnit.month
@@ -26,8 +28,8 @@ public final class UsageStore {
     public private(set) var shownStart: Date
     /// Period loads on their way.
     private var loads = 0
-    /// The popover shows the breakdown instead of the chart.
-    public private(set) var showsDetails = false
+    /// This week's numbers, for the popover, whatever period the page shows; nil until read.
+    public private(set) var week: UsagePeriod?
     /// The `[usage]` settings; nil until loaded.
     public private(set) var settings: UsageSettings?
     /// The latest `usage.warning` not dismissed yet, for the in-app notice (B81).
@@ -37,7 +39,7 @@ public final class UsageStore {
     public var refreshMinutes: Int? { settings?.refreshMinutes }
 
     let api: any NestAPI
-    let now: @Sendable () -> Date
+    public let now: @Sendable () -> Date
     let calendar: Calendar
 
     public init(
@@ -54,15 +56,26 @@ public final class UsageStore {
 
     public func loadPeriod() async throws {
         let shown = (unit, shownStart)
-        let parts = calendar.dateComponents([.year, .month, .day], from: shownStart)
-        let day = CalendarDay(year: parts.year!, month: parts.month!, day: parts.day!)
         loads += 1
         defer { loads -= 1 }
-        let loaded = try await api.usagePeriod(unit: unit, date: day)
+        let loaded = try await api.usagePeriod(unit: unit, date: day(shownStart))
         // A newer navigation may have moved on while this one loaded.
         if (unit, shownStart) == shown {
             period = loaded
         }
+    }
+
+    public func loadWeek() async throws {
+        week = try await api.usagePeriod(unit: .week, date: day(weekStart))
+    }
+
+    private var weekStart: Date {
+        UsageText.periodStart(of: now(), unit: .week, calendar: calendar)
+    }
+
+    private func day(_ date: Date) -> CalendarDay {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return CalendarDay(year: parts.year!, month: parts.month!, day: parts.day!)
     }
 
     /// Switches the chart to another unit, at its current period.
@@ -96,57 +109,25 @@ public final class UsageStore {
         UsageText.periodTitle(start: shownStart, unit: unit, now: now(), calendar: calendar)
     }
 
-    /// "October tokens", over the breakdown.
-    public var breakdownTitle: String { "\(periodTitle) tokens" }
+    /// "12 to 18 Oct", this week's.
+    public var weekTitle: String {
+        UsageText.periodTitle(start: weekStart, unit: .week, now: now(), calendar: calendar)
+    }
 
-    public var bars: [UsageBarCell] {
-        guard let period else { return [] }
-        let peak = period.bars.reduce(0) { max($0, $1.tokens) }
+    /// The columns of a period this store loaded.
+    public func bars(_ period: UsagePeriod, split: UsageSplit) -> [UsageBarCell] {
+        let peak = Double(max(period.bars.map(\.tokens).max() ?? 0, 1))
         let date = now()
         return period.bars.enumerated().map { index, bar in
-            let future = bar.start > date
-            return UsageBarCell(
+            UsageBarCell(
                 id: index,
-                height: UsageText.barHeight(tokens: bar.tokens, peak: peak, full: Self.barsHeight),
-                isFuture: future,
-                tip: future ? nil : UsageText.barTip(bar, unit: unit, calendar: calendar))
+                label: UsageText.barLabel(bar.start, unit: period.unit, calendar: calendar),
+                fraction: Double(bar.tokens) / peak,
+                total: bar.tokens > 0 ? UsageText.tokens(bar.tokens) : nil,
+                blocks: split.blocks(bar),
+                tip: bar.start > date
+                    ? nil : UsageText.barTip(bar, unit: period.unit, calendar: calendar))
         }
-    }
-
-    public var ticks: [String] {
-        let count =
-            period?.bars.count
-            ?? calendar.range(of: .day, in: .month, for: shownStart)!.count
-        return UsageText.ticks(unit: unit, bars: count)
-    }
-
-    /// The chats' own tokens, without their subagents'; "-" while loading.
-    public var chatsText: String {
-        period.map { UsageText.tokens($0.tokens.total - $0.subagents.total) } ?? "-"
-    }
-
-    public var subagentsText: String {
-        period.map { UsageText.tokens($0.subagents.total) } ?? "-"
-    }
-
-    public var totalText: String { period.map { UsageText.tokens($0.tokens.total) } ?? "-" }
-
-    /// "Total · 74 chats".
-    public var totalLabel: String {
-        period.map { "Total · \(UsageText.chats($0.sessions))" } ?? "Total"
-    }
-
-    /// The Details of the shown period, split by the engines `providers` lists.
-    public func breakdown(providers: ProvidersStore) -> UsageBreakdown? {
-        period.map { UsageBreakdown($0, engines: providers.providers) }
-    }
-
-    public func showDetails() {
-        showsDetails = true
-    }
-
-    public func hideDetails() {
-        showsDetails = false
     }
 
     public func loadSettings() async throws {
@@ -200,11 +181,6 @@ public final class UsageStore {
     /// "You have used 82% of your 5 hour limit. Resets 18:30."
     public func warningText(_ warning: UsageWarning) -> String {
         UsageText.warning(warning, now: now(), calendar: calendar)
-    }
-
-    /// When a limit window resets, in this store's calendar.
-    public func resetText(_ window: LimitWindow?) -> String {
-        UsageText.reset(window, now: now(), calendar: calendar)
     }
 
     public func apply(_ event: Event) {

@@ -138,6 +138,30 @@ public struct LimitSettings: Codable, Sendable, Hashable {
     }
 }
 
+/// `GET/PUT /api/artifacts/settings`: what a saved page may ask of Claude (B88). The PUT
+/// replaces the whole section, so every field goes back with each change.
+public struct ArtifactSettings: Codable, Sendable, Hashable {
+    /// Whether pages may ask Claude small questions.
+    public var ask: Bool
+    public var askModel: String
+    public var askDailyLimit: Int
+    public var askMaxOutputTokens: Int
+
+    public init(ask: Bool, askModel: String, askDailyLimit: Int, askMaxOutputTokens: Int) {
+        self.ask = ask
+        self.askModel = askModel
+        self.askDailyLimit = askDailyLimit
+        self.askMaxOutputTokens = askMaxOutputTokens
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ask
+        case askModel = "ask_model"
+        case askDailyLimit = "ask_daily_limit"
+        case askMaxOutputTokens = "ask_max_output_tokens"
+    }
+}
+
 /// `GET/PUT /api/worktrees/settings`: how Nest makes and tidies worktrees in every project,
 /// unless a project chooses its own (B141).
 public struct WorktreeSettings: Codable, Sendable, Hashable {
@@ -270,8 +294,49 @@ public struct NotificationRules: Codable, Sendable, Hashable {
         set { fields[Self.ntfyKey] = newValue.json }
     }
 
+    /// When no phone gets a notification, by the computer's clock; nil while off.
+    public var quietHours: QuietHours? {
+        get { QuietHours(fields[Self.quietKey]) }
+        set { fields[Self.quietKey] = newValue?.json ?? .null }
+    }
+
     private static let levelKey = "pixie_report_level"
+    private static let quietKey = "quiet_hours"
     private static let ntfyKey = "ntfy"
+}
+
+/// From and until when the phones stay quiet, as minutes of the day.
+public struct QuietHours: Sendable, Hashable {
+    public static let standard = QuietHours(start: 22 * 60, end: 7 * 60)
+
+    public var start: Int
+    public var end: Int
+
+    public init(start: Int, end: Int) {
+        self.start = start
+        self.end = end
+    }
+
+    init?(_ json: JSONValue?) {
+        guard case .object(let fields) = json,
+            let start = Self.minutes(fields["start"]?.stringValue),
+            let end = Self.minutes(fields["end"]?.stringValue)
+        else { return nil }
+        self.init(start: start, end: end)
+    }
+
+    var json: JSONValue {
+        .object(["start": .string(Self.text(start)), "end": .string(Self.text(end))])
+    }
+
+    private static func minutes(_ text: String?) -> Int? {
+        let parts = (text ?? "").split(separator: ":").compactMap { Int($0) }
+        return parts.count == 2 ? parts[0] * 60 + parts[1] : nil
+    }
+
+    private static func text(_ minutes: Int) -> String {
+        String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
 }
 
 /// `[notifications.ntfy]`: anyone who knows a public topic can read it.

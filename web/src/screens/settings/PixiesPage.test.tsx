@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/client.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
-import { modelList, pixie, pixieDefaults } from "../../test/fixtures.ts";
+import { modelList, pixieDefaults } from "../../test/fixtures.ts";
 import { openSettings } from "../../test/settings.ts";
 
 const openPixies = (api = fakeApi()) => openSettings("Pixies", { api });
@@ -11,94 +11,6 @@ const options = (label: string) =>
   within(screen.getByLabelText(label))
     .getAllByRole("option")
     .map((o) => o.textContent);
-
-describe("pixie list", () => {
-  it("lists the pixies with their autonomy and opens one", async () => {
-    const api = fakeApi();
-    api.pixies.mockResolvedValue([
-      pixie({ id: "p1", name: "Tester" }),
-      pixie({ id: "p2", name: "Coordinator", autonomy: "start", position: 1 }),
-    ]);
-    const { user } = await openPixies(api);
-
-    const list = await screen.findByRole("region", { name: "Your pixies" });
-    expect(within(list).getByText("Observe")).toBeInTheDocument();
-    expect(within(list).getByText("Start")).toBeInTheDocument();
-    expect(within(list).queryByRole("switch", { name: "Show hidden pixies" })).toBeNull();
-
-    await user.click(within(list).getByRole("button", { name: "Open Coordinator" }));
-    expect(await screen.findByRole("region", { name: "Coordinator" })).toBeInTheDocument();
-  });
-
-  it("shows hidden pixies on request", async () => {
-    const api = fakeApi();
-    api.pixies.mockResolvedValue([pixie(), pixie({ id: "p2", name: "Ghost", hidden: true })]);
-    const { user } = await openPixies(api);
-
-    expect(await screen.findByText("Tester")).toBeInTheDocument();
-    expect(screen.queryByText("Ghost")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("switch", { name: "Show hidden pixies" }));
-    expect(screen.getByText("Ghost")).toBeInTheDocument();
-  });
-
-  it("creates a pixie for every project and opens its details", async () => {
-    const api = fakeApi();
-    api.createPixie.mockResolvedValue(pixie({ id: "p9", name: "New pixie" }));
-    const { user } = await openPixies(api);
-
-    await user.click(await screen.findByRole("button", { name: "New pixie" }));
-
-    expect(api.createPixie).toHaveBeenCalledWith({ name: "New pixie" });
-    expect(await screen.findByRole("region", { name: "New pixie" })).toBeInTheDocument();
-  });
-
-  it("stays put when the pixie cannot be created", async () => {
-    const api = fakeApi();
-    api.createPixie.mockRejectedValue(new ApiError(500, "no pixie"));
-    const { user } = await openPixies(api);
-
-    await user.click(await screen.findByRole("button", { name: "New pixie" }));
-
-    expect(await screen.findByText("no pixie")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Pixies" })).toBeInTheDocument();
-  });
-});
-
-describe("Pixies and subagents can push", () => {
-  const toggle = () => screen.findByRole("switch", { name: "Pixies and subagents can push" });
-
-  it("shows the saved value and saves a change", async () => {
-    const api = fakeApi();
-    api.limitSettings.mockResolvedValue({ can_push: true, max_spawned_chats: 4, keep_awake: true });
-    const { user } = await openPixies(api);
-
-    await waitFor(async () => {
-      expect(await toggle()).toBeChecked();
-    });
-    await user.click(await toggle());
-
-    expect(api.saveLimitSettings).toHaveBeenLastCalledWith({
-      can_push: false,
-      max_spawned_chats: 4,
-      keep_awake: true,
-    });
-    expect(await toggle()).not.toBeChecked();
-  });
-
-  it("puts back a refused change and says why", async () => {
-    const api = fakeApi();
-    api.saveLimitSettings.mockRejectedValueOnce(new ApiError(409, "settings.toml broke"));
-    const { user } = await openPixies(api);
-
-    await waitFor(async () => {
-      expect(await toggle()).toBeEnabled();
-    });
-    await user.click(await toggle());
-
-    expect(await screen.findByText("settings.toml broke")).toBeInTheDocument();
-    expect(await toggle()).not.toBeChecked();
-  });
-});
 
 describe("new pixie defaults", () => {
   it("shows and saves what new pixies start with", async () => {
@@ -170,7 +82,7 @@ describe("new pixie defaults", () => {
     api.savePixieDefaults.mockRejectedValueOnce(new ApiError(409, "settings.toml broke"));
     const { user } = await openPixies(api);
 
-    await screen.findByRole("region", { name: "Habits" });
+    await screen.findByRole("region", { name: "New pixies start with" });
     expect(options("Model")).toEqual(["Model"]);
     await user.click(screen.getByRole("switch", { name: "Pause all habits" }));
 

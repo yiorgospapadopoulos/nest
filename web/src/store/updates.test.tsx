@@ -107,7 +107,7 @@ describe("engine updates", () => {
     expect(strip()).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    await user.click(await screen.findByRole("button", { name: /^General/ }));
+    await user.click(await screen.findByRole("button", { name: "About Nest" }));
     expect(await screen.findByText("Update available")).toBeInTheDocument();
 
     unmount();
@@ -237,7 +237,7 @@ describe("engine updates", () => {
     api.updates.mockResolvedValue({ ...notice, busy_chats: 1 });
     const { user } = await renderApp({ api });
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    await user.click(await screen.findByRole("button", { name: /^General/ }));
+    await user.click(await screen.findByRole("button", { name: "About Nest" }));
 
     expect(await screen.findByText("Update available")).toBeInTheDocument();
     expect(screen.getByText(/Claude Code 2\.1\.317 → 2\.1\.318\s+Codex/)).toBeInTheDocument();
@@ -252,7 +252,7 @@ describe("engine updates", () => {
     const api = fakeApi();
     const { push, user } = await renderApp({ api });
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    await user.click(await screen.findByRole("button", { name: /^General/ }));
+    await user.click(await screen.findByRole("button", { name: "About Nest" }));
     await screen.findByText("Restart Nest");
     expect(screen.queryByText("Update available")).not.toBeInTheDocument();
 
@@ -298,7 +298,7 @@ describe("engine updates", () => {
     const api = fakeApi();
     const { push, user } = await renderApp({ api });
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    await user.click(await screen.findByRole("button", { name: /^General/ }));
+    await user.click(await screen.findByRole("button", { name: "About Nest" }));
     await screen.findByText("Restart Nest");
     expect(screen.queryByText("Undo update")).not.toBeInTheDocument();
 
@@ -325,7 +325,7 @@ describe("engine updates", () => {
     api.updates.mockResolvedValue(undoable);
     const { push, user } = await renderApp({ api });
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    await user.click(await screen.findByRole("button", { name: /^General/ }));
+    await user.click(await screen.findByRole("button", { name: "About Nest" }));
     push(changed(undoable));
     await user.click(await screen.findByRole("button", { name: "Undo" }));
 

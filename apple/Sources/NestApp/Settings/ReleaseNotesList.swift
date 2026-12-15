@@ -1,7 +1,7 @@
 import NestKit
 import SwiftUI
 
-/// Every version's release notes at the top of Features (B175): one fold-open row per
+/// Every version's release notes, in About Nest's sheet (B175): one fold-open row per
 /// version with its day. The version this device was updated to says "New" and is open
 /// while the page shows; listing it here ends that on the daemon, so the next visit finds
 /// every row closed.
@@ -14,33 +14,24 @@ struct ReleaseNotesList: View {
         let store = shell.model.releaseNotes
         if let releases = store.notes?.releases, !releases.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Release notes")
-                    .font(.ui(10.5, .medium))
-                    .foregroundStyle(Palette.t3)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, 14)
-                    .padding(.bottom, 8)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(releases) { release in
-                        let isNew = store.isNew(release)
-                        let open = choices[release.version] ?? isNew
-                        ReleaseRow(release: release, isNew: isNew, open: open) {
-                            withAnimation(.smooth(duration: 0.2)) {
-                                choices[release.version] = !open
-                            }
+                ForEach(releases) { release in
+                    let isNew = store.isNew(release)
+                    let open = choices[release.version] ?? isNew
+                    ReleaseRow(release: release, isNew: isNew, open: open) {
+                        withAnimation(.smooth(duration: 0.2)) {
+                            choices[release.version] = !open
                         }
                     }
                 }
-                .overlay(alignment: .top) { Separator() }
             }
-            .padding(.bottom, 8)
+            .overlay(alignment: .top) { Separator() }
             .task { await store.listShown() }
             .onDisappear { store.listHidden() }
         }
     }
 }
 
-/// A version's row, styled as the areas above it, with its changes under it while open.
+/// A version's row, with its changes under it while open.
 private struct ReleaseRow: View {
     let release: Release
     let isNew: Bool
@@ -89,5 +80,17 @@ private struct ReleaseRow: View {
             }
         }
         .overlay(alignment: .bottom) { Separator() }
+    }
+}
+
+/// A quiet "New" beside what came with the last update.
+struct NewBadge: View {
+    var body: some View {
+        Text("New")
+            .font(.ui(10.5, .semibold))
+            .foregroundStyle(StatusTone.running.color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(StatusTone.running.color.opacity(0.12), in: .rounded(4))
     }
 }

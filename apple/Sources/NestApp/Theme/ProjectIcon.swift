@@ -35,13 +35,24 @@ struct ProjectIcon: View {
         .accessibilityHidden(true)
     }
 
+    /// The colour the project's icon shows in, for marks that stand for the project.
+    static func color(project: String, repo: Repo?) -> Color {
+        if let icon = repo?.icon, icon != .unknown {
+            return Color(hex: repo?.iconColor ?? PixieColor.standard)
+        }
+        return badgeColor(project)
+    }
+
+    private static func badgeColor(_ name: String) -> Color {
+        badgeColors[ProjectMark.colorIndex(for: name, count: badgeColors.count)]
+    }
+
     private var badge: some View {
-        let index = ProjectMark.colorIndex(for: name, count: Self.badgeColors.count)
-        return Text(Initials.of(name))
+        Text(Initials.of(name))
             .font(.system(size: size * 0.5, weight: .bold))
             .minimumScaleFactor(0.5)
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Self.badgeColors[index], in: .rounded(size * 0.27))
+            .background(Self.badgeColor(name), in: .rounded(size * 0.27))
     }
 }

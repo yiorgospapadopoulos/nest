@@ -135,6 +135,7 @@ async def test_adding_stores_the_server_its_key_and_the_chosen_models(env: Env) 
             "has_key": True,
             "memory_warning": None,
             "loaded": True,
+            "size": None,
         }
     ]
     assert env.secrets.values == {key_account(LMS): "sk"}

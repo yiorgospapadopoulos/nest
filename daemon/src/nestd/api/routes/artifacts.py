@@ -19,6 +19,10 @@ from nestd.artifacts.models import (
     VersionContent,
 )
 from nestd.artifacts.storage import PageData, StorageSize
+from nestd.config.errors import ConfigError
+from nestd.config.loader import save_artifacts
+from nestd.config.models import ArtifactSettings
+from nestd.errors import ConflictError
 
 # A client's own id for a storage write, echoed in `artifact.storage` so it can skip it.
 type _Client = Annotated[str | None, Field(max_length=64)]
@@ -47,6 +51,22 @@ async def list_artifacts(
 @router.get("/unseen")
 async def unseen(ctx: Context) -> UnseenCount:
     return await ctx.artifacts.unseen()
+
+
+@router.get("/settings")
+async def get_settings(ctx: Context) -> ArtifactSettings:
+    return ctx.settings.artifacts
+
+
+@router.put("/settings")
+async def put_settings(body: ArtifactSettings, ctx: Context) -> ArtifactSettings:
+    """Replace the `[artifacts]` section of settings.toml; applies at the next ask."""
+    try:
+        saved = save_artifacts(ctx.paths, body)
+    except ConfigError as error:
+        raise ConflictError(str(error)) from error
+    ctx.settings = ctx.settings.model_copy(update={"artifacts": saved})
+    return saved
 
 
 @router.get("/{artifact_id}")

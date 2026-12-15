@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 from sqlite3 import Row
 
 from nestd.clock import Clock
+from nestd.local.models import LOCAL_PREFIX
 from nestd.providers.base import (
     SCOPED_PREFIX,
     BankedResets,
@@ -23,6 +24,7 @@ from nestd.providers.base import (
 from nestd.storage.db import Database, Transaction
 from nestd.usage.models import (
     CLAUDE,
+    LOCAL,
     AccountWindow,
     EngineLimits,
     EngineLimitWindow,
@@ -33,6 +35,7 @@ from nestd.usage.models import (
     UsageLimits,
     UsageProvider,
 )
+from nestd.usage.naming import model_id
 from nestd.usage.period import COMPONENTS, bar_walls, period_of, summarize, total
 
 # Wide enough for any stored time format, so every row in the period is read.
@@ -41,6 +44,12 @@ _MARGIN = timedelta(days=1)
 _CLAUDE_MINUTES = {"five_hour": 300, "seven_day": 7 * 24 * 60}
 # Claude's per-model windows are all weekly (B161).
 _SCOPED_MINUTES = 7 * 24 * 60
+# The provider and model a row is kept under, of the session `r` that ran; one parameter,
+# the model its engine named. A local model counts as such under any engine, by its name.
+_RAN_BY = (
+    f"CASE WHEN r.model LIKE '{LOCAL_PREFIX}%' THEN '{LOCAL}' ELSE r.provider END,"  # noqa: S608
+    f" COALESCE((SELECT name FROM local_models WHERE '{LOCAL_PREFIX}' || id = r.model), ?)"
+)
 
 # The account in use for an engine (B98).
 type ActiveAccount = Callable[[str], str]
@@ -73,36 +82,58 @@ class UsageStore:
         """Hear the account whose windows changed, after each report is kept."""
         self._listeners.append(listener)
 
-    async def record_turn(self, session_id: str, tokens: TokenUsage) -> None:
+    async def record_turn(
+        self,
+        session_id: str,
+        tokens: TokenUsage,
+        model: str | None = None,
+        account_id: str | None = None,
+    ) -> None:
+        """`model` is the one that answered, as the engine names it, on `account_id`."""
         columns = ", ".join(COMPONENTS)
         await self._db.execute(
-            f"INSERT INTO turn_usage (session_id, repo, provider, ts, {columns})"  # noqa: S608
-            f" SELECT id, repo, provider, ?, {', '.join('?' for _ in COMPONENTS)}"
-            " FROM sessions WHERE id = ?",
+            f"INSERT INTO turn_usage (session_id, repo, provider, model, account_id, ts, {columns})"  # noqa: S608
+            f" SELECT r.id, r.repo, {_RAN_BY}, ?, ?, {', '.join('?' for _ in COMPONENTS)}"
+            " FROM sessions r WHERE r.id = ?",
             (
+                model_id(model),
+                account_id,
                 self._clock.now().isoformat(),
                 *(getattr(tokens, name) for name in COMPONENTS),
                 session_id,
             ),
         )
 
-    async def record_subagent(self, session_id: str, message_id: str, tokens: TokenUsage) -> None:
+    async def record_subagent(
+        self,
+        session_id: str,
+        message_id: str,
+        tokens: TokenUsage,
+        model: str | None = None,
+        ran_by: str | None = None,
+        account_id: str | None = None,
+    ) -> None:
         """A subagent's API reply (B84). Its streamed messages repeat the id: the reply
-        keeps its first time and the largest count of each component reported.
+        keeps its first time and the largest count of each component reported. `ran_by` is
+        the session it ran in when that is not the caller's, as a called pixie's: it may be
+        on another engine.
         """
         columns = ", ".join(COMPONENTS)
         larger = ", ".join(f"{name} = max({name}, excluded.{name})" for name in COMPONENTS)
         await self._db.execute(
             "INSERT INTO turn_usage"  # noqa: S608
-            f" (session_id, repo, provider, ts, subagent, message_id, {columns})"
-            f" SELECT id, repo, provider, ?, 1, ?, {', '.join('?' for _ in COMPONENTS)}"
-            " FROM sessions WHERE id = ?"
+            f" (session_id, repo, provider, model, account_id, ts, subagent, message_id, {columns})"
+            f" SELECT s.id, s.repo, {_RAN_BY}, ?, ?, 1, ?, {', '.join('?' for _ in COMPONENTS)}"
+            " FROM sessions s JOIN sessions r ON r.id = ? WHERE s.id = ?"
             " ON CONFLICT (session_id, message_id) WHERE message_id IS NOT NULL"
             f" DO UPDATE SET {larger}",
             (
+                model_id(model),
+                account_id,
                 self._clock.now().isoformat(),
                 message_id,
                 *(getattr(tokens, name) for name in COMPONENTS),
+                ran_by or session_id,
                 session_id,
             ),
         )
@@ -135,13 +166,19 @@ class UsageStore:
                 subagent=bool(row["subagent"]),
                 tokens=_tokens(row),
                 provider=row["provider"],
+                model=row["model"],
+                account_id=row["account_id"],
             )
             for row in await self._rows("turn_usage", edges[0], edges[-1])
         ]
         probes = await self._overhead("probe_usage", edges)
         asks = await self._overhead("ask_usage", edges)
         today = self._clock.now().astimezone(self._zone).date()
-        return summarize(period, edges, turns, probes, asks, today)
+        names = {row["id"]: row["name"] for row in await self._pixies()}
+        return summarize(period, edges, turns, probes, asks, today, names)
+
+    async def _pixies(self) -> list[Row]:
+        return await self._db.fetch_all("SELECT id, name FROM pixies")
 
     async def _overhead(self, table: str, edges: list[datetime]) -> list[int]:
         return [

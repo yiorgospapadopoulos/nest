@@ -45,7 +45,7 @@ import Testing
         let read = try #require(repo.triggers.first)
         // An event this app does not know is kept as unknown, not a failure.
         #expect(read.events == [.ciFailed, .unknown])
-        #expect(TriggerText.summary(read) == "When CI fails · on main · anyone but bots")
+        #expect(TriggerText.summary(read) == "CI fails on main, anyone but bots")
         #expect(older.triggers.isEmpty)
     }
 
@@ -67,7 +67,7 @@ import Testing
         let trigger = ChatTrigger(id: "t1", draft.body)
         #expect(
             TriggerText.summary(trigger)
-                == "When CI fails or CI passes · on main, release/* · Bypass")
+                == "CI fails or CI passes on main, release/*, Bypass")
         draft.events = []
         #expect(draft.problem == "Choose at least one event")
     }

@@ -1,5 +1,5 @@
 // B175: after an update the new version's notes show once over the window, and Settings >
-// Features keeps every version's.
+// About Nest keeps every version's.
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -111,12 +111,8 @@ describe("the notes after an update", () => {
 
     await user.click(within(await note()).getByRole("button", { name: "Earlier notes" }));
 
-    const list = await screen.findByRole("region", { name: "Release notes" });
-    // Before the areas, so the page opens on it.
-    expect(
-      list.compareDocumentPosition(screen.getByText(/^What makes Nest different/)) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).not.toBe(0);
+    await user.click(await screen.findByRole("button", { name: "All versions" }));
+    const list = await screen.findByRole("dialog", { name: "What's new" });
     const newest = within(list).getByRole("button", { name: "Nest 0.3.0" });
     expect(newest).toHaveAttribute("aria-expanded", "true");
     expect(newest).toHaveTextContent("New");
@@ -133,10 +129,9 @@ describe("the notes after an update", () => {
     expect(newest).toHaveTextContent("New");
 
     // It was looked at: the next visit finds it closed like the others.
-    await user.click(screen.getByRole("button", { name: "Close settings" }));
-    await user.click(screen.getByRole("button", { name: "Settings" }));
-    await user.click(screen.getByRole("button", { name: "Features" }));
-    const again = within(await screen.findByRole("region", { name: "Release notes" })).getByRole(
+    await user.click(within(list).getByRole("button", { name: "Close what's new" }));
+    await user.click(screen.getByRole("button", { name: "All versions" }));
+    const again = within(await screen.findByRole("dialog", { name: "What's new" })).getByRole(
       "button",
       { name: "Nest 0.3.0" },
     );

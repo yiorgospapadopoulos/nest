@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The connectors sheet's two groups.
+/// The connectors list's two groups.
 public enum ConnectorSectionKind: String, Sendable, CaseIterable {
     case claudeAI, claudeCode
 
@@ -20,7 +20,7 @@ public struct ConnectorSection: Sendable, Hashable, Identifiable {
     public var id: ConnectorSectionKind { kind }
     public var title: String { kind.title }
 
-    /// What the folded group's header warns about, such as "1 needs sign-in, 2 failed";
+    /// What the group's header warns about, such as "1 needs sign-in, 2 failed";
     /// nil when nothing needs sign-in or failed.
     public var attention: String? {
         let states = connectors.map(\.state)
@@ -87,6 +87,15 @@ extension Connector {
         group == .claudeAI || manageHint == .claudeAI
     }
 
+    /// The connector's name, and what it needs while it does not work.
+    public var summary: String {
+        switch state {
+        case .needsSignIn: "\(displayName) needs sign-in"
+        case .failed: "\(displayName) failed"
+        case .connected, .pending, .other: displayName
+        }
+    }
+
     /// How to sign in; nil unless it needs sign-in.
     public var signIn: ConnectorSignIn? {
         guard state == .needsSignIn else { return nil }
@@ -122,6 +131,17 @@ public final class ConnectorsStore {
             }
             return members.isEmpty ? nil : ConnectorSection(kind: kind, connectors: members)
         }
+    }
+
+    /// The first `limit` connectors, those that need the user first when there are more.
+    public func shown(_ limit: Int) -> [Connector] {
+        guard connectors.count > limit else { return connectors }
+        func troubled(_ connector: Connector) -> Bool {
+            connector.state == .needsSignIn || connector.state == .failed
+        }
+        let ranked =
+            connectors.filter(troubled) + connectors.filter { !troubled($0) }
+        return Array(ranked.prefix(limit))
     }
 
     public func apply(_ event: Event) {

@@ -1,4 +1,5 @@
 import type {
+  ArtifactSettings,
   AccountInfo,
   AccountList,
   AccountProvider,
@@ -37,7 +38,6 @@ import type {
   CopyResult,
   EngineId,
   EngineLimits,
-  FeaturesCatalog,
   FileText,
   McpServer,
   ReleaseNotes,
@@ -255,6 +255,8 @@ export interface Api {
   // Computer use (B150): the chat's switch, Stop, and the latest screenshot as a PNG.
   stopComputerUse(id: string): Promise<Session>;
   computerFrame(id: string): Promise<Blob>;
+  artifactSettings(): Promise<ArtifactSettings>;
+  saveArtifactSettings(settings: ArtifactSettings): Promise<ArtifactSettings>;
   computerSettings(): Promise<ComputerUseSettings>;
   saveComputerSettings(settings: ComputerUseSettings): Promise<ComputerUseSettings>;
   computerStatus(): Promise<ComputerStatus>;
@@ -519,10 +521,6 @@ export interface Api {
   devices(): Promise<ListedDevice[]>;
   revokeDevice(id: string): Promise<null>;
   pairingCode(): Promise<PairingCode>;
-  // Settings > Features (B103), with what is new on this device.
-  features(): Promise<FeaturesCatalog>;
-  // The features this device shows (1 to 500 ids); answers the catalog as `features`.
-  markFeaturesSeen(ids: string[]): Promise<FeaturesCatalog>;
   // Every version's notes (B175), with what is news on this device.
   releaseNotes(): Promise<ReleaseNotes>;
   // This device saw a version's notes in `place`; answers the notes as `releaseNotes`.
@@ -1396,6 +1394,14 @@ export class HttpApi implements Api {
     return response.blob();
   }
 
+  artifactSettings() {
+    return this.json<ArtifactSettings>("GET", "/api/artifacts/settings");
+  }
+
+  saveArtifactSettings(settings: ArtifactSettings) {
+    return this.json<ArtifactSettings>("PUT", "/api/artifacts/settings", settings);
+  }
+
   computerSettings() {
     return this.json<ComputerUseSettings>("GET", "/api/computer/settings");
   }
@@ -1486,14 +1492,6 @@ export class HttpApi implements Api {
 
   pairingCode() {
     return this.json<PairingCode>("POST", "/api/pairing/codes");
-  }
-
-  features() {
-    return this.json<FeaturesCatalog>("GET", "/api/features");
-  }
-
-  markFeaturesSeen(ids: string[]) {
-    return this.json<FeaturesCatalog>("POST", "/api/features/seen", { ids });
   }
 
   releaseNotes() {

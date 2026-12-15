@@ -927,6 +927,7 @@ async def test_a_subagent_reply_reports_its_tokens_by_message_id() -> None:
                     cache_creation_input_tokens=500,
                     cache_read_input_tokens=6000,
                 ),
+                "m",
             ),
         ),
     ]
@@ -937,7 +938,7 @@ async def test_a_subagent_reply_without_content_still_reports_its_tokens() -> No
         content=[], model="m", parent_tool_use_id="toolu_1", usage={}, message_id="msg_2"
     )
 
-    assert await translated(message) == [("subagent_usage", ("msg_2", base.TokenUsage()))]
+    assert await translated(message) == [("subagent_usage", ("msg_2", base.TokenUsage(), "m"))]
 
 
 @pytest.mark.parametrize(
@@ -1011,3 +1012,26 @@ async def test_nothing_else_moves_the_chat(
     calls = await used(tool, result, failed=failed, parent=parent)
 
     assert not [call for call in calls if call[0] == "folder_changed"]
+
+
+async def test_a_turn_is_counted_under_the_model_that_answered() -> None:
+    """Not the subagent's, nor the messages Claude Code writes itself (B177.8.9)."""
+    sink, output = RecordingSink(), TurnOutput()
+    for message in (
+        AssistantMessage(content=[TextBlock("a")], model="claude-opus-5-5-20260601"),
+        AssistantMessage(content=[TextBlock("b")], model="m", parent_tool_use_id="toolu_1"),
+        AssistantMessage(content=[TextBlock("c")], model="<synthetic>"),
+        ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sdk-1",
+        ),
+    ):
+        await translate(message, sink, ThinkingTimer(), output, BackgroundTasks())
+
+    _, info = sink.calls[-1]
+    assert isinstance(info, base.ResultInfo)
+    assert info.model == "claude-opus-5-5"

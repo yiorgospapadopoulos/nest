@@ -2,9 +2,9 @@
 
 The running version's notes are news on a device that was there when the update to it
 came: they show once after the update, and their row in Settings says "New" until the
-device has listed it. What a device has seen is kept in the features' `feature_seen` table
-under names no feature can have, so an update that brings this changes no table and can
-still be undone (D209).
+device has listed it. What a device has seen is kept in the `feature_seen` table of the
+Features page, which B177.8.9 removed, so an update that brings this changes no table and
+can still be undone (D209).
 """
 
 from datetime import date, datetime

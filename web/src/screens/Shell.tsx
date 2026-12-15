@@ -161,13 +161,7 @@ export function Shell() {
           />
         )}
         {tab === "settings" && (
-          <Settings
-            page={settings}
-            onPage={setSettings}
-            back="Settings"
-            onBack={closeSettings}
-            onOpenPixie={openPixie}
-          />
+          <Settings page={settings} onPage={setSettings} back="Settings" onBack={closeSettings} />
         )}
       </div>
       {/* A new chat keeps the tab bar, its composer docked above it; an open chat hides it. */}

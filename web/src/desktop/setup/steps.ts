@@ -56,7 +56,7 @@ export const canSkip = (step: StepId) => step !== "engine" && step !== "first_ch
 
 /**
  * The engine step is done when the daemon's check is (Claude Code, Codex or local models),
- * or when one of the other engines is ready, signed in under More engines.
+ * or when one of the other engines is ready, signed in under Other engines.
  */
 export const engineReady = (check: SetupCheck | undefined, providers: readonly ProviderInfo[]) =>
   check?.state === "ok" || otherEngines(providers).some((setup) => setup.ready);

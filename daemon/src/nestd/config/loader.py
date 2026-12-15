@@ -15,6 +15,7 @@ from nestd.config.errors import ConfigError
 from nestd.config.models import (
     AgentChoices,
     AgentDefaults,
+    ArtifactSettings,
     ComputerUseSettings,
     ConfigurationSettings,
     EditorSettings,
@@ -124,6 +125,11 @@ def save_editors(paths: AppPaths, editors: EditorSettings) -> EditorSettings:
 def save_worktrees(paths: AppPaths, worktrees: WorktreeDefaults) -> WorktreeDefaults:
     """Replace the `[worktrees]` section of settings.toml, keeping every other section."""
     return _save_section(paths, "worktrees", _dump(worktrees)).worktrees
+
+
+def save_artifacts(paths: AppPaths, artifacts: ArtifactSettings) -> ArtifactSettings:
+    """Replace the `[artifacts]` section of settings.toml, keeping every other section."""
+    return _save_section(paths, "artifacts", _dump(artifacts)).artifacts
 
 
 def save_storage(paths: AppPaths, storage: StorageSettings) -> StorageSettings:

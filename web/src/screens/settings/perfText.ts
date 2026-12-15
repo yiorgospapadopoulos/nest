@@ -21,6 +21,18 @@ export function barWidths(metrics: PerfMetric[]): Map<string, { previous: number
   );
 }
 
+/** Whether `metric` is `all` for one engine, as "First reply, Codex" is of "First reply". */
+export function isOneEngineOf(metric: PerfMetric, all: PerfMetric): boolean {
+  return metric.label.startsWith(`${all.label}, `);
+}
+
+/** "Claude 90%", "Codex 89%": a number split by engine, without the engines that have none. */
+export function engineSplit(all: PerfMetric, metrics: PerfMetric[]): string[] {
+  return metrics
+    .filter((metric) => isOneEngineOf(metric, all) && metric.value !== null)
+    .map((metric) => `${metric.label.slice(all.label.length + 2)} ${metric.text}`);
+}
+
 /** "42 s", "1 min 42 s", "3 min": how long a run took. */
 export function durationText(ms: number): string {
   const seconds = Math.round(ms / 1000);

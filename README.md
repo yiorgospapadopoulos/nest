@@ -28,7 +28,7 @@ The downloaded Mac app is signed and notarized by Apple, so it opens like any ot
 
 ## First run
 
-The app opens on a short guide. Each step says whether it is done, and you can skip any of them but the first and the last. Afterwards, Settings > General > Set up Nest shows every step and what is still missing.
+The app opens on a short guide. Each step says whether it is done, and you can skip any of them but the first and the last. Afterwards, Settings > About Nest > Check setup shows every step and what is still missing.
 
 1. **Engine.** Sign in to Claude Code or Codex with your own plan, or add a local model. Nest needs one engine to work. Claude Code signs in with its own login, which Nest opens in a terminal; it opens the sign-in page in your browser.
 2. **git.** On a Mac, Install opens Apple's installer for the command line tools.
@@ -146,7 +146,7 @@ While Nest runs, a strip around the MacBook's notch shows your pixies at work: t
 
 ### Also in Nest
 
-- **More engines.** Besides Claude Code and Codex, chats can run on OpenCode, Gemini CLI, Cursor (your own install of its CLI), Copilot CLI, Antigravity, Grok Build or a model on your own computer (LM Studio, Ollama and others), all from one model menu. See [Local models](docs/using-nest.md#local-models) and [More engines](docs/using-nest.md#more-engines-agent-client-protocol).
+- **More engines.** Besides Claude Code and Codex, chats can run on OpenCode, Gemini CLI, Cursor (your own install of its CLI), Copilot CLI, Antigravity, Grok Build or a model on your own computer (LM Studio, Ollama and others), all from one model menu. See [Local models](docs/using-nest.md#local-models) and [Other engines](docs/using-nest.md#other-engines-agent-client-protocol).
 - **Several accounts.** Sign in more than one plan per engine and switch which one chats use. See [Accounts](docs/using-nest.md#settings-storage-pixies-and-accounts).
 - **Your terminal chats.** Chats you started in Claude Code or Codex outside Nest show up too, and **Continue in Nest** picks one up. See [Chats from Claude Code and Codex](docs/using-nest.md#chats-from-claude-code-and-codex).
 - **Terminal agents and the `nest` command.** Let Claude Code, Codex or your shell list, read, message and start Nest chats, at the level you give each. See [Terminal agents](docs/using-nest.md#terminal-agents-and-the-nest-command).
@@ -190,17 +190,17 @@ Nest sends nothing home. Your chats, settings and files stay on your computer. N
 
 ## Updates
 
-When a new Nest is out, the app downloads it in the background, checks it runs, and only then shows the Relaunch to update button, floating at the bottom of the left bar. Its arrow lists what is new; Not now there hides it until you next open Nest. Relaunch to update installs it together with any engine updates, after a backup of the database in `backups-update/`, and permissions stay. While it updates, the app says so. If the new version does not start, Nest goes back to the old one and the old database by itself, within seconds when it keeps crashing and after 2 minutes when it hangs, and tells you. The same happens if it keeps crashing in its first 5 minutes (a restart from Settings or for an engine update is not a crash); the database then goes back to before the update too, so what was done since is lost. Undo update in Settings > General goes back one version, unless the update changed the database, and is watched the same way. Updates start from the Mac and Linux apps; the iPhone app follows the computer. After an update, each device shows the new version's release notes once: over the window on the Mac and Linux, and as a card above the chats on the iPhone. Settings > Features keeps the notes of every version.
+When a new Nest is out, the app downloads it in the background, checks it runs, and only then shows the Relaunch to update button, floating at the bottom of the left bar. Its arrow lists what is new; Not now there hides it until you next open Nest. Relaunch to update installs it together with any engine updates, after a backup of the database in `backups-update/`, and permissions stay. While it updates, the app says so. If the new version does not start, Nest goes back to the old one and the old database by itself, within seconds when it keeps crashing and after 2 minutes when it hangs, and tells you. The same happens if it keeps crashing in its first 5 minutes (a restart from Settings or for an engine update is not a crash); the database then goes back to before the update too, so what was done since is lost. Undo update in Settings > About Nest goes back one version, unless the update changed the database, and is watched the same way. Updates start from the Mac and Linux apps; the iPhone app follows the computer. After an update, each device shows the new version's release notes once: over the window on the Mac and Linux, and as a card above the chats on the iPhone. Settings > About Nest keeps the notes of every version.
 
 Running the install line again repairs an install. It first backs up the database to `backups-update/` in Nest's data folder and says where. It will not put an older Nest over a newer one, since the older one may not read your data; to do it anyway, put `NEST_ALLOW_DOWNGRADE=1` in front of `sh`.
 
 ## Something's wrong
 
-`nest doctor` says in plain words what is wrong and how to fix it, and it works with the background service down. Settings > General > Set up Nest shows the same checks. `nest doctor --report`, or Settings > General > Report a bug, writes a file to `reports/` in Nest's data folder with versions, check results and the end of the log, with tokens, keys, URL credentials, emails, pairing codes, repository addresses, project paths and quoted text in errors removed, and without what the agents' engines wrote to their own error output. Nest sends it nowhere itself: read it, then Report on GitHub opens a new issue and shows the file, for you to attach it (or paste the report after Copy) and send.
+`nest doctor` says in plain words what is wrong and how to fix it, and it works with the background service down. Settings > About Nest > Check setup shows the same checks. `nest doctor --report`, or Settings > About Nest > Report a bug, writes a file to `reports/` in Nest's data folder with versions, check results and the end of the log, with tokens, keys, URL credentials, emails, pairing codes, repository addresses, project paths and quoted text in errors removed, and without what the agents' engines wrote to their own error output. Nest sends it nowhere itself: read it, then Report on GitHub opens a new issue and shows the file, for you to attach it (or paste the report after Copy) and send.
 
 ## Uninstall
 
-Settings > General > Uninstall Nest, or `nest uninstall` in a terminal, stops the service and removes the app, the `nest` command and Nest's programs. It keeps your chats, settings and secrets, says where they are, and installing again brings them back. Choose to delete them too in the app, or run `nest uninstall --delete-data`. It leaves `tailscale serve` alone and tells you how to stop it.
+Settings > About Nest > Uninstall Nest, or `nest uninstall` in a terminal, stops the service and removes the app, the `nest` command and Nest's programs. It keeps your chats, settings and secrets, says where they are, and installing again brings them back. Choose to delete them too in the app, or run `nest uninstall --delete-data`. It leaves `tailscale serve` alone and tells you how to stop it.
 
 ## Contributing
 

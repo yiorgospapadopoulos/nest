@@ -1,0 +1,320 @@
+/* Usage's shared parts (B177.8.9): the stacked columns, the engine list, the project bars
+   and the limit rows, on the desktop's page and popover and on the phone. */
+.us-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.us-num {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.us-quiet {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--t3);
+}
+
+/* Columns: the plot's height is set by where it stands. */
+.us-cols {
+  --us-height: 318px;
+  --us-gap: 2px;
+  position: relative;
+  min-width: 0;
+}
+.us-plot {
+  display: flex;
+  min-height: var(--us-height);
+  touch-action: pan-y;
+}
+.us-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.us-well {
+  width: 100%;
+  height: var(--us-height);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--mac-divider);
+}
+.us-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--us-gap);
+  width: 66%;
+  max-width: 50px;
+  overflow: hidden;
+}
+.us-cols.month .us-stack,
+.us-cols.day .us-stack {
+  width: 78%;
+}
+.us-block {
+  flex: 1 1 0;
+  min-height: 1px;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.us-block > i {
+  flex: 1 1 0;
+}
+.us-col.dim .us-stack {
+  opacity: 0.5;
+}
+.us-day {
+  min-height: 1.4em;
+  margin-top: 6px;
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+.us-col > small {
+  min-height: 1.4em;
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--t3);
+}
+.us-cols.small {
+  --us-height: 106px;
+  --us-gap: 1px;
+}
+.us-cols.small .us-day {
+  margin-top: 3px;
+  font-size: var(--fs-micro);
+  color: var(--t3);
+}
+.us-cols.small .us-stack {
+  width: 78%;
+}
+.us-tip {
+  position: absolute;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  gap: 3px;
+  min-width: 180px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: linear-gradient(var(--sheet), var(--sheet)), var(--bg);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 4px 10px rgba(0, 0, 0, 0.14);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.us-tip > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.us-tip em {
+  margin-left: auto;
+  padding-left: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The engines and their models. */
+.us-engines ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.us-engines > ul > li + li {
+  margin-top: 10px;
+}
+.us-engine,
+.us-model {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.us-engine {
+  font-size: var(--fs-title);
+  line-height: 1.5;
+}
+.us-engine > b {
+  font-weight: 600;
+}
+.us-engine > .us-dot {
+  width: 11px;
+  height: 11px;
+}
+.us-engine small,
+.us-model small {
+  flex: none;
+  width: 38px;
+  text-align: right;
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--t3);
+}
+.us-model {
+  padding-left: 1px;
+  font-size: var(--fs-meta);
+  line-height: 1.55;
+  color: var(--t2);
+}
+.us-model > .us-dot {
+  margin-right: 2px;
+}
+.us-model > span:not(.us-num) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.us-engine.total {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--mac-divider);
+}
+.us-engine.total > span {
+  font-size: var(--fs-meta);
+  color: var(--t3);
+}
+
+/* Projects. */
+.us-projects {
+  display: grid;
+  gap: 10px;
+  font-size: var(--fs-title);
+}
+.us-projects > div {
+  display: grid;
+  grid-template-columns: 6.6em minmax(0, 1fr) 4.8em;
+  align-items: center;
+  gap: 12px;
+}
+.us-pname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.us-split > span {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  min-width: 2px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.us-split i {
+  flex: 1 1 0;
+  min-width: 1px;
+}
+
+/* Limits as rows. */
+.us-limits {
+  display: grid;
+  gap: 6px;
+}
+.us-limits h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.us-limits h3 > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.us-limits h3 > :not(span) {
+  flex: none;
+}
+.us-limits h3 small {
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  color: var(--t3);
+}
+.us-limit {
+  display: grid;
+  grid-template-columns: 6.8em minmax(0, 1fr) 3.1em 4.2em;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--t2);
+}
+.us-limit > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.us-limit > b {
+  text-align: right;
+  font-weight: 600;
+  color: var(--t1);
+}
+.us-limit > small {
+  text-align: right;
+  font-size: inherit;
+  white-space: nowrap;
+}
+.us-bar {
+  position: relative;
+  display: block;
+  height: 12px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--engine) 22%, transparent);
+}
+.us-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px 0 0 3px;
+  background: var(--engine);
+}
+.us-bar > em {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: var(--t1);
+}
+/* What is left of a nearly full limit: stripes, so it never rests on its colour alone. */
+.us-limit.full .us-bar,
+.us-track.full {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--engine-nearly-full) 0 2px,
+    transparent 2px 5px
+  );
+}
+.us-limit.full > b,
+.us-warn {
+  color: var(--engine-nearly-full);
+}
+.us-warn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+.us-warn > :last-child:not(span) {
+  margin-left: auto;
+}
+.us-warnmark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.us-warnmark path + path {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}

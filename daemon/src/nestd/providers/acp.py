@@ -451,7 +451,7 @@ class AcpRun:
         self.stream.session_id = session_id
         options = session_options(result)
         self._options = options
-        self._engine_model = options.model
+        self._engine_model = self.stream.model = options.model
         if self._new_session:
             self._default_model = options.model
         self._engine_mode = options.mode
@@ -642,7 +642,7 @@ class AcpRun:
             await self.rpc.request(
                 "session/set_model", {"sessionId": self.stream.session_id, "modelId": value}
             )
-        self._engine_model = value
+        self._engine_model = self.stream.model = value
 
     async def _apply_effort(self) -> None:
         options = self._options

@@ -128,6 +128,10 @@ class CodexStream:
         self._tokens = TurnTokens()
         # Each subagent thread's token reports, by thread id.
         self._subthread_tokens: dict[str, TurnTokens] = {}
+        # The model the run's own turns are on, for their usage.
+        self.model: str | None = None
+        # The models the pixies it calls are set to, by role.
+        self.role_models: dict[str, str] = {}
         self._window: int | None = None
         self._limit: LimitHit | None = None
 
@@ -309,6 +313,7 @@ class CodexStream:
             num_turns=1,
             errors=[message] if message else [],
             tokens=self._tokens.turn(),
+            model=self.model,
         )
         # Over before the result, which takes back what Codex did not read (B59).
         self.turn_id = None
@@ -329,6 +334,7 @@ class CodexStream:
 
     async def _rerouted(self, params: JsonObject) -> None:
         source, target = text(params.get("fromModel")), text(params.get("toModel"))
+        self.model = target or self.model
         await self._sink.notice("model_fallback", f"Codex switched from {source} to {target}.")
 
     async def _hook_completed(self, params: JsonObject) -> None:
@@ -441,7 +447,8 @@ class CodexStream:
         tokens = self._subthread_tokens.setdefault(thread.id, TurnTokens()).turn()
         if thread.refused is None and tokens != TokenUsage():
             # Not in the run's own turn result; its id counts it once (B84).
-            await self._sink.subagent_usage(f"{thread.id}:{turn_id}", tokens)
+            model = self.role_models.get(thread.role or "") or thread.model or self.model
+            await self._sink.subagent_usage(f"{thread.id}:{turn_id}", tokens, model)
         await self.agents.turn_completed(
             thread, text(turn.get("status")), text(error.get("message"))
         )

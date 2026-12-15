@@ -242,7 +242,7 @@ import Testing
     @Test func labelsWhereEachSkillComesFrom() {
         let skills = page.shared.skills.items
         #expect(
-            skills.map(ConfigurationText.skillChip) == [
+            skills.map(ConfigurationText.skillTag) == [
                 "yours", "plugin superpowers", "Codex only", "claude.ai account", "yours",
             ])
         #expect(ConfigurationText.skillDetail(skills[0]) == "Writes release notes")
@@ -250,13 +250,13 @@ import Testing
         #expect(ConfigurationText.skillDetail(skills[4]) == "")
         var odd = skills[1]
         odd.plugin = nil
-        #expect(ConfigurationText.skillChip(odd) == "plugin")
+        #expect(ConfigurationText.skillTag(odd) == "plugin")
         odd.source = .project
-        #expect(ConfigurationText.skillChip(odd) == "project")
+        #expect(ConfigurationText.skillTag(odd) == "project")
         odd.source = .unknown
-        #expect(ConfigurationText.skillChip(odd) == "other")
+        #expect(ConfigurationText.skillTag(odd) == "other")
         odd.source = .engineOnly
-        #expect(ConfigurationText.skillChip(odd) == "Codex only")
+        #expect(ConfigurationText.skillTag(odd) == "Codex only")
         #expect(ConfigurationText.skillDetail(odd) == "Found in Codex's own skills folder")
     }
 
@@ -276,12 +276,12 @@ import Testing
 
     @Test func saysWhatSharedLacks() {
         #expect(
-            ConfigurationText.missingNote(page.engines[0].missingFromShared)
-                == "Not in Shared yet: instructions, 2 skills, 1 MCP server")
+            ConfigurationText.missing(page.engines[0].missingFromShared)
+                == "instructions, 2 skills, 1 MCP server")
         #expect(
-            ConfigurationText.missingNote(MissingFromShared(skills: ["a"], mcpServers: ["b", "c"]))
-                == "Not in Shared yet: 1 skill, 2 MCP servers")
-        #expect(ConfigurationText.missingNote(MissingFromShared()) == nil)
+            ConfigurationText.missing(MissingFromShared(skills: ["a"], mcpServers: ["b", "c"]))
+                == "1 skill, 2 MCP servers")
+        #expect(ConfigurationText.missing(MissingFromShared()) == nil)
         #expect(ConfigurationText.copyTitle("claude") == "Copy Claude's setup to Shared")
         #expect(
             ConfigurationText.replaceWarning("claude")
@@ -291,17 +291,13 @@ import Testing
 
     @Test func describesTheEngine() {
         let claude = page.engines[0]
-        #expect(ConfigurationText.engineLine(claude) == "Claude Code 2.1.286, bundled with Nest")
+        #expect(ConfigurationText.version(claude) == "Claude Code 2.1.286")
         #expect(
-            ConfigurationText.standaloneLine(claude)
-                == "Also on this Mac: /opt/homebrew/bin/claude 2.1.160")
-        var codex = page.engines[1]
-        #expect(ConfigurationText.engineLine(codex) == "Codex 0.163.0, bundled with Nest")
-        #expect(ConfigurationText.standaloneLine(codex) == nil)
-        codex.bundledVersion = nil
-        codex.standalone = StandaloneEngine(path: "/usr/local/bin/codex")
-        #expect(ConfigurationText.engineLine(codex) == "Codex, bundled with Nest")
-        #expect(ConfigurationText.standaloneLine(codex) == "Also on this Mac: /usr/local/bin/codex")
+            ConfigurationText.versionHelp(claude)
+                == "Bundled with Nest. Also on this Mac: /opt/homebrew/bin/claude 2.1.160")
+        let codex = page.engines[1]
+        #expect(ConfigurationText.version(codex) == "0.163.0")
+        #expect(ConfigurationText.versionHelp(codex) == "Bundled with Nest")
         #expect(
             ConfigurationText.fixedCaption("claude", .skills)
                 == "Claude's own folder is the shared one")
@@ -321,31 +317,18 @@ import Testing
                 "Plugins", "Connectors", "Hooks", "Subagents", "Slash commands", "Permission rules",
                 "Settings file", "Rules", "Other",
             ])
-        let items = page.engines[0].items
-        #expect(ConfigurationText.itemDetail(items[1]) == "2")
-        #expect(ConfigurationText.itemDetail(items[3]) == "14 allow · 2 deny")
-        #expect(ConfigurationText.itemDetail(EngineItem(kind: .hooks, count: 0)) == "none")
-        #expect(ConfigurationText.itemDetail(EngineItem(kind: .settings, detail: "")) == nil)
-        #expect(ConfigurationText.itemDetail(items[0], engine: "claude") == "8 installed")
-        #expect(
-            ConfigurationText.itemDetail(EngineItem(kind: .plugins, count: 0), engine: "codex")
-                == "Codex's own · none")
-        #expect(
-            ConfigurationText.itemDetail(EngineItem(kind: .plugins), engine: "claude") == "none")
-        #expect(
-            ConfigurationText.itemDetail(EngineItem(kind: .connectors, count: 6), engine: "claude")
-                == "claude.ai · 6")
-        #expect(ConfigurationText.itemDetail(items[1], engine: "claude") == "2")
-        #expect(ConfigurationText.openTitle(items[2]) == "Open folder")
-        #expect(ConfigurationText.openTitle(items[1]) == "Open")
+        let settings = EngineItem(kind: .settings, path: "/Users/x/.codex/config.toml")
+        #expect(ConfigurationText.fileTitle(settings, engine: "codex") == "config.toml")
+        #expect(ConfigurationText.fileTitle(settings, engine: "claude") == "Settings file")
     }
 
-    @Test func ordersServerEngines() {
-        #expect(
-            ConfigurationText.serverEngines(page.shared.mcpServers[0]) == ["Claude", "Codex"])
-        let odd = MCPServerEntry(
-            name: "x", summary: "", transport: .stdio, engines: ["gemini", "codex"])
-        #expect(ConfigurationText.serverEngines(odd) == ["Codex", "Gemini"])
+    @Test func saysWhenAnEngineStillHoldsItsOwnRules() {
+        var page = page
+        #expect(page.rulesElsewhere == nil)
+        page.shared.instructions.exists = false
+        #expect(page.rulesElsewhere?.id == "claude")
+        page.engines[0].missingFromShared.instructions = false
+        #expect(page.rulesElsewhere == nil)
     }
 
     @Test func copySectionsSayWhatIsAddedAndKept() {
@@ -642,32 +625,6 @@ import Testing
         return store
     }
 
-    @Test func opensTheFirstEngineAndOneAtATime() async throws {
-        let store = try await loaded()
-        #expect(store.openEngine == "claude")
-        store.toggleEngine("codex")
-        #expect(store.openEngine == "codex")
-        store.toggleEngine("codex")
-        #expect(store.openEngine == nil)
-        // Folding them all is kept across reloads.
-        try await store.load()
-        #expect(store.openEngine == nil)
-        store.openEngine("claude")
-        #expect(store.openEngine == "claude")
-    }
-
-    @Test func anEngineSignedOutClosesItsSection() async throws {
-        let store = try await loaded()
-        store.toggleEngine("codex")
-        api.set { $0.configuration.engines.removeLast() }
-        try await store.load()
-        #expect(store.openEngine == nil)
-        let empty = ConfigurationStore(api: api)
-        api.set { $0.configuration.engines = [] }
-        try await empty.load()
-        #expect(empty.openEngine == nil)
-    }
-
     @Test func changesTheSharedSwitches() async throws {
         let store = try await loaded()
         try await store.setUsesShared(engine: "codex", .skills, on: true)
@@ -730,11 +687,6 @@ import Testing
 
     @Test func copiesTheEnginesSetupWithUndo() async throws {
         let store = try await loaded()
-        let claude = store.page!.engine("claude")!
-        #expect(store.offersCopy(claude))
-        #expect(
-            store.headerNote(claude) == "Not in Shared yet: instructions, 2 skills, 1 MCP server")
-        #expect(!store.offersCopy(store.page!.engine("codex")!))
         try await store.startCopy("claude")
         #expect(store.copy?.engine == "claude")
         #expect(store.copy?.keepInstructions == false)
@@ -747,9 +699,7 @@ import Testing
                     engine: "claude", summary: "Copied to Shared: 2 skills added.",
                     undoID: "backup-1"))
         let after = store.page!.engine("claude")!
-        #expect(!store.offersCopy(after))
-        #expect(store.headerNote(after) == "Shared matches Claude")
-        #expect(store.headerNote(store.page!.engine("codex")!) == nil)
+        #expect(ConfigurationText.missing(after.missingFromShared) == nil)
         try await store.undoCopy()
         #expect(api.calls.contains("undoCopy backup-1"))
         #expect(store.done == nil)
@@ -788,17 +738,6 @@ import Testing
         #expect(store.copy?.compare == nil)
         store.cancelCopy()
         #expect(store.copy == nil)
-    }
-
-    @Test func foldingTheEngineClosesItsPopup() async throws {
-        let store = try await loaded()
-        try await store.startCopy("claude")
-        store.toggleEngine("claude")
-        #expect(store.copy == nil)
-        store.toggleEngine("claude")
-        try await store.startCopy("claude")
-        store.openEngine("claude")
-        #expect(store.copy != nil)
     }
 
     @Test func opensFilesInTheEditor() async throws {

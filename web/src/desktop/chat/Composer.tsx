@@ -284,7 +284,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
         if (!pilot.on) setPicker("permissions");
         break;
       case "mcp":
-        shell?.openSettings({ page: "configuration" });
+        shell?.openSettings({ page: "tools" });
         break;
       case "resume":
         if (command.arg === "") shell?.setPalette(true);

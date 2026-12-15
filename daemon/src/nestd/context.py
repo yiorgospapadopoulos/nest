@@ -82,9 +82,6 @@ from nestd.engine.sign_ins import CLAUDE, CODEX, SignInStore
 from nestd.engine.store import EngineInfoStore
 from nestd.events import types
 from nestd.events.bus import EventBus
-from nestd.features.catalog import packaged_catalog
-from nestd.features.service import Features
-from nestd.features.store import FeatureStore
 from nestd.gitops.runner import CommandRunner, run_command
 from nestd.issues.service import IssueService
 from nestd.local.models import is_local
@@ -297,8 +294,6 @@ class AppContext:
     project_setup: ProjectSetup
     codex_plugins: CodexPluginSetup
     configuration_watcher: ConfigurationWatcher
-    # Settings > Features (B103).
-    features: Features
     # Holds the computer awake while any chat works (B177.1).
     awake: AwakeWhileWorking
     # Each version's notes, and what is news on a device (B175).
@@ -1211,9 +1206,6 @@ class AppContext:
             codex_plugins=CodexPluginSetup(codex_setup),
             configuration_watcher=ConfigurationWatcher(
                 bus, where, lambda: {repo.name: repo.path for repo in repos.list_repos()}
-            ),
-            features=Features(
-                FeatureStore(db, clock), clock, zone, packaged_catalog().for_platform(system.name)
             ),
             release_notes=ReleaseNotes(
                 db,

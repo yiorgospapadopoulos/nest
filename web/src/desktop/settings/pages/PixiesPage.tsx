@@ -7,11 +7,7 @@ import {
 } from "../../../screens/pixies/options.ts";
 import { CLAUDE, modelLabel } from "../../../store/catalog.ts";
 import { useStore } from "../../../store/context.ts";
-import { catalogFor, engineName, pixieList } from "../../../store/selectors.ts";
-import { Icon } from "../../../ui/Icon.tsx";
-import { Sprite } from "../../pixies/Sprite.tsx";
-import { useShell } from "../../shell/context.ts";
-import { Button, Segmented } from "../../ui/controls.tsx";
+import { catalogFor, engineName } from "../../../store/selectors.ts";
 import { ModelDropdown } from "../ModelDropdown.tsx";
 import {
   HABIT_USAGE_CHOICES,
@@ -19,15 +15,7 @@ import {
   MAX_RUNNING_CHOICES,
   choicesWith,
 } from "../parts3/pixieChoices.ts";
-import {
-  Dropdown,
-  Note,
-  SettingsListRow,
-  SettingsRow,
-  SettingsSection,
-  SwitchRow,
-} from "../rows.tsx";
-import "../parts3/parts3.css";
+import { Dropdown, SettingsRow, SettingsSection, SwitchRow } from "../rows.tsx";
 
 // What the page shows until the daemon's settings are read, as PixieSettings().
 const UNLOADED: PixieDefaults = {
@@ -43,84 +31,8 @@ const UNLOADED: PixieDefaults = {
 const entries = <T extends string>(choices: Record<T, { label: string; hint: string }>) =>
   Object.entries(choices) as [T, { label: string; hint: string }][];
 
-/**
- * The pixies with Open, Show hidden pixies and New pixie, then what new pixies start with
- * and the habits' switches, as the Mac's PixiesPage (B81).
- */
+/** The habits' switch, what new pixies start with, and the limits every pixie has (B81). */
 export function PixiesPage() {
-  return (
-    <>
-      <PixieList />
-      <PixieDefaultsSections />
-    </>
-  );
-}
-
-function PixieList() {
-  const { state, actions } = useStore();
-  const shell = useShell();
-  const limits = state.settings.limits;
-  const pixies = pixieList(state, shell.showsHiddenPixies);
-  return (
-    <SettingsSection title="Your pixies" bare>
-      <div className="dks3-list">
-        {pixies.length === 0 && <Note>No pixies yet</Note>}
-        {pixies.map((pixie) => (
-          <SettingsListRow
-            key={pixie.id}
-            title={pixie.name}
-            detail={pixie.hidden ? "Hidden" : AUTONOMY[pixie.autonomy].label}
-            leading={
-              <span
-                className={pixie.hidden ? "dks3-sprite hidden" : "dks3-sprite"}
-                aria-hidden="true"
-              >
-                <Sprite mascot={pixie.mascot} color={pixie.color} size={20} />
-              </span>
-            }
-            trailing={
-              <Button
-                aria-label={`Open ${pixie.name}`}
-                onClick={() => {
-                  shell.closeSettings();
-                  shell.openPixie(pixie.id);
-                }}
-              >
-                Open
-              </Button>
-            }
-          />
-        ))}
-      </div>
-      <SwitchRow
-        label="Show hidden pixies"
-        on={shell.showsHiddenPixies}
-        onChange={shell.setShowsHiddenPixies}
-      />
-      <SwitchRow
-        label="Pixies and subagents can push"
-        on={limits?.can_push ?? false}
-        disabled={limits === null}
-        onChange={(can_push) => {
-          if (limits !== null) void actions.saveSection("limits", { ...limits, can_push }, limits);
-        }}
-      />
-      <div className="dks3-after">
-        <Button
-          onClick={() => {
-            shell.closeSettings();
-            shell.newPixie();
-          }}
-        >
-          <Icon name="plus" />
-          New pixie
-        </Button>
-      </div>
-    </SettingsSection>
-  );
-}
-
-function PixieDefaultsSections() {
   const { state, actions } = useStore();
   const loaded = state.settings.pixies;
   const settings = loaded ?? UNLOADED;
@@ -136,18 +48,15 @@ function PixieDefaultsSections() {
     value: number,
     base: readonly number[],
     pick: (value: number) => void,
-    text: (value: number) => string = String,
-    width = 70,
   ) => (
     <SettingsRow label={label} help={help}>
       <Dropdown
         label={label}
-        title={text(value)}
-        width={width}
+        title={String(value)}
         disabled={disabled}
         items={() =>
           choicesWith(base, value).map((choice) => ({
-            title: text(choice),
+            title: String(choice),
             onSelect: () => {
               pick(choice);
             },
@@ -158,6 +67,16 @@ function PixieDefaultsSections() {
   );
   return (
     <>
+      <SettingsSection title="Habits">
+        <SwitchRow
+          label="Pause all habits"
+          on={settings.habits_paused}
+          disabled={disabled}
+          onChange={(habits_paused) => {
+            change({ habits_paused });
+          }}
+        />
+      </SettingsSection>
       <SettingsSection title="New pixies start with">
         <SettingsRow label="Model" help={PIXIE_HELP.model}>
           <ModelDropdown
@@ -183,12 +102,12 @@ function PixieDefaultsSections() {
           <Dropdown
             label="Autonomy"
             title={AUTONOMY[settings.autonomy].label}
-            width={130}
             disabled={disabled}
             items={() =>
               entries<Autonomy>(AUTONOMY).map(([autonomy, { label, hint }]) => ({
                 title: label,
                 detail: hint,
+                checked: autonomy === settings.autonomy,
                 onSelect: () => {
                   change({ autonomy });
                 },
@@ -197,20 +116,31 @@ function PixieDefaultsSections() {
           />
         </SettingsRow>
         <SettingsRow label="Project files" help={PIXIE_HELP.projectFiles}>
-          <fieldset className="dks3-plain" disabled={disabled}>
-            <Segmented<ProjectAccess>
-              label="Project files"
-              value={settings.project_access}
-              options={entries<ProjectAccess>(PROJECT_ACCESS).map(([value, { label }]) => ({
-                value,
-                label,
-              }))}
-              onChange={(project_access) => {
-                change({ project_access });
-              }}
-            />
-          </fieldset>
+          <Dropdown
+            label="Project files"
+            title={PROJECT_ACCESS[settings.project_access].label}
+            disabled={disabled}
+            items={() =>
+              entries<ProjectAccess>(PROJECT_ACCESS).map(([project_access, { label, hint }]) => ({
+                title: label,
+                detail: hint,
+                checked: project_access === settings.project_access,
+                onSelect: () => {
+                  change({ project_access });
+                },
+              }))
+            }
+          />
         </SettingsRow>
+      </SettingsSection>
+      <SettingsSection title="Limits">
+        <HabitUsageRow
+          percent={settings.habit_usage_percent}
+          disabled={disabled}
+          onChange={(habit_usage_percent) => {
+            change({ habit_usage_percent });
+          }}
+        />
         {numbers(
           "Chats running at once",
           PIXIE_HELP.running,
@@ -230,27 +160,35 @@ function PixieDefaultsSections() {
           },
         )}
       </SettingsSection>
-      <SettingsSection title="Habits">
-        <SwitchRow
-          label="Pause all habits"
-          on={settings.habits_paused}
-          disabled={disabled}
-          onChange={(habits_paused) => {
-            change({ habits_paused });
-          }}
-        />
-        {numbers(
-          HABIT_USAGE_LABEL,
-          PIXIE_HELP.habitUsage,
-          settings.habit_usage_percent,
-          HABIT_USAGE_CHOICES,
-          (n) => {
-            change({ habit_usage_percent: n });
-          },
-          (n) => `${String(n)}%`,
-          100,
-        )}
-      </SettingsSection>
     </>
+  );
+}
+
+/** Above how much of Claude's limits habits wait. */
+function HabitUsageRow({
+  percent,
+  disabled,
+  onChange,
+}: {
+  percent: number;
+  disabled: boolean;
+  onChange: (percent: number) => void;
+}) {
+  return (
+    <SettingsRow label={HABIT_USAGE_LABEL} help={PIXIE_HELP.habitUsage}>
+      <Dropdown
+        label={HABIT_USAGE_LABEL}
+        title={`${String(percent)}%`}
+        disabled={disabled}
+        items={() =>
+          choicesWith(HABIT_USAGE_CHOICES, percent).map((choice) => ({
+            title: `${String(choice)}%`,
+            onSelect: () => {
+              onChange(choice);
+            },
+          }))
+        }
+      />
+    </SettingsRow>
   );
 }

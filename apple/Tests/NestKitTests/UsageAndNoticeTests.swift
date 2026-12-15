@@ -55,8 +55,9 @@ private let tuesday = Date(timeIntervalSince1970: 1_791_288_000)
         let usage = UsageStore(api: api, calendar: utc, now: { tuesday })
         try await usage.loadPeriod()
         #expect(usage.periodTitle == "October")
-        #expect(usage.resetText(nil) == "Not reported yet")
-        #expect(usage.bars.first?.tip == "Thu 1 Oct: 0 tokens, 0 chats")
+        let period = try #require(usage.period)
+        let bars = usage.bars(period, split: UsageSplit(period.engines))
+        #expect(bars.first?.tip == "Thu 1 Oct: 0 tokens, 0 chats")
     }
 }
 

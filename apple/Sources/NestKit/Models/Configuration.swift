@@ -15,6 +15,17 @@ public struct ConfigurationPage: Codable, Sendable, Hashable {
     public func engine(_ id: String) -> EngineConfiguration? {
         engines.first { $0.id == id }
     }
+
+    /// The engine still holding its own rules while the shared file is empty, if any.
+    public var rulesElsewhere: EngineConfiguration? {
+        let file = shared.instructions
+        guard !file.exists || file.version == Self.emptyFileHash else { return nil }
+        return engines.first { $0.id == "claude" && $0.missingFromShared.instructions }
+    }
+
+    /// sha256 of zero bytes, the version the daemon gives an empty file.
+    private static let emptyFileHash =
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
 
 /// The instructions, skills and MCP servers every engine that uses them shares.
@@ -41,11 +52,19 @@ public struct ConfigFileRef: Codable, Sendable, Hashable {
     public var path: String
     public var exists: Bool
     public var version: String?
+    /// How much is in it; nil or zero where the daemon does not count.
+    public var lines: Int?
+    public var characters: Int?
 
-    public init(path: String, exists: Bool, version: String? = nil) {
+    public init(
+        path: String, exists: Bool, version: String? = nil, lines: Int? = nil,
+        characters: Int? = nil
+    ) {
         self.path = path
         self.exists = exists
         self.version = version
+        self.lines = lines
+        self.characters = characters
     }
 }
 

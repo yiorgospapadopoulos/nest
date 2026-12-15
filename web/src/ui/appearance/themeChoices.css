@@ -1,0 +1,81 @@
+/* Mode and Accent colour in Settings (ThemeChoices.tsx). */
+.th-modes,
+.th-accents {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  gap: 8px;
+}
+.th-accents {
+  grid-template-columns: repeat(6, 58px);
+  gap: 4px;
+}
+.th-modes button,
+.th-accents button {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 0 6px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-meta);
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--t2);
+  cursor: pointer;
+}
+.th-modes button:hover,
+.th-accents button:hover {
+  color: var(--t1);
+}
+.th-modes button[aria-checked="true"],
+.th-accents button[aria-checked="true"] {
+  color: var(--t1);
+}
+.th-window {
+  display: block;
+  width: 56px;
+  height: 36px;
+  border-radius: 4px;
+}
+/* Each mode in its own colours, whatever the app's mode is. */
+.th-window .page {
+  fill: #f8f8f6;
+}
+.th-window .side {
+  fill: #e6e6e2;
+}
+.th-window .half,
+.th-window.dark .page {
+  fill: #1f1f1f;
+}
+.th-window.dark .side {
+  fill: #131313;
+}
+.th-window .text {
+  fill: none;
+  stroke: #8a8a88;
+  stroke-width: 2;
+}
+.th-accents i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--l);
+}
+:root[data-theme="dark"] .th-accents i {
+  background: var(--d);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .th-accents i {
+    background: var(--d);
+  }
+}
+.th-modes button[aria-checked="true"] .th-window,
+.th-accents button[aria-checked="true"] i {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--t1);
+}

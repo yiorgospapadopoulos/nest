@@ -20,16 +20,14 @@
         private var openElsewhere: Set<String> = []
         /// Manual usage refreshes so far; the daemon refuses one within 20 s of another.
         private var refreshes = 0
-        /// The features this device has shown (B103); they are new no more.
-        private var shownFeatures: Set<String> = []
-        private var featureReportsHeld = false
-        private var heldFeatureReports: Set<String> = []
         /// Settings > Performance's results (B115); nil until first read.
         private var perfView: PerfView?
         private var updateStatus = EngineUpdates()
         private var usage = UsageSettings(refreshMinutes: 3)
         /// Each project's selected place (B131).
         private var places: [String: SelectedPlace] = [:]
+        /// todo-ui with its settings filled in.
+        private var configured = false
         /// todo-ui's folder on a detached HEAD.
         var detached = false
         /// Local branches made from todo-ui's remote rows.
@@ -38,7 +36,7 @@
         private var runs: [String: RunStatus] = [:]
         private var runOutputs: [String: String] = [:]
         private var archiveDays: Int? = 30
-        /// Settings > Computer use (B150), as S2 of its design shows it.
+        /// Settings > Permissions (B150), as S2 of its design shows it.
         private var computerUse = ComputerUseSettings(enabled: true)
         private var terminalClients: [OutsideClient] = {
             let nest = "/Users/me/.local/bin/nest"
@@ -56,8 +54,12 @@
         }()
         private var pixieDefaults = PixieSettings()
         private var limits = LimitSettings()
+        private var artifactAsk = ArtifactSettings(
+            ask: true, askModel: "haiku", askDailyLimit: 50, askMaxOutputTokens: 1_000)
         private var worktrees = WorktreeSettings()
-        private var rules = NotificationRules()
+        private var rules = NotificationRules(fields: [
+            "quiet_hours": .object(["start": .string("23:00"), "end": .string("08:00")])
+        ])
         private var stuck = StuckSettings(waitingMinutes: 15, silentMinutes: 10, repeatedCalls: 4)
         /// What searches answer for `indexing`.
         private var searchIndexing = false
@@ -100,6 +102,8 @@
         private var accountList: [EngineAccount]
         /// The banked resets used so far.
         private var bankedUsed: Set<String> = []
+        /// The engines past Claude and Codex, in the Accounts snapshot only.
+        private var otherEngines: [ProviderInfo] = []
         /// Local models (B106): none until a snapshot adds the sample ones, so other
         /// snapshots stay as they were.
         private var localList = LocalModelList(models: [])
@@ -133,7 +137,9 @@
             let icons: [String: (mascot: String, color: String)] = [
                 "todo-ui": ("bluebell", "#E2A16F"), "map-viewer": ("dragonfly", "#46A758"),
             ]
-            let (places, detached) = lock.withLock { (self.places, self.detached) }
+            let (places, detached, configured) = lock.withLock {
+                (self.places, self.detached, self.configured)
+            }
             return try ["todo-ui", "weather-forecast", "map-viewer", "nest", "recipes"].map {
                 name in
                 let git = name != "recipes"
@@ -148,6 +154,12 @@
                     ],
                 ])
                 repo.selectedPlace = places[name]
+                if configured, name == "todo-ui" {
+                    repo.remoteURL = "git@github.com:octo-demo/todo-ui.git"
+                    repo.worktree.link = [".env", "data/sample.db"]
+                    repo.worktree.setup = ["npm ci", "npm run db:seed"]
+                    repo.triggers = SampleData.triggers
+                }
                 if detached, name == "todo-ui" {
                     repo.currentBranch = nil
                 }
@@ -237,7 +249,14 @@
 
         func deleteTrigger(_ repo: String, _ id: String) async throws {}
 
-        func triggerActivity(_ repo: String) async throws -> [TriggerActivity] { [] }
+        func triggerActivity(_ repo: String) async throws -> [TriggerActivity] {
+            SampleData.triggerActivity(now: now)
+        }
+
+        /// todo-ui with a push address, worktree files and commands, and triggers.
+        func setConfigured(_ on: Bool) {
+            lock.withLock { configured = on }
+        }
 
         func reorderRepos(_ order: [String]) async throws -> [Repo] {
             try await repos().sorted {
@@ -275,6 +294,16 @@
                 localList = LocalModelList(
                     models: on ? SampleLocal.models : [], servers: on ? SampleLocal.servers : [],
                     engine: engine, localOnly: localList.localOnly)
+            }
+        }
+
+        /// Adds the other engines and an Ollama server with two models, for Settings > Accounts.
+        func setEveryEngine(_ on: Bool) {
+            lock.withLock {
+                otherEngines = on ? SampleData.otherEngines : []
+                localList = LocalModelList(
+                    models: on ? SampleLocal.ollamaModels : [],
+                    servers: on ? [SampleLocal.ollama] : [])
             }
         }
 
@@ -951,8 +980,8 @@
         }
 
         func providers(refresh: Bool) async throws -> ProviderList {
-            let signedIn = lock.withLock { codexSignedIn }
-            return ProviderList(providers: [
+            let (signedIn, others) = lock.withLock { (codexSignedIn, otherEngines) }
+            let main = [
                 ProviderInfo(
                     name: "claude", displayName: "Claude",
                     account: ClaudeAccount(plan: "Claude Max")),
@@ -962,7 +991,8 @@
                         ? "Codex isn't signed in. Sign in under Settings > Accounts." : nil,
                     account: signedIn == true ? ClaudeAccount(plan: "ChatGPT Plus") : nil,
                     unsupported: [.rewind, .fork, .slashCommands, .withdraw, .planReview, .memory]),
-            ])
+            ]
+            return ProviderList(providers: main + others)
         }
 
         func account() async throws -> ClaudeAccount {
@@ -1454,6 +1484,15 @@
             lock.withLock { runList[habit] ?? [] }
         }
 
+        func artifactSettings() async throws -> ArtifactSettings {
+            lock.withLock { artifactAsk }
+        }
+
+        func updateArtifactSettings(_ settings: ArtifactSettings) async throws -> ArtifactSettings {
+            lock.withLock { artifactAsk = settings }
+            return settings
+        }
+
         func pixieReports(unread: Bool) async throws -> [PixieReport] {
             lock.withLock { unread ? reportList.filter(\.isUnread) : reportList }
         }
@@ -1551,30 +1590,15 @@
             }
         }
 
-        func features() async throws -> FeaturesCatalog {
-            lock.withLock { SampleFeatures.catalog(shown: shownFeatures) }
-        }
-
-        func markFeaturesShown(_ ids: [String]) async throws -> FeaturesCatalog {
-            lock.withLock {
-                if featureReportsHeld {
-                    heldFeatureReports.formUnion(ids)
-                } else {
-                    shownFeatures.formUnion(ids)
-                }
-                return SampleFeatures.catalog(shown: shownFeatures)
-            }
-        }
-
-        /// None, so the note after an update never covers a sample.
+        /// No version is the one just updated to, so the note never covers a sample.
         func releaseNotes() async throws -> ReleaseNotes {
-            ReleaseNotes(releases: [])
+            SampleData.releaseNotes
         }
 
         func markReleaseNotesSeen(_ version: String, place: ReleaseNotesPlace) async throws
             -> ReleaseNotes
         {
-            ReleaseNotes(releases: [])
+            SampleData.releaseNotes
         }
 
         func perf() async throws -> PerfView {
@@ -1615,19 +1639,6 @@
             let view = SamplePerformance.view(now: now)
             perfView = view
             return view
-        }
-
-        /// While held, the features' seen reports wait: each snapshot renders in a fresh
-        /// Settings window, which starts a new visit, so one visit's light and dark renders
-        /// would otherwise differ. Releasing applies the waiting reports.
-        func holdFeatureReports(_ held: Bool) {
-            lock.withLock {
-                featureReportsHeld = held
-                if !held {
-                    shownFeatures.formUnion(heldFeatureReports)
-                    heldFeatureReports = []
-                }
-            }
         }
 
         // MARK: Settings (B81)
@@ -2598,7 +2609,8 @@
         }
 
         /// Claude's first account, renamed Personal, and a work account past its 5 hour
-        /// reset; Codex's first account on ChatGPT Plus, signed out until the sample says.
+        /// reset; Codex's first account on ChatGPT Plus, signed out until the sample says;
+        /// Antigravity's first account.
         static func accounts(now: Date, updated: Date) -> [EngineAccount] {
             func limit(_ label: String, _ minutes: Int, _ used: Double, _ resets: Double?)
                 -> AccountLimit
@@ -2630,8 +2642,74 @@
                     active: true, first: true,
                     limits: [limit("30 day", 43_200, 0.04, 29 * 86_400 + 3_600)],
                     bankedResets: BankedResets(available: 2, credits: nil), checkedAt: now),
+                EngineAccount(
+                    id: "antigravity-main", provider: "antigravity", title: "Antigravity",
+                    plan: nil, signedIn: true, active: true, first: true,
+                    limits: [
+                        limit("5 hour", 300, 0.12, 3 * 3_600),
+                        limit("Weekly", 10_080, 0.35, 4 * 86_400),
+                    ], checkedAt: now),
             ]
         }
+
+        /// Three engines with a week of use and one signed out.
+        static let otherEngines = [
+            ProviderInfo(
+                name: "antigravity", displayName: "Antigravity", signedIn: true,
+                version: "1.18.3", signIn: .terminal, loginCommand: "agy login"),
+            ProviderInfo(
+                name: "gemini", displayName: "Gemini CLI", signedIn: true, version: "0.21.0",
+                installable: true, signIn: .apiKey),
+            ProviderInfo(
+                name: "opencode", displayName: "OpenCode", signedIn: true, version: "1.2.6",
+                installable: true, signIn: .apiKey),
+            ProviderInfo(
+                name: "copilot", displayName: "Copilot", signedIn: false, version: "1.4.0",
+                gitGuard: false, installable: true, signIn: .terminal,
+                loginCommand: "copilot login"),
+        ]
+
+        static let triggers = [
+            ChatTrigger(
+                id: "t-ci",
+                ChatTriggerBody(
+                    name: "Fix failing CI", prompt: "Find why the checks failed and fix it.",
+                    events: [.ciFailed], branches: ["main"])),
+            ChatTrigger(
+                id: "t-bugs",
+                ChatTriggerBody(
+                    name: "Look into new bugs",
+                    prompt: "Find the cause and propose a fix. Change nothing yet.",
+                    enabled: false, events: [.issueOpened], labels: ["bug"], authors: .everyone)),
+        ]
+
+        static func triggerActivity(now: Date) -> [TriggerActivity] {
+            [
+                TriggerActivity(
+                    triggerID: "t-ci", outcome: .started, reason: nil,
+                    at: now.addingTimeInterval(-7_200), title: "check failed on main",
+                    url: "https://github.com/octo-demo/todo-ui/actions/runs/1", sessionID: "c1"),
+                TriggerActivity(
+                    triggerID: "t-bugs", outcome: .skipped, reason: "usage",
+                    at: now.addingTimeInterval(-86_400), title: "Search loses the filter",
+                    url: "https://github.com/octo-demo/todo-ui/issues/12", sessionID: nil),
+            ]
+        }
+
+        static let releaseNotes = ReleaseNotes(releases: [
+            Release(
+                version: "0.3.0", date: "2026-12-04",
+                changes: [
+                    "Settings has a new look, with its pages in groups.",
+                    "Usage shows every account's limits on a clock.",
+                    "Each account has its own week of tokens.",
+                    "Quiet hours keep the phone silent at night.",
+                    "The phone app opens the chat a notification is about.",
+                ]),
+            Release(
+                version: "0.2.0", date: "2026-11-20",
+                changes: ["Projects can start a chat when something happens on GitHub."]),
+        ])
 
         static func decode<T: Decodable>(_ object: Any) throws -> T {
             let data = try JSONSerialization.data(withJSONObject: object)
@@ -2702,8 +2780,73 @@
                 ("Pixies", 8, true), ("nest", 6, false), ("dotfiles", 5, false),
                 ("notes", 4, false), ("site", 3, false), ("scratch", 2, false),
             ]
-            let projects = shares.map { name, percent, pixies in
-                ["name": name, "tokens": total * percent / 100, "pixies": pixies] as [String: Any]
+            // The models in percent, shifted a little from bar to bar; the first takes the rest.
+            let models: [(String, String, String, Int)] = [
+                ("claude", "claude-sonnet-5-5", "Sonnet 5.5", 17),
+                ("claude", "claude-haiku-5-5", "Haiku 5.5", 4), ("codex", "gpt-5.5", "GPT-5.5", 14),
+                ("codex", "gpt-5.5-mini", "GPT-5.5 mini", 4),
+                ("antigravity", "gemini-3-pro", "Gemini 3 Pro", 6),
+                ("gemini", "gemini-3-flash", "Gemini 3 Flash", 5),
+                ("opencode", "glm-4.6", "GLM 4.6", 2),
+                ("local", "qwen3-coder-30b", "qwen3-coder-30b", 1),
+            ]
+            func parts(_ count: Int, _ seed: Int) -> [[String: Any]] {
+                var left = count
+                let rest = models.enumerated().compactMap { index, model -> [String: Any]? in
+                    let tokens = count * model.3 * ((seed * 7 + index * 5) % 4) / 150
+                    left -= tokens
+                    return tokens == 0
+                        ? nil : ["provider": model.0, "model": model.1, "tokens": tokens]
+                }
+                let first: [String: Any] = [
+                    "provider": "claude", "model": "claude-opus-5-5", "tokens": left,
+                ]
+                return count == 0 ? [] : [first] + rest
+            }
+            let split = bars.enumerated().map { parts($1.1, $0) }
+            func used(_ provider: String, _ model: String? = nil) -> Int {
+                split.joined().reduce(0) { sum, part in
+                    let own =
+                        part["provider"] as? String == provider
+                        && (model == nil || part["model"] as? String == model)
+                    return own ? sum + (part["tokens"] as? Int ?? 0) : sum
+                }
+            }
+            let named = [("claude", "claude-opus-5-5", "Opus 5.5", 0)] + models
+            let engines = ["claude", "codex", "antigravity", "gemini", "opencode", "local"]
+                .compactMap {
+                    provider -> [String: Any]? in
+                    let own = named.filter { $0.0 == provider && used(provider, $0.1) > 0 }
+                    guard !own.isEmpty else { return nil }
+                    return [
+                        "provider": provider, "tokens": used(provider), "sessions": own.count * 3,
+                        "models": own.map {
+                            ["model": $0.1, "label": $0.2, "tokens": used(provider, $0.1)]
+                                as [String: Any]
+                        },
+                    ]
+                }
+            // Claude's tokens split over its two accounts; the other engines' have one or none.
+            let accounts = [
+                ("claude", "claude-main", 70), ("claude", "5f3a9c1e7b20", 30),
+                ("codex", "codex-main", 100), ("antigravity", nil, 100), ("gemini", nil, 100),
+                ("opencode", nil, 100),
+            ].map { (provider: String, id: String?, share: Int) -> [String: Any] in
+                [
+                    "provider": provider, "id": id ?? NSNull(),
+                    "tokens": used(provider) * share / 100,
+                ]
+            }
+            let projects = shares.enumerated().map { index, share in
+                let tokens = total * share.1 / 100
+                let codex = tokens * (index * 13 % 40) / 100
+                return [
+                    "name": share.0, "tokens": tokens, "pixies": share.2,
+                    "engines": [
+                        ["provider": "claude", "tokens": tokens - codex],
+                        ["provider": "codex", "tokens": codex],
+                    ],
+                ] as [String: Any]
             }
             let end = calendar.date(byAdding: .day, value: days - 1, to: start)!
             func plain(_ date: Date) -> String {
@@ -2715,23 +2858,24 @@
                 "current": start <= now && now < next,
                 "sessions": total == 0 ? 0 : max(1, total / 200_000),
                 "tokens": totals(total), "subagents": totals(total * 11 / 100),
-                "bars": bars.map { start, tokens in
+                "chats": total * 81 / 100,
+                "pixies": total == 0
+                    ? []
+                    : [
+                        ["id": NSNull(), "name": "Reviewer", "tokens": total * 5 / 100],
+                        ["id": NSNull(), "name": "Tester", "tokens": total * 3 / 100],
+                    ] as [[String: Any]],
+                "bars": zip(bars, split).map { bar, parts in
                     [
-                        "start": iso(start), "tokens": tokens,
-                        "sessions": tokens == 0 ? 0 : max(1, tokens / 380_000),
+                        "start": iso(bar.0), "tokens": bar.1, "parts": parts,
+                        "sessions": bar.1 == 0 ? 0 : max(1, bar.1 / 380_000),
                     ] as [String: Any]
                 },
                 "projects": total == 0 ? [] : projects,
                 "probes": [
                     "count": unit == .day ? 8 : 96, "tokens": unit == .day ? 3_200 : 38_400,
                 ],
-                // A fifth of the tokens on Codex (B91).
-                "engines": total == 0
-                    ? []
-                    : [
-                        ["provider": "claude", "tokens": total - total / 5, "sessions": 5],
-                        ["provider": "codex", "tokens": total / 5, "sessions": 2],
-                    ] as [[String: Any]],
+                "engines": engines, "accounts": total == 0 ? [] : accounts,
             ]
         }
 
@@ -3725,11 +3869,11 @@
             LocalModel(
                 id: "lm_qwen30", serverID: "srv_lms", model: "qwen3-coder-30b",
                 name: "qwen3-coder-30b", address: "localhost:1234", app: "LM Studio",
-                context: 65_536, loaded: true),
+                context: 65_536, loaded: true, size: 18_600_000_000),
             LocalModel(
                 id: "lm_gptoss", serverID: "srv_lms", model: "gpt-oss-20b", name: "gpt-oss-20b",
                 address: "localhost:1234", app: "LM Studio", context: 131_072, thinking: true,
-                loaded: false),
+                loaded: false, size: 12_100_000_000),
             LocalModel(
                 id: "lm_devstral", serverID: "srv_ollama", model: "devstral-small-2",
                 name: "devstral-small-2", address: "localhost:11434", app: "Ollama",
@@ -3737,11 +3881,12 @@
             LocalModel(
                 id: "lm_qwen4b", serverID: "srv_lms", model: "qwen3-4b", name: "qwen3-4b",
                 address: "localhost:1234", app: "LM Studio", context: 32_768, tools: .weak,
-                weakReason: "Likely too weak at tools: edits and commands may fail"),
+                weakReason: "Likely too weak at tools: edits and commands may fail",
+                size: 2_500_000_000),
             LocalModel(
                 id: "lm_gpt120", serverID: "srv_lms", model: "gpt-oss-120b", name: "gpt-oss-120b",
                 address: "localhost:1234", app: "LM Studio", context: 131_072, thinking: true,
-                memoryWarning: memoryWarning),
+                memoryWarning: memoryWarning, size: 63_400_000_000),
         ]
 
         /// LM Studio answers, Ollama does not, and a server on the network has a key and none
@@ -3754,6 +3899,21 @@
                 added: 1),
             LocalModelServer(
                 id: "srv_box", address: "192.168.1.20:8080", hasKey: true, added: 0, served: 3),
+        ]
+
+        /// Settings > Accounts' one server, running with two models.
+        static let ollama = LocalModelServer(
+            id: "srv_ollama", address: "localhost:11434", app: "Ollama", added: 2, served: 6)
+        static let ollamaModels = [
+            LocalModel(
+                id: "lm_coder", serverID: "srv_ollama", model: "qwen3-coder-30b",
+                name: "qwen3-coder-30b", address: "localhost:11434", app: "Ollama",
+                context: 65_536, loaded: true, size: 18_600_000_000),
+            LocalModel(
+                id: "lm_small", serverID: "srv_ollama", model: "qwen3-4b", name: "qwen3-4b",
+                address: "localhost:11434", app: "Ollama", context: 32_768, tools: .weak,
+                weakReason: "Likely too weak at tools: edits and commands may fail",
+                size: 2_500_000_000),
         ]
 
         static let others = [

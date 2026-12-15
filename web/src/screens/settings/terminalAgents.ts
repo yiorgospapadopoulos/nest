@@ -1,4 +1,4 @@
-// Settings > Terminal agents (B151) for both clients: the outside clients and their levels.
+// Settings > Other apps (B151) for both clients: the outside clients and their levels.
 import { useCallback, useEffect, useState } from "react";
 import type { OutsideAccess, OutsideClient, OutsideClientKind } from "../../api/types.ts";
 import { useActions } from "../../store/context.ts";

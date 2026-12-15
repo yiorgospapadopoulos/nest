@@ -207,6 +207,10 @@
                 try await renderSharedFiles(model, shell, controller, folder)
                 return
             }
+            if let only, only.hasPrefix("settings-") {
+                try await renderSettingsPage(only, model, shell, controller, folder)
+                return
+            }
             if only == "b81" {
                 try await renderSettings(model, shell, controller, folder)
                 return
@@ -273,10 +277,6 @@
             }
             if only == "b118" {
                 try await renderMessagesAndSettings(model, shell, controller, folder)
-                return
-            }
-            if only == "b103" {
-                try await renderFeatures(model, shell, controller, folder)
                 return
             }
             if only == "b114" {
@@ -365,11 +365,10 @@
             shell.show(.usage)
             try await pair(controller, "usage", folder)
             try await pairSettings(controller, .general, "settings", folder)
-            try await pairSettings(controller, .configuration, "connectors", folder, height: 1_500)
-            {
-                shell.configurationFolds.insert("claude:connectors")
+            try await pairSettings(controller, .tools, "connectors", folder, height: 1_500) {
+                shell.toolsSheet = .connectors
             }
-            shell.configurationFolds.remove("claude:connectors")
+            shell.toolsSheet = nil
             try await model.devices.createPairingCode()
             try await pairSettings(controller, .devices, "pairing", folder)
 
@@ -574,36 +573,6 @@
         private static func allScrollViews(in view: NSView) -> [NSScrollView] {
             let own = (view as? NSScrollView).map { [$0] } ?? []
             return own + view.subviews.flatMap(allScrollViews)
-        }
-
-        /// B103: General with the Features row's count and dot before the page is seen; then
-        /// Settings > Features with the groups that hold something new open, their dots and New
-        /// badges, the sidebar's count still there once the page showed; Chats opened too (its
-        /// inline code); the search finding the page by a feature's name; and the page after
-        /// Settings closed and opened again, without badges, dots or count.
-        private static func renderFeatures(
-            _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
-        ) async throws {
-            guard let sample = model.api as? SampleAPI else { return }
-            let store = model.features
-            // One visit across several renders, each its own Settings.
-            sample.holdFeatureReports(true)
-            try await store.load()
-            try await pairSettings(controller, .general, "b103-sidebar-count", folder)
-            try await pairSettings(controller, .features, "b103-features", folder, height: 900)
-            if let chats = store.catalog?.groups.first(where: { $0.id == "chats" }) {
-                store.toggle(chats)
-            }
-            try await pairSettings(
-                controller, .features, "b103-features-chats-open", folder, height: 1_100)
-            shell.settingsQuery = "branch map"
-            try await pairSettings(controller, .features, "b103-search", folder)
-            shell.settingsQuery = ""
-            // Settings opened again: the reports reach the daemon and a new visit starts.
-            sample.holdFeatureReports(false)
-            store.beginVisit()
-            try await store.load()
-            try await pairSettings(controller, .features, "b103-after-close", folder)
         }
 
         /// B115: Settings > Performance after a run, with a section that failed; while a run
@@ -813,8 +782,8 @@
             model.sessions.insert(original)
         }
 
-        /// B94: Settings > Agents' New chats with the default model menu's engine sections (a
-        /// static list, as menus do not render offscreen) and its thinking and permissions, on
+        /// B94: Settings > Chats with the default model menu's engine sections (a static
+        /// list, as menus do not render offscreen) and its thinking and permissions, on
         /// Claude and then on a Codex model; the start composer on each; and the top bar
         /// showing Codex only.
         private static func renderConcreteDefaults(
@@ -836,14 +805,14 @@
             try await model.agents.setDefaultModel("opus")
             try await model.agents.setDefaultPermissionMode(.default)
             shell.startDefaultsLoaded()
-            try await pairSettings(controller, .agents, "b94-new-chats", folder)
+            try await pairSettings(controller, .chats, "b94-new-chats", folder)
             try await pairView(defaultModelMenu(shell), "b94-new-chats-model-menu", folder)
             try await pair(controller, "b94-composer", folder)
             let codex = model.providers.catalog(for: "codex", claude: model.agents.catalog)
             try await model.agents.setDefaultModel(
                 "gpt-5.5-mini", provider: "codex", catalog: codex)
             shell.startDefaultsLoaded()
-            try await pairSettings(controller, .agents, "b94-new-chats-codex", folder)
+            try await pairSettings(controller, .chats, "b94-new-chats-codex", folder)
             try await pairView(defaultModelMenu(shell), "b94-new-chats-model-menu-codex", folder)
             try await pair(controller, "b94-composer-codex", folder)
 
@@ -1145,10 +1114,9 @@
             ChatOptions(chat: shell.startDraftID, live: nil, pixie: false, shell: shell)
         }
 
-        /// B97: Settings > Configuration with Claude open, Codex open, every skill shown,
-        /// the copy popup (and its Compare), the done line with Undo, the editor sheet with
+        /// B97: Settings > Instructions and tools with every skill shown, the copy popup (and its Compare), the done line with Undo, the editor sheet with
         /// the "changed on disk" bar, the server and skill forms, and a project's
-        /// Configuration tab; in ocean, and the main states again in clay.
+        /// tab; in ocean, and the main states again in clay.
         private static func renderConfiguration(
             _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
         ) async throws {
@@ -1162,37 +1130,30 @@
             for accent in [AccentName.ocean, .clay] {
                 model.settings.accent = accent
                 let name = "b97-\(accent.rawValue)"
-                store.openEngine("claude")
                 try await pairSettings(
-                    controller, .configuration, "\(name)-claude-open", folder, height: tall)
+                    controller, .tools, name, folder, height: tall)
                 try await store.startCopy("claude")
                 try await pairSettings(
-                    controller, .configuration, "\(name)-copy-popup", folder, height: 1_000)
+                    controller, .tools, "\(name)-copy-popup", folder, height: 1_000)
                 try await store.applyCopy()
                 try await pairSettings(
-                    controller, .configuration, "\(name)-done", folder, height: tall)
+                    controller, .tools, "\(name)-done", folder, height: tall)
                 try await store.undoCopy()
-                store.toggleEngine("codex")
-                try await pairSettings(
-                    controller, .configuration, "\(name)-codex-open", folder, height: tall)
-                store.openEngine("claude")
             }
             model.settings.accent = .ocean
-            store.toggleEngine("codex")
             try await store.startCopy("codex")
             try await pairSettings(
-                controller, .configuration, "b97-codex-copy-popup", folder, height: 1_000)
+                controller, .tools, "b97-codex-copy-popup", folder, height: 1_000)
             store.cancelCopy()
-            store.openEngine("claude")
             store.showsAllSkills = true
             try await pairSettings(
-                controller, .configuration, "b97-skills-all", folder, height: 1_900)
+                controller, .tools, "b97-skills-all", folder, height: 1_900)
             store.showsAllSkills = false
             try await store.startCopy("claude")
             store.setKeepInstructions(true)
             try await store.toggleCompare()
             try await pairSettings(
-                controller, .configuration, "b97-copy-compare", folder, height: 1_100)
+                controller, .tools, "b97-copy-compare", folder, height: 1_100)
             store.cancelCopy()
             try await store.edit(
                 path: SampleConfiguration.shared, title: "Instructions",
@@ -1201,13 +1162,13 @@
             sample.changeOnDisk(
                 SampleConfiguration.shared, text: "# How I like to work\n\n- Edited in VS Code.")
             try await store.editor?.checkDisk()
-            try await pairSettings(controller, .configuration, "b97-editor-changed", folder)
+            try await pairSettings(controller, .tools, "b97-editor-changed", folder)
             store.closeEditor()
             let toml = NSHomeDirectory() + "/.codex/config.toml"
             try await store.edit(path: toml, title: "Settings file", note: "Codex only")
             store.editor?.text = "model = \"gpt-5.5-codex\"\nsandbox = = \"workspace-write\"\n"
             _ = try await store.editor?.save()
-            try await pairSettings(controller, .configuration, "b97-editor-invalid", folder)
+            try await pairSettings(controller, .tools, "b97-editor-invalid", folder)
             store.closeEditor()
             shell.configurationForm = .server(
                 MCPServerForm(
@@ -1216,11 +1177,11 @@
                         transport: .stdio, command: "npx", args: ["@playwright/mcp"],
                         env: ["DEBUG": "pw:mcp"])),
                 repo: nil)
-            try await pairSettings(controller, .configuration, "b97-server-form", folder)
+            try await pairSettings(controller, .tools, "b97-server-form", folder)
             shell.configurationForm = .skill(repo: nil)
-            try await pairSettings(controller, .configuration, "b97-skill-form", folder)
+            try await pairSettings(controller, .tools, "b97-skill-form", folder)
             shell.configurationForm = nil
-            shell.projectTab = .configuration
+            shell.projectTab = .tools
             try await store.loadRepo("todo-ui")
             try await pairSettings(controller, .project("todo-ui"), "b97-project", folder)
             shell.projectTab = .general
@@ -1278,15 +1239,6 @@
             try await pairView(modelMenu(shell), "b91-model-menu", folder)
             shell.show(.usage)
             try await pair(controller, "b91-usage-popover", folder)
-            // The sample's today may be a quiet weekend day: the latest day with tokens.
-            try await model.usage.choose(.day)
-            for _ in 0..<7 where (model.usage.period?.tokens.total ?? 0) == 0 {
-                try await model.usage.showPrevious()
-            }
-            model.usage.showDetails()
-            try await pair(controller, "b91-usage-day-details", folder)
-            model.usage.hideDetails()
-            try await model.usage.choose(.month)
             shell.close()
             try await renderCodexPixie(model, shell, controller, folder)
             if let claudeModel = model.agents.catalog.models.first {
@@ -1740,7 +1692,7 @@
 
             try await model.agents.setDefaultEffort(.medium)
             try await model.agents.setDefaultPermissionMode(.default)
-            try await pairSettings(controller, .agents, "b33-agent-defaults", folder)
+            try await pairSettings(controller, .chats, "b33-agent-defaults", folder)
 
             let review = model.approvals.pending.first { $0.kind == .review }!
             (model.api as? SampleAPI)?.refuseApprove(
@@ -2903,14 +2855,10 @@
             }
             shell.archivedOpen.remove("todo-ui")
 
-            shell.connectorGroupsOpen = []
-            shell.configurationFolds = ["claude:connectors"]
+            shell.toolsSheet = .connectors
             try await pairSettings(
-                controller, .configuration, "b28-connectors-folded", folder, height: 1_500)
-            shell.connectorGroupsOpen = [.claudeCode]
-            try await pairSettings(
-                controller, .configuration, "b28-connectors-open", folder, height: 1_700)
-            shell.configurationFolds = ["claude:plugins"]
+                controller, .tools, "b28-connectors", folder, height: 1_700)
+            shell.toolsSheet = nil
             shell.close()
 
             model.app.openProject("recipes")
@@ -3181,12 +3129,11 @@
             model.app.update("todo-ui") { $0.view = .workspace }
             try await pairSettings(controller, .appearance, "b36-settings", folder)
             // The icon picker with a sprite chosen, and with the initials.
-            shell.projectTab = .look
+            shell.projectTab = .general
             try await pairSettings(
                 controller, .project("todo-ui"), "b36-project-icon-sprite", folder)
             try await pairSettings(
                 controller, .project("weather-forecast"), "b36-project-icon-initials", folder)
-            shell.projectTab = .general
             shell.close()
             try await pairView(LookSampler(), "b36-components", folder)
             try await pairView(
@@ -3293,7 +3240,7 @@
                     MenuPreview(title: "Thinking", rows: rows).frame(width: 240),
                     "b26-thinking-\(name)", folder)
             }
-            try await pairSettings(controller, .agents, "b26-settings-agents", folder)
+            try await pairSettings(controller, .chats, "b26-settings-agents", folder)
 
             // A new chat: the composer starts from the shared defaults.
             let workspace = CGSize(width: 828, height: 790)
@@ -3315,7 +3262,7 @@
                 state.focusPane("c1")
             }
             try await pair(controller, "b26-two-chats", folder)
-            try await pairSettings(controller, .agents, "b26-settings-sheet", folder)
+            try await pairSettings(controller, .chats, "b26-settings-sheet", folder)
             shell.close()
 
             // A browser pane beside two chats stays in its slot (regression).
@@ -3500,7 +3447,7 @@
             }
             try await pair(controller, "b14-stuck", folder)
             try await model.stuck.load()
-            try await pairSettings(controller, .agents, "b14-settings", folder)
+            try await pairSettings(controller, .chats, "b14-settings", folder)
             model.app.selectProject("todo-ui")
         }
 
@@ -3798,37 +3745,37 @@
 
         }
 
-        /// B84: the usage popover's chart for each unit, yesterday and last month, its Details,
-        /// and the strip with the usage chip halfway up it.
+        /// B84, B177.8.9: the usage popover with two Claude accounts, one nearly full; then
+        /// Settings > Usage for a day, week, month and year, the month also in a narrow window.
         private static func renderUsagePeriods(
             _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
         ) async throws {
             shell.close()
-            try await model.usage.loadPeriod()
             await model.accounts.refresh()
+            try await model.usage.loadWeek()
+            let entries = UsageMeter.entries(
+                model.accounts.accounts, choice: shell.settings.usageMeter)
+            for entry in entries where !entry.shown {
+                shell.settings.setUsageMeter(entry.id, shown: true, entries: entries)
+            }
             shell.show(.usage)
+            try await pair(controller, "b84-usage-popover", folder)
+            shell.close()
             for unit in UsageUnit.allCases {
                 try await model.usage.choose(unit)
-                try await pair(controller, "b84-usage-\(unit.rawValue)", folder)
+                // The sample's today may be a quiet weekend day: the latest with tokens.
+                for _ in 0..<7 where (model.usage.period?.tokens.total ?? 0) == 0 {
+                    try await model.usage.showPrevious()
+                }
+                try await pairSettings(
+                    controller, .usage, "b84-usage-\(unit.rawValue)", folder, height: 1_400)
             }
-            // The sample's today may be a quiet weekend day: yesterday too.
-            try await model.usage.choose(.day)
-            try await model.usage.showPrevious()
-            try await pair(controller, "b84-usage-day-previous", folder)
             try await model.usage.choose(.month)
-            try await model.usage.showPrevious()
-            try await pair(controller, "b84-usage-month-previous", folder)
-            try await model.usage.showNext()
-            model.usage.showDetails()
-            try await pair(controller, "b84-usage-details", folder)
-            shell.close()
-            try await pair(controller, "b84-strip", folder)
         }
 
         /// B86: the Settings sidebar with the winged pixie, robot, Usage and Storage icons;
         /// General without Storage; the Storage page's ledger; Agents without the usage
-        /// settings; Usage's chart and its details; and the popover, which shares Usage's
-        /// content, unchanged.
+        /// settings; Usage; and the popover.
         private static func renderSettingsIcons(
             _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
         ) async throws {
@@ -3839,13 +3786,10 @@
             let tall = 1_000.0
             try await pairSettings(controller, .general, "b86-general", folder)
             try await pairSettings(controller, .storage, "b86-storage", folder)
-            try await pairSettings(controller, .agents, "b86-agents", folder)
+            try await pairSettings(controller, .chats, "b86-agents", folder)
             try await pairSettings(controller, .pixies, "b86-pixies", folder)
             try await model.usage.choose(.week)
             try await pairSettings(controller, .usage, "b86-usage", folder, height: tall)
-            model.usage.showDetails()
-            try await pairSettings(controller, .usage, "b86-usage-details", folder, height: tall)
-            model.usage.hideDetails()
             shell.show(.usage)
             try await pair(controller, "b86-usage-popover", folder)
             shell.close()
@@ -4038,7 +3982,7 @@
             try await pair(controller, "limit-resumed", folder)
         }
 
-        /// B150: Settings > Computer use with Screen Recording blocked, and a chat using
+        /// B150: Settings > Permissions with Screen Recording blocked, and a chat using
         /// TextEdit with its switch on and the preview on the composer.
         private static func renderComputerUse(
             _ model: AppModel, _ shell: Shell, _ controller: AppController, _ folder: URL
@@ -4046,7 +3990,7 @@
             let store = model.computer
             try await store.loadSettings()
             try await store.loadStatus()
-            try await pairSettings(controller, .computer, "b150-settings", folder)
+            try await pairSettings(controller, .permissions, "b150-settings", folder)
             shell.close()
             guard model.sessions.session("c6") != nil else { return }
             func event(_ type: String, _ payload: [String: Any]) throws -> Event {
@@ -4284,7 +4228,7 @@
             try await pair(controller, "claude-chat-pane", folder)
 
             try await model.claudeChats.setShowAutomated(true)
-            try await pairSettings(controller, .general, "claude-chats-automated", folder)
+            try await pairSettings(controller, .chats, "claude-chats-automated", folder)
             shell.close()
 
             model.app.update("todo-ui") { $0.leftCollapsed = true }
@@ -4335,7 +4279,7 @@
                 "connectors: \(model.connectors.connectors.count), devices: \(model.devices.devices.map(\.name))"
             )
             print(
-                "accounts: \(model.accounts.accounts.map(\.title)), period tokens: \(model.usage.totalText)"
+                "accounts: \(model.accounts.accounts.map(\.title)), period tokens: \(model.usage.period?.tokens.total ?? 0)"
             )
             let shell = Shell(model: model)
             let controller = AppController(shell: shell, service: sampleService())
@@ -4365,14 +4309,14 @@
             try await snapSettings(controller, .general, "live-settings", .aqua, folder)
             try await snapSettings(controller, .storage, "live-storage", .aqua, folder)
             try await snapSettings(
-                controller, .configuration, "live-configuration", .darkAqua, folder,
+                controller, .tools, "live-configuration", .darkAqua, folder,
                 height: 1_600)
         }
 
-        static let settingsSize = CGSize(width: 980, height: 700)
+        static let settingsSize = CGSize(width: 1080, height: 820)
 
         /// Settings on a page (B81), in light and dark.
-        private static func pairSettings(
+        static func pairSettings(
             _ controller: AppController, _ page: SettingsPage, _ name: String, _ folder: URL,
             height: Double = settingsSize.height, prepare: () -> Void = {}
         ) async throws {
@@ -4423,19 +4367,15 @@
         ) async throws {
             shell.close()
             let tall = 1_000.0
-            for page in SettingsPage.fixed {
+            for page in SettingsPage.groups.flatMap(\.pages) + [.performance] {
                 let name = "b81-\(page.title.lowercased().replacingOccurrences(of: " ", with: "-"))"
                 try await pairSettings(controller, page, name, folder, height: tall)
             }
             try await model.extensions.loadAvailable()
-            shell.configurationFolds.insert("claude:plugins:browse")
+            shell.toolsSheet = .browse("claude")
             try await pairSettings(
-                controller, .configuration, "b81-configuration-browse", folder, height: 1_900)
-            shell.configurationFolds.remove("claude:plugins:browse")
-            try await model.storage.loadAttachments()
-            try await pairSettings(
-                controller, .storage, "b81-storage-attachments", folder, height: tall)
-            model.storage.closeAttachments()
+                controller, .tools, "b81-configuration-browse", folder, height: 1_900)
+            shell.toolsSheet = nil
             for tab in ProjectSettingsTab.allCases {
                 shell.projectTab = tab
                 try await pairSettings(
@@ -4643,7 +4583,7 @@
         }
 
         /// A view on its own, such as a popover's content, in light and dark.
-        private static func pairView(
+        static func pairView(
             _ view: some View, _ name: String, _ folder: URL
         ) async throws {
             for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

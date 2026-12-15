@@ -3,9 +3,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from nestd.pixies.models import PixieSettings
+from nestd.pixies.store import PixieStore
 from nestd.providers.base import TokenUsage, UsageInfo, UsageWindow
 from nestd.sessions.store import SessionStore
 from nestd.storage.db import Database
+from nestd.usage.naming import model_id, model_label
 from nestd.usage.store import UsageStore
 from tests.fakes import FakeClock
 from tests.test_session_store import new_session
@@ -77,7 +80,7 @@ async def test_a_month_by_the_local_calendar(
         "total": 30,
     }
     assert len(april.bars) == 30
-    assert april.bars[0].model_dump(mode="json") == {
+    assert april.bars[0].model_dump(mode="json", exclude={"parts"}) == {
         "start": "2026-04-01T00:00:00+03:00",
         "tokens": 115,
         "sessions": 2,
@@ -86,7 +89,7 @@ async def test_a_month_by_the_local_calendar(
     # The idle chat counts as a chat on its day, with no tokens.
     assert (april.bars[19].tokens, april.bars[19].sessions) == (80, 3)
     assert sum(bar.tokens for bar in april.bars) == 245
-    assert [project.model_dump() for project in april.projects] == [
+    assert [project.model_dump(exclude={"engines"}) for project in april.projects] == [
         {"name": "other", "tokens": 120, "pixies": False},
         {"name": "Pixies", "tokens": 80, "pixies": True},
         {"name": "repo", "tokens": 45, "pixies": False},
@@ -223,7 +226,8 @@ async def test_turns_of_deleted_sessions_still_count(
     january = await usage.period("month", date(2026, 1, 1))
 
     assert (january.tokens.total, january.subagents.total) == (20, 10)
-    assert january.projects[0].model_dump() == {"name": "repo", "tokens": 20, "pixies": False}
+    [project] = january.projects
+    assert (project.name, project.tokens, project.pixies) == ("repo", 20, False)
 
 
 async def test_limits_keep_the_latest_of_each_window(usage: UsageStore, clock: FakeClock) -> None:
@@ -305,3 +309,109 @@ async def test_limits_updated_at_is_the_latest_window_report(
     )
 
     assert await usage.limits_updated_at() == first + timedelta(minutes=2)
+
+
+async def test_tokens_are_split_by_engine_and_model(
+    usage: UsageStore, db: Database, clock: FakeClock
+) -> None:
+    """Rows from before the model was kept stay in their engine, with no model (B177.8.9)."""
+    sessions = SessionStore(db, clock)
+    claude = await sessions.create(new_session(repo="shop", provider="claude"))
+    codex = await sessions.create(new_session(repo="shop", provider="codex"))
+    clock.current = datetime(2026, 4, 15, 10, 0, tzinfo=UTC)
+    await usage.record_turn(claude.id, TokenUsage(input_tokens=5))
+    await usage.record_turn(claude.id, TokenUsage(input_tokens=30), "claude-opus-5-5")
+    await usage.record_turn(claude.id, TokenUsage(input_tokens=10), "claude-opus-5-5-20260601")
+    await usage.record_subagent(claude.id, "m", TokenUsage(input_tokens=7), "claude-haiku-5-5")
+    clock.current = datetime(2026, 4, 16, 10, 0, tzinfo=UTC)
+    await usage.record_turn(codex.id, TokenUsage(input_tokens=20), "gpt-5.5-mini")
+    # A called pixie counts for its caller, on the engine it ran on.
+    await usage.record_subagent(
+        claude.id, "call", TokenUsage(input_tokens=3), "gpt-5.5", ran_by=codex.id
+    )
+
+    week = await usage.period("week", date(2026, 4, 15))
+
+    assert [
+        (e.provider, e.tokens, [(m.label, m.tokens) for m in e.models]) for e in week.engines
+    ] == [
+        ("claude", 52, [("Opus 5.5", 40), ("Haiku 5.5", 7), (None, 5)]),
+        ("codex", 23, [("GPT-5.5 mini", 20), ("GPT-5.5", 3)]),
+    ]
+    assert [(p.model, p.tokens) for p in week.bars[2].parts] == [
+        ("claude-opus-5-5", 40),
+        ("claude-haiku-5-5", 7),
+        (None, 5),
+    ]
+    assert [(p.provider, p.tokens) for p in week.bars[3].parts] == [("codex", 20), ("codex", 3)]
+    assert [(e.provider, e.tokens) for e in week.projects[0].engines] == [
+        ("claude", 52),
+        ("codex", 23),
+    ]
+
+
+async def test_a_local_model_counts_apart_from_the_engine_that_ran_it(
+    usage: UsageStore, db: Database, clock: FakeClock
+) -> None:
+    await db.execute(
+        "INSERT INTO local_servers (id, address, base_url, has_messages, has_responses, has_chat,"
+        " checked_at) VALUES ('s', 'a', 'b', 1, 1, 1, '')"
+    )
+    await db.execute(
+        "INSERT INTO local_models (id, server_id, model, name, tools, vision, thinking, position,"
+        " added_at) VALUES ('m1', 's', 'qwen/qwen3-8b', 'Qwen3 8B', 'good', 0, 0, 0, '')"
+    )
+    local = await SessionStore(db, clock).create(new_session(model="local:m1"))
+    await usage.record_turn(local.id, TokenUsage(input_tokens=4), "qwen/qwen3-8b")
+
+    day = await usage.period("day", clock.now().date())
+
+    assert [(e.provider, [m.label for m in e.models]) for e in day.engines] == [
+        ("local", ["Qwen3 8B"])
+    ]
+
+
+async def test_pixies_are_listed_by_name_and_deleted_ones_together(
+    usage: UsageStore, db: Database, clock: FakeClock
+) -> None:
+    sessions = SessionStore(db, clock)
+    reviewer = await PixieStore(db, clock).create(PixieSettings(name="Reviewer"), "reviewer")
+    for repo, count in ((f"pixie:{reviewer.id}", 3), ("pixie:gone", 5), ("pixie:lost", 6)):
+        session = await sessions.create(new_session(repo=repo))
+        await usage.record_turn(session.id, TokenUsage(input_tokens=count))
+    await usage.record_subagent(session.id, "m1", TokenUsage(input_tokens=1))
+    chat = await sessions.create(new_session())
+    await usage.record_turn(chat.id, TokenUsage(input_tokens=20))
+    await usage.record_subagent(chat.id, "m2", TokenUsage(input_tokens=7))
+
+    day = await usage.period("day", clock.now().date())
+
+    assert [(p.id, p.name, p.tokens) for p in day.pixies] == [
+        (None, "Deleted pixies", 12),
+        (reviewer.id, "Reviewer", 3),
+    ]
+    # The user's own chats, without any subagent; a pixie's subagent counts with the pixie.
+    assert (day.tokens.total, day.chats) == (42, 20)
+
+
+@pytest.mark.parametrize(
+    ("model", "label"),
+    [
+        ("claude-opus-5-5", "Opus 5.5"),
+        ("claude-fable-5", "Fable 5"),
+        ("gpt-5.5", "GPT-5.5"),
+        ("gpt-5.5-codex-mini", "GPT-5.5 Codex mini"),
+        ("openrouter/z-ai/glm-4.6", "GLM 4.6"),
+        ("vendor/some-model-2", "some-model-2"),
+        ("gemini-3-pro", "Gemini 3 Pro"),
+        ("Qwen3 8B", "Qwen3 8B"),
+    ],
+)
+def test_model_labels(model: str, label: str) -> None:
+    assert model_label(model) == label
+
+
+def test_one_model_has_one_id() -> None:
+    assert model_id("claude-opus-5-5-20260601[1m]") == "claude-opus-5-5"
+    assert model_id("claude-opus-5-5[1m]") == "claude-opus-5-5"
+    assert model_id("<synthetic>") is None

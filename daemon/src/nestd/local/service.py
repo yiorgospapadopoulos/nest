@@ -689,4 +689,5 @@ def _view(
         has_key=server.has_key,
         memory_warning=memory_warning(model.size, memory, machine),
         loaded=None if answer.loaded is None else model.model in answer.loaded,
+        size=model.size,
     )

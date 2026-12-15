@@ -5,9 +5,9 @@ import { withCurrent } from "./choices.ts";
 
 // The thresholds and the values offered, as the Mac offers them; 0 turns a check off.
 const THRESHOLDS: { key: keyof StuckSettings; label: string; values: number[] }[] = [
-  { key: "waiting_minutes", label: "Waiting for you", values: [0, 5, 10, 15, 20, 30, 45, 60] },
-  { key: "silent_minutes", label: "No output", values: [0, 5, 10, 15, 20, 30, 45, 60] },
-  { key: "repeated_calls", label: "Same step repeated", values: [0, 3, 4, 5, 6, 8, 10] },
+  { key: "waiting_minutes", label: "Waiting on a prompt", values: [0, 5, 10, 15, 20, 30, 45, 60] },
+  { key: "silent_minutes", label: "No new output", values: [0, 5, 10, 15, 20, 30, 45, 60] },
+  { key: "repeated_calls", label: "Same call repeated", values: [0, 3, 4, 5, 6, 8, 10] },
 ];
 
 /** "Off", "15 minutes", "1 hour 30 minutes", or "More than 4 times" for repeated calls. */

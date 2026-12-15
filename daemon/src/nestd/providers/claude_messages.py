@@ -34,6 +34,7 @@ from nestd.config.models import PermissionMode
 from nestd.providers import base
 from nestd.providers.claude_commands import described_catalog, init_catalog
 from nestd.providers.claude_thinking import ThinkingTimer
+from nestd.usage.naming import model_id
 
 PERMISSION_MODES: frozenset[str] = frozenset(get_args(PermissionMode))
 # How Claude Code wraps a local slash command's output in a user message.
@@ -61,6 +62,8 @@ class TurnOutput:
         # The main agent's calls of the engine's worktree tools, whose results say where
         # it works now.
         self.folder_calls: set[str] = set()
+        # The model of the main agent's latest reply, for the turn's usage.
+        self.model: str | None = None
 
 
 class BackgroundTasks:
@@ -181,6 +184,8 @@ async def translate(
                 await sink.message(blocks, message.parent_tool_use_id)
                 await _follow_folder(message, blocks, sink, output)
             if isinstance(message, AssistantMessage):
+                if message.parent_tool_use_id is None:
+                    output.model = model_id(message.model) or output.model
                 await _report_subagent_usage(message, sink)
             if isinstance(message, AssistantMessage) and message.error == "rate_limit":
                 # The usage limit cut the message off (B78).
@@ -218,6 +223,7 @@ async def translate(
                     num_turns=message.num_turns,
                     errors=message.errors or [],
                     tokens=token_usage(message.usage or {}),
+                    model=output.model,
                 )
             )
         case _:
@@ -237,7 +243,9 @@ async def _report_subagent_usage(message: AssistantMessage, sink: base.ProviderE
     """
     if message.parent_tool_use_id is None or message.usage is None or not message.message_id:
         return
-    await sink.subagent_usage(message.message_id, token_usage(message.usage))
+    await sink.subagent_usage(
+        message.message_id, token_usage(message.usage), model_id(message.model)
+    )
 
 
 def _is_replay(message: UserMessage, output: TurnOutput) -> bool:

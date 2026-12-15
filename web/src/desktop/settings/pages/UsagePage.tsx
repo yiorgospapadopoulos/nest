@@ -1,36 +1,101 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import type { UsageSettings } from "../../../api/types.ts";
-import { useActions, useStore } from "../../../store/context.ts";
-import { meterEntries, movedTo } from "../../../store/usageMeter.ts";
+import { useStore } from "../../../store/context.ts";
+import {
+  allLimitGroups,
+  engineTitle,
+  enginesWithoutLimits,
+  meterEntries,
+  movedTo,
+} from "../../../store/usageMeter.ts";
 import { EngineMark } from "../../../ui/EngineMark.tsx";
-import { useShell } from "../../shell/context.ts";
-import { UsagePanel } from "../../shell/frame/UsagePanel.tsx";
-import { Toggle } from "../../ui/controls.tsx";
+import { useMinute } from "../../shell/frame/clock.ts";
+import { LimitResetConfirm } from "../../shell/frame/LimitResetConfirm.tsx";
+import { UsageRefresh } from "../../shell/frame/UsageRefresh.tsx";
 import { choiceItems } from "../parts1/choices.ts";
-import { Dropdown } from "../rows.tsx";
 import {
   dragOffset,
   dragTarget,
   movedBy,
   REFRESH_CHOICES,
   refreshInterval,
-  WARN_CHOICES,
-  warnLevel,
 } from "../parts1/words.ts";
-import { CheckBox, SectionLink, SettingsRow, SettingsSection } from "../rows.tsx";
+import { CheckBox, Dropdown, SettingsRow, SettingsSection } from "../rows.tsx";
+import { LimitsTimeline } from "../usage/LimitsTimeline.tsx";
+import { UsagePeriod } from "../usage/UsagePeriod.tsx";
 import "../parts1/parts1.css";
+import "../usage/usage.css";
 
-/** The Mac's Usage (B86): the usage panel at the page's width, then the usage settings. */
+/**
+ * Settings > Usage, as the Mac's (B177.8.9): every account's limits on a clock, a period's
+ * tokens by engine and model, what used them, then what the top bar shows.
+ */
 export function UsagePage() {
-  const { state } = useStore();
+  const now = useMinute();
   return (
     <>
-      <div className="dks-usage">
-        <UsagePanel title="Limits" />
+      <div className="dku">
+        <Limits now={now} />
+        <UsagePeriod now={now} />
       </div>
       <TopBarSection />
-      <UsageLimitsSection settings={state.settings.usage} />
     </>
+  );
+}
+
+/** The limits, how fresh they are and how often the daemon asks for them (D031). */
+function Limits({ now }: { now: Date }) {
+  const { state, actions } = useStore();
+  const { accounts, usageMeter, usage: settings } = state.settings;
+  const [resetting, setResetting] = useState<string | null>(null);
+  const groups = accounts === null ? [] : allLimitGroups(accounts, usageMeter);
+  const without = accounts === null ? [] : enginesWithoutLimits(accounts, state.providers ?? []);
+  return (
+    <section aria-labelledby="dku-limits">
+      <div className="dku-head">
+        <h2 id="dku-limits">Limits</h2>
+        <UsageRefresh windows={groups.flatMap((g) => g.limits)} now={now} />
+        <div className="dku-check">
+          Check limits
+          <Dropdown
+            label="Check limits"
+            title={refreshInterval(settings?.refresh_minutes ?? null)}
+            disabled={settings === null}
+            items={() =>
+              choiceItems(
+                REFRESH_CHOICES,
+                settings?.refresh_minutes ?? 0,
+                refreshInterval,
+                (refresh_minutes) => {
+                  if (settings === null) return;
+                  void actions.saveSection("usage", { ...settings, refresh_minutes }, settings);
+                },
+              )
+            }
+          />
+        </div>
+      </div>
+      {accounts === null && <p className="us-quiet">Loading</p>}
+      <LimitsTimeline groups={groups} now={now} onReset={setResetting} />
+      {without.length > 0 && (
+        <div className="dku-unlimited">
+          {without.map((provider) => (
+            <span key={provider}>
+              <EngineMark provider={provider} size={13} />
+              {engineTitle(provider)}
+            </span>
+          ))}
+          <small>No limits reported</small>
+        </div>
+      )}
+      {resetting !== null && (
+        <LimitResetConfirm
+          accountId={resetting}
+          onClose={() => {
+            setResetting(null);
+          }}
+        />
+      )}
+    </section>
   );
 }
 
@@ -155,71 +220,6 @@ function TopBarSection() {
           </div>
         );
       })}
-    </SettingsSection>
-  );
-}
-
-/** How often the daemon asks for the limits (D031), and the warning before them. */
-function UsageLimitsSection({ settings }: { settings: UsageSettings | null }) {
-  const actions = useActions();
-  const shell = useShell();
-  const save = (change: Partial<UsageSettings>) => {
-    if (settings !== null) void actions.saveSection("usage", { ...settings, ...change }, settings);
-  };
-  const warn = settings?.warn_percent ?? null;
-  return (
-    <SettingsSection
-      title="Usage limits"
-      tools={
-        // The warning is set here; the notice when a limit pauses work is in Notifications.
-        <SectionLink
-          title="Notify me when a limit pauses work"
-          onOpen={() => {
-            shell.openSettings({ page: "notifications" });
-          }}
-        />
-      }
-    >
-      <SettingsRow label="Check limits">
-        <Dropdown
-          label="Check limits"
-          title={refreshInterval(settings?.refresh_minutes ?? null)}
-          disabled={settings === null}
-          items={() =>
-            choiceItems(
-              REFRESH_CHOICES,
-              settings?.refresh_minutes ?? 0,
-              refreshInterval,
-              (refresh_minutes) => {
-                save({ refresh_minutes });
-              },
-            )
-          }
-        />
-      </SettingsRow>
-      <SettingsRow label="Warn me at">
-        <Dropdown
-          label="Warn me at"
-          title={settings === null ? "-" : warnLevel(warn)}
-          width={100}
-          disabled={settings === null}
-          items={() =>
-            choiceItems(WARN_CHOICES, warn, warnLevel, (warn_percent) => {
-              save({ warn_percent });
-            })
-          }
-        />
-      </SettingsRow>
-      <SettingsRow label="Also as a notification">
-        <Toggle
-          label="Usage warning as a notification"
-          checked={settings?.warn_notify ?? false}
-          disabled={settings === null || warn === null}
-          onChange={(warn_notify) => {
-            save({ warn_notify });
-          }}
-        />
-      </SettingsRow>
     </SettingsSection>
   );
 }

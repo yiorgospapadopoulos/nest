@@ -4,7 +4,7 @@ import { useActions, useStore } from "../../store/context.ts";
 import type { DraftModel } from "../layout/project.ts";
 import { otherEngines } from "../settings/accounts/engineSetup.ts";
 import { AddLocalSheet } from "../settings/accounts/AddLocalSheet.tsx";
-import { MoreEngineRows } from "../settings/accounts/MoreEngines.tsx";
+import { OtherEngineRows } from "../settings/accounts/OtherEngines.tsx";
 import { useSignIn } from "../settings/accounts/signIn.ts";
 import { FoldChevron } from "../settings/config/parts.tsx";
 import { PairingCodeView } from "../settings/parts3/PairingCodeView.tsx";
@@ -72,7 +72,7 @@ function EngineRow({
 
 /**
  * Claude Code, Codex or local models, through the same actions as Settings > Accounts, and
- * every other engine under More engines, opened here: the guide never leaves for Settings.
+ * every other engine under Other engines, opened here: the guide never leaves for Settings.
  * Add local model opens Settings' own sheet over the guide (B174); one added model passes
  * the step, with or without a sign-in.
  */
@@ -118,7 +118,7 @@ export function EnginePage({ onChanged }: { onChanged: () => void }) {
       </div>
       {others.length > 0 && (
         <div className="su-row">
-          <b>More engines</b>
+          <b>Other engines</b>
           {others.some((setup) => setup.ready) && <StepMark mark="ok" />}
           <Button
             aria-expanded={more}
@@ -131,7 +131,7 @@ export function EnginePage({ onChanged }: { onChanged: () => void }) {
           </Button>
         </div>
       )}
-      {more && others.length > 0 && <MoreEngineRows setups={others} />}
+      {more && others.length > 0 && <OtherEngineRows setups={others} week={null} />}
       {addingLocal && (
         <AddLocalSheet
           onClose={() => {

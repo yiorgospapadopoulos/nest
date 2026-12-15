@@ -104,6 +104,8 @@ final class FakeAPI: NestAPI {
         var largeAttachments: [LargeAttachment] = []
         var pixieSettings = PixieSettings()
         var limitSettings = LimitSettings()
+        var artifactSettings = ArtifactSettings(
+            ask: true, askModel: "haiku", askDailyLimit: 50, askMaxOutputTokens: 1_000)
         var worktreeSettings = WorktreeSettings()
         var notificationRules = NotificationRules()
         var pixieSkills: [PixieSkillChoice] = []
@@ -163,8 +165,6 @@ final class FakeAPI: NestAPI {
         var setupReport = SetupReport(path: "/data/report.txt", text: "Nest")
         var reportAnswers: [SetupCheck]?
         var tailscaleShare = SetupCheck(id: "tailscale", title: "Tailscale", state: .missing)
-        /// Settings > Features (B103); a seen report answers it as it is then.
-        var features = FeaturesCatalog(groups: [], newCount: 0)
         /// The release notes (B175); a seen report answers them as they are then.
         var releaseNotes = ReleaseNotes(releases: [])
         /// Settings > Performance (B115). A run marks its sections running; a recorded
@@ -1334,14 +1334,6 @@ final class FakeAPI: NestAPI {
         }
     }
 
-    func features() async throws -> FeaturesCatalog {
-        try call("features") { $0.features }
-    }
-
-    func markFeaturesShown(_ ids: [String]) async throws -> FeaturesCatalog {
-        try call("markFeaturesShown", ids.joined(separator: ",")) { $0.features }
-    }
-
     func releaseNotes() async throws -> ReleaseNotes {
         try call("releaseNotes") { $0.releaseNotes }
     }
@@ -1486,6 +1478,17 @@ final class FakeAPI: NestAPI {
     func updatePixieSettings(_ settings: PixieSettings) async throws -> PixieSettings {
         try call("updatePixieSettings") { state in
             state.pixieSettings = settings
+            return settings
+        }
+    }
+
+    func artifactSettings() async throws -> ArtifactSettings {
+        try call("artifactSettings") { $0.artifactSettings }
+    }
+
+    func updateArtifactSettings(_ settings: ArtifactSettings) async throws -> ArtifactSettings {
+        try call("updateArtifactSettings") { state in
+            state.artifactSettings = settings
             return settings
         }
     }

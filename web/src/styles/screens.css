@@ -477,7 +477,7 @@
   padding-right: 12px;
   font-size: var(--fs-meta);
 }
-/* A version's changes, one a line behind a small dot; also Settings > Features' list. */
+/* A version's changes, one a line behind a small dot; also About Nest's list. */
 .rnotes {
   display: flex;
   flex-direction: column;
@@ -1241,27 +1241,6 @@ a.csign {
 .ssel:disabled {
   color: var(--t3);
 }
-.urow {
-  display: grid;
-  gap: 5px;
-  margin-bottom: 12px;
-}
-.u1 {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.8235rem;
-  color: var(--t2);
-}
-.u1 b {
-  color: var(--t1);
-}
-.u2 {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.7059rem;
-  color: var(--t3);
-}
 .asof.stale {
   opacity: 0.5;
 }
@@ -1295,9 +1274,6 @@ a.csign {
 .meter.ink i {
   background: var(--t1);
 }
-.urow:last-child {
-  margin-bottom: 0;
-}
 .useq {
   margin-top: 12px;
 }
@@ -1320,59 +1296,19 @@ a.csign {
   text-align: center;
   font-size: 0.8824rem;
 }
-.ubars {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 72px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--hair2);
-  touch-action: pan-y;
-  cursor: pointer;
+/* The limits, columns and engines have their own styles in ui/usage/usage.css. */
+.ulims {
+  display: grid;
+  gap: 18px;
 }
-.ubar {
-  flex: 1 1 0;
-  min-width: 0;
-  border-radius: 1px;
-  background: var(--fill2);
+.uper .us-cols {
+  --us-height: 180px;
+  margin-bottom: 18px;
 }
-.ubar.on {
-  background: var(--t1);
-  opacity: 0.85;
-}
-.ubar.fut {
-  background: transparent;
-}
-.ubar.sel {
-  opacity: 1;
-  box-shadow: 0 0 0 1.5px var(--accent);
-}
-.uticks {
-  display: flex;
-  justify-content: space-between;
-  min-height: 18px;
-  margin-top: 4px;
-  font-size: 0.6471rem;
-  color: var(--t3);
-  font-variant-numeric: tabular-nums;
-}
-.uticks .utip {
-  color: var(--t1);
-  font-weight: 600;
+.set .ulims h3 {
+  margin: 0 0 2px;
 }
 .num {
-  font-variant-numeric: tabular-nums;
-}
-.sval.utot {
-  color: var(--t1);
-  font-weight: 650;
-}
-.ushr {
-  width: 48px;
-  flex: none;
-  text-align: right;
-  font-size: 0.7647rem;
-  color: var(--t3);
   font-variant-numeric: tabular-nums;
 }
 .snav .stot {
@@ -1380,66 +1316,8 @@ a.csign {
   font-size: 0.9412rem;
   font-variant-numeric: tabular-nums;
 }
-.uproj .u1 {
-  color: var(--t1);
-}
 .uprobe {
   margin: 10px 16px 0;
-}
-.swl {
-  display: flex;
-  /* The swatches' 44 point tap targets meet without overlapping. */
-  gap: 14px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-.swc {
-  position: relative;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  background: var(--l);
-  color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
-  display: grid;
-  place-items: center;
-}
-/* A 44 point tap target around the 30 point swatch (I-013). */
-.swc::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-}
-.swc .ic {
-  width: 13px;
-  height: 13px;
-  stroke-width: 2.8;
-  visibility: hidden;
-}
-.swc[aria-pressed="true"] {
-  box-shadow:
-    0 0 0 2px var(--g2),
-    0 0 0 3.5px var(--t1);
-}
-.swc[aria-pressed="true"] .ic {
-  visibility: visible;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .swc {
-    background: var(--d);
-    color: #141416;
-  }
-}
-:root[data-theme="dark"] .swc {
-  background: var(--d);
-  color: #141416;
 }
 /* pairing and notices */
 .center {

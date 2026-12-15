@@ -1,8 +1,5 @@
 import type {
   AccountInfo,
-  Feature,
-  FeatureGroup,
-  FeaturesCatalog,
   ReleaseNotes,
   AgentDefaults,
   Approval,
@@ -900,8 +897,8 @@ export function perfView(overrides: Partial<PerfView> = {}): PerfView {
     last_run: { finished_at: NOW, duration_ms: 102_000 },
     cards: [
       perfMetric({
-        id: "context_total",
-        label: "Context cost of a new chat",
+        id: "total",
+        label: "New chat context",
         sub: "20% of the context window",
         value: 39_700,
         unit: "tokens",
@@ -916,7 +913,7 @@ export function perfView(overrides: Partial<PerfView> = {}): PerfView {
         ],
       }),
       perfMetric({
-        id: "cache_hit",
+        id: "cache_rate",
         label: "Cache hit rate",
         sub: null,
         value: 91,
@@ -938,8 +935,8 @@ export function perfView(overrides: Partial<PerfView> = {}): PerfView {
         live: true,
         metrics: [
           perfMetric({
-            id: "tool_search_on",
-            label: "Tool search on",
+            id: "total",
+            label: "New chat context",
             sub: null,
             value: 39_700,
             unit: "tokens",
@@ -1333,59 +1330,6 @@ export function codexPlugins(overrides: Partial<CodexPlugins> = {}): CodexPlugin
     marketplaces: [{ name: "openai", path: null }],
     ...overrides,
   };
-}
-
-export function feature(overrides: Partial<Feature> = {}): Feature {
-  return {
-    id: "needs-you",
-    name: "Needs you",
-    text: "Everything waiting on you in one list: approvals, questions, reviews and merges.",
-    where: "Right panel",
-    added: "2026-10-17",
-    changed: null,
-    block: "B77",
-    new: false,
-    ...overrides,
-  };
-}
-
-export function featureGroup(overrides: Partial<FeatureGroup> = {}): FeatureGroup {
-  return { id: "around", name: "Getting around", features: [feature()], ...overrides };
-}
-
-/** The catalog as the daemon gives it, with `new_count` counted from the features. */
-export function featuresCatalog(groups?: FeatureGroup[]): FeaturesCatalog {
-  const shown = groups ?? [
-    featureGroup({
-      features: [
-        feature(),
-        feature({
-          id: "split-workspace",
-          name: "Split workspace",
-          text: "Up to four chats, terminals, browsers or pixies side by side.",
-          where: "Workspace",
-          added: "2026-10-14",
-          block: "B36",
-        }),
-      ],
-    }),
-    featureGroup({
-      id: "chats",
-      name: "Chats",
-      features: [
-        feature({
-          id: "composer-shortcuts",
-          name: "Composer shortcuts",
-          text: "`/` for commands and skills, `@` for files and pixies.",
-          where: "Composer",
-          added: "2026-10-15",
-          block: "B59",
-        }),
-      ],
-    }),
-  ];
-  const count = shown.flatMap((g) => g.features).filter((f) => f.new).length;
-  return { groups: shown, new_count: count };
 }
 
 /** Two versions' notes, none of them news on this device unless `overrides` say so. */

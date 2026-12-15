@@ -11,17 +11,13 @@ import type {
   SkillItem,
 } from "../../api/types.ts";
 
-// The words of Settings > Configuration (B97, B102 item 31), as NestKit's ConfigurationText.
+// The words of Settings > Instructions and tools (B97, B102 item 31), as NestKit's ConfigurationText.
 
-export const INTRO =
-  "What your agents read: instructions, skills, MCP servers and each engine's own settings. These are the same files Claude Code and Codex use in a terminal, so changes here apply there too.";
-export const FOOTER = "Other engines appear here once you sign in to them under Accounts.";
+export const INTRO = "The same files Claude Code and Codex use in a terminal";
+export const FOOTER = "Other engines appear here once you sign in";
 export const EDITOR_FOOTER = "Saved files apply from each chat's next message.";
 // The engine's own files that the phone only counts.
 export const FILES_ON_MAC = "Edit these as files on the Mac.";
-export const PROJECT_INTRO =
-  "This project's own instructions, skills and MCP servers. Agents read them on top of the shared ones in Configuration.";
-
 // How many skills show before "Show all N".
 export const SKILLS_SHOWN = 4;
 

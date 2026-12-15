@@ -337,7 +337,7 @@ extension ReportSeverity {
     }
 
     /// Settings > Notifications, under Pixie reports: one level for every pixie (B85).
-    public static let phoneLevelTitle = "Send to the phone from"
+    public static let phoneLevelTitle = "Reports that reach the phone"
     public static var phoneLevels: [ReportSeverity] { [.info, .warn, .action] }
 
     public var phoneLevelLabel: String {

@@ -13,19 +13,19 @@ describe("the shortcuts recorder", () => {
     globalThis.addEventListener("keydown", window);
     render(<ShortcutsPage store={store} />);
     fireEvent.click(screen.getByRole("button", { name: "Change New chat" }));
-    expect(screen.getByText("Press keys")).toBeInTheDocument();
+    expect(screen.getByText("Press the new keys")).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
     expect(screen.getByText("Ctrl+K is already Search chats and commands")).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "J", code: "KeyJ", ctrlKey: true, shiftKey: true });
     expect(store.shortcut("newChat")).toMatchObject({ key: "j", ctrl: true, shift: true });
-    expect(screen.queryByText("Press keys")).toBeNull();
-    expect(screen.getByText("Ctrl+Shift+J")).toBeInTheDocument();
+    expect(screen.queryByText("Press the new keys")).toBeNull();
+    expect(screen.getByRole("button", { name: "Change New chat" })).toHaveTextContent("CtrlShiftJ");
     // The window's shortcuts never saw the recorded keys.
     expect(window).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Change Settings" }));
     fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
-    expect(screen.queryByText("Press keys")).toBeNull();
+    expect(screen.queryByText("Press the new keys")).toBeNull();
     expect(store.isDefault("settings")).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "Restore defaults" }));

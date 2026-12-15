@@ -17,18 +17,19 @@ import { Row, Section, SegRow, SelectRow, type Choice } from "./rows.tsx";
 import { TextRow } from "./TextRow.tsx";
 import { withCurrent } from "./choices.ts";
 
-type Tab = "General" | "Configuration" | "Chats" | "Worktrees" | "Triggers" | "Look" | "Artifacts";
+const TABS = ["General", "Chats and worktrees", "Instructions and tools", "Triggers"] as const;
+type Tab = (typeof TABS)[number];
 
 // Where the project's new chats work; null follows the agent default.
 const WORK_IN: Choice<boolean | null>[] = [
-  { value: null, label: "Follow default" },
+  { value: null, label: "Same as Settings" },
   { value: false, label: "Current branch" },
   { value: true, label: "New worktree" },
 ];
 
 // A project's own worktree switch; null follows the worktree settings.
 const OWN: Choice<boolean | null>[] = [
-  { value: null, label: "Follow default" },
+  { value: null, label: "Same as Settings" },
   { value: true, label: "On" },
   { value: false, label: "Off" },
 ];
@@ -39,12 +40,10 @@ const SETUP_MINUTES = [5, 15, 30];
 // A sprite icon's colour while the project has none of its own.
 const SPRITE_COLOR = "#8B7CF6";
 
-/** A project's page in Settings (B81), replacing the Project settings sheet. */
+/** A project's page in Settings (B81), in the desktop's tabs (B177.8.9). */
 export function ProjectPage({ repo }: { repo: RepoConfig }) {
-  // Chats, Worktrees and Triggers are about git; a plain folder's chats work in place.
-  const tabs: Tab[] = repo.git
-    ? ["General", "Configuration", "Chats", "Worktrees", "Triggers", "Look", "Artifacts"]
-    : ["General", "Configuration", "Look", "Artifacts"];
+  // Triggers are about git; a plain folder has none.
+  const tabs = TABS.filter((t) => repo.git || t !== "Triggers");
   const [tab, setTab] = useState<Tab>("General");
   return (
     <>
@@ -63,12 +62,20 @@ export function ProjectPage({ repo }: { repo: RepoConfig }) {
       </div>
       <div>
         {tab === "General" && <General repo={repo} />}
-        {tab === "Configuration" && <ProjectConfiguration repo={repo} />}
-        {tab === "Chats" && <Chats repo={repo} />}
-        {tab === "Worktrees" && <Worktrees repo={repo} />}
+        {tab === "Chats and worktrees" && (
+          <>
+            {/* A plain folder's chats work in place. */}
+            {repo.git && (
+              <>
+                <Chats repo={repo} />
+                <Worktrees repo={repo} />
+              </>
+            )}
+            <Artifacts repo={repo} />
+          </>
+        )}
+        {tab === "Instructions and tools" && <ProjectConfiguration repo={repo} />}
         {tab === "Triggers" && <ProjectTriggers repo={repo} />}
-        {tab === "Look" && <Look repo={repo} />}
-        {tab === "Artifacts" && <Artifacts repo={repo} />}
       </div>
     </>
   );
@@ -78,23 +85,21 @@ function General({ repo }: { repo: RepoConfig }) {
   return (
     <>
       <Section title="Project">
-        <Row label="Name">
-          <span className="sval">{repo.name}</span>
-        </Row>
         <Row label="Folder">
           <span className="sval mono">{repo.path}</span>
         </Row>
         <Row label="Kind">
           <span className="sval">{repo.git ? "Git repository" : "Plain folder"}</span>
         </Row>
+        {repo.git && <GitRows repo={repo} />}
       </Section>
-      {repo.git && <Git repo={repo} />}
+      <Look repo={repo} />
       <RemoveProject repo={repo} />
     </>
   );
 }
 
-function Git({ repo }: { repo: RepoConfig }) {
+function GitRows({ repo }: { repo: RepoConfig }) {
   const actions = useActions();
   const [branches, setBranches] = useState<string[] | null>(null);
   // The address typed, waiting for the user to confirm it.
@@ -118,7 +123,7 @@ function Git({ repo }: { repo: RepoConfig }) {
     label: b,
   }));
   return (
-    <Section title="Git">
+    <>
       <SelectRow
         label="Default branch"
         value={current}
@@ -164,7 +169,7 @@ function Git({ repo }: { repo: RepoConfig }) {
           }}
         />
       )}
-    </Section>
+    </>
   );
 }
 
@@ -187,7 +192,7 @@ function RemoveProject({ repo }: { repo: RepoConfig }) {
     .map((s) => s.id);
   const count = chats.length;
   return (
-    <Section title="Remove">
+    <Section className="sapart">
       <Row label={`Remove ${repo.name} from Nest`}>
         <button
           className="b b-no"
@@ -231,7 +236,7 @@ function Chats({ repo }: { repo: RepoConfig }) {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
   return (
-    <Section title="New chats in this project">
+    <Section title="New chats">
       <SegRow
         label="Work in"
         wide
@@ -283,16 +288,18 @@ function Worktrees({ repo }: { repo: RepoConfig }) {
           }))}
           onChange={(m) => void save({ setup_timeout_seconds: m * 60 })}
         />
+      </Section>
+      <Section title="Worktrees">
         <TextRow
           label="Worktrees folder"
           value={repo.worktree.folder}
-          unset="Follow default"
+          unset="Same as Settings"
           onSave={(text) => void save({ folder: text === "" ? null : text })}
         />
         <TextRow
           label="Branch name prefix"
           value={repo.worktree.branch_prefix}
-          unset="Follow default"
+          unset="Same as Settings"
           onSave={(text) => void save({ branch_prefix: text === "" ? null : text })}
         />
         <SegRow
@@ -302,8 +309,6 @@ function Worktrees({ repo }: { repo: RepoConfig }) {
           choices={OWN}
           onChange={(submodules) => void save({ submodules })}
         />
-      </Section>
-      <Section title="Clean up">
         <SegRow
           label="Remove merged worktrees"
           wide
@@ -320,11 +325,12 @@ function Look({ repo }: { repo: RepoConfig }) {
   const actions = useActions();
   const save = (patch: RepoPatch) => void actions.updateRepo(repo, patch);
   const color = repo.icon_color ?? SPRITE_COLOR;
+  const initials = repo.icon === null;
   return (
-    <Section title="Icon">
+    <Section title="Look">
       <SegRow
         label="Tab icon"
-        value={repo.icon === null ? "initials" : "sprite"}
+        value={initials ? "initials" : "sprite"}
         choices={[
           { value: "initials", label: "Initials" },
           { value: "sprite", label: "Pixie sprite" },
@@ -333,7 +339,7 @@ function Look({ repo }: { repo: RepoConfig }) {
           save({ icon: kind === "initials" ? null : (repo.icon ?? "bluebell") });
         }}
       />
-      {repo.icon !== null && (
+      {!initials && (
         <div className="srow col">
           <div className="pxpick" role="group" aria-label="Sprite">
             {MASCOTS.map((mascot) => (
@@ -360,7 +366,8 @@ function Look({ repo }: { repo: RepoConfig }) {
           <button
             className="pxdot pxdef"
             aria-label="Default colour"
-            aria-pressed={repo.icon_color === null}
+            aria-pressed={!initials && repo.icon_color === null}
+            disabled={initials}
             onClick={() => {
               save({ icon_color: null });
             }}
@@ -371,7 +378,8 @@ function Look({ repo }: { repo: RepoConfig }) {
               className="pxdot"
               style={{ "--px": c } as CSSProperties}
               aria-label={`Colour ${c}`}
-              aria-pressed={repo.icon_color === c}
+              aria-pressed={!initials && repo.icon_color === c}
+              disabled={initials}
               onClick={() => {
                 save({ icon_color: c });
               }}

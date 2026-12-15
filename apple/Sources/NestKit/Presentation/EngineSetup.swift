@@ -1,6 +1,6 @@
 import Foundation
 
-/// One row of More engines in Settings > Accounts (B107): an engine past Claude and Codex,
+/// One row of Other engines in Settings > Accounts (B107): an engine past Claude and Codex,
 /// its state in a word and its one action.
 public struct EngineSetup: Sendable, Equatable {
     /// What the row's button does.
@@ -27,6 +27,9 @@ public struct EngineSetup: Sendable, Equatable {
     public static let gitWarningText =
         "Nest cannot block this engine's git commands, so it may commit or push on its own."
 
+    /// The same beside the row, in a few words.
+    public static let gitWarningShort = "Nest cannot stop its git"
+
     public let name: String
     public let title: String
     public let version: String?
@@ -40,7 +43,7 @@ public struct EngineSetup: Sendable, Equatable {
     /// Why installing failed, in plain words.
     public let failure: String?
     public let action: Action
-    /// Shown only as the warning mark's help and accessibility label.
+    /// The warning's hover text; the row shows the short one.
     public let gitWarning: String?
 
     public init(_ provider: ProviderInfo) {
@@ -73,6 +76,12 @@ public struct EngineSetup: Sendable, Equatable {
         providers.filter { ![ProviderInfo.claude, "codex"].contains($0.name) }
             .map(EngineSetup.init)
     }
+
+    /// Engines that report their plan's limits: Accounts gives each an accounts section of
+    /// its own, as Claude's and Codex's, with this setup as a row under the accounts.
+    public static let ownSection: Set<String> = ["antigravity"]
+
+    public var hasOwnSection: Bool { Self.ownSection.contains(name) }
 
     private static func signIn(of provider: ProviderInfo) -> (String, Action) {
         let signedIn = provider.signedIn

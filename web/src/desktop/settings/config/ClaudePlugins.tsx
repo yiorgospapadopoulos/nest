@@ -11,7 +11,7 @@ import { useContextMenu } from "../../ui/contextMenu.tsx";
 import { Button, TextField, Toggle } from "../../ui/controls.tsx";
 import { Badge, SettingsListRow, SettingsSection } from "../rows.tsx";
 import { componentNames, componentSummary, matching } from "./plugins.ts";
-import { ConfigSubRow, EmptyLine, Glyph, StatusLabel } from "./parts.tsx";
+import { ConfigSubRow, EmptyLine, BoxGlyph, StatusLabel } from "./parts.tsx";
 import { Confirm } from "../../sheets/Alert.tsx";
 import { useSettingsChange } from "./util.ts";
 
@@ -341,7 +341,7 @@ export function AddSource({
 export function BoxBadge() {
   return (
     <span className="dks-badge" aria-hidden="true">
-      <Glyph name="box" />
+      <BoxGlyph />
     </span>
   );
 }

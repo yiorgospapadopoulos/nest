@@ -34,7 +34,7 @@ public enum OutsideAccess: String, UnknownSafeEnum, CaseIterable {
     }
 }
 
-/// `GET /api/outside-clients`: one client as Settings > Terminal agents shows it.
+/// `GET /api/outside-clients`: one client as Settings > Other apps shows it.
 public struct OutsideClient: Decodable, Sendable, Hashable, Identifiable {
     public var kind: OutsideClientKind
     public var label: String

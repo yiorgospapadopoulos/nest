@@ -20,13 +20,11 @@ import {
   type TriggerDraft,
 } from "../../../triggers/github.ts";
 import { clockTime } from "../../pixies/habitText.ts";
-import { SheetFrame } from "../../sheets/SheetFrame.tsx";
 import { Button, TextField, Toggle } from "../../ui/controls.tsx";
-import { Checkbox, SegmentPicker } from "../config/parts.tsx";
-import { Note, SettingsListRow, SettingsSection, WarningLine } from "../rows.tsx";
+import { AddButton, Dropdown, Note, SettingsRow, SettingsSection, WarningLine } from "../rows.tsx";
 
-// A project's GitHub triggers (B148), as ProjectPage.swift's Triggers tab: each one starts
-// a chat here when its events happen on GitHub.
+// A project's GitHub triggers (B148): each one starts a chat here when its events happen on
+// GitHub.
 
 type Editing = { trigger: ChatTrigger | null } | null;
 
@@ -49,60 +47,57 @@ export function TriggersTab({ repo }: { repo: RepoConfig }) {
   }, [actions, load, repo.name]);
 
   const now = new Date();
-  const enable = (trigger: ChatTrigger, enabled: boolean) => {
-    void actions.setTriggerOn(repo.name, trigger.id, enabled);
-  };
   return (
     <>
       <SettingsSection
         title="Triggers"
+        help={TRIGGER_NOTE}
         tools={
           repo.remote_url !== null && (
-            <Button
-              kind="plain"
+            <AddButton
+              title="Add trigger"
               onClick={() => {
                 setEditing({ trigger: null });
               }}
-            >
-              Add trigger
-            </Button>
+            />
           )
         }
       >
         {repo.remote_url === null && <Note>{NO_REMOTE}</Note>}
         {repo.remote_url !== null && triggers.length === 0 && <Note>{EMPTY_TRIGGERS}</Note>}
-        {triggers.map((trigger) => {
-          const last = activityText(activity[trigger.id], (iso) => clockTime(iso, now));
-          return (
-            <SettingsListRow
-              key={trigger.id}
-              title={trigger.name}
-              detail={[triggerSummary(trigger), last].filter((p) => p !== null).join(" · ")}
-              trailing={
-                <>
-                  <Button
-                    kind="plain"
-                    onClick={() => {
-                      setEditing({ trigger });
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Toggle
-                    label={`${trigger.name} on`}
-                    checked={trigger.enabled}
-                    onChange={(on) => {
-                      enable(trigger, on);
-                    }}
-                  />
-                </>
-              }
+        {triggers.map((trigger) => (
+          <SettingsRow
+            key={trigger.id}
+            label={trigger.name}
+            mid={
+              <span className="dkp-trig">
+                <span>{triggerSummary(trigger)}</span>
+                <span>{activityText(activity[trigger.id], (iso) => clockTime(iso, now))}</span>
+              </span>
+            }
+          >
+            <Button
+              aria-label={`Edit ${trigger.name}`}
+              onClick={() => {
+                setEditing({ trigger });
+              }}
+            >
+              Edit
+            </Button>
+            <Toggle
+              label={`${trigger.name} on`}
+              checked={trigger.enabled}
+              onChange={(on) => {
+                void actions.setTriggerOn(repo.name, trigger.id, on);
+              }}
             />
-          );
-        })}
+          </SettingsRow>
+        ))}
       </SettingsSection>
       {editing !== null && (
-        <TriggerSheet
+        <TriggerEditor
+          // Another trigger starts from its own values.
+          key={editing.trigger?.id ?? "new"}
           repo={repo.name}
           trigger={editing.trigger}
           onClose={() => {
@@ -114,7 +109,8 @@ export function TriggersTab({ repo }: { repo: RepoConfig }) {
   );
 }
 
-function TriggerSheet({
+/** The trigger's form, under the list. */
+function TriggerEditor({
   repo,
   trigger,
   onClose,
@@ -147,14 +143,12 @@ function TriggerSheet({
     });
   };
   return (
-    <SheetFrame
+    <SettingsSection
       title={trigger === null ? "New trigger" : "Edit trigger"}
-      width={480}
-      onClose={onClose}
-      footer={
+      tools={
         <>
           {trigger !== null && (
-            <Button kind="plain" className="dkp-delete" onClick={remove}>
+            <Button kind="danger" onClick={remove}>
               Delete
             </Button>
           )}
@@ -165,79 +159,126 @@ function TriggerSheet({
             title={problem ?? undefined}
             onClick={save}
           >
-            Save
+            {trigger === null ? "Add trigger" : "Save"}
           </Button>
         </>
       }
     >
-      <div className="dkp-trigger">
-        <TextField
-          label="Name"
-          placeholder="Fix failing CI on main"
-          value={draft.name}
-          onChange={(name) => {
-            change({ name });
-          }}
-        />
-        <h3 className="dkp-trigger-h">When</h3>
-        {GITHUB_EVENTS.map((event) => (
-          <Checkbox
-            key={event.value}
-            label={event.label}
-            on={draft.events.includes(event.value)}
-            onToggle={() => {
-              change({ events: toggled(draft.events, event.value) });
+      <SettingsRow
+        label="Name"
+        mid={
+          <TextField
+            className="dkp-wide"
+            label="Name"
+            placeholder="Fix failing CI on main"
+            value={draft.name}
+            onChange={(name) => {
+              change({ name });
             }}
           />
-        ))}
-        <h3 className="dkp-trigger-h">Only if</h3>
-        <TextField
-          label="Labels"
-          placeholder="Labels, such as bug (any if empty)"
-          value={draft.labels}
-          onChange={(labels) => {
-            change({ labels });
-          }}
-        />
-        <TextField
-          label="Branches"
-          placeholder="Branches, such as main or release/* (any if empty)"
-          value={draft.branches}
-          onChange={(branches) => {
-            change({ branches });
-          }}
-        />
-        <SegmentPicker
+        }
+      />
+      <SettingsRow
+        label="When"
+        mid={
+          <span className="dkp-events" role="group" aria-label="When">
+            {GITHUB_EVENTS.map((event) => {
+              const on = draft.events.includes(event.value);
+              return (
+                <button
+                  key={event.value}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  onClick={() => {
+                    change({ events: toggled(draft.events, event.value) });
+                  }}
+                >
+                  {event.label}
+                </button>
+              );
+            })}
+          </span>
+        }
+      />
+      <SettingsRow
+        label="Labels"
+        help="Commas between them, such as bug, urgent. Empty is any."
+        mid={
+          <TextField
+            className="dkp-wide"
+            label="Labels"
+            placeholder="Any"
+            value={draft.labels}
+            onChange={(labels) => {
+              change({ labels });
+            }}
+          />
+        }
+      />
+      <SettingsRow
+        label="Branches"
+        help="Commas between them, such as main, release/*. Empty is any."
+        mid={
+          <TextField
+            className="dkp-wide"
+            label="Branches"
+            placeholder="Any"
+            value={draft.branches}
+            onChange={(branches) => {
+              change({ branches });
+            }}
+          />
+        }
+      />
+      <SettingsRow
+        label="From"
+        mid={draft.authors === "members" ? undefined : <WarningLine text={OUTSIDERS_WARNING} />}
+      >
+        <Dropdown
           label="From"
-          options={AUTHORS.map((a) => [a.value, a.label] as const)}
-          value={draft.authors}
-          onChange={(authors) => {
-            change({ authors });
-          }}
+          title={AUTHORS.find((a) => a.value === draft.authors)?.label ?? "-"}
+          items={() =>
+            AUTHORS.map((a) => ({
+              title: a.label,
+              checked: a.value === draft.authors,
+              onSelect: () => {
+                change({ authors: a.value });
+              },
+            }))
+          }
         />
-        {draft.authors !== "members" && <WarningLine text={OUTSIDERS_WARNING} />}
-        <h3 className="dkp-trigger-h">Runs with</h3>
-        <SegmentPicker
+      </SettingsRow>
+      <SettingsRow label="Runs with">
+        <Dropdown
           label="Runs with"
-          options={TRIGGER_MODES.map((m) => [m.value, m.label] as const)}
-          value={draft.mode}
-          onChange={(mode) => {
-            change({ mode });
-          }}
+          title={TRIGGER_MODES.find((m) => m.value === draft.mode)?.label ?? "-"}
+          items={() =>
+            TRIGGER_MODES.map((m) => ({
+              title: m.label,
+              checked: m.value === draft.mode,
+              onSelect: () => {
+                change({ mode: m.value });
+              },
+            }))
+          }
         />
-        <h3 className="dkp-trigger-h">Start a chat with</h3>
-        <textarea
-          className="dkc-lines dkp-trigger-prompt"
-          aria-label="What the chat should do"
-          placeholder="Find why the checks failed and fix it."
-          value={draft.prompt}
-          onChange={(event) => {
-            change({ prompt: event.target.value });
-          }}
-        />
-        <p className="dkp-none">{TRIGGER_NOTE}</p>
-        {problem !== null && draft.name.trim() !== "" && <p className="dkp-none">{problem}</p>}
-      </div>
-    </SheetFrame>
+      </SettingsRow>
+      <SettingsRow
+        label="Start a chat with"
+        mid={
+          <textarea
+            className="dkp-prompt"
+            aria-label="What the chat should do"
+            placeholder="Find why the checks failed and fix it."
+            value={draft.prompt}
+            onChange={(event) => {
+              change({ prompt: event.target.value });
+            }}
+          />
+        }
+      />
+      {problem !== null && draft.name.trim() !== "" && <Note>{problem}</Note>}
+    </SettingsSection>
   );
 }

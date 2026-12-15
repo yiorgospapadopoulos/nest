@@ -1,8 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { BankedCredit, EngineAccount } from "../../api/types.ts";
+import type { AccountWindow, BankedCredit, EngineAccount, UsagePeriod } from "../../api/types.ts";
+import { tokens } from "../../format.ts";
 import { useActions, useStore } from "../../store/context.ts";
 import { engineTitle } from "../../store/usageMeter.ts";
+import { EngineMark } from "../../ui/EngineMark.tsx";
 import { Icon } from "../../ui/Icon.tsx";
+import { Level } from "../../ui/plots/Plots.tsx";
 import { ActionSheet, Sheet } from "../../ui/Sheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { NameSheet } from "../pixies/NameSheet.tsx";
@@ -10,32 +13,19 @@ import {
   accountDetail,
   accountState,
   bankedTitle,
+  ownWindows,
   creditExpiry,
   creditTitle,
   LIMIT_RESET,
-  limitLine,
   limitResetTitle,
   signOutNote,
   used,
 } from "./accountText.ts";
+import { ClaudeCodeRow } from "./ClaudeCodeRow.tsx";
+import { nearlyFull } from "./limitTimeline.ts";
 import { Loading, Row, Section, Status } from "./rows.tsx";
-
-// Each section's mark, as the More engines design has it (B107): short letters in a chip.
-const MARKS: Record<string, ReactNode> = {
-  claude: "CL",
-  codex: "CX",
-  more: "+",
-  gh: "gh",
-  local: <Icon name="devices" />,
-};
-
-export function Mark({ name }: { name: string }) {
-  return (
-    <span className="acct-mark" aria-hidden="true">
-      {MARKS[name] ?? name.slice(0, 2).toUpperCase()}
-    </span>
-  );
-}
+import { engineColor } from "./usageSplit.ts";
+import { accountTokens } from "./weekTokens.ts";
 
 /**
  * An engine's accounts (B98, D124) as the Mac's: the check marks the one turns run on and a
@@ -46,14 +36,18 @@ export function EngineAccounts({
   provider,
   // Local models run chats, so signing in is a choice (B106).
   optional,
+  week,
+  children,
 }: {
-  provider: "claude" | "codex";
+  provider: "claude" | "codex" | "antigravity";
   optional: boolean;
+  week: UsagePeriod | null;
+  // The engine's own line under its accounts.
+  children?: ReactNode;
 }) {
   const { state, actions } = useStore();
   const [acting, setActing] = useState<EngineAccount | null>(null);
   const [banked, setBanked] = useState(false);
-  const [resetting, setResetting] = useState<EngineAccount | null>(null);
   const all = state.settings.accounts;
   const engine = engineTitle(provider);
   if (all === null) return <Loading title={engine} />;
@@ -61,7 +55,7 @@ export function EngineAccounts({
   const signedOut = !optional && accounts.some((a) => a.signed_in === false);
   const available = accounts.reduce((sum, a) => sum + (a.banked_resets?.available ?? 0), 0);
   return (
-    <Section title={engine} className="acct" mark={<Mark name={provider} />}>
+    <Section title={engine} className="acct">
       {accounts.length === 0 ? (
         <Row label="Not signed in" />
       ) : (
@@ -71,6 +65,7 @@ export function EngineAccounts({
               key={account.id}
               account={account}
               optional={optional}
+              weekTokens={week === null ? 0 : accountTokens(week, account, all)}
               onActivate={() => void actions.activateAccount(account.id)}
               onMore={() => {
                 setActing(account);
@@ -82,42 +77,9 @@ export function EngineAccounts({
       {signedOut && (
         <p className="srow note">Sign in to {engine} on the Mac, in Settings &gt; Accounts.</p>
       )}
-      {accounts
-        .filter((a) => a.limit_reset)
-        .map((account) => (
-          <Row
-            key={`reset-${account.id}`}
-            label={
-              <>
-                <span>{LIMIT_RESET.row}</span>
-                {accounts.length > 1 && <span className="hint">{account.title}</span>}
-              </>
-            }
-          >
-            <button
-              className="b"
-              aria-label={`${LIMIT_RESET.action} for ${account.title}`}
-              onClick={() => {
-                setResetting(account);
-              }}
-            >
-              {LIMIT_RESET.action}
-            </button>
-          </Row>
-        ))}
-      {resetting !== null && (
-        <Confirm
-          title={limitResetTitle(resetting)}
-          about={LIMIT_RESET.message}
-          action={LIMIT_RESET.action}
-          neutral
-          onConfirm={() => void actions.openLimitReset(resetting.id)}
-          onClose={() => {
-            setResetting(null);
-          }}
-        />
-      )}
-      {/* Claude Code's limit reset is above; it keeps no banked resets. */}
+      {provider === "claude" && <ClaudeCodeRow />}
+      {children}
+      {/* Claude Code keeps no banked resets; its limit reset is in the account's menu. */}
       {provider === "codex" && accounts.length > 0 && (
         <button
           className="srow slink"
@@ -150,22 +112,27 @@ export function EngineAccounts({
   );
 }
 
-/** The check and initial, the title over the plan and email, the login and ⋯, then each window. */
+/**
+ * The check and logo, the title over the plan and email, the login and ⋯, then the week
+ * and the 5 hour and weekly limits; Usage shows every limit.
+ */
 function AccountRow({
   account,
   optional,
+  weekTokens,
   onActivate,
   onMore,
 }: {
   account: EngineAccount;
   optional: boolean;
+  weekTokens: number;
   onActivate: () => void;
   onMore: () => void;
 }) {
   const detail = accountDetail(account);
   const status = accountState(account, optional);
-  const now = new Date();
   const engine = engineTitle(account.provider);
+  const windows = account.signed_in === true ? ownWindows(account) : [];
   return (
     <>
       <div className="srow acrow">
@@ -176,9 +143,7 @@ function AccountRow({
           aria-label={`Use ${account.title} for ${engine}`}
           onClick={onActivate}
         />
-        <span className="acav" aria-hidden="true">
-          {account.title.charAt(0).toUpperCase()}
-        </span>
+        <EngineMark provider={account.provider} size={20} />
         <span className="slab">
           <span>{account.title}</span>
           {detail !== null && <span className="hint">{detail}</span>}
@@ -189,22 +154,11 @@ function AccountRow({
             <Icon name="dots" />
           </button>
         </div>
-        {account.signed_in === true && account.limits.length > 0 && (
-          <div className="acwin">
-            {account.limits.map((w) => (
-              <div key={w.label} className="acw">
-                <span>{limitLine(w, now)}</span>
-                <div
-                  className="meter sm ink"
-                  role="meter"
-                  aria-label={`${account.title} ${w.label} used`}
-                  aria-valuenow={used(w)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <i style={{ width: `${String(used(w))}%` }} />
-                </div>
-              </div>
+        {(weekTokens > 0 || windows.length > 0) && (
+          <div className="acnow">
+            {weekTokens > 0 && <span className="scap">{tokens(weekTokens)} this week</span>}
+            {windows.map((window) => (
+              <LimitBar key={window.label} account={account} window={window} />
             ))}
           </div>
         )}
@@ -218,7 +172,30 @@ function AccountRow({
   );
 }
 
-/** ⋯ on an account: Use this account, Rename, Sign out and Remove, each as the Mac's menu. */
+function LimitBar({ account, window }: { account: EngineAccount; window: AccountWindow }) {
+  const percent = used(window);
+  const full = nearlyFull(window);
+  return (
+    <span
+      className={full ? "aclim full" : "aclim"}
+      role="meter"
+      aria-label={`${account.title} ${window.label} used`}
+      aria-valuenow={percent}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <span className="scap">
+        {window.label} <span className="num">{percent}%</span>
+      </span>
+      <Level
+        value={percent}
+        color={full ? "var(--engine-nearly-full)" : engineColor(account.provider)}
+      />
+    </span>
+  );
+}
+
+/** ⋯ on an account: Use this account, Rename, Limit reset, Sign out and Remove, as the Mac's menu. */
 function AccountActions({
   account,
   optional,
@@ -229,7 +206,7 @@ function AccountActions({
   onClose: () => void;
 }) {
   const actions = useActions();
-  const [step, setStep] = useState<"menu" | "rename" | "signOut" | "remove">("menu");
+  const [step, setStep] = useState<"menu" | "rename" | "reset" | "signOut" | "remove">("menu");
   const detail = accountDetail(account);
   const signedIn = account.signed_in === true;
   switch (step) {
@@ -245,6 +222,17 @@ function AccountActions({
             onClose();
             void actions.renameAccount(account.id, name);
           }}
+          onClose={onClose}
+        />
+      );
+    case "reset":
+      return (
+        <Confirm
+          title={limitResetTitle(account)}
+          about={LIMIT_RESET.message}
+          action={LIMIT_RESET.action}
+          neutral
+          onConfirm={() => void actions.openLimitReset(account.id)}
           onClose={onClose}
         />
       );
@@ -298,6 +286,18 @@ function AccountActions({
             <Icon name="edit" />
             <span>Rename</span>
           </button>
+          {account.limit_reset && (
+            <button
+              className="asi"
+              role="menuitem"
+              onClick={() => {
+                setStep("reset");
+              }}
+            >
+              <Icon name="restart" />
+              <span>{LIMIT_RESET.menu}</span>
+            </button>
+          )}
           {signedIn && (
             <button
               className="asi"

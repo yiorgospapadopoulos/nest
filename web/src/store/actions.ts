@@ -73,17 +73,16 @@ import type {
   UpdateSessionBody,
   UpdateTeamBody,
   UsageLimits,
+  UsagePeriod,
   ProviderInfo,
   Place,
   PlacesOf,
 } from "../api/types.ts";
 import {
-  loadFeatureGroups,
   loadFoldedTeams,
   loadIssueShow,
   loadShowAutomated,
   loadUsageBarHidden,
-  saveFeatureGroups,
   saveFoldedTeams,
   saveIssueShow,
   saveMachine,
@@ -253,7 +252,6 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
   let showAutomated = loadShowAutomated(storage);
   let foldedTeams = loadFoldedTeams(storage);
   let usageBarHidden = loadUsageBarHidden(storage);
-  let featureGroups = loadFeatureGroups(storage);
   // The engines besides Claude that can run chats, from the last engine list (B91, B107).
   let otherEngines: ProviderInfo[] = [];
   // Until the first load succeeds, a failure means the Mac cannot be reached at all.
@@ -1830,6 +1828,11 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       if (period !== null) dispatch({ type: "usagePeriod", period });
     },
 
+    /** This week's usage for the popover, apart from the period the Usage page shows. */
+    weekUsage(today: string): Promise<UsagePeriod | null> {
+      return attempt(() => api.usagePeriod("week", today));
+    },
+
     async loadNotifications(): Promise<void> {
       const settings = await attempt(() => api.notificationSettings());
       if (settings !== null) dispatch({ type: "notifications", notifications: settings });
@@ -2064,17 +2067,6 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         const limits = await quietly(() => api.engineLimits(provider));
         if (limits !== null) dispatch({ type: "engineLimits", provider, limits });
       }
-    },
-
-    /** The Features groups opened or closed by hand (B103), by id. */
-    featureGroups(): Record<string, boolean> {
-      return featureGroups;
-    },
-
-    /** Remembered on this device only. */
-    setFeatureGroup(id: string, open: boolean): void {
-      featureGroups = { ...featureGroups, [id]: open };
-      saveFeatureGroups(storage, featureGroups);
     },
 
     /** Whether the usage bar shows the engine (B102); remembered on this device only. */

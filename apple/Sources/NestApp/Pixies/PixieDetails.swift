@@ -843,12 +843,14 @@ struct HeadingAddMenu<Items: View>: View {
 /// Lays its views out in rows, wrapping to the next row when one is full.
 struct FlowLayout: Layout {
     var spacing = 6.0
+    /// Between two rows; as `spacing` when not given.
+    var lineSpacing: Double?
     /// Takes only the width its rows need, each row against the right edge.
     var trailing = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = rows(width: proposal.width ?? .infinity, subviews: subviews)
-        let height = rows.map(\.height).reduce(0, +) + spacing * Double(max(rows.count - 1, 0))
+        let height = rows.map(\.height).reduce(0, +) + between * Double(max(rows.count - 1, 0))
         let width = rows.map(\.width).max() ?? 0
         return CGSize(width: trailing ? width : proposal.width ?? width, height: height)
     }
@@ -866,9 +868,11 @@ struct FlowLayout: Layout {
                     proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
-            y += row.height + spacing
+            y += row.height + between
         }
     }
+
+    private var between: Double { lineSpacing ?? spacing }
 
     private struct Row {
         var indices: [Int] = []

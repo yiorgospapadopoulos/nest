@@ -207,6 +207,8 @@ private struct EarlierWorktreesList: View {
 /// A sidebar row's "..." button that shows on hover.
 struct RowActionsMenu<Actions: View>: View {
     let title: String
+    /// Only the dots, as Settings' rows have them.
+    var bare = false
     @ViewBuilder let actions: () -> Actions
 
     var body: some View {
@@ -217,7 +219,7 @@ struct RowActionsMenu<Actions: View>: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Palette.t2)
                 .frame(width: 20, height: 20)
-                .background(Palette.soft, in: .rounded(Radius.button))
+                .background(bare ? .clear : Palette.soft, in: .rounded(Radius.button))
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)

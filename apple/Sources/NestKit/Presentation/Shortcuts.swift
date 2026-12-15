@@ -51,6 +51,15 @@ public struct Shortcut: Sendable, Hashable {
         return mods + (Self.named[key] ?? key.uppercased())
     }
 
+    /// The keys one by one, for a cap each; Project 1 to 9 has its first and its last.
+    public var caps: [[String]] {
+        let mods = modifiers.symbols.map(String.init)
+        if key == Self.digits {
+            return [mods + ["1"], mods + ["9"]]
+        }
+        return [mods + [Self.named[key] ?? key.uppercased()]]
+    }
+
     /// "shift+cmd+t", as stored.
     var stored: String {
         (KeyModifiers.ordered.filter { modifiers.contains($0.0) }.map(\.name) + [key])

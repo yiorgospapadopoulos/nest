@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { BankedCredit, EngineAccount } from "../../../api/types.ts";
-import { initials } from "../../../format.ts";
+import type { BankedCredit, EngineAccount, UsagePeriod } from "../../../api/types.ts";
 import {
   accountDetail,
   bankedTitle,
@@ -10,37 +9,53 @@ import {
   LIMIT_RESET,
   limitLine,
   limitResetTitle,
+  ownWindows,
   used,
 } from "../../../screens/settings/accountText.ts";
+import { nearlyFull } from "../../../screens/settings/limitTimeline.ts";
+import { engineColor } from "../../../screens/settings/usageSplit.ts";
+import { accountTokens } from "../../../screens/settings/weekTokens.ts";
 import { useActions, useStore } from "../../../store/context.ts";
 import { engineTitle } from "../../../store/usageMeter.ts";
-import { Fireflies } from "../../../ui/Fireflies.tsx";
-import { Icon } from "../../../ui/Icon.tsx";
-import { useApi } from "../../context.ts";
 import { EngineMark } from "../../../ui/EngineMark.tsx";
+import { Fireflies } from "../../../ui/Fireflies.tsx";
+import { Level } from "../../../ui/plots/Plots.tsx";
+import { useApi } from "../../context.ts";
+import { Confirm } from "../../sheets/Alert.tsx";
 import { Button } from "../../ui/controls.tsx";
-import { Menu } from "../../ui/Menu.tsx";
 import type { MenuEntry } from "../../ui/menuItems.ts";
 import { Popover } from "../../ui/Popover.tsx";
-import { Failure, RadioMark, SettingsListRow, SettingsSection } from "../rows.tsx";
-import { FoldChevron, StatusLabel } from "../config/parts.tsx";
-import { Confirm } from "../../sheets/Alert.tsx";
+import { RenameField } from "../../ui/RenameField.tsx";
+import { FoldChevron } from "../config/parts.tsx";
 import { useSettingsChange } from "../config/util.ts";
-import { EngineHeader, Meter, MoreGlyph } from "./parts.tsx";
+import {
+  AddButton,
+  Failure,
+  Helped,
+  RadioMark,
+  SettingsListRow,
+  SettingsSection,
+} from "../rows.tsx";
+import { ClaudeCodeRow } from "./ClaudeCodeRow.tsx";
+import { EngineSetupRow } from "./OtherEngines.tsx";
+import { AccountsSection, RowMenu, WeekTokens } from "./parts.tsx";
 import { useSignIn } from "./signIn.ts";
 
 /**
- * An engine's accounts as a radio group (B98), as AccountsPage.swift's EngineAccounts: the
- * round mark is on the one turns run on, and a click on another signed-in row moves it. Then Add
- * and, for Codex, the banked resets.
+ * An engine's accounts as a radio group (B98): the round mark is on the one turns run on,
+ * and a click on another signed-in row moves it.
  */
 export function EngineAccounts({
   provider,
   optional,
+  week,
+  columns = false,
 }: {
-  provider: "claude" | "codex";
+  provider: "claude" | "codex" | "antigravity";
   // With local models, signing in is a choice, not a need (B106).
   optional: boolean;
+  week: UsagePeriod | null;
+  columns?: boolean;
 }) {
   const { state } = useStore();
   const { add } = useSignIn();
@@ -48,30 +63,34 @@ export function EngineAccounts({
   const accounts = (state.settings.accounts ?? []).filter((a) => a.provider === provider);
 
   return (
-    <SettingsSection bare>
-      <EngineHeader engine={provider} title={engine} />
-      <div className="dka-rows" role="radiogroup" aria-label={`${engine} account in use`}>
+    <AccountsSection
+      title={engine}
+      help="Chats run on the selected account. Pick another to switch."
+      columns={columns}
+      tools={
+        <>
+          {/* Claude Code keeps no banked resets. */}
+          {provider === "codex" && <BankedResetsButton accounts={accounts} />}
+          <AddButton
+            title={`Add ${engine} account`}
+            onClick={() => {
+              add(provider);
+            }}
+          />
+        </>
+      }
+    >
+      <div role="radiogroup" aria-label={`${engine} account in use`}>
         {accounts.map((account) => (
           <div key={account.id}>
-            <AccountRow account={account} accounts={accounts} optional={optional} />
+            <AccountRow account={account} accounts={accounts} optional={optional} week={week} />
             {account.error !== null && <Failure text={`Signing in failed: ${account.error}`} />}
           </div>
         ))}
       </div>
-      {provider === "claude" && <LimitResetRows accounts={accounts} />}
-      <div className="dka-tools">
-        <Button
-          onClick={() => {
-            add(provider);
-          }}
-        >
-          <Icon name="plus" />
-          {`Add ${engine} account`}
-        </Button>
-        {/* Claude Code keeps no banked resets. */}
-        {provider === "codex" && <BankedResetsButton accounts={accounts} />}
-      </div>
-    </SettingsSection>
+      {provider === "claude" && <ClaudeCodeRow />}
+      {provider === "antigravity" && <EngineSetupRow name={provider} />}
+    </AccountsSection>
   );
 }
 
@@ -79,10 +98,12 @@ function AccountRow({
   account,
   accounts,
   optional,
+  week,
 }: {
   account: EngineAccount;
   accounts: EngineAccount[];
   optional: boolean;
+  week: UsagePeriod | null;
 }) {
   const actions = useActions();
   const [renaming, setRenaming] = useState(false);
@@ -113,7 +134,7 @@ function AccountRow({
   return (
     <div
       data-account={account.id}
-      className="dka-row"
+      className="dka-r tall"
       role="radio"
       aria-checked={account.active}
       aria-label={`Use ${account.title} for ${engine}`}
@@ -123,60 +144,89 @@ function AccountRow({
       }}
       onKeyDown={onKeyDown}
     >
-      <SettingsListRow
-        title={account.title}
-        detail={accountDetail(account)}
-        rename={
-          renaming
-            ? {
-                initial: account.name ?? account.title,
-                done: (name) => {
-                  setRenaming(false);
-                  if (name !== null) void actions.renameAccount(account.id, name);
-                },
-              }
-            : null
-        }
-        leading={
-          <>
-            <RadioMark on={account.active} />
-            <AccountMark account={account} />
-          </>
-        }
-        trailing={
-          <AccountControls
-            account={account}
-            optional={optional}
-            onRename={() => {
-              setRenaming(true);
+      <span className="dka-name">
+        <RadioMark on={account.active} />
+        <EngineMark provider={account.provider} size={16} />
+        {renaming ? (
+          <RenameField
+            value={account.name ?? account.title}
+            label="Name"
+            className="dks-lrename"
+            onCommit={(name) => {
+              setRenaming(false);
+              void actions.renameAccount(account.id, name);
+            }}
+            onCancel={() => {
+              setRenaming(false);
             }}
           />
-        }
-      />
+        ) : (
+          <>
+            <span className="dka-title">
+              <Helped help={accountDetail(account) ?? undefined}>{account.title}</Helped>
+            </span>
+            {account.plan !== null && <small>{account.plan}</small>}
+          </>
+        )}
+      </span>
+      <WeekTokens count={week === null ? null : accountTokens(week, account, accounts)} />
+      <AccountLimits account={account} optional={optional} />
+      <span className="dka-end">
+        <AccountControls
+          account={account}
+          optional={optional}
+          onRename={() => {
+            setRenaming(true);
+          }}
+        />
+      </span>
     </div>
   );
 }
 
-/** Claude's accounts show their initials, Codex's the OpenAI mark. */
-function AccountMark({ account }: { account: EngineAccount }) {
-  if (account.provider === "claude") {
-    return (
-      <span className="dka-avatar" aria-hidden="true">
-        {initials(account.title)}
-      </span>
-    );
+/** The account's 5 hour and weekly limits side by side; every one while the pointer rests on them. */
+export function AccountLimits({
+  account,
+  optional,
+}: {
+  account: EngineAccount;
+  optional: boolean;
+}) {
+  if (account.signing_in) return <span className="dka-lim">{finishSignIn(account.provider)}</span>;
+  if (account.signed_in !== true) {
+    const state =
+      account.signed_in === null
+        ? "Not checked"
+        : optional
+          ? "Not signed in, optional"
+          : "Signed out";
+    return <span className="dka-lim">{state}</span>;
   }
+  const windows = ownWindows(account);
+  if (windows.length === 0) return <span className="dka-lim">Limits not reported</span>;
+  const now = new Date();
+  const every = account.limits.map((window) => limitLine(window, now)).join(", ");
   return (
-    <span className="dka-tile" aria-hidden="true">
-      <EngineMark provider={account.provider} size={18} />
+    <span className="dka-lims">
+      {windows.map((window) => {
+        const full = nearlyFull(window);
+        return (
+          <span key={window.label} className="dka-lim">
+            <Helped help={every}>
+              <span className={full ? "num full" : "num"}>{used(window)}%</span> {window.label}
+            </Helped>
+            <Level
+              value={used(window)}
+              color={full ? "var(--engine-nearly-full)" : engineColor(account.provider)}
+            />
+          </span>
+        );
+      })}
     </span>
   );
 }
 
-/**
- * The row's trailing side: signing in waits on the browser; otherwise the limits of a
- * signed-in account, its login, Sign in when signed out, and the menu.
- */
+/** Cancel while signing in; else Sign in when signed out, and the menu. */
 function AccountControls({
   account,
   optional,
@@ -190,14 +240,13 @@ function AccountControls({
   const actions = useActions();
   const { signIn } = useSignIn();
   const change = useSettingsChange();
-  const [confirming, setConfirming] = useState<"signOut" | "remove" | null>(null);
+  const [confirming, setConfirming] = useState<"signOut" | "remove" | "reset" | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (account.signing_in) {
     return (
       <>
         <Fireflies />
-        <span className="dka-meta">{finishSignIn(account.provider)}</span>
         <Button
           onClick={() => {
             change("Could not cancel signing in", () => api.cancelAccountSignIn(account.id));
@@ -209,16 +258,20 @@ function AccountControls({
     );
   }
   const signedIn = account.signed_in === true;
-  const state =
-    account.signed_in === true
-      ? "Signed in"
-      : account.signed_in === false
-        ? optional
-          ? "Not signed in, optional"
-          : "Signed out"
-        : "Not checked";
   const items = (): MenuEntry[] => [
     { title: "Rename…", onSelect: onRename },
+    // Claude Code's limit reset (B161): it opens there after a question, and uses one if
+    // the account has it.
+    ...(account.limit_reset
+      ? [
+          {
+            title: LIMIT_RESET.menu,
+            onSelect: () => {
+              setConfirming("reset");
+            },
+          },
+        ]
+      : []),
     ...(signedIn
       ? [
           {
@@ -249,17 +302,10 @@ function AccountControls({
     });
   };
   // The first account is the engine's own login on this computer.
-  const signOutNote =
-    account.first && !optional
-      ? account.provider === "claude"
-        ? "Claude Code on this computer signs out too. Chats cannot run until you sign in again."
-        : "Codex on this computer signs out too. Codex chats cannot run until you sign in again."
-      : undefined;
+  const signOutNote = account.first && !optional ? firstSignOut(account.provider) : undefined;
 
   return (
     <>
-      {signedIn && <AccountLimits account={account} />}
-      <StatusLabel tone={signedIn ? "review" : "done"} label={state} hollow={!signedIn} />
       {!signedIn && (
         <Button
           kind={optional ? "soft" : "primary"}
@@ -270,21 +316,19 @@ function AccountControls({
           Sign in
         </Button>
       )}
-      <Menu label={`Actions for ${account.title}`} items={items} align="end">
-        {(trigger) => (
-          <button
-            {...trigger}
-            type="button"
-            className="dka-menu"
-            aria-label={`Actions for ${account.title}`}
-            title="More"
-            disabled={busy}
-          >
-            <MoreGlyph />
-          </button>
-        )}
-      </Menu>
-      {confirming !== null && (
+      <RowMenu name={account.title} items={items} disabled={busy} />
+      {confirming === "reset" && (
+        <Confirm
+          title={limitResetTitle(account)}
+          message={LIMIT_RESET.message}
+          action={LIMIT_RESET.action}
+          onConfirm={() => void actions.openLimitReset(account.id)}
+          onClose={() => {
+            setConfirming(null);
+          }}
+        />
+      )}
+      {(confirming === "signOut" || confirming === "remove") && (
         <Confirm
           title={
             confirming === "remove" ? `Remove ${account.title}?` : `Sign out of ${account.title}?`
@@ -310,63 +354,13 @@ function AccountControls({
   );
 }
 
-/** Every window, each a thin bar under its percent and reset time. */
-function AccountLimits({ account }: { account: EngineAccount }) {
-  const now = new Date();
-  if (account.limits.length === 0) return null;
-  return (
-    <span className="dka-limits">
-      {account.limits.map((window) => (
-        <span key={window.label} className="dka-limit">
-          <span>{limitLine(window, now)}</span>
-          <Meter value={used(window)} label={`${account.title} ${window.label} used`} />
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/**
- * Claude Code's limit reset (B161), for each signed-in Claude account: Reset in Terminal
- * asks first, then opens Claude Code there, which uses the reset itself if there is one.
- */
-function LimitResetRows({ accounts }: { accounts: EngineAccount[] }) {
-  const actions = useActions();
-  const [using, setUsing] = useState<EngineAccount | null>(null);
-  const offered = accounts.filter((a) => a.limit_reset);
-  if (offered.length === 0) return null;
-  return (
-    <div className="dka-rows">
-      {offered.map((account) => (
-        <SettingsListRow
-          key={account.id}
-          title={LIMIT_RESET.row}
-          detail={accounts.length > 1 ? account.title : null}
-          trailing={
-            <Button
-              aria-label={`${LIMIT_RESET.action} for ${account.title}`}
-              onClick={() => {
-                setUsing(account);
-              }}
-            >
-              {LIMIT_RESET.action}
-            </Button>
-          }
-        />
-      ))}
-      {using !== null && (
-        <Confirm
-          title={limitResetTitle(using)}
-          message={LIMIT_RESET.message}
-          action={LIMIT_RESET.action}
-          onConfirm={() => void actions.openLimitReset(using.id)}
-          onClose={() => {
-            setUsing(null);
-          }}
-        />
-      )}
-    </div>
-  );
+/** What signing out of an engine's first account, its own login on this computer, also does. */
+function firstSignOut(provider: string): string {
+  if (provider === "claude") {
+    return "Claude Code on this computer signs out too. Chats cannot run until you sign in again.";
+  }
+  const engine = engineTitle(provider);
+  return `${engine} on this computer signs out too. ${engine} chats cannot run until you sign in again.`;
 }
 
 /** The banked resets: the count available on the button, each account's in a popover. */
@@ -384,6 +378,7 @@ function BankedResetsButton({ accounts }: { accounts: EngineAccount[] }) {
     <>
       <span ref={anchor} className="dka-anchor">
         <Button
+          kind="plain"
           aria-expanded={open}
           onClick={() => {
             setOpen(!open);
@@ -413,7 +408,7 @@ function BankedResetsButton({ accounts }: { accounts: EngineAccount[] }) {
                 ) : credits === null ? (
                   <Fireflies />
                 ) : (
-                  <div className="dka-rows">
+                  <div className="dks-rows">
                     {credits.map((credit) => (
                       <SettingsListRow
                         key={credit.id}

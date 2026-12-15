@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type {
   ConfigurationPage,
+  Connector,
   CopyPreview,
   EngineItem,
   EngineSection,
@@ -9,15 +10,11 @@ import type {
 } from "../../../api/types.ts";
 import {
   copyTitle,
-  engineLine,
   fixedCaption,
-  INTRO,
-  itemDetail,
   itemTitle,
   missingNote,
   NEW_SERVER,
   rulesElsewhere,
-  serverEngines,
   serverForm,
   showsCodexSwitch,
   shownSkills,
@@ -26,28 +23,22 @@ import {
   skillTag,
 } from "../../../screens/settings/configText.ts";
 import { useActions, useStore } from "../../../store/context.ts";
-import { Fireflies } from "../../../ui/Fireflies.tsx";
-import { Icon } from "../../../ui/Icon.tsx";
 import { EngineMark } from "../../../ui/EngineMark.tsx";
-import { useContextMenu } from "../../ui/contextMenu.tsx";
+import { Fireflies } from "../../../ui/Fireflies.tsx";
+import { Confirm } from "../../sheets/Alert.tsx";
+import { SheetFrame } from "../../sheets/SheetFrame.tsx";
 import { Button, Toggle } from "../../ui/controls.tsx";
-import { Failure } from "../rows.tsx";
+import { separator, type MenuEntry } from "../../ui/menuItems.ts";
+import { HeaderTools } from "../header.tsx";
+import { AddButton, Helped, Note, SettingsRow, Value } from "../rows.tsx";
 import { BrowseSection, ClaudePluginRows, MarketplacesSection } from "./ClaudePlugins.tsx";
 import { CodexBrowse, CodexMarketplaces, CodexPluginRows } from "./CodexPlugins.tsx";
 import { useCodexPlugins } from "./codexState.ts";
 import { ConnectorsList } from "./Connectors.tsx";
+import { needsSignIn } from "./connectorState.ts";
 import { CopySheet, type CopyDone } from "./CopySheet.tsx";
 import { useConfigModals } from "./modals.ts";
-import {
-  ConfigChip,
-  ConfigIcon,
-  ConfigLabel,
-  ConfigRow,
-  ConfigSubRow,
-  FoldChevron,
-  RowText,
-} from "./parts.tsx";
-import { Confirm } from "../../sheets/Alert.tsx";
+import { ToolRow, ToolSection } from "./ToolRows.tsx";
 import { fileName, shortPath, useOpenPath, useSettingsChange } from "./util.ts";
 
 const SHARED_SWITCHES = [
@@ -56,17 +47,18 @@ const SHARED_SWITCHES = [
   ["mcp_servers", "MCP servers"],
 ] as const;
 
+// About how many characters of text make a token.
+const TOKEN_CHARACTERS = 4;
+
 /**
- * Settings > Configuration (B97), as the Mac's ConfigurationView: what the agents read.
- * Shared instructions, skills and MCP servers on top, then a fold-open section per signed-in
- * engine, one open at a time. The engines' own files are the only source of truth; the page
- * follows them live.
+ * Settings > Instructions and tools (B97): what the agents read. The shared instructions,
+ * skills and MCP servers on top, with what they cost in every new chat, then each signed-in
+ * engine's own. The engines' own files are the only source of truth; the page follows them
+ * live.
  */
 export function ConfigurationView() {
   const { state, actions } = useStore();
   const page = state.settings.configuration;
-  // The engine open; undefined until the user opens or closes one, while the first opens.
-  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const [copy, setCopy] = useState<{ engine: EngineSection; preview: CopyPreview } | null>(null);
   const [done, setDone] = useState<CopyDone | null>(null);
   const change = useSettingsChange();
@@ -77,20 +69,6 @@ export function ConfigurationView() {
     void actions.loadConfiguration();
   }, [actions]);
 
-  // An engine signed out meanwhile closes its section.
-  const openEngine =
-    chosen === undefined
-      ? (page?.engines[0]?.id ?? null)
-      : page?.engines.some((e) => e.id === chosen) === true
-        ? chosen
-        : null;
-
-  const toggleEngine = (id: string) => {
-    const next = openEngine === id ? null : id;
-    setChosen(next);
-    // Folding the engine closes its popup.
-    if (copy !== null && copy.engine.id !== next) setCopy(null);
-  };
   const startCopy = (engine: EngineSection) => {
     change("Could not read what the copy would do", async () => {
       const preview = await actions.copyPreview(engine.id);
@@ -101,25 +79,22 @@ export function ConfigurationView() {
   };
 
   return (
-    <div className="dkc-page">
-      <p className="dkc-intro">{INTRO}</p>
+    <>
+      <HeaderTools>
+        <span className="dkc-about">The same files Claude Code and Codex use in a terminal</span>
+      </HeaderTools>
       {page === null ? (
         <div className="dkc-loading">
           <Fireflies />
         </div>
       ) : (
         <>
-          <SharedSection page={page} />
-          <ConfigLabel text="Engines" />
+          <SharedSections page={page} />
           {page.engines.map((engine) => (
-            <EngineBox
+            <EnginePart
               key={engine.id}
               engine={engine}
-              open={openEngine === engine.id}
               done={done?.engine === engine.id ? done : null}
-              onToggle={() => {
-                toggleEngine(engine.id);
-              }}
               onCopy={() => {
                 startCopy(engine);
               }}
@@ -130,11 +105,7 @@ export function ConfigurationView() {
           ))}
         </>
       )}
-      {!signInOptional && (
-        <p className="dkc-foot">
-          Other engines appear here once you sign in to them under Accounts.
-        </p>
-      )}
+      {!signInOptional && <Note>Other engines appear here once you sign in</Note>}
       {copy !== null && (
         <CopySheet
           engine={copy.engine}
@@ -148,11 +119,14 @@ export function ConfigurationView() {
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
-function SharedSection({ page }: { page: ConfigurationPage }) {
+/** About how many tokens a text of this length takes. */
+const tokensOf = (characters: number) => Math.round(characters / TOKEN_CHARACTERS);
+
+function SharedSections({ page }: { page: ConfigurationPage }) {
   const modals = useConfigModals();
   const { instructions, skills, mcp_servers: servers } = page.shared;
   const holder = rulesElsewhere(page);
@@ -160,103 +134,114 @@ function SharedSection({ page }: { page: ConfigurationPage }) {
   const [showAll, setShowAll] = useState(false);
   const toggle = skillsToggle(skills.items.length, showAll);
   const openPath = useOpenPath();
+  const lines = instructions.lines;
   return (
     <>
-      <ConfigLabel text="Shared" />
-      <ConfigRow>
-        <ConfigIcon name="doc" />
-        <RowText
-          title={
-            <>
-              Instructions <span className="dkc-file">{fileName(instructions.path)}</span>
-            </>
-          }
-        >
-          {holder === null
-            ? "Read by Codex as it is; Claude's CLAUDE.md imports it. "
-            : `Empty. Your rules are in ${holder.name}'s CLAUDE.md; copy them here to share them with every engine. `}
-          <span className="mono">{shortPath(instructions.path)}</span>
-        </RowText>
-        <Button
-          onClick={() => {
-            modals.edit({
-              path: instructions.path,
-              title: "Instructions",
-              note: "used by Claude and Codex",
-            });
-          }}
-        >
-          Edit
-        </Button>
-      </ConfigRow>
-      <ConfigRow>
-        <ConfigIcon name="star" />
-        <RowText
-          title={
-            <>
-              Skills <span className="dkc-count">{skills.items.length}</span>
-            </>
-          }
-        >
-          One folder for every engine. <span className="mono">{shortPath(skills.folder)}</span>
-        </RowText>
-        <Button
-          onClick={() => {
-            modals.form({ skill: { repo: null, folder: skills.folder } });
-          }}
-        >
-          New skill
-        </Button>
-        {openPath !== null && (
+      <ToolSection
+        title="Instructions"
+        tokens={tokensOf(instructions.characters ?? 0)}
+        tools={
           <Button
+            aria-label="Edit Instructions"
             onClick={() => {
-              openPath(skills.folder, false, true);
+              modals.edit({
+                path: instructions.path,
+                title: "Instructions",
+                note: "used by Claude and Codex",
+              });
             }}
           >
-            Open folder
+            Edit
           </Button>
-        )}
-      </ConfigRow>
-      {shownSkills(skills.items, showAll).map((skill) => (
-        <SkillRow key={skill.path} skill={skill} codexIn={codexIn} />
-      ))}
-      {toggle !== null && (
-        <ConfigSubRow>
-          <button
-            type="button"
-            className="dkc-toggle"
-            onClick={() => {
-              setShowAll(!showAll);
-            }}
-          >
-            {toggle}
-          </button>
-        </ConfigSubRow>
-      )}
-      <ConfigRow>
-        <ConfigIcon name="server" />
-        <RowText
-          title={
-            <>
-              MCP servers <span className="dkc-count">{servers.length}</span>
-            </>
+        }
+      >
+        <ToolRow
+          name={fileName(instructions.path)}
+          help={`${shortPath(instructions.path)}. Read by Codex as it is; Claude's CLAUDE.md imports it.`}
+          detail={
+            holder !== null
+              ? `Empty, your rules are in ${holder.name}'s CLAUDE.md`
+              : lines === undefined
+                ? ""
+                : lines === 1
+                  ? "1 line"
+                  : `${String(lines)} lines`
           }
-        >
-          Set up once; Nest writes each into every engine&apos;s own config.
-        </RowText>
-        <Button
-          onClick={() => {
-            modals.form({ server: NEW_SERVER, isNew: true, repo: null });
-          }}
-        >
-          Add server
-        </Button>
-      </ConfigRow>
-      {servers.map((server) => (
-        <ServerRow key={server.name} server={server} />
-      ))}
+          engines={page.engines.filter((e) => e.uses_shared.instructions.on).map((e) => e.id)}
+        />
+      </ToolSection>
+      <ToolSection
+        title="Skills"
+        tokens={tokensOf(
+          skills.items.reduce(
+            (sum, skill) => sum + skill.name.length + (skill.description ?? "").length,
+            0,
+          ),
+        )}
+        tools={
+          <>
+            {openPath !== null && (
+              <Button
+                kind="plain"
+                title={shortPath(skills.folder)}
+                onClick={() => {
+                  openPath(skills.folder, false, true);
+                }}
+              >
+                Open folder
+              </Button>
+            )}
+            <AddButton
+              title="New skill"
+              onClick={() => {
+                modals.form({ skill: { repo: null, folder: skills.folder } });
+              }}
+            />
+          </>
+        }
+      >
+        {shownSkills(skills.items, showAll).map((skill) => (
+          <SkillRow key={skill.path} skill={skill} codexIn={codexIn} />
+        ))}
+        {toggle !== null && (
+          <SettingsRow
+            label={
+              <button
+                type="button"
+                className="dkc-toggle"
+                onClick={() => {
+                  setShowAll(!showAll);
+                }}
+              >
+                {toggle}
+              </button>
+            }
+          />
+        )}
+      </ToolSection>
+      <ToolSection
+        title="MCP servers"
+        tools={
+          <AddButton
+            title="Add server"
+            onClick={() => {
+              modals.form({ server: NEW_SERVER, isNew: true, repo: null });
+            }}
+          />
+        }
+      >
+        {servers.map((server) => (
+          <ServerRow key={server.name} server={server} />
+        ))}
+      </ToolSection>
     </>
   );
+}
+
+/** The engines that load a shared skill. */
+function skillEngines(skill: SkillItem): string[] {
+  if (skill.source === "engine_only") return [skill.engine ?? "codex"];
+  return skill.codex_enabled === true ? ["claude", "codex"] : ["claude"];
 }
 
 function SkillRow({ skill, codexIn }: { skill: SkillItem; codexIn: boolean }) {
@@ -265,7 +250,42 @@ function SkillRow({ skill, codexIn }: { skill: SkillItem; codexIn: boolean }) {
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const openPath = useOpenPath();
-  const menu = useContextMenu(skill.name, () => [
+  const refused = codexIn ? skill.codex_error : null;
+  const enabled = skill.codex_enabled === true;
+  const menu = (): MenuEntry[] => [
+    { type: "section", title: skillTag(skill) },
+    ...(skill.source === "engine_only"
+      ? [
+          {
+            title: "Make shared",
+            disabled: busy,
+            onSelect: () => {
+              setBusy(true);
+              void actions.makeSkillShared(skill.name).finally(() => {
+                setBusy(false);
+              });
+            },
+          },
+        ]
+      : [
+          {
+            title: skill.read_only ? "Read only" : "Edit",
+            disabled: skill.read_only,
+            onSelect: () => {
+              modals.edit({ path: skill.path, title: skill.name, note: "skill" });
+            },
+          },
+        ]),
+    ...(codexIn && showsCodexSwitch(skill)
+      ? [
+          {
+            title: "Load in Codex",
+            checked: enabled,
+            ...(refused === null ? {} : { detail: refused, warns: true }),
+            onSelect: () => void actions.setCodexSkill(skill.name, !enabled),
+          },
+        ]
+      : []),
     ...(openPath === null
       ? []
       : [
@@ -278,58 +298,26 @@ function SkillRow({ skill, codexIn }: { skill: SkillItem; codexIn: boolean }) {
         ]),
     ...(skill.source === "yours"
       ? [
+          separator,
           {
             title: `Remove ${skill.name}`,
+            danger: true,
             onSelect: () => {
               setRemoving(true);
             },
           },
         ]
       : []),
-  ]);
-  const enabled = skill.codex_enabled === true;
+  ];
   return (
-    <ConfigSubRow onContextMenu={menu.onContextMenu}>
-      <b className="dkc-name">{skill.name}</b>
-      <span className="dkc-fill dkc-dim">{skillDetail(skill)}</span>
-      {codexIn && skill.codex_error !== null && (
-        <ConfigChip text="not loaded by Codex" help={skill.codex_error} />
-      )}
-      <ConfigChip text={skillTag(skill)} />
-      {codexIn && showsCodexSwitch(skill) && (
-        <span className="dkc-codex">
-          <span className="dkc-dim">Codex</span>
-          <Toggle
-            checked={enabled}
-            label={`Load ${skill.name} in Codex`}
-            onChange={(on) => void actions.setCodexSkill(skill.name, on)}
-          />
-        </span>
-      )}
-      {skill.source === "engine_only" ? (
-        <Button
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void actions.makeSkillShared(skill.name).finally(() => {
-              setBusy(false);
-            });
-          }}
-        >
-          Make shared
-        </Button>
-      ) : skill.read_only ? (
-        <span className="dkc-dim">read only</span>
-      ) : (
-        <Button
-          onClick={() => {
-            modals.edit({ path: skill.path, title: skill.name, note: "skill" });
-          }}
-        >
-          Edit
-        </Button>
-      )}
-      {menu.menu}
+    <>
+      <ToolRow
+        name={skill.name}
+        help={refused === null ? skillTag(skill) : `Not loaded by Codex: ${refused}`}
+        detail={skillDetail(skill)}
+        engines={skillEngines(skill)}
+        menu={menu}
+      />
       {removing && (
         <Confirm
           title={`Remove ${skill.name}?`}
@@ -342,178 +330,126 @@ function SkillRow({ skill, codexIn }: { skill: SkillItem; codexIn: boolean }) {
           }}
         />
       )}
-    </ConfigSubRow>
+    </>
   );
 }
 
 function ServerRow({ server }: { server: SharedServer }) {
   const actions = useActions();
   const modals = useConfigModals();
+  const edit = () => {
+    void actions.mcpServer(server.name).then((spec) => {
+      if (spec !== null) {
+        modals.form({ server: serverForm(server.name, spec), isNew: false, repo: null });
+      }
+    });
+  };
   return (
-    <ConfigSubRow>
-      <b className="dkc-name">{server.name}</b>
-      <span className="dkc-fill dkc-dim mono dkc-mid">{server.summary}</span>
-      {server.convertible ? (
-        serverEngines(server).map((engine) => <ConfigChip key={engine} text={engine} />)
-      ) : (
-        <>
-          <ConfigChip text="Claude only" help={server.reason ?? "Codex cannot use this server"} />
-          {server.reason !== null && <span className="dkc-dim dkc-clip">{server.reason}</span>}
-        </>
-      )}
-      <Button
-        onClick={() => {
-          void actions.mcpServer(server.name).then((spec) => {
-            if (spec !== null) {
-              modals.form({ server: serverForm(server.name, spec), isNew: false, repo: null });
-            }
-          });
-        }}
-      >
-        Edit
-      </Button>
-    </ConfigSubRow>
+    <ToolRow
+      name={server.name}
+      help={
+        server.convertible ? undefined : `Claude only: ${server.reason ?? "Codex cannot use it"}`
+      }
+      detail={server.summary}
+      mono
+      engines={server.convertible ? server.engines : ["claude"]}
+      menu={() => [{ title: "Edit", onSelect: edit }]}
+    />
   );
 }
 
-interface EngineProps {
+/** "2.1.163", with the product's name where the engine is called something else. */
+function versionText(engine: EngineSection): string {
+  const version = engine.bundled_version ?? "";
+  return engine.id === "claude" ? `Claude Code ${version}`.trim() : version;
+}
+
+/** Nest brings the engine itself; a CLI found on this computer is named too. */
+function versionHelp({ standalone }: EngineSection): string {
+  if (standalone === null) return "Bundled with Nest";
+  const version = standalone.version === null ? "" : ` ${standalone.version}`;
+  return `Bundled with Nest. Also on this computer: ${shortPath(standalone.path)}${version}`;
+}
+
+/** An engine's own setup: what it takes from Shared, its plugins, connectors and files. */
+function EnginePart({
+  engine,
+  done,
+  onCopy,
+  onUndone,
+}: {
   engine: EngineSection;
-  open: boolean;
   done: CopyDone | null;
-  onToggle: () => void;
   onCopy: () => void;
   onUndone: () => void;
-}
-
-function EngineBox({ engine, open, done, onToggle, onCopy, onUndone }: EngineProps) {
+}) {
   const actions = useActions();
   const missing = missingNote(engine.missing_from_shared);
-  const note = missing ?? (done === null ? null : `Shared matches ${engine.name}`);
+  const item = (kind: EngineItem["kind"]) => engine.items.find((i) => i.kind === kind);
   return (
-    <section className="dkc-engine" aria-label={engine.name}>
-      <div className="dkc-engine-h">
-        <button
-          type="button"
-          className="dkc-engine-t"
-          aria-expanded={open}
-          aria-label={`${engine.name}, ${engine.account ?? ""}`}
-          onClick={onToggle}
-        >
-          <FoldChevron open={open} />
-          <EngineMark provider={engine.id} size={15} />
-          <b>{engine.name}</b>
-          {engine.account !== null && <span className="dkc-dim">{engine.account}</span>}
-        </button>
-        {open && missing !== null && (
-          <Button kind="primary" onClick={onCopy}>
-            {copyTitle(engine.name)}
-          </Button>
-        )}
+    <section className="dks-sec" aria-label={engine.name}>
+      <div className="dks-sech">
+        <EngineMark provider={engine.id} size={16} />
+        <h2>
+          <Helped help={engine.account ?? undefined}>{engine.name}</Helped>
+        </h2>
+        <span className="dkc-about">
+          <Helped help={versionHelp(engine)}>{versionText(engine)}</Helped>
+        </span>
+        <span className="dks-tools">
+          <Value text={shortPath(engine.config_folder)} mono />
+        </span>
       </div>
-      {open && note !== null && <p className="dkc-engine-note">{note}</p>}
-      {open && (
-        <div className="dkc-engine-b">
-          {done !== null && (
-            <div className="dkc-done" role="status">
-              <Icon name="check" />
-              <span>{done.summary}</span>
-              <Button
-                onClick={() =>
-                  void actions.undoCopy(done.undoId).then((undone) => {
-                    if (undone) onUndone();
-                  })
-                }
-              >
-                Undo
-              </Button>
-            </div>
-          )}
-          <EngineLine engine={engine} />
-          <UsesShared engine={engine} />
-          {engine.items.map((item) => (
-            <EngineItemRow key={item.kind} engine={engine} item={item} />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** The version Nest brings, a CLI found on this computer, and the config folder in use. */
-function EngineLine({ engine }: { engine: EngineSection }) {
-  const { state, actions } = useStore();
-  const [asking, setAsking] = useState(false);
-  const install = state.settings.install;
-  const found = engine.standalone;
-  return (
-    <>
-      <ConfigRow>
-        <RowText
-          title={
-            <>
-              Engine <span className="dkc-dim dkc-plain">{engineLine(engine)}</span>
-            </>
-          }
-        >
-          <span className="mono">{shortPath(engine.config_folder)}</span>
-        </RowText>
-        {found !== null ? (
-          <span className="dkc-standalone">
-            Also on this computer: {shortPath(found.path)}
-            {found.version === null ? "" : ` ${found.version}`}
-          </span>
-        ) : (
-          engine.id === "claude" &&
-          (install?.state === "running" ? (
-            <span className="dkc-installing">
-              <Fireflies />
-              {install.message ?? "Installing"}
-            </span>
-          ) : (
-            <Button
-              kind="plain"
-              onClick={() => {
-                setAsking(true);
-              }}
-            >
-              Install Claude Code
+      <div className="dks-rows dkc-rows">
+        <UsesShared engine={engine} />
+        {missing !== null && (
+          <SettingsRow
+            label="Not in Shared yet"
+            mid={<span className="dkc-one">{missing.replace("Not in Shared yet: ", "")}</span>}
+          >
+            <Button aria-label={copyTitle(engine.name)} onClick={onCopy}>
+              Copy to Shared
             </Button>
-          ))
+          </SettingsRow>
         )}
-      </ConfigRow>
-      {engine.id === "claude" && install?.state === "failed" && (
-        <Failure text={`Installing failed: ${install.message ?? "no reason given"}`} />
-      )}
-      {asking && (
-        <Confirm
-          title="Install Claude Code?"
-          message="Nest runs Anthropic's installer from claude.ai/install.sh, so claude also works in a terminal."
-          action="Install"
-          onConfirm={() => void actions.installClaudeCode()}
-          onClose={() => {
-            setAsking(false);
-          }}
-        />
-      )}
-    </>
+        {done !== null && (
+          <SettingsRow
+            label={missing === null ? `Shared matches ${engine.name}` : "Copied to Shared"}
+            mid={<span role="status">{done.summary}</span>}
+          >
+            <Button
+              onClick={() =>
+                void actions.undoCopy(done.undoId).then((undone) => {
+                  if (undone) onUndone();
+                })
+              }
+            >
+              Undo
+            </Button>
+          </SettingsRow>
+        )}
+        {item("plugins") !== undefined &&
+          (engine.id === "claude" ? <ClaudePlugins /> : <CodexPlugins />)}
+        {item("connectors") !== undefined && <ConnectorsRow />}
+        <FilesRow engine={engine} />
+      </div>
+    </section>
   );
 }
 
 function UsesShared({ engine }: { engine: EngineSection }) {
   const actions = useActions();
   const [busy, setBusy] = useState<string[]>([]);
-  const captions = SHARED_SWITCHES.flatMap(([item]) =>
-    engine.uses_shared[item].fixed ? [fixedCaption(engine.id, item)] : [],
-  ).filter((caption) => caption !== null);
   return (
-    <ConfigRow>
-      <span className="dkc-text">
+    <SettingsRow
+      label="Uses shared"
+      mid={
         <span className="dkc-uses">
-          <b>Uses shared</b>
           {SHARED_SWITCHES.map(([item, title]) => {
             const value = engine.uses_shared[item];
+            const fixed = value.fixed ? fixedCaption(engine.id, item) : null;
             return (
-              <span key={item} className="dkc-use" title={fixedCaption(engine.id, item) ?? ""}>
+              <span key={item} className="dkc-use">
                 <Toggle
                   checked={value.on}
                   label={`${engine.name} uses shared ${title}`}
@@ -525,200 +461,247 @@ function UsesShared({ engine }: { engine: EngineSection }) {
                     });
                   }}
                 />
-                <span className="dkc-dim2">{title}</span>
+                <Helped help={fixed ?? undefined}>{title}</Helped>
               </span>
             );
           })}
         </span>
-        {captions.length > 0 && <span className="dkc-line">{`${captions.join(". ")}.`}</span>}
-      </span>
-    </ConfigRow>
+      }
+    />
   );
 }
 
-/**
- * One of the engine's own items: plugins and connectors fold open in place; a file opens
- * in the editor.
- */
-function EngineItemRow({ engine, item }: { engine: EngineSection; item: EngineItem }) {
-  if (item.kind === "plugins") {
-    return engine.id === "claude" ? (
-      <ClaudePluginsItem engine={engine} item={item} />
-    ) : (
-      <CodexPluginsItem engine={engine} item={item} />
-    );
-  }
-  return <FileItem engine={engine} item={item} />;
-}
+type PluginSheet = "installed" | "browse" | "markets";
 
-function ItemTitle({ engine, item }: { engine: EngineSection; item: EngineItem }) {
-  const detail = itemDetail(item, engine);
-  return (
-    <span className="dkc-item-t">
-      <b>{itemTitle(item.kind)}</b>
-      {detail !== null && <span className="dkc-dim">{detail}</span>}
-    </span>
-  );
-}
+const PLUGIN_SHEETS: Record<PluginSheet, string> = {
+  installed: "plugins",
+  browse: "plugins to install",
+  markets: "marketplaces",
+};
 
-function FoldTitle({
-  open,
-  onToggle,
+/** The installed plugins by name, opening their list; Browse and Marketplaces beside them. */
+function PluginsRow({
   engine,
-  item,
+  names,
+  markets,
+  sheets,
 }: {
-  open: boolean;
-  onToggle: () => void;
-  engine: EngineSection;
-  item: EngineItem;
+  engine: string;
+  // Null until they are read.
+  names: string[] | null;
+  markets: number;
+  sheets: Record<PluginSheet, ReactNode>;
 }) {
-  return (
-    <button type="button" className="dkc-item-fold" aria-expanded={open} onClick={onToggle}>
-      <FoldChevron open={open} />
-      <ItemTitle engine={engine} item={item} />
-    </button>
-  );
-}
-
-function FileItem({ engine, item }: { engine: EngineSection; item: EngineItem }) {
-  const modals = useConfigModals();
-  const [open, setOpen] = useState(false);
-  const connectors = item.kind === "connectors";
-  const path = item.path;
-  const openPath = useOpenPath();
+  const [open, setOpen] = useState<PluginSheet | null>(null);
+  const close = useCallback(() => {
+    setOpen(null);
+  }, []);
   return (
     <>
-      <div className="dkc-item">
-        {connectors ? (
-          <FoldTitle
-            open={open}
-            onToggle={() => {
-              setOpen(!open);
-            }}
-            engine={engine}
-            item={item}
-          />
-        ) : (
-          <>
-            <span className="dkc-item-gap" />
-            <ItemTitle engine={engine} item={item} />
-          </>
-        )}
-        <span className="dkc-fill" />
-        {connectors && <span className="dkc-dim">Claude only</span>}
-        {path !== null && <span className="dkc-dim mono dkc-mid">{shortPath(path)}</span>}
-        {path !== null && !item.folder && (
-          <Button
-            onClick={() => {
-              modals.edit({ path, title: itemTitle(item.kind), note: `${engine.name} only` });
-            }}
-          >
-            Open
-          </Button>
-        )}
-        {path !== null && item.folder && openPath !== null && (
-          <Button
-            onClick={() => {
-              openPath(path);
-            }}
-          >
-            Open folder
-          </Button>
-        )}
-      </div>
-      {connectors && open && (
-        <div className="dkc-indent">
-          <ConnectorsList />
-        </div>
+      <SettingsRow
+        label="Plugins"
+        mid={
+          names === null || names.length === 0 ? (
+            names !== null && "None"
+          ) : (
+            <button
+              type="button"
+              className="dkc-one dkc-open"
+              aria-label={`${engine}'s plugins`}
+              onClick={() => {
+                setOpen("installed");
+              }}
+            >
+              {names.join(", ")}
+            </button>
+          )
+        }
+      >
+        <Button
+          kind="plain"
+          onClick={() => {
+            setOpen("markets");
+          }}
+        >
+          {markets > 0 ? `Marketplaces ${String(markets)}` : "Marketplaces"}
+        </Button>
+        <Button
+          aria-label={`Browse ${engine}'s plugins`}
+          onClick={() => {
+            setOpen("browse");
+          }}
+        >
+          Browse
+        </Button>
+      </SettingsRow>
+      {open !== null && (
+        <SheetFrame title={`${engine}'s ${PLUGIN_SHEETS[open]}`} onClose={close}>
+          {sheets[open]}
+        </SheetFrame>
       )}
     </>
   );
 }
 
-/** Plugins: the installed ones fold open; Browse and Marketplaces fold open under them. */
-function PluginsFrame({
-  engine,
-  item,
-  count,
-  rows,
-  browse,
-  markets,
-}: {
-  engine: EngineSection;
-  item: EngineItem;
-  count: number;
-  rows: ReactNode;
-  browse: ReactNode;
-  markets: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const [browsing, setBrowsing] = useState(false);
-  const [marketsOpen, setMarketsOpen] = useState(false);
-  return (
-    <>
-      <div className="dkc-item">
-        <FoldTitle
-          open={open}
-          onToggle={() => {
-            setOpen(!open);
-          }}
-          engine={engine}
-          item={item}
-        />
-        <span className="dkc-fill" />
-        <Button
-          kind={browsing ? "primary" : "soft"}
-          aria-pressed={browsing}
-          onClick={() => {
-            setBrowsing(!browsing);
-          }}
-        >
-          Browse
-        </Button>
-        <Button
-          kind={marketsOpen ? "primary" : "soft"}
-          aria-pressed={marketsOpen}
-          onClick={() => {
-            setMarketsOpen(!marketsOpen);
-          }}
-        >
-          {count > 0 ? `Marketplaces ${String(count)}` : "Marketplaces"}
-        </Button>
-      </div>
-      {open && rows}
-      {browsing && <div className="dkc-indent">{browse}</div>}
-      {marketsOpen && <div className="dkc-indent">{markets}</div>}
-    </>
-  );
-}
-
-function ClaudePluginsItem({ engine, item }: { engine: EngineSection; item: EngineItem }) {
+function ClaudePlugins() {
   const { state, actions } = useStore();
+  const { plugins, marketplaces } = state.settings;
+  const unread = plugins === null || marketplaces === null;
   useEffect(() => {
-    if (state.settings.marketplaces === null) void actions.loadExtensions();
-  }, [actions, state.settings.marketplaces]);
+    if (unread) void actions.loadExtensions();
+  }, [actions, unread]);
   return (
-    <PluginsFrame
-      engine={engine}
-      item={item}
-      count={state.settings.marketplaces?.length ?? 0}
-      rows={<ClaudePluginRows />}
-      browse={<BrowseSection />}
-      markets={<MarketplacesSection />}
+    <PluginsRow
+      engine="Claude"
+      names={plugins?.map((plugin) => plugin.name) ?? null}
+      markets={marketplaces?.length ?? 0}
+      sheets={{
+        installed: <ClaudePluginRows />,
+        browse: <BrowseSection />,
+        markets: <MarketplacesSection />,
+      }}
     />
   );
 }
 
-function CodexPluginsItem({ engine, item }: { engine: EngineSection; item: EngineItem }) {
+function CodexPlugins() {
   const codex = useCodexPlugins();
   return (
-    <PluginsFrame
-      engine={engine}
-      item={item}
-      count={codex.marketplaces.length}
-      rows={<CodexPluginRows codex={codex} />}
-      browse={<CodexBrowse codex={codex} />}
-      markets={<CodexMarketplaces codex={codex} />}
+    <PluginsRow
+      engine="Codex"
+      names={codex.plugins?.filter((p) => p.installed).map((p) => p.name) ?? null}
+      markets={codex.marketplaces.length}
+      sheets={{
+        installed: <CodexPluginRows codex={codex} />,
+        browse: <CodexBrowse codex={codex} />,
+        markets: <CodexMarketplaces codex={codex} />,
+      }}
+    />
+  );
+}
+
+// How many connectors the row names; its sheet has all of them.
+const CONNECTORS_SHOWN = 4;
+
+const troubled = (c: Connector) => needsSignIn(c) || c.status === "failed";
+
+const connectorText = (c: Connector) =>
+  needsSignIn(c)
+    ? `${c.display_name} needs sign-in`
+    : c.status === "failed"
+      ? `${c.display_name} failed`
+      : c.display_name;
+
+/** Claude's connectors with their state, those that need the user first when they are many. */
+function ConnectorsRow() {
+  const { state, actions } = useStore();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    void actions.loadConnectors();
+  }, [actions]);
+  const all = state.connectors ?? [];
+  const ranked =
+    all.length > CONNECTORS_SHOWN
+      ? [...all].sort((a, b) => Number(troubled(b)) - Number(troubled(a)))
+      : all;
+  const more = all.length - CONNECTORS_SHOWN;
+  return (
+    <>
+      <SettingsRow
+        label="Connectors"
+        mid={
+          <button
+            type="button"
+            className="dkc-open dkc-dots-row"
+            aria-label="Connectors"
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            {all.length === 0 && "None yet"}
+            {ranked.slice(0, CONNECTORS_SHOWN).map((connector) => (
+              <span key={connector.name}>
+                <i
+                  className={
+                    connector.status === "failed"
+                      ? "bad"
+                      : connector.status === "connected"
+                        ? "ok"
+                        : undefined
+                  }
+                />
+                {connectorText(connector)}
+              </span>
+            ))}
+            {more > 0 && <span>and {more} more</span>}
+          </button>
+        }
+      />
+      {open && (
+        <SheetFrame
+          title="Connectors"
+          onClose={() => {
+            setOpen(false);
+          }}
+        >
+          <ConnectorsList />
+        </SheetFrame>
+      )}
+    </>
+  );
+}
+
+/** The engine's own files: each opens in the editor, or its folder in the file manager. */
+function FilesRow({ engine }: { engine: EngineSection }) {
+  const modals = useConfigModals();
+  const openPath = useOpenPath();
+  const files = engine.items.filter((i) => i.kind !== "plugins" && i.kind !== "connectors");
+  if (files.length === 0) return null;
+  return (
+    <SettingsRow
+      label="Files"
+      mid={
+        <span className="dkc-files">
+          {files.map((item) => {
+            // Codex's settings file is known by its name.
+            const title =
+              item.kind === "settings" && engine.id !== "claude" && item.path !== null
+                ? fileName(item.path)
+                : itemTitle(item.kind);
+            const text = (
+              <>
+                {title}
+                {item.count !== null && <b>{item.count}</b>}
+              </>
+            );
+            const { path } = item;
+            const help = [path === null ? null : shortPath(path), item.detail]
+              .filter((part) => part !== null && part !== "")
+              .join(", ");
+            if (path === null || (item.folder && openPath === null)) {
+              return (
+                <span key={item.kind} title={help}>
+                  {text}
+                </span>
+              );
+            }
+            return (
+              <button
+                key={item.kind}
+                type="button"
+                className="dkc-open"
+                title={help}
+                onClick={() => {
+                  if (item.folder) openPath?.(path);
+                  else modals.edit({ path, title, note: `${engine.name} only` });
+                }}
+              >
+                {text}
+              </button>
+            );
+          })}
+        </span>
+      }
     />
   );
 }

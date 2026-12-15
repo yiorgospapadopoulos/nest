@@ -104,6 +104,9 @@ public struct SidebarOutline: Sendable, Equatable, Identifiable {
 public final class ClaudeChatsStore {
     public private(set) var chats: [String: ClaudeChat] = [:]
 
+    /// How many automated chats the list leaves out, for Settings > Chats; nil until counted.
+    public private(set) var automatedCount: Int?
+
     let api: any NestAPI
     let settings: SettingsStore
     /// The latest refresh an update event started; each waits for the one before it.
@@ -119,6 +122,12 @@ public final class ClaudeChatsStore {
         let list = try await api.claudeChats(
             repo: nil, includeAutomated: settings.showAutomatedChats)
         chats = Dictionary(list.map { ($0.id, $0) }) { first, _ in first }
+    }
+
+    /// Counts the automated chats, shown or not.
+    public func countAutomated() async throws {
+        automatedCount = try await api.claudeChats(repo: nil, includeAutomated: true)
+            .count { $0.automated && !$0.archived }
     }
 
     /// Lists one repo's chats again.

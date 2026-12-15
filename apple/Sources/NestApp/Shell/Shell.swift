@@ -163,18 +163,14 @@ final class Shell {
     /// This Mac's daemon is down at launch, or for an update (B130, screen Z).
     private(set) var daemonDown = DaemonDownWatch()
     var projectTab = ProjectSettingsTab.general
-    /// Settings > Configuration's open folds, such as "claude:plugins" (B97).
-    var configurationFolds: Set<String> = ["claude:plugins"]
     /// The Add server, Edit server or New skill form over Settings (B97).
     var configurationForm: ConfigurationForm?
-    /// A project's trigger being added or edited, over Settings (B148).
-    var triggerForm: TriggerForm?
+    /// The plugins or connectors list over Settings.
+    var toolsSheet: ToolsSheet?
     /// The Add local model sheet over Settings (B106).
     var addLocal: AddLocalFlow?
     /// Opens the window by scene id; the window sets it once it shows.
     @ObservationIgnored var openWindow: ((String) -> Void)?
-    /// The Connections list's unfolded groups; all are folded at first.
-    var connectorGroupsOpen: Set<ConnectorSectionKind> = []
     /// Expanded tool calls and thinking blocks, by transcript item id.
     var expandedItems: Set<String> = []
     /// The turn end of the transcript row under the pointer: its "Worked for" line shows
@@ -1664,6 +1660,7 @@ final class Shell {
                 show("Open a project to sign in to \(connector.displayName)", kind: .info)
                 return
             }
+            toolsSheet = nil
             close()
             runInTerminal(command: command, from: projectState.layout.focused)
         case nil:
@@ -2032,7 +2029,7 @@ final class Shell {
     var settingsSheetOpen: Bool {
         let configuration = model.configuration
         return configuration.editor != nil || configuration.copy != nil
-            || configurationForm != nil || triggerForm != nil || addLocal != nil
+            || configurationForm != nil || toolsSheet != nil || addLocal != nil
             || setupSheet != nil
     }
 
@@ -2043,11 +2040,12 @@ final class Shell {
         model.releaseNotes.note != nil && guide == nil && overlay == nil
     }
 
-    /// Earlier notes: the note goes for good and Settings opens on Features, which starts
-    /// with every version's notes.
+    /// Earlier notes: the note goes for good and Settings opens on About Nest, which lists
+    /// every version's notes.
     func openEarlierNotes() {
         close()
-        openSettings(.features)
+        openSettings(.about)
+        setupSheet = .releases
     }
 
     // MARK: Setup (B130)
@@ -2150,8 +2148,8 @@ final class Shell {
             configuration.cancelCopy()
         } else if configurationForm != nil {
             configurationForm = nil
-        } else if triggerForm != nil {
-            triggerForm = nil
+        } else if toolsSheet != nil {
+            toolsSheet = nil
         } else if setupSheet != nil {
             setupSheet = nil
         } else {
@@ -2179,11 +2177,10 @@ final class Shell {
         run("Could not start \(app.title)") { try await self.model.local.start(app) }
     }
 
-    /// Settings > Configuration with Claude's section and its connectors open (B97).
+    /// Settings > Instructions and tools with Claude's connectors open (B97).
     func openConnectors() {
-        model.configuration.openEngine("claude")
-        configurationFolds.insert("claude:connectors")
-        openSettings(.configuration)
+        toolsSheet = .connectors
+        openSettings(.tools)
     }
 
     /// Shows the window's content, such as after Open on a pixie in Settings: closes
@@ -2225,10 +2222,6 @@ final class Shell {
         // Put away for good, however it is closed.
         if overlay == .releaseNote {
             model.releaseNotes.closeNote()
-        }
-        // The usage popover opens on its chart again.
-        if overlay == .usage {
-            model.usage.hideDetails()
         }
         if case .branchTree = overlay {
             mapReveals += 1

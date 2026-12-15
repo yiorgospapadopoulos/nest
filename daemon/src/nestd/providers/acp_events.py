@@ -398,6 +398,8 @@ class AcpStream:
         self._thought_id = ""
         self._thought_started = 0.0
         self._context: ContextUsage | None = None
+        # The model the session is on, for its turns' usage.
+        self.model: str | None = None
 
     def context_usage(self) -> ContextUsage | None:
         return self._context
@@ -450,6 +452,7 @@ class AcpStream:
                 num_turns=1,
                 errors=[error] if error else [],
                 tokens=tokens(obj(result.get("usage"))),
+                model=self.model,
             )
         )
 

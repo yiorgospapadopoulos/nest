@@ -21,7 +21,7 @@ const PARTS: { key: keyof NonNullable<PluginDetails["components"]>; label: strin
 ];
 
 /**
- * Claude's installed plugins in Settings > Configuration (B97, from B81's Extensions): each
+ * Claude's installed plugins in Settings > Instructions and tools (B97, from B81's Extensions): each
  * with its switch and Remove. Everything goes through `claude plugin` on the Mac (D104).
  */
 export function ClaudePluginRows() {

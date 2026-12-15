@@ -123,9 +123,9 @@ async def test_a_local_chat_runs_on_claude_pointed_at_the_server(
     # No thinking on this model, so no level.
     assert run.spec.effort is None
     assert run.spec.account is None
-    # Counted as local usage, not as the engine's.
     assert local.usage == [("lm_coder", tokens)]
-    assert env.hooks.results == []
+    # The store keeps it as a local model's, not as the engine's (test_usage.py).
+    assert [info.tokens for _, info in env.hooks.results] == [tokens]
 
 
 async def test_a_thinking_local_model_keeps_the_level(env: Env, local: FakeLocal) -> None:

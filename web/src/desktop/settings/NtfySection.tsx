@@ -4,7 +4,7 @@ import { TextField } from "../ui/controls.tsx";
 import { turnOn, useSaveNtfy, type Ntfy } from "./ntfy.ts";
 import { SettingsRow, SettingsSection, SwitchRow, WarningLine } from "./rows.tsx";
 
-const WARNING = "Anyone who knows a public topic can read it. Use a long, random one.";
+const WARNING = "Anyone who knows the topic can read its messages";
 
 /** What a field's text is saved as: an emptied optional field is none. */
 const text = (value: string | null) => value ?? "";
@@ -14,17 +14,23 @@ function Field({
   label,
   value,
   placeholder,
+  warning,
   onSave,
 }: {
   label: string;
   value: string;
   placeholder?: string;
+  warning?: string;
   onSave: (value: string) => void;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
   return (
-    <SettingsRow label={label}>
+    <SettingsRow
+      label={label}
+      mid={warning === undefined ? undefined : <WarningLine text={warning} />}
+    >
       <TextField
+        mono
         label={label}
         className="dks-ntfy"
         value={typed ?? value}
@@ -53,6 +59,7 @@ function NtfyDetails({ ntfy, save }: { ntfy: Ntfy; save: (change: Partial<Ntfy>)
       <Field
         label="Topic"
         value={text(ntfy.topic)}
+        warning={WARNING}
         onSave={(topic) => {
           save({ topic: optional(topic) });
         }}
@@ -65,7 +72,6 @@ function NtfyDetails({ ntfy, save }: { ntfy: Ntfy; save: (change: Partial<Ntfy>)
           save({ click_base_url: optional(address) });
         }}
       />
-      <WarningLine text={WARNING} />
     </>
   );
 }

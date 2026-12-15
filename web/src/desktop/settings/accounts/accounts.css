@@ -1,149 +1,166 @@
-/* Settings > Accounts (B98, B106, B107), as AccountsPage.swift and LocalModelsSection.swift. */
-.dka-page > .dks-sec {
-  padding-top: 26px;
-}
-.dka-head {
-  display: flex;
+/* Settings > Accounts (B98, B106, B107, B177.8.9): one grid down the page. */
+.dka-r {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 250fr) 96px minmax(0, 300fr)
+    minmax(140px, 170fr);
   align-items: center;
-  gap: 7px;
-  margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--t1);
-}
-.dka-head .fr-mark {
-  flex: none;
-}
-.dka-symbol {
-  width: 14px;
-  height: 14px;
-  stroke-width: 1.4;
-}
-.dka-rows {
+  gap: 0 24px;
+  min-height: 44px;
   border-top: 1px solid var(--dk-line);
-}
-.dka-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-top: 10px;
-}
-.dka-tools.first {
-  padding-top: 0;
-}
-.dka-tools .dk-btn .ic {
-  width: 11px;
-  height: 11px;
-}
-/* A saved server heads its models (B174). */
-.dka-server .dks-ltitle {
-  font-weight: 600;
-}
-.dka-server .mono,
-.dka-add .mono {
-  font-family: var(--mono);
-  font-size: 11px;
-}
-.dka-server .place {
-  font-weight: 400;
-}
-.dka-model .dks-lrow {
-  padding-left: 18px;
-}
-.dka-model .dks-ltitle {
-  font-weight: 400;
-}
-.dka-model.off .dks-lrow > :not(.dks-ctl) {
-  opacity: 0.45;
-}
-.dka-note {
-  margin: 0;
-  padding-top: 8px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--t3);
-}
-.dka-row {
+  font-size: 11.5px;
+  color: var(--t2);
   outline: none;
   cursor: default;
 }
-.dka-row:focus-visible .dks-lrow {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: 6px;
+/* A row with nothing to count gives its room to its words and buttons. */
+.dka-r.wide {
+  grid-template-columns: minmax(0, 250fr) minmax(0, 1fr) auto;
 }
-.dka-row .dks-lrow {
-  gap: 10px;
+.dka-r.wide > .dka-end {
+  grid-column: 3;
 }
-.dka-row .dks-ctl,
-.dka-rows .dks-ctl {
-  max-width: none;
+.dka-r.wide:not(.head) {
+  grid-template-columns: minmax(0, 250fr) 96px minmax(0, 300fr) minmax(max-content, 170fr);
+}
+.dka-r.wide:not(.head) > .dka-text {
+  grid-column: 3;
+}
+.dka-r.wide:not(.head) > .dka-end {
+  grid-column: 4;
+}
+.dka-r.tall {
+  min-height: 52px;
+}
+.dka-r.head {
+  min-height: 0;
+  padding: 36px 0 8px;
+  border-top: 0;
+}
+.dka-page > .dks-sec:first-child > .dka-r.head {
+  padding-top: 20px;
+}
+.dka-r.head h2 {
+  display: flex;
+  align-items: baseline;
   gap: 8px;
-}
-.dka-avatar {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--dk-sel);
-  font-size: 12px;
-  font-weight: 600;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
   color: var(--t1);
 }
-.dka-tile {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--soft);
+.dka-r small {
+  font-size: 11.5px;
+  font-weight: 400;
   color: var(--t2);
 }
-.dka-meta {
-  font-size: 11px;
-  color: var(--t3);
+.dka-r.tall:focus-visible {
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
 }
-.dka-meta.clamp {
+.dka-name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--t1);
+}
+.dka-name.in {
+  padding-left: 22px;
+}
+.dka-name.sub {
+  padding-left: 44px;
+}
+/* The name keeps its room beside the radio and the mark; its plan gives way first. */
+.dka-title {
+  flex: none;
+  max-width: calc(100% - 46px);
+}
+.dka-title,
+.dka-name > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dka-name > .fr-mark,
+.dka-name > .ic {
+  flex: none;
+}
+.dka-tok {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dka-r:not(.head) > .dka-tok {
+  font-size: 13px;
+  color: var(--t1);
+}
+.dka-lim {
+  font-variant-numeric: tabular-nums;
+}
+.dka-lim .num {
+  margin-right: 2px;
+  font-size: 13px;
+  color: var(--t1);
+}
+.dka-lim .num.full {
+  color: var(--engine-nearly-full);
+}
+.dka-lim > .pl-level {
+  margin-top: 5px;
+  max-width: 160px;
+}
+/* The 5 hour and weekly limits side by side. */
+.dka-lims {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+}
+.dka-lims > .dka-lim {
+  min-width: 0;
+  white-space: nowrap;
+}
+.dka-text {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.dka-limits {
-  display: grid;
-  gap: 3px;
-  min-width: 132px;
-}
-.dka-limit {
-  display: grid;
-  gap: 2px;
-  font-size: 11px;
-  color: var(--t3);
-  font-variant-numeric: tabular-nums;
+.dka-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   white-space: nowrap;
 }
-.dka-meter {
-  display: block;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--soft);
-  overflow: hidden;
+.dka-end > .dks-helped {
+  display: inline-flex;
 }
-.dka-meter i {
-  display: block;
-  height: 100%;
-  background: var(--t1);
+.dka-r.off > :not(.dka-end) {
+  opacity: 0.45;
+}
+.dka-run {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dka-run::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
 }
 .dka-menu {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
   display: grid;
   place-items: center;
   border-radius: var(--radius-mac-button);
-  background: var(--soft);
   color: var(--t2);
 }
 .dka-menu:hover,
@@ -154,8 +171,8 @@
   opacity: 0.4;
 }
 .dka-more {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   fill: currentColor;
 }
 .dka-anchor {
@@ -176,71 +193,6 @@
   padding: 6px 0;
   font-size: 11px;
   color: var(--t3);
-}
-
-/* More engines. */
-.dka-engine {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--dk-line);
-}
-.dka-engine-t {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-}
-.dka-engine-n {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-.dka-engine-n b {
-  font-weight: 500;
-}
-.dka-warnmark {
-  position: relative;
-  display: inline-grid;
-  color: var(--wait);
-}
-.dka-warnmark svg {
-  width: 11px;
-  height: 11px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.3;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.dka-tip {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: -10px;
-  z-index: 20;
-  width: 240px;
-  padding: 10px;
-  border-radius: var(--radius-mac-sheet);
-  background: linear-gradient(var(--sheet), var(--sheet)), var(--bg);
-  box-shadow:
-    0 0 0 1px var(--line-strong),
-    0 6px 16px rgba(0, 0, 0, 0.16);
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--t1);
-}
-.dka-version {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--t3);
-}
-.dka-engine-c {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 .dka-key {
   display: inline-flex;
@@ -372,4 +324,13 @@
 }
 .dka-add-field .dk-field {
   flex: 1;
+}
+
+@media (max-width: 1000px) {
+  .dka-r {
+    grid-template-columns:
+      minmax(0, 170fr) 84px minmax(0, 220fr)
+      minmax(120px, 130fr);
+    gap: 0 12px;
+  }
 }

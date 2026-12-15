@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Settings > Terminal agents (B151): the outside clients and the level each has.
+/// Settings > Other apps (B151): the outside clients and the level each has.
 @MainActor @Observable
 public final class TerminalAgentsStore {
     /// Nil until loaded.

@@ -45,14 +45,3 @@ extension UsageLimits {
         }
     }
 }
-
-extension UsageLimitGroup {
-    /// The popover's rows: Claude's two always; another engine's windows, or one row
-    /// without numbers before it reported any.
-    public var rows: [UsageLimitRow] {
-        if provider != ProviderInfo.claude, limits?.windows?.isEmpty ?? true {
-            return [.unreported]
-        }
-        return (limits ?? UsageLimits()).rows
-    }
-}

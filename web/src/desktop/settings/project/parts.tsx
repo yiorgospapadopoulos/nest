@@ -1,29 +1,35 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button, TextField } from "../../ui/controls.tsx";
 import { useOverlay, useRestoreFocus } from "../../ui/floating.ts";
-import { SettingsRow, Value } from "../rows.tsx";
+import { SettingsRow } from "../rows.tsx";
 import "../../sheets/sheets.css";
 import "../config/config.css";
 import "./project.css";
 
-// A project page's controls, as ProjectPage.swift's Chips and AddField and the Mac's
+// A project page's controls, as ProjectPage.swift's lists and AddField and the Mac's
 // DropdownMenu and text alert.
 
-/** Small mono chips, each with a remove button; "None yet" while there are none. */
-export function Chips({
+/** What a worktree gets: each in mono with its remove button, then what Nest suggests. */
+export function ItemList({
   items,
   onRemove,
+  suggested = [],
+  onTake,
+  children,
 }: {
   items: readonly string[];
   onRemove: (index: number, item: string) => void;
+  suggested?: readonly string[];
+  onTake?: (item: string) => void;
+  // The field that adds one, while it is open.
+  children?: ReactNode;
 }) {
-  if (items.length === 0) return <span className="dkp-none">None yet</span>;
   return (
-    <span className="dkp-chips">
+    <span className="dkp-items">
       {items.map((item, index) => (
-        <span key={`${String(index)}:${item}`} className="dkp-chip">
-          <span>{item}</span>
+        <span key={`${String(index)}:${item}`} className="dkp-item">
+          <code title={item}>{item}</code>
           <button
             type="button"
             title="Remove"
@@ -33,39 +39,67 @@ export function Chips({
             }}
           >
             <svg viewBox="0 0 8 8" aria-hidden="true">
-              <path d="m1.5 1.5 5 5m0-5-5 5" />
+              <path d="m1 1 6 6m0-6-6 6" />
             </svg>
           </button>
         </span>
       ))}
+      {suggested.map((item) => (
+        <span key={item} className="dkp-item idea">
+          <code title={item}>{item}</code>
+          <span>suggested</span>
+          <Button
+            aria-label={`Link ${item}`}
+            onClick={() => {
+              onTake?.(item);
+            }}
+          >
+            Link it
+          </Button>
+        </span>
+      ))}
+      {children}
     </span>
   );
 }
 
-/** A field with Add on its own line; Return adds too. */
+/** A field with Add; Return adds too, and Escape puts it away. */
 export function AddField({
   placeholder,
   label,
   onAdd,
+  onClose,
 }: {
   placeholder: string;
   label: string;
   // Whether it was added, which empties the field.
   onAdd: (text: string) => boolean;
+  onClose: () => void;
 }) {
   const [text, setText] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    form.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, []);
   const add = () => {
     if (text.trim() !== "" && onAdd(text)) setText("");
   };
   return (
     <form
+      ref={form}
       className="dkp-add"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         add();
       }}
     >
-      <TextField label={label} placeholder={placeholder} value={text} onChange={setText} />
+      <TextField mono label={label} placeholder={placeholder} value={text} onChange={setText} />
       <Button type="submit" disabled={text.trim() === ""}>
         Add
       </Button>
@@ -73,7 +107,7 @@ export function AddField({
   );
 }
 
-/** A row with a short text in mono, or `unset` while there is none, and Change. */
+/** A row whose button is its short text in mono, or `unset` while there is none. */
 export function TextRow({
   label,
   help,
@@ -81,6 +115,7 @@ export function TextRow({
   unset,
   message,
   placeholder,
+  mid,
   disabled = false,
   onSave,
 }: {
@@ -92,21 +127,24 @@ export function TextRow({
   // The line under the alert's title.
   message: string;
   placeholder: string;
+  // What the text leads to, between the label and the button.
+  mid?: ReactNode;
   disabled?: boolean;
   onSave: (text: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   return (
-    <SettingsRow label={label} help={help}>
-      {value === null ? <span className="dkp-none">{unset}</span> : <Value text={value} mono />}
+    <SettingsRow label={label} help={help} mid={mid}>
       <Button
+        className={value === null ? undefined : "dkp-mono"}
         aria-label={`Change ${label}`}
+        title={value ?? undefined}
         disabled={disabled}
         onClick={() => {
           setEditing(true);
         }}
       >
-        Change
+        <span>{value ?? unset}</span>
       </Button>
       {editing && (
         <TextAlert

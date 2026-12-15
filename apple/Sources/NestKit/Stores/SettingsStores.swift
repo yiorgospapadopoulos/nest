@@ -1,13 +1,13 @@
 import Foundation
 import Observation
 
-/// Settings > General > Storage: what Nest keeps, archiving idle chats, the largest
+/// Settings > Storage: what Nest keeps, archiving idle chats, the largest
 /// attachments and rebuilding the search index (B81).
 @MainActor @Observable
 public final class StorageStore {
     public private(set) var usage: StorageUsage?
     public private(set) var settings: StorageSettings?
-    /// The largest attachments, once Review large attachments read them.
+    /// The largest attachments; nil until read.
     public private(set) var attachments: [LargeAttachment]?
     public private(set) var deleting: Set<String> = []
     public private(set) var isRebuilding = false
@@ -26,6 +26,11 @@ public final class StorageStore {
         settings = try await api.storageSettings()
     }
 
+    /// Without the space used, which takes the daemon longer to add up.
+    public func loadSettings() async throws {
+        settings = try await api.storageSettings()
+    }
+
     /// Shows the choice at once and restores the old one if the daemon refuses it.
     public func setArchiveAfterDays(_ days: Int?) async throws {
         let previous = settings
@@ -40,10 +45,6 @@ public final class StorageStore {
 
     public func loadAttachments() async throws {
         attachments = try await api.largeAttachments(limit: Self.reviewLimit)
-    }
-
-    public func closeAttachments() {
-        attachments = nil
     }
 
     /// Deletes the attachment for good, then reads the space used again.
@@ -99,7 +100,7 @@ public final class PixieSettingsStore {
     }
 }
 
-/// Settings > Pixies: whether pixies and subagents can push (D160).
+/// Settings > Permissions: whether pixies and subagents can push (D160).
 @MainActor @Observable
 public final class LimitSettingsStore {
     /// Nil until loaded.
@@ -133,7 +134,38 @@ public final class LimitSettingsStore {
     }
 }
 
-/// Settings > Agents: how Nest makes and tidies worktrees in every project (B141).
+/// Settings > Permissions: whether artifact pages may ask Claude, and on which model (B88).
+@MainActor @Observable
+public final class ArtifactSettingsStore {
+    /// Nil until loaded.
+    public private(set) var settings: ArtifactSettings?
+
+    let api: any NestAPI
+
+    public init(api: any NestAPI) {
+        self.api = api
+    }
+
+    public func load() async throws {
+        settings = try await api.artifactSettings()
+    }
+
+    /// Shows the change at once and restores the old settings if the daemon refuses it.
+    public func update(_ change: (inout ArtifactSettings) -> Void) async throws {
+        guard let previous = settings else { return }
+        var changed = previous
+        change(&changed)
+        settings = changed
+        do {
+            settings = try await api.updateArtifactSettings(changed)
+        } catch {
+            settings = previous
+            throw error
+        }
+    }
+}
+
+/// Settings > Chats: how Nest makes and tidies worktrees in every project (B141).
 @MainActor @Observable
 public final class WorktreeSettingsStore {
     /// Nil until loaded.
@@ -188,6 +220,13 @@ public final class NotificationRulesStore {
     /// whole section is sent, so it is read first when it was not yet.
     public func setPixieReportLevel(_ level: ReportSeverity) async throws {
         try await change { $0.pixieReportLevel = level }
+    }
+
+    /// The same for the quiet hours. The daemon refuses hours that start when they end, so
+    /// the last good ones stay.
+    public func setQuietHours(_ hours: QuietHours?) async throws {
+        if let hours, hours.start == hours.end { return }
+        try await change { $0.quietHours = hours }
     }
 
     /// The same for ntfy, whose fields save one at a time.
@@ -383,7 +422,7 @@ public final class AccountsStore {
         return refreshFailure
     }
 
-    /// The banked resets available on the engine's accounts together.
+    /// The banked resets all the engine's accounts have.
     public func bankedAvailable(_ provider: String) -> Int {
         accounts(of: provider).reduce(0) { $0 + ($1.bankedResets?.available ?? 0) }
     }
@@ -425,7 +464,7 @@ public final class AccountsStore {
 
     /// When the shown limits were last reported, as a window for the usage words.
     private func reported(_ groups: [UsageLimitGroup]) -> LimitWindow {
-        let dates = groups.flatMap { $0.limits?.windows ?? [] }.compactMap(\.updatedAt)
+        let dates = groups.flatMap(\.windows).compactMap(\.updatedAt)
         return LimitWindow(utilization: 0, updatedAt: dates.max())
     }
 

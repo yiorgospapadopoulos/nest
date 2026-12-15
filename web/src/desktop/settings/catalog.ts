@@ -1,31 +1,28 @@
-// The Settings pages and what their rows are called, for the sidebar's search, as NestKit's
-// SettingsCatalog.swift (B81).
+// The Settings pages in their groups and what their rows are called, for the sidebar's
+// search, as NestKit's SettingsCatalog.swift (B81, B177.8.9).
 import { CHATS_SWITCH, PIXIES_SWITCH } from "../../screens/chat/useComputer.ts";
+import { COMPACT_AT_TITLE, SANDBOX_TITLE } from "../../screens/chat/options.ts";
 import { HABIT_USAGE_LABEL } from "../../screens/pixies/options.ts";
-import { KEEP_AWAKE_TITLE } from "../../screens/settings/choices.ts";
+import { KEEP_AWAKE_TITLE, STARTED_CHATS_TITLE } from "../../screens/settings/choices.ts";
 import { NOTIFY_TOGGLES } from "../notifications.ts";
 import { SHORTCUT_GROUPS, SHORTCUTS } from "../layout/shortcuts.ts";
 
-// Accounts comes right after General: signing in is among the first things done (B173).
-export const FIXED_PAGES = [
-  "general",
-  "accounts",
-  "appearance",
-  "notifications",
-  "agents",
-  "computer",
-  "terminal",
-  "usage",
-  "performance",
-  "storage",
-  "pixies",
-  "devices",
-  "shortcuts",
-  "configuration",
-  "features",
+export const GROUPS = [
+  { title: "App", pages: ["general", "appearance", "notifications", "shortcuts"] },
+  {
+    title: "Agents",
+    pages: ["accounts", "usage", "chats", "pixies", "permissions", "tools"],
+  },
+  { title: "Connections", pages: ["devices", "apps"] },
+  { title: "Nest", pages: ["storage", "about"] },
 ] as const;
 
-export type FixedPage = (typeof FIXED_PAGES)[number];
+type ListedPage = (typeof GROUPS)[number]["pages"][number];
+
+// Performance opens from About Nest, and the list shows it only to a search that finds it.
+export type FixedPage = ListedPage | "performance";
+
+export const FIXED_PAGES: readonly ListedPage[] = GROUPS.flatMap((group) => [...group.pages]);
 
 /** A page of Settings: a fixed one, a project's, or Add project. */
 export type SettingsPlace = { page: FixedPage | "addProject" } | { project: string };
@@ -51,18 +48,18 @@ const TITLES: Record<FixedPage | "addProject", string> = {
   general: "General",
   appearance: "Appearance",
   notifications: "Notifications",
-  agents: "Agents",
-  computer: "Computer use",
-  terminal: "Terminal agents",
-  usage: "Usage",
-  performance: "Performance",
-  storage: "Storage",
-  pixies: "Pixies",
-  accounts: "Accounts",
-  devices: "Devices",
   shortcuts: "Keyboard shortcuts",
-  configuration: "Configuration",
-  features: "Features",
+  accounts: "Accounts",
+  usage: "Usage",
+  chats: "Chats",
+  pixies: "Pixies",
+  permissions: "Permissions",
+  tools: "Instructions and tools",
+  devices: "Devices",
+  apps: "Other apps",
+  storage: "Storage",
+  about: "About Nest",
+  performance: "Performance",
   addProject: "Add project",
 };
 
@@ -70,8 +67,6 @@ export function placeTitle(place: SettingsPlace): string {
   return "project" in place ? place.project : TITLES[place.page];
 }
 
-const STUCK = ["Waiting on a prompt", "No new output", "Same call repeated"];
-const USAGE_UNITS = ["Day", "Week", "Month", "Year"];
 const WORKTREES = [
   "Worktrees folder",
   "Branch name prefix",
@@ -81,35 +76,10 @@ const WORKTREES = [
 
 const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = {
   general: [
-    "Sidebar",
-    "Show automated chats",
-    "Open in",
+    KEEP_AWAKE_TITLE,
     "Default editor",
-    "Linux",
-    "Open the Nest window when I log in",
-    "Nest",
-    "Version",
-    "Restart Nest",
     "Voice input",
-    "Speech model",
-    "Setup",
-    "Set up Nest",
-    "Help",
-    "Report a bug",
-    "Uninstall",
-    "Uninstall Nest",
-  ],
-  storage: [
-    "Space used",
-    "Used by Nest",
-    "Attachments",
-    "Artifacts",
-    "Nest itself",
-    "Archive chats idle for",
-    "Clean up",
-    "Review large attachments",
-    "Search index",
-    "Rebuild",
+    "Open the Nest window when I log in",
   ],
   appearance: [
     "Mode",
@@ -117,97 +87,108 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Light",
     "Dark",
     "Accent colour",
-    "Workspace",
-    "Pane grid",
-    "2×2",
-    "3×3",
-    "Island settings",
-    "Show the island",
-    "Order",
+    "Pixie pill",
+    "Show the pixie pill",
+    "Order in the pill",
     "Newest first",
     "Oldest first",
+    "Keep the pixie pill on top",
+    "Panes",
+    "Most panes at once",
+    "2×2",
+    "3×3",
   ],
   notifications: [
-    "Notify me about",
-    "Delivery",
-    "Sound",
-    "Test notification",
+    "Needs you",
+    "Progress",
     ...NOTIFY_TOGGLES.map((t) => t.title),
+    "Reports that reach the phone",
+    "Usage limits",
+    "Warn me at",
+    "Also as a notification",
     "Phone push",
-    "ntfy",
+    "Quiet hours",
+    "Test notification",
+    "Sound",
+    "Send to ntfy",
     "Server",
     "Topic",
     "Link address",
   ],
-  agents: [
-    "New chats",
-    "Model",
-    "Thinking",
-    "Permissions",
-    "Work in",
-    KEEP_AWAKE_TITLE,
-    ...WORKTREES,
-    "Stuck chats",
-    ...STUCK,
+  shortcuts: [
+    "Restore defaults",
+    ...SHORTCUT_GROUPS.map((g) => g.title),
+    ...Object.values(SHORTCUTS).map((s) => s.title),
   ],
-  computer: [
-    "Chats",
-    CHATS_SWITCH,
-    "Permissions",
-    "Accessibility for Nest Computer",
-    "Screen Recording for Nest",
-    "Pixies",
-    PIXIES_SWITCH,
-    "Simulators and browser",
-    "iOS Simulator",
-    "Android Emulator",
-    "Shared browser",
-  ],
-  terminal: [
-    "Claude Code",
+  accounts: [
+    "Claude",
     "Codex",
-    "Other MCP apps",
-    "nest command",
-    "Access",
-    "Read only",
-    "Read and message",
-    "Full",
+    "Other engines",
+    "Local models",
+    "Ollama",
+    "LM Studio",
+    "GitHub",
+    "Sign in",
+    "Sign out",
+    "Add key",
+    "Check again",
+    "Claude Code",
+    "Install for the terminal",
   ],
   usage: [
-    "Top bar shows",
     "Limits",
     "5 hour",
     "Weekly",
     "Refresh",
-    ...USAGE_UNITS,
-    "Subagents",
-    "Details",
-    "Usage limits",
     "Check limits",
-    "Warn me at",
-    "Also as a notification",
+    "Day",
+    "Week",
+    "Month",
+    "Year",
+    "Subagents",
+    "Top bar shows",
+  ],
+  chats: [
+    "Model",
+    "Thinking",
+    "Permission mode",
+    "Work in",
+    COMPACT_AT_TITLE,
+    "Archive chats idle for",
+    "Show automated chats",
+    "Worktrees",
+    ...WORKTREES,
+    "Stuck chats",
+    "Waiting on a prompt",
+    "No new output",
+    "Same call repeated",
   ],
   pixies: [
-    "Your pixies",
-    "Show hidden pixies",
-    "Pixies and subagents can push",
-    "New pixie",
+    "Pause all habits",
     "New pixies start with",
     "Model",
     "Autonomy",
     "Project files",
-    "Projects",
+    "Limits",
+    HABIT_USAGE_LABEL,
     "Chats running at once",
     "Chats started per day",
-    "Habits",
-    "Pause all habits",
-    HABIT_USAGE_LABEL,
-    "Reports",
-    "Send to the phone from",
   ],
-  accounts: ["Claude", "Sign in", "Sign out", "GitHub", "Check again"],
-  configuration: [
-    "Shared",
+  permissions: [
+    "Push and open pull requests on their own",
+    "Apps on this computer",
+    CHATS_SWITCH,
+    PIXIES_SWITCH,
+    "Accessibility for Nest Computer",
+    "Screen Recording for Nest",
+    "iOS Simulator",
+    "Android Emulator",
+    "Shared browser",
+    SANDBOX_TITLE,
+    STARTED_CHATS_TITLE,
+    "Artifact pages may ask Claude",
+  ],
+  tools: [
     "Instructions",
     "AGENTS.md",
     "CLAUDE.md",
@@ -215,11 +196,8 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "New skill",
     "MCP servers",
     "Add server",
-    "Engines",
     "Claude",
     "Codex",
-    "Claude Code",
-    "Install Claude Code",
     "Uses shared",
     "Copy to Shared",
     "Plugins",
@@ -235,6 +213,42 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "config.toml",
   ],
   devices: ["Pair a device", "Revoke", "Phone", "iPhone", "Android"],
+  apps: [
+    "Claude Code",
+    "Codex",
+    "Other MCP apps",
+    "nest command",
+    "Access",
+    "Read only",
+    "Read and message",
+    "Full",
+  ],
+  storage: [
+    "Space used",
+    "Attachments",
+    "Artifacts",
+    "Nest itself",
+    "Chats",
+    "Engines",
+    "Backups",
+    "Logs",
+    "Other",
+    "Clean up",
+    "Large attachments",
+  ],
+  about: [
+    "Version",
+    "Update",
+    "Undo update",
+    "What's new",
+    "Release notes",
+    "Report a bug",
+    "Restart Nest",
+    "Rebuild the search index",
+    "Check setup",
+    "Performance",
+    "Uninstall Nest",
+  ],
   performance: [
     "Run all",
     "Clear old runs",
@@ -243,40 +257,40 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Load speed",
     "Waiting on you",
     "Activity",
-    "Advanced",
     "What changed",
-  ],
-  // The groups' and features' names come from the daemon, through `listed`.
-  features: ["New", "Release notes"],
-  shortcuts: [
-    ...SHORTCUT_GROUPS.map((g) => g.title),
-    ...Object.values(SHORTCUTS).map((s) => s.title),
+    "Pixies",
+    "Subagents",
+    "Reliability",
+    "Engines",
+    "Mac app",
+    "Daemon",
+    "Worktrees",
+    "Quality gates",
   ],
   project: [
     "General",
-    "Name",
     "Folder",
     "Kind",
     "Default branch",
     "Push to",
-    "Remove",
-    "Chats",
+    "Tab icon",
+    "Sprite",
+    "Colour",
+    "Remove from Nest",
+    "Chats and worktrees",
     "Work in",
-    "Worktrees",
     "Linked files",
     "Setup commands",
     "Setup time limit",
     ...WORKTREES,
-    "Clean up",
     "Artifacts",
-    "Look",
-    "Tab icon",
-    "Colour",
-    "Configuration",
+    "Saved in this project",
+    "Instructions and tools",
     "Instructions",
     "Project skills",
     "MCP servers",
     ".mcp.json",
+    "Triggers",
   ],
   addProject: ["Folder", "Add"],
 };
@@ -287,52 +301,54 @@ export function placeLabels(place: SettingsPlace): readonly string[] {
 }
 
 /**
- * Whether the page's title, one of its rows or one of the `extra` labels contains the
- * query, ignoring case and surrounding spaces; an empty query matches every page.
+ * Whether the page's title or one of its rows contains the query, ignoring case and
+ * surrounding spaces; an empty query matches every page.
  */
-export function matches(place: SettingsPlace, query: string, extra: readonly string[] = []) {
+export function matches(place: SettingsPlace, query: string): boolean {
   const words = query.trim().toLowerCase();
   if (words === "") return true;
-  return [placeTitle(place), ...placeLabels(place), ...extra].some((label) =>
+  return [placeTitle(place), ...placeLabels(place)].some((label) =>
     label.toLowerCase().includes(words),
   );
 }
 
-/**
- * The sidebar's pages: the fixed ones, then each project and Add project, as the query
- * leaves them. `features` are the Features page's group and feature names.
- */
-export function listed(
-  projects: readonly string[],
-  query: string,
-  features: readonly string[] = [],
-): { pages: SettingsPlace[]; projects: SettingsPlace[] } {
-  const fixed = FIXED_PAGES.map((page): SettingsPlace => ({ page }));
-  const projectPages: SettingsPlace[] = [
-    ...projects.map((project) => ({ project })),
-    { page: "addProject" },
-  ];
-  return {
-    pages: fixed.filter((place) =>
-      matches(place, query, "page" in place && place.page === "features" ? features : []),
-    ),
-    projects: projectPages.filter((place) => matches(place, query)),
-  };
+export interface ListedGroup {
+  title: string;
+  places: SettingsPlace[];
 }
 
-// The tabs of a project's page; a plain folder has no worktrees or triggers.
+/**
+ * The sidebar's groups, then each project and Add project, as the query leaves them; a
+ * group with nothing left goes.
+ */
+export function listed(projects: readonly string[], query: string): ListedGroup[] {
+  const groups: ListedGroup[] = GROUPS.map(({ title, pages }) => ({
+    title,
+    places: pages.map((page) => ({ page })),
+  }));
+  if (query.trim() !== "") groups.at(-1)?.places.push({ page: "performance" });
+  groups.push({
+    title: "Projects",
+    places: [...projects.map((project) => ({ project })), { page: "addProject" }],
+  });
+  return groups
+    .map(({ title, places }) => ({
+      title,
+      places: places.filter((place) => matches(place, query)),
+    }))
+    .filter((group) => group.places.length > 0);
+}
+
+// The tabs of a project's page; a plain folder has no triggers.
 export const PROJECT_TABS = [
   "General",
-  "Configuration",
-  "Chats",
-  "Worktrees",
+  "Chats and worktrees",
+  "Instructions and tools",
   "Triggers",
-  "Look",
-  "Artifacts",
 ] as const;
 
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 
 export function projectTabs(git: boolean): ProjectTab[] {
-  return PROJECT_TABS.filter((tab) => git || (tab !== "Worktrees" && tab !== "Triggers"));
+  return PROJECT_TABS.filter((tab) => git || tab !== "Triggers");
 }
