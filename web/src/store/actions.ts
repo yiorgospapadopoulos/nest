@@ -587,7 +587,8 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
     );
   }
 
-  // Older pages being loaded, by chat, so a scroll asks once at a time.
+  // Older pages being loaded, by chat and where they end, so a scroll asks once at a time
+  // and a chat opened again meanwhile still gets its own.
   const paging = new Set<string>();
 
   /**
@@ -596,8 +597,9 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
    * what it has, and scrolling up asks again.
    */
   async function loadEarlier(id: string, before: number, through?: number): Promise<void> {
-    if (paging.has(id)) return;
-    paging.add(id);
+    const asked = `${id}:${String(before)}`;
+    if (paging.has(asked)) return;
+    paging.add(asked);
     try {
       const page =
         through === undefined
@@ -618,7 +620,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
             : null;
       dispatch({ type: "olderLoaded", id, before, events, older });
     } finally {
-      paging.delete(id);
+      paging.delete(asked);
     }
   }
 
