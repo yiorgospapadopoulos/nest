@@ -7,6 +7,7 @@ mod diagnostics;
 mod env;
 mod external;
 mod install;
+mod login_entry;
 mod notification;
 mod platform;
 mod pty;
@@ -178,6 +179,10 @@ pub fn run(prepared: Prepared) {
             window::pill_starts_by_main(&main, saved_position)?;
             window::create_pill(handle, pill_on_top)?;
             tray::create(handle)?;
+            // An entry an earlier version wrote.
+            if let Err(error) = commands::repair_login_entry(handle) {
+                eprintln!("nest: {error}");
+            }
             // Wayland without XWayland has no global shortcuts; Nest still runs.
             if let Err(error) = handle.global_shortcut().register(open_shortcut()) {
                 eprintln!("nest: Ctrl+Alt+N is not available: {error}");

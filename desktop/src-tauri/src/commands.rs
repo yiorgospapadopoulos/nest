@@ -78,7 +78,7 @@ use crate::pty::Ptys;
 use crate::settings::{self, Settings};
 use crate::sync::LockExt;
 use crate::window::{self, MAIN, PILL};
-use crate::{after_update, app_swap, daemon, env, external, install, notification};
+use crate::{after_update, app_swap, daemon, env, external, install, login_entry, notification};
 
 pub struct AppState {
     pub settings_path: PathBuf,
@@ -576,6 +576,11 @@ pub async fn pill_pointer(app: AppHandle) -> Result<Option<(f64, f64)>, String> 
     ))
 }
 
+pub fn repair_login_entry(app: &AppHandle) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(message)?;
+    login_entry::repair(&env::process, &exe, &app.package_info().name)
+}
+
 fn settings_view(app: &AppHandle, settings: &Settings) -> SettingsView {
     SettingsView {
         keep_pill_on_top: settings.keep_pill_on_top,
@@ -609,6 +614,7 @@ pub async fn set_settings(
             autostart.disable()
         }
         .map_err(|error| format!("Could not change start at login: {error}"))?;
+        repair_login_entry(&app)?;
     }
     let settings = {
         let mut settings = state.settings.lock_or_recover();
