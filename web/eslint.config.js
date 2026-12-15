@@ -34,7 +34,6 @@ const DESKTOP_SHARED = [
   "screens/chat/useChatApprovals.ts",
   "screens/chat/useCompactAt.ts",
   "screens/chat/useComputer.ts",
-  "screens/chat/useFrameScroll.ts",
   "screens/chat/useOlderHistory.ts",
   "screens/chat/useSandbox.ts",
   "screens/chat/voice/recorder.ts",

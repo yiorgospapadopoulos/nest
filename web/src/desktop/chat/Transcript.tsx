@@ -18,7 +18,6 @@ import { reviewWaitingLine } from "../../transcript/github.ts";
 import { ScrollFollow } from "../../screens/chat/scrollFollow.ts";
 import { useJumpOnSend } from "../../screens/chat/useJumpOnSend.ts";
 import { useChatApprovals } from "../../screens/chat/useChatApprovals.ts";
-import { useFrameScroll } from "../../screens/chat/useFrameScroll.ts";
 import { useOlderHistory } from "../../screens/chat/useOlderHistory.ts";
 import { useStopTask } from "../../screens/chat/useStopTask.ts";
 import { itemIndexAt, nearestItem, VIRTUAL_FROM } from "../../screens/chat/virtualRows.ts";
@@ -178,9 +177,13 @@ export function Transcript({
     return null;
   }, [items]);
 
-  // Once a frame at most, however fast the reply streams (B177.8.2).
-  const toEnd = useFrameScroll(box, follow);
-  useLayoutEffect(toEnd, [toEnd, items.length, lastItem, live, agentLive, working, jumps, runs]);
+  // At once, never a frame later (B177.9): a reply that ends is gone for a moment before its
+  // message is drawn, the browser moves the view up, and that would read as the reader's own
+  // scroll. Streamed text is drawn once a frame, so this is no more often.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el !== null && follow.current.contentArrived()) el.scrollTop = el.scrollHeight;
+  }, [items.length, lastItem, live, agentLive, working, jumps, runs]);
 
   // A hit inside a collapsed group of tool calls opens the group first; a tool result's
   // event shows with its call, so the hit's item is the last at or before it.

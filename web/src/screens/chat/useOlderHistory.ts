@@ -59,7 +59,7 @@ export function useOlderHistory(
   }, [older, virtual, box]);
 
   // A page too short to scroll loads the one before it at once. Its height, not where it
-  // is scrolled: a chat that opens scrolls to its end only on the next frame.
+  // is scrolled: a chat can still be at its top as it opens.
   useEffect(() => {
     const el = box.current;
     if (el !== null && older !== undefined && el.scrollHeight - el.clientHeight < NEAR_TOP) {

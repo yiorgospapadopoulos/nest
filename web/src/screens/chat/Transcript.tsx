@@ -66,7 +66,6 @@ import { EditSheet, RewindSheet } from "./RewindSheet.tsx";
 import { usePrefill } from "./usePrefill.tsx";
 import { StopTask } from "./StopTask.tsx";
 import { useChatApprovals } from "./useChatApprovals.ts";
-import { useFrameScroll } from "./useFrameScroll.ts";
 import { useOlderHistory } from "./useOlderHistory.ts";
 import { CallContext, useStopTask, type CallControls } from "./useStopTask.ts";
 import { Fireflies } from "../../ui/Fireflies.tsx";
@@ -226,9 +225,13 @@ export function Transcript({
     if (forked !== null) onOpenChat(forked.session.id);
   };
 
-  // Once a frame at most, however fast the reply streams (B177.8.2).
-  const toEnd = useFrameScroll(box, follow);
-  useLayoutEffect(toEnd, [toEnd, items.length, lastItem, live, agentLive, working, jumps, runs]);
+  // At once, never a frame later (B177.9): a reply that ends is gone for a moment before its
+  // message is drawn, the browser moves the view up, and that would read as the reader's own
+  // scroll. Streamed text is drawn once a frame, so this is no more often.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el !== null && follow.current.contentArrived()) el.scrollTop = el.scrollHeight;
+  }, [items.length, lastItem, live, agentLive, working, jumps, runs]);
 
   // Once the focused event is on screen, stop following and show it highlighted.
   useLayoutEffect(() => {
