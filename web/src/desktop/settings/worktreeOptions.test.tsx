@@ -9,6 +9,9 @@ import { browserBridge } from "../bridge.ts";
 import { DesktopApp } from "../DesktopApp.tsx";
 import { SettingsView } from "../screens.ts";
 
+/** The choice that leaves a project's own setting empty. */
+const FOLLOWS = "Same as Settings";
+
 beforeAll(SettingsView.preload);
 
 beforeAll(() => {
@@ -59,7 +62,7 @@ describe("worktree settings for every project", () => {
       clean_merged: false,
       submodules: false,
     });
-    await openPage(api, "Agents");
+    await openPage(api, "Chats");
 
     const change = await screen.findByRole("button", { name: "Change Worktrees folder" });
     await waitFor(() => {
@@ -89,7 +92,7 @@ describe("worktree settings for every project", () => {
     api.saveWorktreeSettings.mockRejectedValue(
       new ApiError(422, "folder must be absolute or start with ~"),
     );
-    await openPage(api, "Agents");
+    await openPage(api, "Chats");
 
     const change = await screen.findByRole("button", { name: "Change Worktrees folder" });
     await waitFor(() => {
@@ -112,17 +115,17 @@ describe("a project's own worktree choices", () => {
       Promise.resolve({ ...project, worktree: { ...project.worktree, ...patch } }),
     );
     await openPage(api, "todo-ui");
-    fireEvent.click(screen.getByRole("tab", { name: "Worktrees" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Chats and worktrees" }));
 
-    const submodules = within(screen.getByRole("radiogroup", { name: "Check out submodules" }));
-    fireEvent.click(submodules.getByRole("radio", { name: "On" }));
+    const choose = async (from: string, to: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: `Check out submodules: ${from}` }));
+      fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: to }));
+    };
+    await choose(FOLLOWS, "On");
     await waitFor(() => {
       expect(api.updateRepo).toHaveBeenLastCalledWith("todo-ui", { submodules: true });
     });
-    await waitFor(() => {
-      expect(submodules.getByRole("radio", { name: "On" })).toHaveAttribute("aria-checked", "true");
-    });
-    fireEvent.click(submodules.getByRole("radio", { name: "Follow default" }));
+    await choose("On", FOLLOWS);
     await waitFor(() => {
       expect(api.updateRepo).toHaveBeenLastCalledWith("todo-ui", { submodules: null });
     });

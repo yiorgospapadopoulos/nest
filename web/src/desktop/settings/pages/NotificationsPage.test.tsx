@@ -62,7 +62,7 @@ describe("ntfy in Settings", () => {
     expect(saved?.topic).toMatch(/^[A-Za-z0-9]{32}$/);
     const topic = await screen.findByRole("textbox", { name: "Topic" });
     expect(topic).toHaveValue(saved?.topic);
-    expect(screen.getByText(/Anyone who knows a public topic/)).toBeInTheDocument();
+    expect(screen.getByText(/Anyone who knows the topic/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("switch", { name: "Send to ntfy" }));
     await waitFor(() => {
@@ -81,6 +81,26 @@ describe("ntfy in Settings", () => {
     fireEvent.click(await openNotifications(api));
     await waitFor(() => {
       expect(savedNtfy(api)).toMatchObject({ enabled: true, topic: "my-own-topic-1234" });
+    });
+  });
+});
+
+describe("quiet hours", () => {
+  it("turns on with the usual night, and keeps the last good hours over an empty or zero window", async () => {
+    const api = fakeApi();
+    await openNotifications(api);
+    const saved = () => api.saveNotificationSettings.mock.calls.at(-1)?.[0].quiet_hours;
+    fireEvent.click(screen.getByRole("switch", { name: "Quiet hours" }));
+    await waitFor(() => {
+      expect(saved()).toEqual({ start: "22:00", end: "07:00" });
+    });
+    const from = await screen.findByLabelText("Quiet hours from");
+    fireEvent.change(from, { target: { value: "" } });
+    fireEvent.change(from, { target: { value: "07:00" } });
+    expect(api.saveNotificationSettings).toHaveBeenCalledOnce();
+    fireEvent.change(from, { target: { value: "23:15" } });
+    await waitFor(() => {
+      expect(saved()).toEqual({ start: "23:15", end: "07:00" });
     });
   });
 });

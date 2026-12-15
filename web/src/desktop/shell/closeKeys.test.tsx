@@ -94,6 +94,7 @@ describe("the Settings panel", () => {
   it("closes a sheet of its pages first, by Ctrl+W and by Escape, then itself", async () => {
     await renderDesktop();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "About Nest" }));
     const askToRestart = async () => {
       fireEvent.click(await screen.findByRole("button", { name: "Restart" }));
       return screen.findByRole("alertdialog", { name: "Restart Nest?" });

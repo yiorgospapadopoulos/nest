@@ -1,6 +1,5 @@
-// The words of Settings' General to Features pages, as NestKit writes them: UsageText's
-// refresh and warning choices, StuckThreshold, StorageText, PerfText and the Features
-// intro. Pure, so the rules are tested without a DOM.
+// The words and the geometry of several Settings pages: usage's refresh and warning choices,
+// the stuck thresholds, storage, performance and quiet hours. Pure, so the rules are tested without a DOM.
 import type { StorageUsage, StoredAttachment, StuckSettings } from "../../../api/types.ts";
 
 // MARK: Usage
@@ -112,65 +111,30 @@ export const PART_HELP: Partial<Record<StoragePart, string>> = {
   other: "The shared browser's profile, your pixies' files and the General chats' folder.",
 };
 
-function parts(usage: StorageUsage): { part: StoragePart; bytes: number }[] {
-  return [
-    { part: "chats", bytes: usage.chats_bytes },
-    { part: "attachments", bytes: usage.attachments_bytes },
-    { part: "artifacts", bytes: usage.artifacts_bytes },
-    { part: "engines", bytes: usage.engines_bytes },
-    { part: "backups", bytes: usage.backups_bytes },
-    { part: "logs", bytes: usage.logs_bytes },
-    { part: "app", bytes: usage.app_bytes },
-    { part: "other", bytes: usage.other_bytes },
+/** Each part with its size and share of the total, the largest first, even those at zero. */
+export function storageParts(
+  usage: StorageUsage,
+): { part: StoragePart; bytes: number; share: number }[] {
+  const parts: [StoragePart, number][] = [
+    ["chats", usage.chats_bytes],
+    ["attachments", usage.attachments_bytes],
+    ["artifacts", usage.artifacts_bytes],
+    ["engines", usage.engines_bytes],
+    ["backups", usage.backups_bytes],
+    ["logs", usage.logs_bytes],
+    ["app", usage.app_bytes],
+    ["other", usage.other_bytes],
   ];
-}
-
-/** Each part's share of the total, for the space used bar; none while it is empty. */
-export function shares(usage: StorageUsage): { part: StoragePart; share: number }[] {
-  if (usage.total_bytes <= 0) return [];
-  return parts(usage).map(({ part, bytes: size }) => ({ part, share: size / usage.total_bytes }));
-}
-
-/** A share as a whole percent: "<1%" above zero but under 1%, "0%" at zero. */
-export function shareText(share: number): string {
-  if (share > 0 && share < 0.01) return "<1%";
-  return `${String(Math.round(share * 100))}%`;
-}
-
-/** The ledger's lines (B86): each part with its size and share, all of them even at zero. */
-export function ledger(usage: StorageUsage): { part: StoragePart; size: string; share: string }[] {
   const total = usage.total_bytes;
-  return parts(usage).map(({ part, bytes: size }) => ({
-    part,
-    size: bytes(size),
-    share: shareText(total > 0 ? size / total : 0),
-  }));
+  return parts
+    .map(([part, size]) => ({ part, bytes: size, share: total > 0 ? size / total : 0 }))
+    .sort((x, y) => y.bytes - x.bytes);
 }
 
-/**
- * The bar's segments at a width: parts above zero, `gap` apart, none narrower than
- * `minimum`; the largest takes what the others leave, so they fill the width exactly.
- */
-export function segments(
-  list: { part: StoragePart; share: number }[],
-  width: number,
-  gap: number,
-  minimum: number,
-): { part: StoragePart; width: number }[] {
-  const shown = list.filter((item) => item.share > 0);
-  const largest = shown.reduce<(typeof shown)[number] | null>(
-    (top, item) => (top === null || item.share > top.share ? item : top),
-    null,
-  );
-  if (largest === null) return [];
-  const available = width - gap * (shown.length - 1);
-  const others = new Map(
-    shown
-      .filter((item) => item.part !== largest.part)
-      .map((item) => [item.part, Math.max(minimum, item.share * available)]),
-  );
-  const rest = available - [...others.values()].reduce((sum, w) => sum + w, 0);
-  return shown.map((item) => ({ part: item.part, width: others.get(item.part) ?? rest }));
+/** A share as a whole percent: "under 1%" above zero but below 1%, "0%" at zero. */
+export function shareText(share: number): string {
+  if (share > 0 && share < 0.01) return "under 1%";
+  return `${String(Math.round(share * 100))}%`;
 }
 
 /** Archive chats idle for: Never, 1, 2, 3, 7, 30 or 90 days. */
@@ -216,7 +180,7 @@ export function perfDuration(ms: number): string {
   return `${String(seconds)} s`;
 }
 
-/** "Last run today 10:58 · 1 min 42 s", "Running since 10:58" or "Not run yet". */
+/** "Last run today 10:58, 1 min 42 s", "Running since 10:58" or "Not run yet". */
 export function perfHeader(
   view: {
     running: { started_at: string } | null;
@@ -229,42 +193,82 @@ export function perfHeader(
   }
   const last = view?.last_run;
   if (last == null) return "Not run yet";
-  return `Last run ${perfTime(new Date(last.finished_at), now)} · ${perfDuration(last.duration_ms)}`;
+  return `Last run ${perfTime(new Date(last.finished_at), now)}, ${perfDuration(last.duration_ms)}`;
 }
 
-/** Each day of a series as a share of its largest day. */
-export function dayShares(values: number[]): number[] {
+/** The path of a line through `values`, the largest at the box's top and zero at its bottom. */
+export function linePath(
+  values: number[],
+  box: { left: number; right: number; top: number; bottom: number },
+): string {
+  return linePoints(values, box)
+    .map(({ x, y }, index) => `${index === 0 ? "M" : "L"}${String(x)} ${String(y)}`)
+    .join("");
+}
+
+/** Where each of the line's values is in the box. */
+export function linePoints(
+  values: number[],
+  box: { left: number; right: number; top: number; bottom: number },
+): { x: number; y: number }[] {
   const peak = Math.max(0, ...values);
-  return values.map((value) => (peak > 0 ? Math.min(Math.max(value / peak, 0), 1) : 0));
+  const step = (box.right - box.left) / Math.max(1, values.length - 1);
+  const round = (n: number) => Math.round(n * 10) / 10;
+  return values.map((value, index) => ({
+    x: round(box.left + index * step),
+    y: round(box.bottom - (peak > 0 ? value / peak : 0) * (box.bottom - box.top)),
+  }));
 }
 
-// MARK: Notifications and Features
+// The flow's bands are this tall together, and each has room for its line of text.
+const FLOW_HEIGHT = 118;
+const FLOW_SLOT = 16;
+const FLOW_GAP = 11;
 
-const INTRO = "What makes Nest different, by area. The README has every detail.";
-
-/** The Features page's first line, with how many show "New". */
-export function featuresIntro(newCount: number): string {
-  return newCount > 0 ? `${INTRO} ${String(newCount)} new since your last update.` : INTRO;
-}
-
-// The Mac's modifier symbols in the daemon's feature texts, in the order Linux names them.
-const MODIFIERS: [string, string][] = [
-  ["⌃", "Ctrl"],
-  ["⌘", "Ctrl"],
-  ["⌥", "Alt"],
-  ["⇧", "Shift"],
-];
-
-/** A feature's keys as Linux names them: "⌘K" is "Ctrl+K", "⌥⌘1" is "Ctrl+Alt+1". */
-export function linuxKeys(text: string): string {
-  return text.replace(/[⌃⌘⌥⇧]+/gu, (run) => {
-    const names = MODIFIERS.filter(([symbol]) => run.includes(symbol)).map(([, name]) => name);
-    return `${[...new Set(names)].join("+")}+`;
+/**
+ * Bands from one block on the left that spread out to a line of text each on the right,
+ * every band as thick as its share, in a drawing `width` wide that ends straight.
+ */
+export function flowBands(
+  values: number[],
+  width: number,
+): { height: number; bands: { path: string; middle: number }[] } {
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (total <= 0) return { height: 0, bands: [] };
+  const n = (value: number) => String(Math.round(value * 10) / 10);
+  const sizes = values.map((value) => (value / total) * FLOW_HEIGHT);
+  const height = sizes.reduce((sum, size) => sum + Math.max(size, FLOW_SLOT) + FLOW_GAP, -FLOW_GAP);
+  const bend = width * 0.44;
+  const straight = width * 0.88;
+  let left = (height - FLOW_HEIGHT) / 2;
+  let slot = 0;
+  const bands = sizes.map((size) => {
+    const room = Math.max(size, FLOW_SLOT);
+    const right = slot + (room - size) / 2;
+    const path =
+      `M0 ${n(left)}C${n(bend)} ${n(left)} ${n(bend)} ${n(right)} ${n(straight)} ${n(right)}` +
+      `H${n(width)}V${n(right + size)}H${n(straight)}` +
+      `C${n(bend)} ${n(right + size)} ${n(bend)} ${n(left + size)} 0 ${n(left + size)}Z`;
+    left += size;
+    slot += room + FLOW_GAP;
+    return { path, middle: right + size / 2 };
   });
+  return { height, bands };
 }
 
-/** The line under the groups. */
-export function featuresFooter(total: number): string {
-  const count = total === 1 ? "1 feature" : `${String(total)} features`;
-  return `${count}. New ones show "New" until you close Settings.`;
+/**
+ * Where this run is on a track from 0 to 1 with the previous run in the middle: a little
+ * over its change, kept inside the track. Null without both values.
+ */
+export function runPlace(value: number | null, previous: number | null): number | null {
+  if (value === null || previous === null) return null;
+  if (previous === 0) return value === 0 ? 0.5 : 0.94;
+  return Math.min(0.94, Math.max(0.06, 0.5 + (1.1 * (value - previous)) / previous));
+}
+
+const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+/** "Mo" for an ISO day. */
+export function weekday(day: string): string {
+  return WEEKDAYS[new Date(`${day}T12:00:00`).getDay()] ?? "";
 }

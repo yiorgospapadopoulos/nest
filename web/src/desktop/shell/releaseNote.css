@@ -64,7 +64,7 @@
   color: var(--t1);
 }
 
-/* A version's changes, one a line behind a small dot; also Settings > Features' list. */
+/* A version's changes, one a line behind a small dot; also the list in Settings > About Nest. */
 .dk-notes {
   display: flex;
   flex-direction: column;

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import type { UsageSettings } from "../../../api/types.ts";
-import { useActions, useStore } from "../../../store/context.ts";
+import { useStore } from "../../../store/context.ts";
 import {
   allLimitGroups,
   engineTitle,
@@ -9,23 +8,18 @@ import {
   movedTo,
 } from "../../../store/usageMeter.ts";
 import { EngineMark } from "../../../ui/EngineMark.tsx";
-import { useShell } from "../../shell/context.ts";
 import { useMinute } from "../../shell/frame/clock.ts";
 import { LimitResetConfirm } from "../../shell/frame/LimitResetConfirm.tsx";
 import { UsageRefresh } from "../../shell/frame/UsageRefresh.tsx";
-import { Toggle } from "../../ui/controls.tsx";
 import { choiceItems } from "../parts1/choices.ts";
-import { Dropdown } from "../rows.tsx";
 import {
   dragOffset,
   dragTarget,
   movedBy,
   REFRESH_CHOICES,
   refreshInterval,
-  WARN_CHOICES,
-  warnLevel,
 } from "../parts1/words.ts";
-import { CheckBox, SectionLink, SettingsRow, SettingsSection } from "../rows.tsx";
+import { CheckBox, Dropdown, SettingsRow, SettingsSection } from "../rows.tsx";
 import { LimitsTimeline } from "../usage/LimitsTimeline.tsx";
 import { UsagePeriod } from "../usage/UsagePeriod.tsx";
 import "../parts1/parts1.css";
@@ -33,10 +27,9 @@ import "../usage/usage.css";
 
 /**
  * Settings > Usage, as the Mac's (B177.8.9): every account's limits on a clock, a period's
- * tokens by engine and model, what used them, then what the top bar shows and the warning.
+ * tokens by engine and model, what used them, then what the top bar shows.
  */
 export function UsagePage() {
-  const { state } = useStore();
   const now = useMinute();
   return (
     <>
@@ -45,7 +38,6 @@ export function UsagePage() {
         <UsagePeriod now={now} />
       </div>
       <TopBarSection />
-      <UsageLimitsSection settings={state.settings.usage} />
     </>
   );
 }
@@ -67,7 +59,6 @@ function Limits({ now }: { now: Date }) {
           <Dropdown
             label="Check limits"
             title={refreshInterval(settings?.refresh_minutes ?? null)}
-            width={130}
             disabled={settings === null}
             items={() =>
               choiceItems(
@@ -229,54 +220,6 @@ function TopBarSection() {
           </div>
         );
       })}
-    </SettingsSection>
-  );
-}
-
-/** The warning before a limit. */
-function UsageLimitsSection({ settings }: { settings: UsageSettings | null }) {
-  const actions = useActions();
-  const shell = useShell();
-  const save = (change: Partial<UsageSettings>) => {
-    if (settings !== null) void actions.saveSection("usage", { ...settings, ...change }, settings);
-  };
-  const warn = settings?.warn_percent ?? null;
-  return (
-    <SettingsSection
-      title="Usage limits"
-      tools={
-        // The warning is set here; the notice when a limit pauses work is in Notifications.
-        <SectionLink
-          title="Notify me when a limit pauses work"
-          onOpen={() => {
-            shell.openSettings({ page: "notifications" });
-          }}
-        />
-      }
-    >
-      <SettingsRow label="Warn me at">
-        <Dropdown
-          label="Warn me at"
-          title={settings === null ? "-" : warnLevel(warn)}
-          width={100}
-          disabled={settings === null}
-          items={() =>
-            choiceItems(WARN_CHOICES, warn, warnLevel, (warn_percent) => {
-              save({ warn_percent });
-            })
-          }
-        />
-      </SettingsRow>
-      <SettingsRow label="Also as a notification">
-        <Toggle
-          label="Usage warning as a notification"
-          checked={settings?.warn_notify ?? false}
-          disabled={settings === null || warn === null}
-          onChange={(warn_notify) => {
-            save({ warn_notify });
-          }}
-        />
-      </SettingsRow>
     </SettingsSection>
   );
 }

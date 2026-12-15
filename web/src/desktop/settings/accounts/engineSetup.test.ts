@@ -5,7 +5,7 @@ import { engineSetup, GIT_WARNING, NOT_ON_PATH, otherEngines } from "./engineSet
 
 // Ported from NestKit's MoreEnginesTests: one row per engine past Claude and Codex, its
 // state in a word and its one action.
-describe("More engines", () => {
+describe("Other engines", () => {
   const gemini = acpProvider({
     name: "gemini",
     display_name: "Gemini CLI",

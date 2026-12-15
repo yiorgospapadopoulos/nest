@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { ListedDevice } from "../../../api/types.ts";
-import { canRevoke, deviceDetail, deviceTitle, expiryText, shownDevices } from "./devices.ts";
+import { canRevoke, deviceTitle, expiryText, seenText, shownDevices } from "./devices.ts";
 
 const now = new Date("2026-11-03T12:00:00Z");
 const device = (id: string, change: Partial<ListedDevice> = {}): ListedDevice => ({
@@ -21,12 +21,9 @@ describe("devices", () => {
     const phone = device("phone", { last_seen_at: "2026-11-03T11:55:00Z" });
     const gone = device("gone", { revoked_at: "2026-11-02T00:00:00Z" });
     expect(shownDevices([phone, gone, local]).map((d) => d.id)).toEqual(["local", "phone"]);
-    expect(deviceDetail(local, now)).toBe("This computer");
-    expect(deviceDetail(phone, now)).toBe("Last seen 5m ago");
-    expect(deviceDetail(device("new"), now)).toBe("Not seen yet");
-    expect(deviceDetail(device("now", { last_seen_at: now.toISOString() }), now)).toBe(
-      "Last seen now",
-    );
+    expect(seenText(local, now)).toBe("Now");
+    expect(seenText(phone, now)).toBe("5m ago");
+    expect(seenText(device("new"), now)).toBe("Not seen yet");
     expect(canRevoke(local)).toBe(false);
     expect(canRevoke(device("me", { this_device: true }))).toBe(false);
     expect(canRevoke(phone)).toBe(true);

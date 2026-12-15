@@ -49,7 +49,7 @@ describe("Open Artifacts view", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     const pages = screen.getByRole("navigation", { name: "Settings pages" });
     fireEvent.click(await within(pages).findByRole("button", { name: "notes" }));
-    fireEvent.click(await screen.findByRole("tab", { name: "Artifacts" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Chats and worktrees" }));
     fireEvent.click(await screen.findByRole("button", { name: "Open Artifacts view" }));
     const main = await screen.findByRole("main", { name: "notes" });
     expect(await within(main).findByText("Select an artifact to read it")).toBeInTheDocument();

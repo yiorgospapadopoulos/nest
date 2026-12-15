@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import { isLocalModel } from "../../api/payloads.ts";
 import { ModelMark } from "../../ui/options/ModelList.tsx";
 import type { ModelSection } from "../../store/selectors.ts";
@@ -33,7 +32,6 @@ export function ModelDropdown({
         <button
           {...trigger}
           className="dks-drop"
-          style={{ "--w": "160px" } as CSSProperties}
           aria-label={`Model: ${title}`}
           disabled={disabled}
         >

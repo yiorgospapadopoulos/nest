@@ -1,8 +1,5 @@
 /* Settings > Usage (B177.8.9): the limits on a clock, the period's columns and what used
    them. The parts it shares with the popover and the phone are in ui/usage/usage.css. */
-.dks-page:has(> .dku) {
-  max-width: calc(836px + 2 * 28px);
-}
 .dku {
   padding-top: 16px;
   font-size: var(--fs-title);
@@ -13,10 +10,6 @@
   font-weight: 600;
   color: var(--t1);
 }
-.dku ~ .dks-sec .dks-sech h2 {
-  font-size: var(--fs-title);
-  color: var(--t1);
-}
 .dku-head {
   display: flex;
   align-items: center;
@@ -25,6 +18,8 @@
 }
 .dku-head h2 {
   flex: 1;
+  font-size: 15px;
+  font-weight: 700;
 }
 .dku-check {
   display: flex;

@@ -1,53 +1,25 @@
-/* Settings > Pixies, Devices and Add project (B117 wave 2C), as PixiesPage.swift,
-   DevicesPage.swift and ProjectPage.swift's AddProjectPage. */
+/* What Devices, Other apps and Add project draw besides their rows. */
 
-/* A list's top line, as the Mac's Separator over the list. */
-.dks3-list {
+/* Devices: this device, said after its name. */
+.dks3-devices .dks-lab small {
+  margin-left: 8px;
+  font-size: 11.5px;
+  color: var(--t2);
+}
+
+/* Other apps: the line to run, and what each level allows. */
+.dks3-run {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dks3-levels {
+  padding: 12px 0;
   border-top: 1px solid var(--dk-line);
+  font-size: 12px;
 }
-.dks3-after {
-  margin-top: 10px;
-}
-.dks3-after.wide {
-  margin-top: 12px;
-}
-.dks3-plain {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.dks3-plain:disabled {
-  opacity: 0.5;
-}
-
-/* A pixie's sprite on a soft tile, as in the Mac's list. */
-.dks3-sprite {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--soft);
-}
-.dks3-sprite.hidden {
-  opacity: 0.5;
-}
-.dks-badge svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.3;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.dks3-note {
-  margin: 0 0 8px;
-  font-size: 11px;
-  color: var(--t3);
+.dks3-levels > table {
+  max-width: 520px;
 }
 
 /* The one-time code, large, with its countdown and where to enter it. */
@@ -72,8 +44,8 @@
 }
 .dks3-code p {
   margin: 0;
-  font-size: 11px;
-  color: var(--t3);
+  font-size: 11.5px;
+  color: var(--t2);
   font-variant-numeric: tabular-nums;
 }
 .dks3-code p.gone {

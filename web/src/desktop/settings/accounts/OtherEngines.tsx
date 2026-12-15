@@ -1,26 +1,44 @@
 import { useEffect, useState } from "react";
-import { useActions } from "../../../store/context.ts";
+import type { UsagePeriod } from "../../../api/types.ts";
+import { engineTokens } from "../../../screens/settings/weekTokens.ts";
+import { useActions, useStore } from "../../../store/context.ts";
+import { EngineMark } from "../../../ui/EngineMark.tsx";
 import { Fireflies } from "../../../ui/Fireflies.tsx";
-import { Button, TextField } from "../../ui/controls.tsx";
-import { SettingsSection } from "../rows.tsx";
-import { StatusLabel } from "../config/parts.tsx";
 import { Confirm } from "../../sheets/Alert.tsx";
+import { Button, TextField } from "../../ui/controls.tsx";
 import { useSettingsChange } from "../config/util.ts";
-import type { EngineSetup } from "./engineSetup.ts";
-import { AccountsHeader, AccountsSymbol } from "./parts.tsx";
+import { Helped, WarningLine } from "../rows.tsx";
+import { engineSetup, quietState, type EngineAction, type EngineSetup } from "./engineSetup.ts";
+import { AccountsSection, RowMenu, WeekTokens } from "./parts.tsx";
 
 /** The engines past Claude and Codex (B107), one compact row each, as one section. */
-export function MoreEnginesSection({ setups }: { setups: EngineSetup[] }) {
+export function OtherEnginesSection({ setups, week }: RowsProps) {
   return (
-    <SettingsSection bare>
-      <AccountsHeader title="More engines" mark={<AccountsSymbol name="agent" />} />
-      <MoreEngineRows setups={setups} />
-    </SettingsSection>
+    <AccountsSection title="Other engines">
+      <OtherEngineRows setups={setups} week={week} />
+    </AccountsSection>
   );
 }
 
-/** The rows themselves, as Settings > Accounts and the setup guide's Engine step show them. */
-export function MoreEngineRows({ setups }: { setups: EngineSetup[] }) {
+/**
+ * An engine's own line under its accounts, as Claude Code's under Claude's: its version, its
+ * state while it cannot run, the git warning and its install or key action. Signing in is on
+ * the account rows above.
+ */
+export function EngineSetupRow({ name }: { name: string }) {
+  const { state } = useStore();
+  const provider = state.providers?.find((p) => p.name === name);
+  if (provider === undefined) return null;
+  return <OtherEngineRow setup={engineSetup(provider)} week={null} sub />;
+}
+
+interface RowsProps {
+  setups: EngineSetup[];
+  week: UsagePeriod | null;
+}
+
+/** The rows themselves; the setup guide's Engine step shows them without a week. */
+export function OtherEngineRows({ setups, week }: RowsProps) {
   const actions = useActions();
   // A sign-in in a terminal sends no event, so the engines are asked again on the way back.
   useEffect(() => {
@@ -33,25 +51,30 @@ export function MoreEngineRows({ setups }: { setups: EngineSetup[] }) {
     };
   }, [actions]);
   return (
-    <div className="dka-rows" role="group" aria-label="More engines">
+    <div role="group" aria-label="Other engines">
       {setups.map((setup) => (
-        <MoreEngineRow key={setup.name} setup={setup} />
+        <OtherEngineRow key={setup.name} setup={setup} week={week} />
       ))}
     </div>
   );
 }
 
-/**
- * An engine's name with its version under it and the git warning mark, then
- * its state and its one action.
- */
-function MoreEngineRow({ setup }: { setup: EngineSetup }) {
+/** An engine's mark, name and version, its week once it runs, its state and its one action. */
+function OtherEngineRow({
+  setup,
+  week,
+  sub = false,
+}: {
+  setup: EngineSetup;
+  week: UsagePeriod | null;
+  // Under its accounts: no mark, week or limits, and no sign-in of its own.
+  sub?: boolean;
+}) {
   const actions = useActions();
   const change = useSettingsChange();
   const [addingKey, setAddingKey] = useState(false);
   const [key, setKey] = useState("");
   const [removingKey, setRemovingKey] = useState(false);
-  const [warning, setWarning] = useState(false);
 
   // The key goes to the daemon only, which keeps it in the keyring; the field empties.
   const saveKey = () => {
@@ -68,51 +91,35 @@ function MoreEngineRow({ setup }: { setup: EngineSetup }) {
     });
   };
 
-  const action = setup.action;
+  const action: EngineAction =
+    sub && setup.action.kind === "signIn" ? { kind: "none" } : setup.action;
+  const used = setup.ready && week !== null ? engineTokens(week, setup.name) : null;
+  const state = sub && setup.ready ? null : quietState(setup);
   return (
-    <div className="dka-engine" role="group" aria-label={setup.title}>
-      <span className="dka-engine-t">
-        <span className="dka-engine-n">
-          <b>{setup.title}</b>
-          {setup.gitWarning !== null && (
-            <span
-              className="dka-warnmark"
-              role="img"
-              aria-label={setup.gitWarning}
-              onPointerEnter={() => {
-                setWarning(true);
-              }}
-              onPointerLeave={() => {
-                setWarning(false);
-              }}
-            >
-              <svg viewBox="0 0 12 12" aria-hidden="true">
-                <path d="M6 1.5 11 10.5H1z" />
-                <path d="M6 5v2.4M6 8.9v.1" />
-              </svg>
-              {/* A tooltip does not show over this row, so the warning opens on hover. */}
-              {warning && (
-                <span className="dka-tip" role="tooltip">
-                  {setup.gitWarning}
-                </span>
-              )}
-            </span>
-          )}
-        </span>
-        {setup.version !== null && <span className="dka-version">{setup.version}</span>}
-        {setup.failure !== null && <span className="dka-meta clamp">{setup.failure}</span>}
+    <div className={used === null ? "dka-r wide" : "dka-r"} role="group" aria-label={setup.title}>
+      <span className={sub ? "dka-name sub" : "dka-name in"}>
+        {!sub && <EngineMark provider={setup.name} size={14} />}
+        <Helped help={setup.stateHelp ?? undefined}>{setup.title}</Helped>
+        {setup.version !== null && <small>{setup.version}</small>}
       </span>
-      <span className="dka-engine-c">
+      {used !== null && (
+        <>
+          <WeekTokens count={used} />
+          <span className="dka-lim">Limits not reported</span>
+        </>
+      )}
+      {setup.failure !== null && <span className="dka-text">{setup.failure}</span>}
+      <span className="dka-end">
         {setup.installing && <Fireflies />}
-        <StatusLabel
-          tone={setup.ready ? "review" : "done"}
-          label={setup.state}
-          help={setup.stateHelp ?? undefined}
-          hollow={!setup.ready}
-        />
+        {setup.gitWarning !== null && setup.ready ? (
+          <Helped help={setup.gitWarning}>
+            <WarningLine text="Nest cannot stop its git" />
+          </Helped>
+        ) : (
+          state !== null && <span>{state}</span>
+        )}
         {action.kind === "install" && (
           <Button
-            kind="primary"
             onClick={() => {
               void actions.installEngine(setup.name);
             }}
@@ -153,7 +160,6 @@ function MoreEngineRow({ setup }: { setup: EngineSetup }) {
             </form>
           ) : (
             <Button
-              kind="primary"
               onClick={() => {
                 setAddingKey(true);
               }}
@@ -162,13 +168,18 @@ function MoreEngineRow({ setup }: { setup: EngineSetup }) {
             </Button>
           ))}
         {action.kind === "removeKey" && (
-          <Button
-            onClick={() => {
-              setRemovingKey(true);
-            }}
-          >
-            Remove key
-          </Button>
+          <RowMenu
+            name={setup.title}
+            items={[
+              {
+                title: "Remove key",
+                danger: true,
+                onSelect: () => {
+                  setRemovingKey(true);
+                },
+              },
+            ]}
+          />
         )}
       </span>
       {removingKey && (

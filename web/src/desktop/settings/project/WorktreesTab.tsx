@@ -1,21 +1,16 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import type { Mascot, RepoConfig, WorktreeConfig } from "../../../api/types.ts";
-import { PIXIE_COLORS } from "../../../generated/mascots.ts";
-import { MASCOTS } from "../../../screens/pixies/options.ts";
-import { useActions } from "../../../store/context.ts";
-import { Icon } from "../../../ui/Icon.tsx";
+import { useEffect, useState } from "react";
+import type { RepoConfig, WorktreeConfig } from "../../../api/types.ts";
+import { useActions, useStore } from "../../../store/context.ts";
 import { useApi } from "../../context.ts";
-import { Sprite } from "../../pixies/Sprite.tsx";
 import { useShell } from "../../shell/context.ts";
-import { Button, Segmented } from "../../ui/controls.tsx";
-import { SettingsRow, SettingsSection, Value } from "../rows.tsx";
-import { AddField, Chips, TextRow } from "./parts.tsx";
-import { Dropdown } from "../rows.tsx";
+import { Button } from "../../ui/controls.tsx";
+import { shortPath } from "../config/util.ts";
+import { AddButton, Dropdown, SettingsRow, SettingsSection, Value } from "../rows.tsx";
+import { AddField, ItemList, TextRow } from "./parts.tsx";
 import type { SaveProject } from "./useProjectSaver.ts";
 import {
   addLink,
   addSetup,
-  iconPatch,
   ownChoice,
   ownText,
   ownValue,
@@ -26,12 +21,11 @@ import {
   worktreePatch,
   type OwnChoice,
 } from "./worktree.ts";
-
-// A project page's Chats, Worktrees, Look and Artifacts tabs, as ProjectPage.swift.
+import "../pages/plots.css";
 
 type WorkIn = "default" | "branch" | "worktree";
 const WORK_IN: { value: WorkIn; label: string }[] = [
-  { value: "default", label: "Follow default" },
+  { value: "default", label: "Same as Settings" },
   { value: "branch", label: "Current branch" },
   { value: "worktree", label: "New worktree" },
 ];
@@ -39,48 +33,66 @@ const workIn = (value: boolean | null): WorkIn =>
   value === null ? "default" : value ? "worktree" : "branch";
 
 const OWN_CHOICES: { value: OwnChoice; label: string }[] = [
-  { value: "default", label: "Follow default" },
+  { value: "default", label: "Same as Settings" },
   { value: "on", label: "On" },
   { value: "off", label: "Off" },
 ];
 
-export function ChatsTab({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
+/** Where the project's new chats work, what its worktrees get, and what its chats saved. */
+export function WorktreesTab({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
+  // Each change applies to the settings as last saved, not as this view shows them.
+  const own = (change: (config: WorktreeConfig) => Partial<WorktreeConfig>) => {
+    save(repo.name, (r) => worktreePatch(r.worktree, { ...r.worktree, ...change(r.worktree) }));
+  };
   return (
-    <SettingsSection title="New chats in this project">
-      <SettingsRow label="Work in">
-        <Segmented
-          label="Work in"
-          value={workIn(repo.worktree.default)}
-          options={WORK_IN}
-          onChange={(value) => {
-            const next = value === "default" ? null : value === "worktree";
-            save(repo.name, (r) => worktreePatch(r.worktree, { ...r.worktree, default: next }));
-          }}
-        />
-      </SettingsRow>
-    </SettingsSection>
+    <>
+      <SettingsSection title="New chats">
+        <WorkInRow repo={repo} own={own} />
+      </SettingsSection>
+      <SettingsSection title="When Nest makes a worktree">
+        <LinkedFilesRow repo={repo} own={own} />
+        <SetupCommandsRow repo={repo} own={own} />
+        <SetupLimitRow repo={repo} save={save} />
+      </SettingsSection>
+      <OwnSection repo={repo} own={own} />
+      <ArtifactsSection repo={repo} />
+    </>
   );
 }
 
-export function WorktreesTab({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
+interface RowProps {
+  repo: RepoConfig;
+  own: (change: (config: WorktreeConfig) => Partial<WorktreeConfig>) => void;
+}
+
+function WorkInRow({ repo, own }: RowProps) {
+  const chosen = workIn(repo.worktree.default);
+  return (
+    <SettingsRow label="Work in">
+      <Dropdown
+        label="Work in"
+        title={WORK_IN.find((choice) => choice.value === chosen)?.label ?? "-"}
+        items={() =>
+          WORK_IN.map((choice) => ({
+            title: choice.label,
+            checked: choice.value === chosen,
+            onSelect: () => {
+              own(() => ({
+                default: choice.value === "default" ? null : choice.value === "worktree",
+              }));
+            },
+          }))
+        }
+      />
+    </SettingsRow>
+  );
+}
+
+function LinkedFilesRow({ repo, own }: RowProps) {
   const actions = useActions();
   const api = useApi();
-  const config = repo.worktree;
-  // Each change applies to the settings as last saved, not as this view shows them.
-  const links = (change: (link: string[]) => string[]) => {
-    save(repo.name, (r) =>
-      worktreePatch(r.worktree, { ...r.worktree, link: change(r.worktree.link) }),
-    );
-  };
-  const setup = (change: (setup: string[]) => string[]) => {
-    save(repo.name, (r) =>
-      worktreePatch(r.worktree, { ...r.worktree, setup: change(r.worktree.setup) }),
-    );
-  };
-  const own = (change: Partial<WorktreeConfig>) => {
-    save(repo.name, (r) => worktreePatch(r.worktree, { ...r.worktree, ...change }));
-  };
-  const seconds = config.setup_timeout_seconds;
+  const [adding, setAdding] = useState(false);
+  const { link } = repo.worktree;
   // Gitignored files worth linking, read once per project (the Mac's first five).
   const [suggestions, setSuggestions] = useState<string[]>([]);
   useEffect(() => {
@@ -95,213 +107,224 @@ export function WorktreesTab({ repo, save }: { repo: RepoConfig; save: SaveProje
       current = false;
     };
   }, [api, repo.name]);
-  const shownSuggestions = suggestions.filter((p) => !config.link.includes(p)).slice(0, 5);
+  const add = (path: string) => {
+    own((config) => ({ link: addLink(config.link, path) ?? config.link }));
+  };
+  const suggested = suggestions.filter((p) => !link.includes(p)).slice(0, 5);
   return (
-    <>
-      <SettingsSection title="When Nest makes a worktree">
-        <SettingsRow label="Linked files">
-          <Chips
-            items={config.link}
+    <SettingsRow
+      label="Linked files"
+      mid={
+        link.length + suggested.length === 0 && !adding ? undefined : (
+          <ItemList
+            items={link}
             onRemove={(_, path) => {
-              links((link) => removeLink(link, path));
+              own((config) => ({ link: removeLink(config.link, path) }));
             }}
-          />
-        </SettingsRow>
-        <AddField
-          label="Linked file"
-          placeholder="Path in the project, such as .env"
-          onAdd={(text) => {
-            if (addLink(config.link, text) === null) {
-              actions.toast("Use a path inside the project that is not linked yet", "error");
-              return false;
-            }
-            links((link) => addLink(link, text) ?? link);
-            return true;
-          }}
-        />
-        {shownSuggestions.length > 0 && (
-          <div className="dkp-suggest">
-            <span>Suggested</span>
-            {shownSuggestions.map((path) => (
-              <Button
-                key={path}
-                kind="plain"
-                onClick={() => {
-                  links((link) => addLink(link, path) ?? link);
-                  setSuggestions((list) => list.filter((p) => p !== path));
+            suggested={suggested}
+            onTake={(path) => {
+              add(path);
+              setSuggestions((list) => list.filter((p) => p !== path));
+            }}
+          >
+            {adding && (
+              <AddField
+                label="Linked file"
+                placeholder="Path in the project, such as .env"
+                onAdd={(text) => {
+                  if (addLink(link, text) === null) {
+                    actions.toast("Use a path inside the project that is not linked yet", "error");
+                    return false;
+                  }
+                  add(text);
+                  return true;
                 }}
-              >
-                <Icon name="plus" />
-                {path}
-              </Button>
-            ))}
-          </div>
-        )}
-        <SettingsRow label="Setup commands">
-          <Chips
-            items={config.setup}
-            onRemove={(index, command) => {
-              setup((list) => removeSetup(list, command, index));
-            }}
-          />
-        </SettingsRow>
-        <AddField
-          label="Setup command"
-          placeholder="Command, such as npm ci"
-          onAdd={(text) => {
-            if (addSetup(config.setup, text) === null) return false;
-            setup((list) => addSetup(list, text) ?? list);
-            return true;
-          }}
-        />
-        <SettingsRow label="Setup time limit">
-          <Dropdown
-            label="Setup time limit"
-            title={setupTimeoutLabel(seconds)}
-            width={130}
-            items={() =>
-              setupTimeoutChoices(seconds).map((choice) => ({
-                title: setupTimeoutLabel(choice),
-                checked: choice === seconds,
-                onSelect: () => {
-                  save(repo.name, () => ({ setup_timeout_seconds: choice }));
-                },
-              }))
-            }
-          />
-        </SettingsRow>
-        <TextRow
-          label="Worktrees folder"
-          value={config.folder}
-          unset="Follow default"
-          message="Leave it empty to follow the default."
-          placeholder="~/worktrees/project"
-          onSave={(text) => {
-            own({ folder: ownText(text) });
-          }}
-        />
-        <TextRow
-          label="Branch name prefix"
-          value={config.branch_prefix}
-          unset="Follow default"
-          message="Leave it empty to follow the default."
-          placeholder="agent/"
-          onSave={(text) => {
-            own({ branch_prefix: ownText(text) });
-          }}
-        />
-        <SettingsRow label="Check out submodules">
-          <Segmented
-            label="Check out submodules"
-            value={ownChoice(config.submodules)}
-            options={OWN_CHOICES}
-            onChange={(choice) => {
-              own({ submodules: ownValue(choice) });
-            }}
-          />
-        </SettingsRow>
-      </SettingsSection>
-      <SettingsSection title="Clean up">
-        <SettingsRow label="Remove merged worktrees">
-          <Segmented
-            label="Remove merged worktrees"
-            value={ownChoice(config.clean_merged)}
-            options={OWN_CHOICES}
-            onChange={(choice) => {
-              own({ clean_merged: ownValue(choice) });
-            }}
-          />
-        </SettingsRow>
-      </SettingsSection>
-    </>
+                onClose={() => {
+                  setAdding(false);
+                }}
+              />
+            )}
+          </ItemList>
+        )
+      }
+    >
+      <AddButton
+        title="Add"
+        label="Add a linked file"
+        onClick={() => {
+          setAdding(!adding);
+        }}
+      />
+    </SettingsRow>
   );
 }
 
-// The default colour; saved as no colour, so it follows the default.
-const STANDARD = "#8B7CF6";
-
-export function LookTab({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
-  const color = repo.icon_color ?? STANDARD;
-  const icon = (mascot: Mascot | null, iconColor: string | null) => {
-    save(
-      repo.name,
-      (r) =>
-        iconPatch(
-          { icon: r.icon, icon_color: r.icon_color },
-          { icon: mascot, icon_color: iconColor },
-        ),
-      "Could not save the project icon",
-    );
-  };
+function SetupCommandsRow({ repo, own }: RowProps) {
+  const [adding, setAdding] = useState(false);
+  const { setup } = repo.worktree;
   return (
-    <SettingsSection title="Icon">
-      <SettingsRow label="Tab icon">
-        <Segmented
-          label="Tab icon"
-          value={repo.icon === null ? "initials" : "sprite"}
-          options={[
-            { value: "initials", label: "Initials" },
-            { value: "sprite", label: "Pixie sprite" },
-          ]}
-          onChange={(kind) => {
-            icon(kind === "sprite" ? (repo.icon ?? MASCOTS[0] ?? null) : null, repo.icon_color);
-          }}
-        />
-      </SettingsRow>
-      {repo.icon !== null && (
-        <SettingsRow label="Sprite">
-          <span className="dkp-sprites" role="radiogroup" aria-label="Sprite">
-            {MASCOTS.map((mascot) => (
-              <button
-                key={mascot}
-                type="button"
-                role="radio"
-                aria-checked={repo.icon === mascot}
-                aria-label={`Sprite ${mascot}`}
-                title={mascot.charAt(0).toUpperCase() + mascot.slice(1)}
-                className={repo.icon === mascot ? "dkp-sprite on" : "dkp-sprite"}
-                onClick={() => {
-                  icon(mascot, repo.icon_color);
+    <SettingsRow
+      label="Setup commands"
+      mid={
+        setup.length === 0 && !adding ? undefined : (
+          <ItemList
+            items={setup}
+            onRemove={(index, command) => {
+              own((config) => ({ setup: removeSetup(config.setup, command, index) }));
+            }}
+          >
+            {adding && (
+              <AddField
+                label="Setup command"
+                placeholder="Command, such as npm ci"
+                onAdd={(text) => {
+                  if (addSetup(setup, text) === null) return false;
+                  own((config) => ({ setup: addSetup(config.setup, text) ?? config.setup }));
+                  return true;
                 }}
-              >
-                <Sprite mascot={mascot} color={color} size={16} />
-              </button>
-            ))}
-          </span>
-        </SettingsRow>
-      )}
-      <SettingsRow label="Colour">
-        <span
-          className={repo.icon === null ? "dkp-swatches off" : "dkp-swatches"}
-          role="radiogroup"
-          aria-label="Colour"
-        >
-          {PIXIE_COLORS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              role="radio"
-              aria-checked={color.toUpperCase() === preset}
-              aria-label={`Colour ${preset}`}
-              title={preset}
-              disabled={repo.icon === null}
-              className="dkp-swatch"
-              style={{ "--c": preset } as CSSProperties}
-              onClick={() => {
-                icon(repo.icon, preset === STANDARD ? null : preset);
-              }}
-            >
-              <i />
-            </button>
-          ))}
-        </span>
-      </SettingsRow>
+                onClose={() => {
+                  setAdding(false);
+                }}
+              />
+            )}
+          </ItemList>
+        )
+      }
+    >
+      <AddButton
+        title="Add"
+        label="Add a setup command"
+        onClick={() => {
+          setAdding(!adding);
+        }}
+      />
+    </SettingsRow>
+  );
+}
+
+function SetupLimitRow({ repo, save }: { repo: RepoConfig; save: SaveProject }) {
+  const seconds = repo.worktree.setup_timeout_seconds;
+  return (
+    <SettingsRow label="Setup time limit">
+      <Dropdown
+        label="Setup time limit"
+        title={setupTimeoutLabel(seconds)}
+        items={() =>
+          setupTimeoutChoices(seconds).map((choice) => ({
+            title: setupTimeoutLabel(choice),
+            checked: choice === seconds,
+            onSelect: () => {
+              save(repo.name, () => ({ setup_timeout_seconds: choice }));
+            },
+          }))
+        }
+      />
+    </SettingsRow>
+  );
+}
+
+// What a new branch would be called, after the prefix.
+const SAMPLE_BRANCH = "fix-login";
+
+/** The choices a project can make for itself, beside what they come to now. */
+function OwnSection({ repo, own }: RowProps) {
+  const { state } = useStore();
+  const shared = state.settings.worktrees;
+  const config = repo.worktree;
+  const prefix = config.branch_prefix ?? shared?.branch_prefix ?? null;
+  const folder =
+    config.folder ??
+    (shared === null
+      ? null
+      : shared.folder === null
+        ? `${repo.name}/.claude/worktrees`
+        : `${shared.folder.replace(/\/$/, "")}/${repo.name}`);
+  return (
+    <SettingsSection title="Worktrees">
+      <TextRow
+        label="Worktrees folder"
+        value={config.folder}
+        unset="Same as Settings"
+        message="Leave it empty for the same as Settings."
+        placeholder="~/worktrees/project"
+        mid={folder === null ? undefined : <Value text={shortPath(folder)} mono />}
+        onSave={(text) => {
+          own(() => ({ folder: ownText(text) }));
+        }}
+      />
+      <TextRow
+        label="Branch name prefix"
+        value={config.branch_prefix}
+        unset="Same as Settings"
+        message="Leave it empty for the same as Settings."
+        placeholder="agent/"
+        mid={
+          prefix === null ? undefined : (
+            <code className="dksp-branch">
+              {prefix}
+              <b>{SAMPLE_BRANCH}</b>
+            </code>
+          )
+        }
+        onSave={(text) => {
+          own(() => ({ branch_prefix: ownText(text) }));
+        }}
+      />
+      <OwnRow
+        label="Check out submodules"
+        value={config.submodules}
+        shared={shared?.submodules ?? null}
+        onChange={(submodules) => {
+          own(() => ({ submodules }));
+        }}
+      />
+      <OwnRow
+        label="Remove merged worktrees"
+        value={config.clean_merged}
+        shared={shared?.clean_merged ?? null}
+        onChange={(clean_merged) => {
+          own(() => ({ clean_merged }));
+        }}
+      />
     </SettingsSection>
   );
 }
 
+/** A switch of the project's own, or the same as in Settings. */
+function OwnRow({
+  label,
+  value,
+  shared,
+  onChange,
+}: {
+  label: string;
+  value: boolean | null;
+  shared: boolean | null;
+  onChange: (value: boolean | null) => void;
+}) {
+  const chosen = ownChoice(value);
+  const used = value ?? shared;
+  return (
+    <SettingsRow label={label} mid={used === null ? undefined : used ? "On" : "Off"}>
+      <Dropdown
+        label={label}
+        title={OWN_CHOICES.find((choice) => choice.value === chosen)?.label ?? "-"}
+        items={() =>
+          OWN_CHOICES.map((choice) => ({
+            title: choice.label,
+            checked: choice.value === chosen,
+            onSelect: () => {
+              onChange(ownValue(choice.value));
+            },
+          }))
+        }
+      />
+    </SettingsRow>
+  );
+}
+
 /** How many artifacts the project's chats saved, and the Artifacts view (B79). */
-export function ArtifactsTab({ repo }: { repo: RepoConfig }) {
+function ArtifactsSection({ repo }: { repo: RepoConfig }) {
   const actions = useActions();
   const shell = useShell();
   const [count, setCount] = useState<number | null>(null);
@@ -322,8 +345,7 @@ export function ArtifactsTab({ repo }: { repo: RepoConfig }) {
         : `${String(count)} artifacts`;
   return (
     <SettingsSection title="Artifacts">
-      <SettingsRow label="Saved in this project">
-        <Value text={text} />
+      <SettingsRow label="Saved in this project" mid={text}>
         <Button
           onClick={() => {
             shell.openArtifacts(repo.name);

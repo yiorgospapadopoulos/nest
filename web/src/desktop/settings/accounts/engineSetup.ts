@@ -1,6 +1,6 @@
 import type { ProviderInfo } from "../../../api/types.ts";
 
-// One row of More engines in Settings > Accounts (B107), as NestKit's EngineSetup: an
+// One row of Other engines in Settings > Accounts (B107), as NestKit's EngineSetup: an
 // engine past Claude and Codex, its state in a word and its one action.
 
 export type EngineAction =
@@ -81,7 +81,23 @@ export function engineSetup(provider: ProviderInfo): EngineSetup {
   };
 }
 
+/** The state in words, unless the row's button already says it. */
+export function quietState(setup: EngineSetup): string | null {
+  const said: Record<EngineAction["kind"], string | null> = {
+    none: null,
+    install: NO_NEST_COPY,
+    signIn: "Signed out",
+    addKey: "No key",
+    removeKey: null,
+  };
+  return setup.state === said[setup.action.kind] ? null : setup.state;
+}
+
 /** Every engine but Claude and Codex, whose sections stay their own, in the daemon's order. */
+// Engines whose accounts Settings > Accounts lists as Claude's and Codex's, in a section of
+// their own, rather than as a row of Other engines.
+export const OWN_SECTION = new Set(["antigravity"]);
+
 export function otherEngines(providers: readonly ProviderInfo[]): EngineSetup[] {
   return providers.filter((p) => p.name !== "claude" && p.name !== "codex").map(engineSetup);
 }

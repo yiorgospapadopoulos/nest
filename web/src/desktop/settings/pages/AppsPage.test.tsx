@@ -1,4 +1,4 @@
-// Settings > Terminal agents (B151) on the desktop: switching a client on starts it at
+// Settings > Other apps (B151) on the desktop: switching a client on starts it at
 // Read only, its level changes from the menu, and a refused switch leaves it off.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -64,12 +64,12 @@ async function openPage(api: FakeApi) {
   );
   fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
   const pages = screen.getByRole("navigation", { name: "Settings pages" });
-  fireEvent.click(within(pages).getByRole("button", { name: "Terminal agents" }));
-  await screen.findByRole("switch", { name: "Claude Code" });
+  fireEvent.click(within(pages).getByRole("button", { name: "Other apps" }));
+  await screen.findByRole("button", { name: "Claude Code access: Off" });
 }
 
-describe("Settings > Terminal agents (B151)", () => {
-  it("switches a client on at Read only, then changes its level", async () => {
+describe("Settings > Other apps (B151)", () => {
+  it("turns a client on at a level, changes it, then turns it off", async () => {
     const api = fakeApi();
     api.outsideClients.mockResolvedValue(CLIENTS);
     api.turnOnOutsideClient.mockImplementation((kind, access) =>
@@ -77,15 +77,16 @@ describe("Settings > Terminal agents (B151)", () => {
     );
     await openPage(api);
 
-    fireEvent.click(screen.getByRole("switch", { name: "Claude Code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Claude Code access: Off" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Read only" }));
     expect(api.turnOnOutsideClient).toHaveBeenLastCalledWith("claude_code", "read");
     const level = await screen.findByRole("button", { name: "Claude Code access: Read only" });
     fireEvent.click(level);
     fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Full" }));
     expect(api.turnOnOutsideClient).toHaveBeenLastCalledWith("claude_code", "full");
-    expect(
-      await screen.findByRole("button", { name: "Claude Code access: Full" }),
-    ).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Claude Code access: Full" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Off" }));
+    expect(api.turnOffOutsideClient).toHaveBeenLastCalledWith("claude_code");
   });
 
   it("shows the line to give another app, and leaves a refused client off", async () => {
@@ -95,12 +96,12 @@ describe("Settings > Terminal agents (B151)", () => {
     await openPage(api);
 
     expect(screen.getByText(`${NEST} mcp --client other`)).toBeInTheDocument();
-    const codex = screen.getByRole("switch", { name: "Codex" });
-    fireEvent.click(codex);
+    fireEvent.click(screen.getByRole("button", { name: "Codex access: Off" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Read only" }));
     await waitFor(() => {
       expect(api.turnOnOutsideClient).toHaveBeenCalledWith("codex", "read");
     });
     expect(await screen.findByText(/Codex was not found/)).toBeInTheDocument();
-    expect(codex).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Codex access: Off" })).toBeInTheDocument();
   });
 });

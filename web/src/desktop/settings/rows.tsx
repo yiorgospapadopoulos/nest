@@ -15,11 +15,11 @@ import { Menu } from "../ui/Menu.tsx";
 import type { MenuEntry } from "../ui/menuItems.ts";
 import { anchored } from "../ui/place.ts";
 import { RenameField } from "../ui/RenameField.tsx";
-import { Toggle } from "../ui/controls.tsx";
+import { Button, Toggle } from "../ui/controls.tsx";
 
-// The Settings pages' building blocks, as SettingsWindow.swift's: a small grey section
-// title over rows separated by thin lines, each row a label on the left and its control
-// on the right.
+// The Settings pages' building blocks, as the Mac's: a section title over rows separated by
+// thin lines, each row a label on the left and its control on the right, with a value in the
+// middle where one helps (B177.8.9). Only headings are bold.
 
 // How long the pointer rests on a label before its help shows, about as a system tooltip.
 const HELP_DELAY_MS = 500;
@@ -136,15 +136,6 @@ export function SettingsSection({
   );
 }
 
-/** A quiet link at a section title's far end, to the page that holds the other half. */
-export function SectionLink({ title, onOpen }: { title: string; onOpen: () => void }) {
-  return (
-    <button type="button" className="dks-seclink" onClick={onOpen}>
-      {title} ›
-    </button>
-  );
-}
-
 interface RowProps {
   label: ReactNode;
   // Shown while the pointer rests on the label.
@@ -153,19 +144,29 @@ interface RowProps {
   leading?: ReactNode;
   // Names the control by the label.
   labelId?: string;
+  // Between the label and the control: a few words, then a value or a bar.
+  caption?: ReactNode;
+  mid?: ReactNode;
   children?: ReactNode;
 }
 
-/** A label on the left and its control on the right, over a thin line. */
-export function SettingsRow({ label, help, leading, labelId, children }: RowProps) {
+/** A label on the left, a value beside it where there is one, and its control on the right. */
+export function SettingsRow({ label, help, leading, labelId, caption, mid, children }: RowProps) {
+  const drawn = caption !== undefined || mid !== undefined;
   return (
-    <div className="dks-row">
+    <div className={drawn ? "dks-row drawn" : "dks-row"}>
       <span className="dks-lab">
         {leading}
         <span id={labelId}>
           <Helped help={help}>{label}</Helped>
         </span>
       </span>
+      {drawn && (
+        <span className="dks-mid">
+          {caption !== undefined && <span className="dks-cap">{caption}</span>}
+          {mid !== undefined && <span className="dks-plot">{mid}</span>}
+        </span>
+      )}
       {children !== undefined && <span className="dks-ctl">{children}</span>}
     </div>
   );
@@ -174,10 +175,10 @@ export function SettingsRow({ label, help, leading, labelId, children }: RowProp
 /** A row with a switch named by its label. */
 export function SwitchRow({
   label,
-  help,
   on,
   onChange,
   disabled = false,
+  help,
 }: {
   label: string;
   help?: string;
@@ -286,7 +287,7 @@ export function Value({ text, mono = false }: { text: string; mono?: boolean }) 
   return <span className={mono ? "dks-val mono" : "dks-val"}>{text}</span>;
 }
 
-/** Small underlined tabs, such as a project page's. */
+/** The tabs in a page's header, such as a project's. */
 export function SettingsTabs<T extends string>({
   tabs,
   selection,
@@ -327,6 +328,25 @@ export function Note({ children }: { children: ReactNode }) {
   return <p className="dks-note">{children}</p>;
 }
 
+/** A heading's quiet action with a plus, such as New skill. */
+export function AddButton({
+  title,
+  label,
+  onClick,
+}: {
+  title: string;
+  // Names it where the title alone does not say what is added.
+  label?: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button kind="plain" className="dks-addb" aria-label={label} onClick={onClick}>
+      <Icon name="plus" />
+      {title}
+    </Button>
+  );
+}
+
 /** The chevron at a dropdown's far end. */
 export function DropChevron() {
   return (
@@ -337,21 +357,25 @@ export function DropChevron() {
 }
 
 /**
- * The Mac's DropdownMenu (GeneralPages.swift): a small soft button of a fixed width with
- * the value and a chevron, opening an anchored menu of the choices.
+ * The Mac's DropdownMenu (DropdownMenu.swift): a small soft button with the value and a
+ * chevron, opening an anchored menu of the choices.
  */
 export function Dropdown({
   label,
   title,
   items,
-  width = 160,
+  width,
+  mark,
   disabled = false,
 }: {
   // Names the menu and the button for assistive technology.
   label: string;
   title: string;
   items: MenuEntry[] | (() => MenuEntry[]);
+  // The button fits its text unless it is given one.
   width?: number;
+  // Before the text, such as an engine's mark.
+  mark?: ReactNode;
   disabled?: boolean;
 }) {
   return (
@@ -361,10 +385,13 @@ export function Dropdown({
           {...trigger}
           type="button"
           className="dks-drop"
-          style={{ "--w": `${String(width)}px` } as CSSProperties}
+          style={
+            width === undefined ? undefined : ({ "--w": `${String(width)}px` } as CSSProperties)
+          }
           aria-label={`${label}: ${title}`}
           disabled={disabled}
         >
+          {mark}
           <span>{title}</span>
           <DropChevron />
         </button>

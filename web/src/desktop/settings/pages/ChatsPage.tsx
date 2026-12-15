@@ -1,10 +1,16 @@
 import type {
   AgentDefaults,
-  Effort,
-  LimitSettings,
   SessionMode,
+  StorageSettings,
   StuckSettings,
 } from "../../../api/types.ts";
+import {
+  COMPACT_AT,
+  COMPACT_AT_TITLE,
+  compactAtLabel,
+  effortLabel,
+  PERMISSIONS,
+} from "../../../screens/chat/options.ts";
 import {
   CLAUDE,
   effortAfterSwitching,
@@ -14,30 +20,16 @@ import {
 } from "../../../store/catalog.ts";
 import { useActions, useStore } from "../../../store/context.ts";
 import { catalogFor, modelSections } from "../../../store/selectors.ts";
-import {
-  COMPACT_AT,
-  COMPACT_AT_TITLE,
-  compactAtLabel,
-  effortLabel,
-  PERMISSIONS,
-  SANDBOX_DEFAULTS,
-  SANDBOX_HELP,
-  SANDBOX_TITLE,
-  sandboxDefaultLabel,
-} from "../../../screens/chat/options.ts";
-import {
-  KEEP_AWAKE_TITLE,
-  STARTED_CHATS_CHOICES,
-  STARTED_CHATS_HELP,
-  STARTED_CHATS_TITLE,
-  startedChatsLabel,
-  withCurrent,
-} from "../../../screens/settings/choices.ts";
-import { Segmented } from "../../ui/controls.tsx";
 import type { MenuEntry } from "../../ui/menuItems.ts";
-import { choiceItems } from "../parts1/choices.ts";
 import { ModelDropdown } from "../ModelDropdown.tsx";
-import { STUCK_THRESHOLDS, stuckChoices, stuckLabel } from "../parts1/words.ts";
+import { choiceItems } from "../parts1/choices.ts";
+import {
+  ARCHIVE_CHOICES,
+  archiveLabel,
+  STUCK_THRESHOLDS,
+  stuckChoices,
+  stuckLabel,
+} from "../parts1/words.ts";
 import { Dropdown, SettingsRow, SettingsSection, SwitchRow, Value } from "../rows.tsx";
 import { WorktreesSection } from "./WorktreesSection.tsx";
 
@@ -46,15 +38,13 @@ const MODES: { value: SessionMode; label: string }[] = [
   { value: "worktree", label: "New worktree" },
 ];
 
-/**
- * The Mac's Agents (AgentPages.swift): what new chats start with, how worktrees are made,
- * then when a chat is stuck.
- */
-export function AgentsPage() {
+/** What new chats start with, what the list shows, worktrees, and when a chat is stuck. */
+export function ChatsPage() {
   const { state } = useStore();
   return (
     <>
       <NewChatsSection defaults={state.agentDefaults} />
+      <ChatListSection settings={state.settings.storage} />
       <WorktreesSection settings={state.settings.worktrees} />
       <StuckSection settings={state.settings.stuck} />
     </>
@@ -64,7 +54,7 @@ export function AgentsPage() {
 /**
  * What new chats start with, kept on the daemon and shared with the iPhone (B94): the model
  * menu has a section per engine, and the model chosen picks the engine; Thinking and
- * Permissions follow that model.
+ * Permission mode follow that model.
  */
 function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
   const { state, actions } = useStore();
@@ -73,6 +63,7 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
   const model = defaults?.model ?? catalog.defaultModel;
   const levels = thinkingLevels(catalog, model);
   const permission = defaults?.permission_mode ?? "default";
+  const mode = defaults?.mode ?? "in_place";
   const loaded = defaults !== null;
 
   const save = (change: Partial<AgentDefaults>) => {
@@ -114,19 +105,6 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
     })),
   ];
 
-  const sandbox = defaults?.sandbox ?? "alone";
-  const sandboxItems = (): MenuEntry[] => [
-    { type: "section", title: SANDBOX_TITLE },
-    ...SANDBOX_DEFAULTS.map((option) => ({
-      title: option.label,
-      ...(option.hint === undefined ? {} : { detail: option.hint }),
-      checked: option.value === sandbox,
-      onSelect: () => {
-        save({ sandbox: option.value });
-      },
-    })),
-  ];
-
   return (
     <SettingsSection title="New chats">
       <SettingsRow
@@ -146,22 +124,44 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
         {levels.length === 0 ? (
           <Value text="Not available" />
         ) : (
-          <Segmented<Effort | "">
+          <Dropdown
             label="Thinking"
-            value={defaults?.effort ?? ""}
-            options={levels.map((level) => ({ value: level, label: effortLabel(level) }))}
-            onChange={(level) => {
-              if (level !== "") save({ effort: level });
-            }}
+            title={defaults?.effort == null ? "-" : effortLabel(defaults.effort)}
+            disabled={!loaded}
+            items={() =>
+              levels.map((level) => ({
+                title: effortLabel(level),
+                checked: level === defaults?.effort,
+                onSelect: () => {
+                  save({ effort: level });
+                },
+              }))
+            }
           />
         )}
       </SettingsRow>
-      <SettingsRow label="Permissions">
+      <SettingsRow label="Permission mode">
         <Dropdown
-          label="Permissions"
+          label="Permission mode"
           title={PERMISSIONS.find((o) => o.value === permission)?.label ?? permission}
           items={permissionItems}
           disabled={!loaded}
+        />
+      </SettingsRow>
+      <SettingsRow label="Work in">
+        <Dropdown
+          label="Work in"
+          title={MODES.find((o) => o.value === mode)?.label ?? mode}
+          disabled={!loaded}
+          items={() =>
+            MODES.map((option) => ({
+              title: option.label,
+              checked: option.value === mode,
+              onSelect: () => {
+                save({ mode: option.value });
+              },
+            }))
+          }
         />
       </SettingsRow>
       <SettingsRow label={COMPACT_AT_TITLE}>
@@ -172,70 +172,45 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
           disabled={!loaded}
         />
       </SettingsRow>
-      <SettingsRow label={SANDBOX_TITLE} help={SANDBOX_HELP}>
-        <Dropdown
-          label={SANDBOX_TITLE}
-          title={loaded ? sandboxDefaultLabel(sandbox) : "-"}
-          items={sandboxItems}
-          disabled={!loaded}
-        />
-      </SettingsRow>
-      <SettingsRow label="Work in">
-        <Segmented
-          label="Work in"
-          value={defaults?.mode ?? "in_place"}
-          options={MODES}
-          onChange={(mode) => {
-            save({ mode });
-          }}
-        />
-      </SettingsRow>
-      <StartedChatsRow limits={state.settings.limits} />
-      <KeepAwakeRow limits={state.settings.limits} />
     </SettingsSection>
   );
 }
 
-/** How many chats one chat may have working at once (B177.8.1); 0 is off. */
-function StartedChatsRow({ limits }: { limits: LimitSettings | null }) {
-  const actions = useActions();
-  const value = limits?.max_spawned_chats ?? 0;
+/** Which chats the list keeps and shows. */
+function ChatListSection({ settings }: { settings: StorageSettings | null }) {
+  const { state, actions } = useStore();
   return (
-    <SettingsRow label={STARTED_CHATS_TITLE} help={STARTED_CHATS_HELP}>
-      <Dropdown
-        label={STARTED_CHATS_TITLE}
-        title={limits === null ? "-" : startedChatsLabel(value)}
-        width={130}
-        disabled={limits === null}
-        items={() =>
-          choiceItems(
-            withCurrent(STARTED_CHATS_CHOICES, value),
-            value,
-            startedChatsLabel,
-            (count) => {
-              if (limits !== null) {
-                void actions.saveSection("limits", { ...limits, max_spawned_chats: count }, limits);
-              }
-            },
-          )
-        }
+    <SettingsSection title="Chat list">
+      <ArchiveRow settings={settings} />
+      <SwitchRow
+        label="Show automated chats"
+        help="Chats a program started through an Agent SDK, such as an automated review. They are hidden unless this is on."
+        on={state.showAutomated}
+        onChange={(on) => void actions.setShowAutomated(on)}
       />
-    </SettingsRow>
+    </SettingsSection>
   );
 }
 
-/** Whether the computer stays awake while any chat works (B177.1). */
-function KeepAwakeRow({ limits }: { limits: LimitSettings | null }) {
+/** When idle chats are archived (D104). */
+function ArchiveRow({ settings }: { settings: StorageSettings | null }) {
   const actions = useActions();
+  const limit = settings?.archive_after_days ?? null;
   return (
-    <SwitchRow
-      label={KEEP_AWAKE_TITLE}
-      on={limits?.keep_awake ?? true}
-      disabled={limits === null}
-      onChange={(keep_awake) => {
-        if (limits !== null) void actions.saveSection("limits", { ...limits, keep_awake }, limits);
-      }}
-    />
+    <SettingsRow label="Archive chats idle for">
+      <Dropdown
+        label="Archive chats idle for"
+        title={archiveLabel(limit)}
+        disabled={settings === null}
+        items={() =>
+          choiceItems(ARCHIVE_CHOICES, limit, archiveLabel, (days) => {
+            if (settings !== null) {
+              void actions.saveSection("storage", { archive_after_days: days }, settings);
+            }
+          })
+        }
+      />
+    </SettingsRow>
   );
 }
 
@@ -251,7 +226,6 @@ function StuckSection({ settings }: { settings: StuckSettings | null }) {
             <Dropdown
               label={threshold.title}
               title={settings === null ? "-" : stuckLabel(threshold, value)}
-              width={130}
               disabled={settings === null}
               items={() =>
                 choiceItems(

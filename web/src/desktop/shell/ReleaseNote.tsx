@@ -12,8 +12,8 @@ import "./releaseNote.css";
 /**
  * The notes of the version Nest was updated to (B175), once on this device: a sheet over
  * the dimmed window the first time it opens on that version. Done, Escape or a press
- * outside puts it away for good; Earlier notes also opens Settings > Features, which starts
- * with every version's notes.
+ * outside puts it away for good; Earlier notes also opens Settings > About Nest, whose
+ * What's new has every version's notes.
  */
 export function ReleaseNote() {
   const { state, actions } = useStore();
@@ -30,7 +30,7 @@ export function ReleaseNote() {
         notes.releases.length > 1
           ? () => {
               close();
-              shell.openSettings({ page: "features" });
+              shell.openSettings({ page: "about" });
             }
           : null
       }

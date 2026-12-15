@@ -1,75 +1,83 @@
-/* A project's Settings page (B81), as ProjectPage.swift. */
-.dkp-none {
-  font-size: 12px;
-  color: var(--t3);
+/* A project's Settings page (B81, B177.8.9). */
+
+/* The tabs beside the project's name, in the page's header. */
+.dkp-tabs {
+  min-width: 0;
+  margin-left: 14px;
 }
-.dkp-chips {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.dkp-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 220px;
-  padding: 2px 6px 2px 8px;
-  border-radius: 999px;
-  background: var(--soft);
-  color: var(--t2);
+
+/* A button that shows its value, such as an address. */
+.dkp-mono {
+  max-width: 340px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 11.5px;
 }
-.dkp-chip > span {
+.dkp-mono > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Linked files and setup commands. */
+.dkp-items {
+  display: grid;
+}
+.dkp-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+}
+.dkp-item > code {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.dkp-chip button {
-  display: grid;
-  place-items: center;
-  width: 12px;
-  height: 12px;
-  color: var(--t3);
-}
-.dkp-chip button:hover {
+  font-family: var(--mono);
+  font-size: 11.5px;
   color: var(--t1);
 }
-.dkp-chip svg {
-  width: 7px;
-  height: 7px;
+.dkp-item.idea > code {
+  color: var(--t2);
+}
+.dkp-item > button {
+  flex: none;
+  margin-left: auto;
+}
+.dkp-item > button:not(.dk-btn) {
+  width: 20px;
+  height: 20px;
+  margin-right: -6px;
+  display: grid;
+  place-items: center;
+  color: var(--t2);
+}
+.dkp-item > button:not(.dk-btn):hover {
+  color: var(--t1);
+}
+.dkp-item svg {
+  width: 8px;
+  height: 8px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 1.2;
   stroke-linecap: round;
 }
 .dkp-add {
   display: flex;
-  justify-content: flex-end;
   gap: 6px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--dk-line);
+  padding: 4px 0;
 }
 .dkp-add .dk-field {
-  width: 260px;
+  flex: 1;
 }
-.dkp-suggest {
+
+/* The look: the sprites and the colours. */
+.dkp-sprites {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--dk-line);
-}
-.dkp-suggest > span {
-  font-size: 11px;
-  color: var(--t3);
-}
-.dkp-sprites,
-.dkp-swatches {
-  display: inline-flex;
+  justify-content: flex-end;
   gap: 2px;
+  margin-right: -6px;
 }
 .dkp-sprite {
   width: 28px;
@@ -84,25 +92,28 @@
 .dkp-sprite.on {
   background: var(--dk-sel);
 }
-.dkp-swatch {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
+.dkp-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 7px 0;
 }
-.dkp-swatch i {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
+.dkp-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
   background: var(--c);
 }
 .dkp-swatch[aria-checked="true"] {
-  box-shadow: inset 0 0 0 1px var(--t2);
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--t1);
 }
 .dkp-swatches.off {
   opacity: 0.4;
 }
+
 .dkp-alert-field {
   display: block;
   width: 100%;
@@ -111,25 +122,62 @@
   text-align: left;
 }
 
-/* The Triggers tab's sheet (B148). */
-.dkp-trigger {
-  display: grid;
-  gap: 8px;
-  padding-top: 12px;
+/* Triggers (B148): when and what it last did, and the editor under the list. */
+.dkp-trig {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
 }
-.dkp-trigger > .dkc-seg {
-  justify-self: start;
+.dkp-trig > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.dkp-trigger-h {
-  margin: 8px 0 0;
-  font-size: 11px;
-  font-weight: 600;
+.dkp-trig > :last-child {
+  flex: none;
+}
+.dkp-wide,
+.dkp-prompt {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 12.5px;
+}
+.dkp-prompt {
+  display: block;
+  height: 74px;
+  padding: 7px 9px;
+  resize: vertical;
+  border: 0;
+  border-radius: var(--radius-mac-button);
+  background: var(--soft);
+  color: var(--t1);
+  font-family: inherit;
+  line-height: 18px;
+  outline: none;
+}
+.dkp-prompt::placeholder {
+  color: var(--t3);
+}
+.dkp-prompt:focus {
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.dkp-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dkp-events button {
+  height: var(--spacing-mac-button-height);
+  padding: 0 9px;
+  border-radius: var(--radius-mac-button);
+  background: var(--soft);
+  font-size: 11.5px;
   color: var(--t2);
 }
-.dkp-trigger-prompt {
-  min-height: 72px;
-  font-family: inherit;
+.dkp-events button:hover {
+  color: var(--t1);
 }
-.dkp-delete {
-  margin-right: auto;
+.dkp-events button[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
 }

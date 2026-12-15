@@ -72,15 +72,18 @@ describe("local model servers on the desktop", { timeout: 20_000 }, () => {
       ]),
     );
 
-    expect(await screen.findByText("1 of 14 models added · key saved")).toBeVisible();
-    expect(screen.getByText("Answers")).toBeVisible();
-    expect(screen.getByText("Loaded")).toBeVisible();
+    expect(await screen.findByText("Running")).toBeVisible();
     // A server that is down cannot be read again; its app can be started.
-    expect(screen.getByText("Server not running")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Refresh models of Ollama" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Start Ollama" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Ollama" }));
+    expect(await screen.findByRole("menuitem", { name: "Refresh models" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
 
-    fireEvent.click(screen.getByRole("button", { name: `Refresh models of ${ADDRESS}` }));
+    fireEvent.click(screen.getByRole("button", { name: `Actions for ${ADDRESS}` }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Refresh models" }));
     expect(api.refreshLocalServer).toHaveBeenCalledWith("wb");
 
     fireEvent.click(screen.getByRole("button", { name: `Actions for ${ADDRESS}` }));
