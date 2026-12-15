@@ -40,6 +40,16 @@ type _Version = tuple[int, int, int]
 # The version each file had when it was last read, and what it held.
 _parsed: dict[Path, tuple[_Version, BaseModel]] = {}
 
+_NOT_NEW = object()
+# The keys 0.1.3 added to settings.toml, by section, and their defaults.
+_NEW_IN_0_1_3: dict[str, dict[str, object]] = {
+    "agents": {"sandbox": AgentDefaults().sandbox},
+    "limits": {
+        "keep_awake": LimitSettings().keep_awake,
+        "max_spawned_chats": LimitSettings().max_spawned_chats,
+    },
+}
+
 
 def load_settings(paths: AppPaths) -> Settings:
     file = paths.settings_file
@@ -104,7 +114,7 @@ def save_stuck(paths: AppPaths, stuck: StuckSettings) -> StuckSettings:
 
 def save_limits(paths: AppPaths, limits: LimitSettings) -> LimitSettings:
     """Replace the `[limits]` section of settings.toml, keeping every other section."""
-    return _save_section(paths, "limits", _dump(limits)).limits
+    return _save_section(paths, "limits", _without_new_defaults("limits", _dump(limits))).limits
 
 
 def save_computer_use(paths: AppPaths, computer_use: ComputerUseSettings) -> ComputerUseSettings:
@@ -185,10 +195,19 @@ def save_agent_defaults(paths: AppPaths, choices: AgentChoices) -> AgentDefaults
         "compact_at": choices.compact_at,
         "sandbox": choices.sandbox,
     }
-    data["agents"] = {key: value for key, value in chosen.items() if value is not None} | agents
+    chosen = {key: value for key, value in chosen.items() if value is not None}
+    data["agents"] = _without_new_defaults("agents", chosen) | agents
     settings = _validate(file, Settings, data)
     _write_toml(file, data)
     return settings.agents
+
+
+def _without_new_defaults(section: str, values: dict[str, Any]) -> dict[str, Any]:
+    """`values` without the keys 0.1.3 added, while they hold their default. 0.1.2 refuses a
+    file with keys it does not know, and an update that fails goes back to it by itself.
+    """
+    new = _NEW_IN_0_1_3.get(section, {})
+    return {key: value for key, value in values.items() if new.get(key, _NOT_NEW) != value}
 
 
 def _save_section(paths: AppPaths, name: str, section: dict[str, Any]) -> Settings:

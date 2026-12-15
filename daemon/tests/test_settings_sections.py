@@ -7,8 +7,22 @@ import pytest
 from pydantic import ValidationError
 
 from nestd.config.errors import ConfigError
-from nestd.config.loader import load_settings, save_pixie_defaults, save_storage, save_usage
-from nestd.config.models import PixieDefaults, Settings, StorageSettings, UsageSettings
+from nestd.config.loader import (
+    load_settings,
+    save_agent_defaults,
+    save_limits,
+    save_pixie_defaults,
+    save_storage,
+    save_usage,
+)
+from nestd.config.models import (
+    AgentChoices,
+    LimitSettings,
+    PixieDefaults,
+    Settings,
+    StorageSettings,
+    UsageSettings,
+)
 from nestd.paths import AppPaths
 
 
@@ -174,3 +188,25 @@ def test_sections_that_are_no_tables_are_still_refused(paths: AppPaths, text: st
 def test_settings_that_are_no_table_are_refused(model: type[Settings | PixieDefaults]) -> None:
     with pytest.raises(ValidationError):
         model.model_validate("pixies")
+
+
+def test_saving_writes_no_key_an_older_nest_refuses_while_it_holds_its_default(
+    paths: AppPaths,
+) -> None:
+    """A failed update goes back to 0.1.2, which does not start on a key it does not know."""
+    paths.settings_file.write_text("", encoding="utf-8")
+    choices = AgentChoices(provider="claude", model=None, effort=None, permission_mode="default")
+
+    save_agent_defaults(paths, choices)
+    save_limits(paths, LimitSettings(can_push=True))
+    assert "sandbox" not in str(_on_disk(paths)["agents"])
+    assert _on_disk(paths)["limits"] == {"can_push": True}
+
+    save_agent_defaults(paths, choices.model_copy(update={"sandbox": "every"}))
+    save_limits(paths, LimitSettings(keep_awake=False, max_spawned_chats=0))
+    assert load_settings(paths).agents.sandbox == "every"
+    limits = load_settings(paths).limits
+    assert (limits.keep_awake, limits.max_spawned_chats) == (False, 0)
+
+    save_agent_defaults(paths, choices)
+    assert load_settings(paths).agents.sandbox == "alone"
