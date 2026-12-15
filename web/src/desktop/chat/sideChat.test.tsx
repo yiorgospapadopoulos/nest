@@ -112,6 +112,9 @@ describe("desktop side chat", () => {
     api.sideChat.mockResolvedValueOnce(VIEW);
     show(api);
     await screen.findByText("It lays out panes.");
+    await waitFor(() => {
+      expect(store?.state.sideChats.s1).toBeDefined();
+    });
 
     api.sideChat.mockRejectedValueOnce(new Error("offline"));
     await store?.actions.loadSideChat("s1");
