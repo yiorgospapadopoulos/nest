@@ -138,8 +138,12 @@ async def test_a_pending_review_goes_while_a_helper_works_and_comes_back(api: Ap
     assert len(await reviews(api, session_id)) == 1
 
 
-async def test_a_message_that_continues_a_finished_helper_holds_the_review(api: Api) -> None:
+async def test_a_message_that_continues_a_finished_helper_holds_the_review(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The row of a helper continued with SendMessage is at work again."""
+    # The helper is continued well before its chat would settle.
+    monkeypatch.setattr(hold, "SETTLE_SECONDS", 60)
     again = AgentTask(
         task_id="t1", phase="started", tool_use_id="s1", task_type="local_agent", background=True
     )
@@ -155,6 +159,7 @@ async def test_a_message_that_continues_a_finished_helper_holds_the_review(api: 
     detail = (await api.http.get(f"/api/sessions/{session_id}")).json()
     assert detail["background"]["running"] == 1
 
+    monkeypatch.setattr(hold, "SETTLE_SECONDS", 0)
     api.provider.runs[0].emit(tasks(FINISHED))
 
     await notified(api, session_id, "review_ready")

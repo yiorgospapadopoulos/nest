@@ -389,9 +389,13 @@ async def test_refresh_reads_the_pull_request_now(api: Api) -> None:
 
 async def test_failed_checks_notify_and_the_merge_card_can_be_dismissed(api: Api) -> None:
     session_id = await opened(api, pr_json(statusCheckRollup=PASSED))
-    events = (await api.http.get(f"/api/sessions/{session_id}/events")).json()
-    texts = [e["payload"]["text"] for e in events if e["type"] == types.NOTIFY]
-    assert "CI failed: lint" in texts
+
+    async def told() -> bool:
+        events = (await api.http.get(f"/api/sessions/{session_id}/events")).json()
+        texts = [e["payload"]["text"] for e in events if e["type"] == types.NOTIFY]
+        return "CI failed: lint" in texts
+
+    await until(told)
 
     api.runner.pr_view = pr_json()
     await api.http.post(f"/api/sessions/{session_id}/pr/refresh")

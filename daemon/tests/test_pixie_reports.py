@@ -5,6 +5,7 @@ import logging
 
 import pytest
 
+from nestd.approvals.models import ApprovalKind
 from nestd.context import AppContext
 from nestd.events import types
 from nestd.pixies.models import CreatePixie
@@ -55,6 +56,11 @@ async def test_the_chats_of_one_turn_are_reported_once_the_pixie_is_idle(
     await until(lambda: len(started) == 2)
     notes, broken = started
     await idle(ctx, notes)
+
+    async def reviewed() -> bool:
+        return await ctx.approvals.pending(notes, ApprovalKind.REVIEW) is not None
+
+    await until(reviewed)
     await until(lambda: _state(ctx, broken, SessionState.FAILED))
     # The pixie's turn still runs: nothing is reported yet.
     assert await reports(ctx, boss.chat_id) == []

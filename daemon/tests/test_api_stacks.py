@@ -107,6 +107,11 @@ async def test_merging_the_one_under_rebases_by_itself_and_pushes_on_the_click(a
         return stack["restack"] is not None and stack["restack"]["rebased"] is not None
 
     await until(moved)
+
+    async def asked() -> bool:
+        return len(await restacks(api)) == 1
+
+    await until(asked)
     worktree = Path(b["worktree_path"])
     # B's own commit now sits on main, which has A's work squashed; nothing was pushed.
     git(worktree, "merge-base", "--is-ancestor", "origin/main", "HEAD")

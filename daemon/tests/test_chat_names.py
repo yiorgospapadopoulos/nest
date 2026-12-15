@@ -73,11 +73,14 @@ async def test_the_engines_name_replaces_the_quick_name_and_reaches_clients(env:
     await renamed(env, created.id, "Login redirect loop")
     assert not (await env.store.get(created.id)).title_pending
 
-    events = await env.bus.session_events(created.id)
-    update = next(
-        e for e in events if e.type == types.SESSION_UPDATED and "title" in str(e.payload)
-    )
-    assert update.payload["changes"] == {"title": "Login redirect loop", "title_pending": False}
+    async def announced() -> bool:
+        return any(
+            e.type == types.SESSION_UPDATED
+            and e.payload["changes"] == {"title": "Login redirect loop", "title_pending": False}
+            for e in await env.bus.session_events(created.id)
+        )
+
+    await until(announced)
 
 
 async def test_a_name_set_by_hand_while_the_engines_name_is_on_its_way_stays(env: Env) -> None:

@@ -386,7 +386,9 @@ async def test_an_added_codex_account_signs_in_on_its_own_home_and_shares_the_st
     assert body["auth_url"] == AUTH_URL
     assert login.env["CODEX_HOME"] == str(profile)
     assert login.env["CODEX_SQLITE_HOME"] == str(first / "codex")
-    assert sorted(entry.name for entry in profile.iterdir()) == ["config.toml", "sessions"]
+    # The shared instructions are linked too, once another part of Nest has made them.
+    names = {entry.name for entry in profile.iterdir()}
+    assert names - {"AGENTS.md"} == {"config.toml", "sessions"}
     listed = by_id(await accounts(api), body["account"]["id"])
     assert (listed["title"], listed["plan"]) == ("work@example.com", "ChatGPT Pro")
     # Its windows were read once, on its own home, without a model call.
