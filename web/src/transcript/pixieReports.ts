@@ -54,16 +54,18 @@ function fromCall(block: JsonObject): ShownReport | null {
 
 /**
  * Each report of the chat by id. Its card comes after the pixie's own call for it, or next to
- * the message a habit's report started: after it when that message began the chat, else before.
+ * the message a habit's report started: right after it when that message began the chat, else
+ * before. A page can start between a card and its message (B177.8.2), which then has no card.
  */
 export function pixieReports(events: NestEvent[]): Map<string, ShownReport> {
   const found = new Map<string, ShownReport>();
   // Reports without their card yet, and cards without their report.
   const calls = new Map<string, ShownReport>();
-  const messages: ShownReport[] = [];
+  let messages: ShownReport[] = [];
   const cards: string[] = [];
   for (const { type, payload } of events) {
     if (type === "session.message") {
+      messages = [];
       for (const block of list(payload.blocks).map(obj)) {
         const report = fromCall(block);
         if (report !== null) calls.set(str(block.id) ?? "", report);

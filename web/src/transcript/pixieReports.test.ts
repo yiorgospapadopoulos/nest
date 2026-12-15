@@ -37,6 +37,23 @@ const followUp = (title: string, details: string) =>
   });
 
 describe("a pixie's reports from its chat", () => {
+  it("skip a message whose card is in an earlier page", () => {
+    const found = pixieReports([
+      followUp("From the page before", ""),
+      ended("other"),
+      card("h2"),
+      followUp("Second", ""),
+      ended("other"),
+      card("h3"),
+      followUp("Third", ""),
+    ]);
+
+    expect([...found].map(([id, report]) => [id, report.title])).toEqual([
+      ["h2", "Second"],
+      ["h3", "Third"],
+    ]);
+  });
+
   it("come from its own call, and from the message a habit's report started", () => {
     const found = pixieReports([
       // A habit's report that began the chat: its card comes after its message.
