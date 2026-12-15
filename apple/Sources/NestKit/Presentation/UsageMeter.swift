@@ -97,7 +97,7 @@ public enum UsageMeter {
             let detail = [state, account.active ? selected : nil].compactMap { $0 }
             return MeterAccount(
                 id: account.id, provider: account.provider, name: name(account),
-                detail: detail.joined(separator: " · "), shown: choice.shows(account))
+                detail: detail.joined(separator: ", "), shown: choice.shows(account))
         }
     }
 

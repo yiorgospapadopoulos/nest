@@ -59,13 +59,15 @@ public struct LocalModel: Codable, Sendable, Hashable, Identifiable {
     public var memoryWarning: String?
     /// Whether its server has it loaded now; nil when the server does not say (B174).
     public var loaded: Bool?
+    /// Its size on disk in bytes; nil when the server does not say (B177.8.9).
+    public var size: Int?
 
     public init(
         id: String, serverID: String, model: String, name: String, address: String,
         app: String? = nil, context: Int? = nil, tools: LocalToolUse = .good,
         weakReason: String? = nil, vision: Bool = false, thinking: Bool = false,
         running: Bool = true, hasKey: Bool = false, memoryWarning: String? = nil,
-        loaded: Bool? = nil
+        loaded: Bool? = nil, size: Int? = nil
     ) {
         self.id = id
         self.serverID = serverID
@@ -82,10 +84,11 @@ public struct LocalModel: Codable, Sendable, Hashable, Identifiable {
         self.hasKey = hasKey
         self.memoryWarning = memoryWarning
         self.loaded = loaded
+        self.size = size
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, model, name, address, app, context, tools, vision, thinking, running, loaded
+        case id, model, name, address, app, context, tools, vision, thinking, running, loaded, size
         case serverID = "server_id"
         case weakReason = "weak_reason"
         case hasKey = "has_key"

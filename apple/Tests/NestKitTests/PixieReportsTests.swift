@@ -67,7 +67,7 @@ import Testing
 
     /// Settings > Notifications: one level for every pixie's reports to the phone (B85).
     @Test func thePhoneLevelReadsAsTheOldReportsSetting() {
-        #expect(ReportSeverity.phoneLevelTitle == "Send to the phone from")
+        #expect(ReportSeverity.phoneLevelTitle == "Reports that reach the phone")
         #expect(ReportSeverity.phoneLevels == [.info, .warn, .action])
         #expect(
             ReportSeverity.phoneLevels.map(\.phoneLevelLabel) == ["Info", "Warnings", "Action"])

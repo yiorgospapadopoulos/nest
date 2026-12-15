@@ -283,11 +283,6 @@ public protocol NestAPI: Sendable {
     /// none.
     func undoUpdate() async throws
     func dismissUpdateNotice() async throws -> EngineUpdates
-    /// Settings > Features with what is new on this device (B103).
-    func features() async throws -> FeaturesCatalog
-    /// Reports the features this device shows; only the first report of each counts.
-    /// Answers the catalog as `features()` would.
-    func markFeaturesShown(_ ids: [String]) async throws -> FeaturesCatalog
     /// Every version's release notes with what is news on this device (B175).
     func releaseNotes() async throws -> ReleaseNotes
     /// Reports where this device saw a version's notes; answers as `releaseNotes()` would.
@@ -328,6 +323,10 @@ public protocol NestAPI: Sendable {
     func rebuildSearch() async throws
     func pixieSettings() async throws -> PixieSettings
     func updatePixieSettings(_ settings: PixieSettings) async throws -> PixieSettings
+    /// What artifact pages may do (B88).
+    func artifactSettings() async throws -> ArtifactSettings
+    /// Replaces the whole section; answers what was saved.
+    func updateArtifactSettings(_ settings: ArtifactSettings) async throws -> ArtifactSettings
     func limitSettings() async throws -> LimitSettings
     func updateLimitSettings(_ settings: LimitSettings) async throws -> LimitSettings
     func worktreeSettings() async throws -> WorktreeSettings

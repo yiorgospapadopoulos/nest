@@ -405,16 +405,15 @@ public final class AppModel {
     public let storage: StorageStore
     public let pixieSettings: PixieSettingsStore
     public let limitSettings: LimitSettingsStore
+    public let artifactSettings: ArtifactSettingsStore
     public let worktreeSettings: WorktreeSettingsStore
     public let notificationRules: NotificationRulesStore
     /// The setup checks and the bug report (B130).
     public let setup: SetupChecksStore
     public let accounts: AccountsStore
     public let extensions: ExtensionsStore
-    /// Settings > Configuration (B97).
+    /// Settings > Instructions and tools (B97).
     public let configuration: ConfigurationStore
-    /// Settings > Features (B103).
-    public let features: FeaturesStore
     /// Settings > Performance (B115).
     public let performance: PerformanceStore
     /// Computer use (B150).
@@ -491,13 +490,13 @@ public final class AppModel {
         storage = StorageStore(api: api)
         pixieSettings = PixieSettingsStore(api: api)
         limitSettings = LimitSettingsStore(api: api)
+        artifactSettings = ArtifactSettingsStore(api: api)
         worktreeSettings = WorktreeSettingsStore(api: api)
         notificationRules = NotificationRulesStore(api: api)
         setup = SetupChecksStore(api: api)
         accounts = AccountsStore(api: api)
         extensions = ExtensionsStore(api: api)
         configuration = ConfigurationStore(api: api)
-        features = FeaturesStore(api: api, store: preferences)
         performance = PerformanceStore(api: api)
         computer = ComputerStore(api: api)
         sideChats = SideChatStore(api: api)

@@ -490,7 +490,7 @@ extension Fixture {
             ])
         #expect(
             entries.map(\.detail) == [
-                "Max 20x · selected in Accounts", "Pro", "Signed out · selected in Accounts",
+                "Max 20x, selected in Accounts", "Pro", "Signed out, selected in Accounts",
             ])
         accounts[0].active = false
         accounts[1].active = true

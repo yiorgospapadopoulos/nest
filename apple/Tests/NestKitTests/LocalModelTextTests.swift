@@ -66,10 +66,10 @@ import Testing
         down.running = false
         #expect(
             LocalModelText.serverState(up)
-                == LocalModelText.RowState(text: "Answers", tone: .review))
+                == LocalModelText.RowState(text: "Running", tone: .review))
         #expect(
             LocalModelText.serverState(down)
-                == LocalModelText.RowState(text: "Server not running", tone: .waiting))
+                == LocalModelText.RowState(text: "Not running", tone: .waiting))
         #expect(LocalModelText.savedState(up).text == "Answers")
         #expect(
             LocalModelText.savedState(down)

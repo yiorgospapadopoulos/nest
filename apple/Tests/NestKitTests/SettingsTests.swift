@@ -146,15 +146,16 @@ import Testing
             totalBytes: 1_000_000_000, chatsBytes: 400_000_000, attachmentsBytes: 200_000_000,
             artifactsBytes: 0, enginesBytes: 200_000_000, backupsBytes: 100_000_000,
             appBytes: 50_000_000, otherBytes: 50_000_000)
-        let shares = StorageText.shares(usage)
-        #expect(shares.map(\.part) == StorageText.Part.allCases)
-        #expect(shares.map(\.share) == [0.4, 0.2, 0, 0.2, 0.1, 0, 0.05, 0.05])
+        let lines = StorageText.lines(usage)
+        // The largest first, the empty ones last.
         #expect(
-            StorageText.shares(
-                StorageUsage(
-                    totalBytes: 0, chatsBytes: 0, attachmentsBytes: 0, artifactsBytes: 0,
-                    otherBytes: 0)
-            ).isEmpty)
+            lines.map(\.part) == [
+                .chats, .attachments, .engines, .backups, .app, .other, .artifacts, .logs,
+            ])
+        #expect(lines.map(\.share) == [0.4, 0.2, 0.2, 0.1, 0.05, 0.05, 0, 0])
+        let empty = StorageUsage(
+            totalBytes: 0, chatsBytes: 0, attachmentsBytes: 0, artifactsBytes: 0, otherBytes: 0)
+        #expect(StorageText.lines(empty).allSatisfy { $0.share == 0 })
     }
 
     @Test func storageDecodesNestItselfAsRequired() throws {
@@ -170,42 +171,32 @@ import Testing
         }
     }
 
-    @Test func ledgerNamesPartsAndSharesInWholePercents() {
+    @Test func storageNamesPartsAndSharesInWholePercents() {
         #expect(
             StorageText.Part.allCases.map(\.name) == [
                 "Chats", "Attachments", "Artifacts", "Engines", "Backups", "Logs", "Nest itself",
                 "Other",
             ])
         #expect(StorageText.share(0) == "0%")
-        #expect(StorageText.share(0.0004) == "<1%")
-        #expect(StorageText.share(0.0099) == "<1%")
+        #expect(StorageText.share(0.0004) == "under 1%")
+        #expect(StorageText.share(0.0099) == "under 1%")
         #expect(StorageText.share(0.01) == "1%")
         #expect(StorageText.share(0.746) == "75%")
         #expect(StorageText.share(1) == "100%")
-        let usage = StorageUsage(
-            totalBytes: 18_900_000, chatsBytes: 14_000_000, attachmentsBytes: 1_500_000,
-            artifactsBytes: 8_000, logsBytes: 3_000_000, otherBytes: 392_000)
-        let lines = StorageText.ledger(usage)
-        #expect(lines.map(\.part) == StorageText.Part.allCases)
-        #expect(
-            lines.map(\.size) == [
-                "14 MB", "2 MB", "8 KB", "0 bytes", "0 bytes", "3 MB", "0 bytes", "392 KB",
-            ])
-        #expect(lines.map(\.share) == ["74%", "8%", "<1%", "0%", "0%", "16%", "0%", "2%"])
-        let empty = StorageUsage(
-            totalBytes: 0, chatsBytes: 0, attachmentsBytes: 0, artifactsBytes: 0, otherBytes: 0)
-        #expect(StorageText.ledger(empty).map(\.share) == Array(repeating: "0%", count: 8))
     }
 
-    @Test func ledgerSegmentsKeepTinyPartsVisibleAndFillTheWidth() {
+    @Test func storageSegmentsKeepTinyPartsVisibleAndFillTheWidth() {
+        func line(_ part: StorageText.Part, _ share: Double) -> StorageText.Line {
+            StorageText.Line(part: part, bytes: 0, share: share)
+        }
         // The zero parts are left out, so one 2 point gap leaves 298 of 300.
         let widths = StorageText.segments(
-            [(.chats, 0.75), (.attachments, 0.25), (.artifacts, 0), (.other, 0)], width: 300,
-            gap: 2, minimum: 3)
+            [line(.chats, 0.75), line(.attachments, 0.25), line(.artifacts, 0), line(.other, 0)],
+            width: 300, gap: 2, minimum: 3)
         #expect(widths.map(\.part) == [.chats, .attachments])
         #expect(widths.map(\.width) == [223.5, 74.5])
         let tiny = StorageText.segments(
-            [(.chats, 0.999), (.artifacts, 0.001)], width: 102, gap: 2, minimum: 3)
+            [line(.chats, 0.999), line(.artifacts, 0.001)], width: 102, gap: 2, minimum: 3)
         #expect(tiny.map(\.width) == [97, 3])
         #expect(StorageText.segments([], width: 100, gap: 2, minimum: 3).isEmpty)
     }
@@ -284,68 +275,70 @@ import Testing
 }
 
 @Suite struct SettingsCatalogTests {
-    @Test func pagesHaveTitlesAndSearchFindsRows() {
+    private static let pages = SettingsPage.groups.flatMap(\.pages)
+
+    @Test func pagesStandInTheirGroups() {
+        let listed = SettingsPage.listed(projects: ["demo-shop", "weather-app"], query: "")
+        #expect(listed.map(\.title) == ["App", "Agents", "Connections", "Nest", "Projects"])
         #expect(
-            SettingsPage.fixed.map(\.title) == [
-                "General", "Accounts", "Appearance", "Notifications", "Agents", "Computer use",
-                "Terminal agents", "Usage", "Performance", "Storage", "Pixies", "Devices",
-                "Keyboard shortcuts", "Configuration", "Features",
+            listed.map { $0.pages.map(\.title) } == [
+                ["General", "Appearance", "Notifications", "Keyboard shortcuts"],
+                [
+                    "Accounts", "Usage", "Chats", "Pixies", "Permissions",
+                    "Instructions and tools",
+                ],
+                ["Devices", "Other apps"],
+                ["Storage", "About Nest"],
+                ["demo-shop", "weather-app", "Add project"],
             ])
-        // B97: plugins, marketplaces, skills, MCP servers and connectors live there now.
-        for word in ["plugins", "marketplaces", "skills", "mcp servers", "connectors", "hooks"] {
-            #expect(SettingsPage.configuration.matches(word))
-        }
-        #expect(!SettingsPage.accounts.matches("plugins"))
-        #expect(SettingsPage.storage.matches("archive"))
-        #expect(SettingsPage.storage.matches("search index"))
-        #expect(SettingsPage.storage.matches("used by nest"))
-        #expect(!SettingsPage.general.matches("archive"))
-        #expect(!SettingsPage.general.matches("storage"))
-        #expect(SettingsPage.general.matches("show automated chats"))
-        #expect(SettingsPage.usage.matches("warn me at"))
-        #expect(SettingsPage.usage.matches("weekly"))
-        #expect(!SettingsPage.agents.matches("warn me at"))
-        #expect(SettingsPage.agents.matches("stuck chats"))
-        #expect(SettingsPage.project("nest").title == "nest")
-        #expect(SettingsPage.addProject.title == "Add project")
-        #expect(SettingsPage.general.matches("  "))
-        #expect(SettingsPage.notifications.matches("pixie reports"))
-        #expect(SettingsPage.shortcuts.matches("new terminal"))
-        #expect(!SettingsPage.devices.matches("grain"))
-        for page in SettingsPage.fixed + [.project("x"), .addProject] {
-            #expect(!page.labels.isEmpty)
+    }
+
+    /// Settings that moved to another page are found there, and only there.
+    @Test func searchFindsRowsOnTheirPage() {
+        let homes: [(String, [SettingsPage])] = [
+            ("show automated chats", [.chats]), ("archive chats", [.chats]),
+            ("stuck chats", [.chats]), ("computer awake", [.general]),
+            ("sandbox", [.permissions]), ("push and open", [.permissions]),
+            ("screen recording", [.permissions]), ("search index", [.about]),
+            ("warn me at", [.notifications]), ("quiet hours", [.notifications]),
+            ("artifact pages", [.permissions]), ("install for the terminal", [.accounts]),
+            ("marketplaces", [.tools]), ("new terminal", [.shortcuts]),
+            ("release notes", [.about]), ("turn speed", [.performance]), ("grain", [.appearance]),
+        ]
+        for (query, pages) in homes {
+            #expect(
+                SettingsPage.listed(projects: [], query: query).flatMap(\.pages) == pages,
+                "\(query)")
         }
     }
 
-    @Test func listingFiltersPagesAndProjects() {
-        let all = SettingsPage.listed(projects: ["nest", "cv"], query: "")
-        #expect(all.pages == SettingsPage.fixed)
-        #expect(all.projects == [.project("nest"), .project("cv"), .addProject])
-        let grain = SettingsPage.listed(projects: ["nest"], query: "grain")
-        #expect(grain.pages == [.appearance])
-        #expect(grain.projects.isEmpty)
-        let named = SettingsPage.listed(projects: ["nest", "cv"], query: "cv")
-        #expect(named.projects == [.project("cv")])
-        let branch = SettingsPage.listed(projects: ["nest"], query: "default branch")
-        #expect(branch.projects == [.project("nest")])
+    /// Performance opens from About Nest; only a search lists it.
+    @Test func performanceIsListedOnlyWhileSearching() {
+        #expect(!Self.pages.contains(.performance))
+        #expect(SettingsPage.performance.parent == .about)
+        let found = SettingsPage.listed(projects: [], query: "performance")
+        #expect(found.map(\.title) == ["Nest"])
+        #expect(found.flatMap(\.pages) == [.about, .performance])
+        let blank = SettingsPage.listed(projects: [], query: "  ")
+        #expect(blank.flatMap(\.pages) == Self.pages + [.addProject])
     }
 
-    @Test func pixiesIconIsTheWingedPixie() {
-        #expect(
-            SettingsPage.pixieGlyph == [
-                "............", "....####....", "#..######..#", "##.#.##.#.##", "############",
-                "##.######.##", "#..######..#", "....#..#....", "............", "............",
-            ])
+    @Test func searchFindsProjects() {
+        func found(_ query: String) -> [SettingsPage] {
+            SettingsPage.listed(projects: ["demo-shop", "weather-app"], query: query)
+                .flatMap(\.pages)
+        }
+        #expect(found("weather") == [.project("weather-app")])
+        #expect(found("default branch") == [.project("demo-shop"), .project("weather-app")])
     }
 
     @Test func projectTabs() {
         #expect(
             ProjectSettingsTab.tabs(git: true).map(\.rawValue) == [
-                "General", "Configuration", "Chats", "Worktrees", "Triggers", "Look", "Artifacts",
+                "General", "Chats and worktrees", "Instructions and tools", "Triggers",
             ])
         #expect(SettingsPage.project("x").matches(".mcp.json"))
-        #expect(!ProjectSettingsTab.tabs(git: false).contains(.worktrees))
-        #expect(!ProjectSettingsTab.tabs(git: false).contains(.triggers))
+        #expect(ProjectSettingsTab.tabs(git: false) == [.general, .worktrees, .tools])
     }
 }
 
@@ -540,8 +533,6 @@ import Testing
         api.fail("storage")
         try await store.delete(second)
         #expect(store.attachments == [])
-        store.closeAttachments()
-        #expect(store.attachments == nil)
     }
 
     @Test func rebuildingTheSearchIndex() async throws {
@@ -678,15 +669,15 @@ import Testing
 
     @Test func pushStatusWords() async throws {
         let store = DevicesStore(api: api)
-        #expect(store.pushText == "-")
+        #expect(store.pushText == nil)
         try await store.loadPushStatus()
-        #expect(store.pushText == "On for 1 device")
+        #expect(store.pushText == "1 device")
         api.set { $0.pushDevices = 3 }
         try await store.loadPushStatus()
-        #expect(store.pushText == "On for 3 devices")
+        #expect(store.pushText == "3 devices")
         api.set { $0.pushDevices = 0 }
         try await store.loadPushStatus()
-        #expect(store.pushText == "Off")
+        #expect(store.pushText == nil)
     }
 
     @Test func usageWarningSettingsSaveTheWholeSection() async throws {

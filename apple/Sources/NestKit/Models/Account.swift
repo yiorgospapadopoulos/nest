@@ -73,6 +73,15 @@ public struct PeriodBar: Decodable, Sendable, Hashable {
     public var parts: [UsagePart]?
 }
 
+/// One account's part of a period's tokens (B177.8.9); local models are not among them.
+public struct AccountTokens: Decodable, Sendable, Hashable {
+    public var provider: String
+    /// Nil for tokens whose account is not known: from before Nest kept it, or of an engine
+    /// without accounts.
+    public var id: String?
+    public var tokens: Int
+}
+
 /// One engine and model's tokens in a bar; the model is nil when it is not known.
 public struct UsagePart: Decodable, Sendable, Hashable {
     public var provider: String
@@ -156,10 +165,12 @@ public struct UsagePeriod: Decodable, Sendable, Hashable {
     public var chats: Int?
     /// By tokens, most first.
     public var pixies: [PixieTokens]
+    /// By engine and account (B177.8.9); an older daemon sends none.
+    public var accounts: [AccountTokens]
 
     enum CodingKeys: String, CodingKey {
         case unit, start, end, current, sessions, tokens, subagents, bars, projects, probes
-        case engines, chats, pixies
+        case engines, chats, pixies, accounts
     }
 
     public init(from decoder: any Decoder) throws {
@@ -177,6 +188,7 @@ public struct UsagePeriod: Decodable, Sendable, Hashable {
         engines = try container.decodeIfPresent([EngineTokens].self, forKey: .engines) ?? []
         chats = try container.decodeIfPresent(Int.self, forKey: .chats)
         pixies = try container.decodeIfPresent([PixieTokens].self, forKey: .pixies) ?? []
+        accounts = try container.decodeIfPresent([AccountTokens].self, forKey: .accounts) ?? []
     }
 }
 

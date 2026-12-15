@@ -1,15 +1,14 @@
 import Foundation
 
-/// The words of Settings > Configuration (B97).
+/// The words of Settings > Instructions and tools (B97).
 public enum ConfigurationText {
     /// How many skills show before "Show all N".
     public static let skillsShown = 4
 
-    public static let intro =
-        "What your agents read: instructions, skills, MCP servers and each engine's own settings. These are the same files Claude Code and Codex use in a terminal, so changes here apply there too."
+    public static let about = "The same files Claude Code and Codex use in a terminal"
     /// None while local models make signing in optional (B106).
     public static func footer(signInOptional: Bool) -> String? {
-        signInOptional ? nil : "Other engines appear here once you sign in to them under Accounts."
+        signInOptional ? nil : "Other engines appear here once you sign in"
     }
     public static let editorFooter = "Saved files apply from each chat's next message."
     /// What the copy popup does; the instructions part only when it replaces them.
@@ -45,8 +44,8 @@ public enum ConfigurationText {
         return showAll ? "Show fewer" : "Show all \(count)"
     }
 
-    /// The small chip beside a skill.
-    public static func skillChip(_ skill: ConfigSkill) -> String {
+    /// Where a skill comes from, in a word or two.
+    public static func skillTag(_ skill: ConfigSkill) -> String {
         switch skill.source {
         case .yours: "yours"
         case .synced: "claude.ai account"
@@ -73,9 +72,9 @@ public enum ConfigurationText {
         return skill.description ?? ""
     }
 
-    /// "Not in Shared yet: instructions, 2 skills, 1 MCP server"; nil when Shared has it
-    /// all.
-    public static func missingNote(_ missing: MissingFromShared) -> String? {
+    /// What Shared lacks of an engine's: "instructions, 2 skills, 1 MCP server"; nil when it
+    /// has it all.
+    public static func missing(_ missing: MissingFromShared) -> String? {
         var parts: [String] = []
         if missing.instructions {
             parts.append("instructions")
@@ -86,7 +85,7 @@ public enum ConfigurationText {
         if !missing.mcpServers.isEmpty {
             parts.append(count(missing.mcpServers.count, "MCP server", "MCP servers"))
         }
-        return parts.isEmpty ? nil : "Not in Shared yet: " + parts.joined(separator: ", ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     /// The copy popup's plain warning about the one thing it replaces.
@@ -98,21 +97,21 @@ public enum ConfigurationText {
         "Copy \(engineName(engine))'s setup to Shared"
     }
 
-    /// "Claude Code 2.1.163, bundled with Nest".
-    public static func engineLine(_ engine: EngineConfiguration) -> String {
-        let product = engine.id == "claude" ? "Claude Code" : engine.name
-        guard let version = engine.bundledVersion else { return "\(product), bundled with Nest" }
-        return "\(product) \(version), bundled with Nest"
+    /// "Claude Code 2.1.163", "0.64.0": the engine Nest brings.
+    public static func version(_ engine: EngineConfiguration) -> String {
+        [engine.id == "claude" ? "Claude Code" : nil, engine.bundledVersion]
+            .compactMap { $0 }.joined(separator: " ")
     }
 
-    /// "Also on this Mac: /opt/homebrew/bin/claude 2.1.160", nil when none was found.
-    public static func standaloneLine(_ engine: EngineConfiguration) -> String? {
-        guard let standalone = engine.standalone else { return nil }
+    /// Where that engine comes from, and a CLI found on this Mac.
+    public static func versionHelp(_ engine: EngineConfiguration) -> String {
+        guard let standalone = engine.standalone else { return "Bundled with Nest" }
         let version = standalone.version.map { " \($0)" } ?? ""
-        return "Also on this Mac: \(shortPath(standalone.path))\(version)"
+        return
+            "Bundled with Nest. Also on this Mac: \(shortPath(standalone.path))\(version)"
     }
 
-    /// The caption under a switch that cannot change.
+    /// Why a switch cannot change, as its hover help.
     public static func fixedCaption(_ engine: String, _ item: SharedItem) -> String? {
         switch (engine, item) {
         case ("claude", .skills): "Claude's own folder is the shared one"
@@ -136,46 +135,45 @@ public enum ConfigurationText {
         }
     }
 
-    /// The grey words after an item's title: its detail, else its count, "none" for zero.
-    public static func itemDetail(_ item: EngineItem) -> String? {
-        if let detail = item.detail, !detail.isEmpty {
-            return detail
+    /// A file's title in its engine's Files row; Codex's settings file is known by its name.
+    public static func fileTitle(_ item: EngineItem, engine: String) -> String {
+        guard item.kind == .settings, engine != "claude", let path = item.path else {
+            return itemTitle(item.kind)
         }
-        guard let count = item.count else { return nil }
-        return count == 0 ? "none" : "\(count)"
+        return fileName(path)
     }
 
-    /// An item's grey words in an engine's section: plugins say how many are installed
-    /// (Codex's are its own), connectors where they come from.
-    public static func itemDetail(_ item: EngineItem, engine: String) -> String? {
-        let count = item.count ?? 0
-        switch item.kind {
-        case .plugins:
-            let installed = count == 0 ? "none" : "\(count) installed"
-            return engine == "claude" ? installed : "\(engineName(engine))'s own · \(installed)"
-        case .connectors:
-            return "claude.ai · \(count)"
-        default:
-            return itemDetail(item)
-        }
+    /// Where the file is and what it holds, as its hover help.
+    public static func fileHelp(_ item: EngineItem) -> String {
+        [item.path.map { shortPath($0) }, item.detail].compactMap { $0 }
+            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    /// The button that opens an item's file or folder.
-    public static func openTitle(_ item: EngineItem) -> String {
-        item.folder ? "Open folder" : "Open"
+    public static func fileName(_ path: String) -> String {
+        URL(fileURLWithPath: path).lastPathComponent
     }
 
-    /// "Claude", "Codex" chips for a shared server, in a fixed order.
+    /// "84 lines", or why there is nothing to count.
+    public static func fileDetail(_ file: ConfigFileRef) -> String {
+        guard file.exists else { return "Not made yet" }
+        guard let lines = file.lines, lines > 0 else { return "" }
+        return count(lines, "line", "lines")
+    }
+
+    /// The engines that load a shared skill.
+    public static func skillEngines(_ skill: ConfigSkill) -> [String] {
+        if skill.source == .engineOnly { return [skill.engine ?? "codex"] }
+        return skill.codexEnabled == true ? ["claude", "codex"] : ["claude"]
+    }
+
+    /// The engines that have a shared server.
     public static func serverEngines(_ server: MCPServerEntry) -> [String] {
-        server.engines.sorted { rank($0) < rank($1) }.map(engineName)
+        server.convertible ? server.engines : ["claude"]
     }
 
-    private static func rank(_ engine: String) -> Int {
-        switch engine {
-        case "claude": 0
-        case "codex": 1
-        default: 2
-        }
+    /// "Read by Claude and Codex".
+    public static func readBy(_ engines: [String]) -> String {
+        engines.isEmpty ? "No engine reads it" : "Read by \(list(engines.map(engineName)))"
     }
 
     // MARK: Copy popup

@@ -530,14 +530,6 @@ public struct APIClient: NestAPI {
             "POST", ["pairing", "redeem"], body: RedeemRequest(code: code, deviceName: deviceName))
     }
 
-    public func features() async throws -> FeaturesCatalog {
-        try await get("features")
-    }
-
-    public func markFeaturesShown(_ ids: [String]) async throws -> FeaturesCatalog {
-        try await call("POST", ["features", "seen"], body: FeaturesSeenRequest(ids: ids))
-    }
-
     public func releaseNotes() async throws -> ReleaseNotes {
         try await get("release-notes")
     }
@@ -636,6 +628,16 @@ public struct APIClient: NestAPI {
 
     public func updatePixieSettings(_ settings: PixieSettings) async throws -> PixieSettings {
         try await call("PUT", ["pixie-settings"], body: settings)
+    }
+
+    public func artifactSettings() async throws -> ArtifactSettings {
+        try await get("artifacts", "settings")
+    }
+
+    public func updateArtifactSettings(_ settings: ArtifactSettings) async throws
+        -> ArtifactSettings
+    {
+        try await call("PUT", ["artifacts", "settings"], body: settings)
     }
 
     public func limitSettings() async throws -> LimitSettings {

@@ -1,15 +1,13 @@
 import Foundation
 import Observation
 
-/// Settings > Configuration (B97): the shared instructions, skills and MCP servers, each
+/// Settings > Instructions and tools (B97): the shared instructions, skills and MCP servers, each
 /// signed-in engine's own setup, copying an engine's setup to Shared, and each project's
 /// own items. The daemon reads and writes the engines' files; this keeps the latest page.
 @MainActor @Observable
 public final class ConfigurationStore {
     /// Nil until loaded.
     public private(set) var page: ConfigurationPage?
-    /// The one engine section that is open; nil when all are folded.
-    public private(set) var openEngine: String?
     /// Whether the skills list shows every skill.
     public var showsAllSkills = false
     /// The copy popup while it is open.
@@ -26,9 +24,6 @@ public final class ConfigurationStore {
     public private(set) var codexMarketplaces: [CodexMarketplace] = []
     /// Items with a change under way, by a key such as "skill:release-notes".
     public private(set) var busy: Set<String> = []
-    /// Whether an engine was opened or closed by the user; until then the first opens.
-    private var engineChosen = false
-
     let api: any NestAPI
 
     public init(api: any NestAPI) {
@@ -37,21 +32,6 @@ public final class ConfigurationStore {
 
     public func load() async throws {
         show(try await api.configuration())
-    }
-
-    /// Opens the engine's section and closes the others, or folds it when it is open.
-    public func toggleEngine(_ id: String) {
-        engineChosen = true
-        openEngine = openEngine == id ? nil : id
-        if copy?.engine != openEngine {
-            copy = nil
-        }
-    }
-
-    /// Opens the engine's section, as the Connectors menu item does for Claude.
-    public func openEngine(_ id: String) {
-        engineChosen = true
-        openEngine = id
     }
 
     // MARK: Shared items
@@ -153,20 +133,6 @@ public final class ConfigurationStore {
         guard let done else { return }
         try await change("copy:\(done.engine)") { try await self.api.undoCopy(done.undoID) }
         self.done = nil
-    }
-
-    /// The quiet note on an engine's header: what Shared lacks, or that it matches after a
-    /// copy.
-    public func headerNote(_ engine: EngineConfiguration) -> String? {
-        if let note = ConfigurationText.missingNote(engine.missingFromShared) {
-            return note
-        }
-        return done?.engine == engine.id ? "Shared matches \(engine.name)" : nil
-    }
-
-    /// Whether the engine's header offers the copy: it is open and has what Shared lacks.
-    public func offersCopy(_ engine: EngineConfiguration) -> Bool {
-        openEngine == engine.id && !engine.missingFromShared.isEmpty
     }
 
     // MARK: Editor
@@ -284,12 +250,6 @@ public final class ConfigurationStore {
 
     private func show(_ page: ConfigurationPage) {
         self.page = page
-        if !engineChosen, openEngine == nil {
-            openEngine = page.engines.first?.id
-        }
-        if let open = openEngine, page.engine(open) == nil {
-            openEngine = nil
-        }
     }
 
     private func setShownCodex(_ path: String, _ enabled: Bool?) {

@@ -4,7 +4,7 @@ import Testing
 @testable import NestKit
 
 /// B175: the notes of the version Nest was updated to, shown once after the update, and
-/// every version's notes in Settings > Features.
+/// every version's notes in Settings > About Nest.
 @MainActor
 @Suite struct ReleaseNotesTests {
     static let newest = Release(
@@ -116,10 +116,5 @@ import Testing
         #expect(text("2026-11-01", .short) == "1 Nov")
         #expect(text("2025-12-31", .short) == "31 Dec 2025")
         #expect(text("2025-12-31", .long) == "31 December 2025")
-    }
-
-    @Test func settingsSearchFindsTheReleaseNotes() {
-        let listed = SettingsPage.listed(projects: [], query: "release notes")
-        #expect(listed.pages == [.features])
     }
 }

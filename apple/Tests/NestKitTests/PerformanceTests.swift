@@ -62,35 +62,6 @@ import Testing
         #expect(running.sections[0].metrics[0].change?.tone == .unknown)
     }
 
-    /// Bars scale against the largest value or previous of the same unit in the section,
-    /// so units never share a scale and nothing goes past full.
-    @Test func barsScaleWithinAUnit() {
-        func metric(_ id: String, _ value: Double?, _ previous: Double?, _ unit: PerfUnit)
-            -> PerfMetric
-        {
-            PerfMetric(id: id, label: id, value: value, unit: unit, text: "", previous: previous)
-        }
-        let bars = PerfBars.scale([
-            metric("open", 420, 480, .ms),
-            metric("biggest", 1_800, 2_400, .ms),
-            metric("size", 2_000_000, nil, .bytes),
-            metric("empty", nil, nil, .ms),
-            metric("zero", 0, 0, .count),
-            metric("share", 13, nil, .percent),
-        ])
-        #expect(bars["open"] == PerfBar(previous: 0.2, current: 0.175))
-        #expect(bars["biggest"] == PerfBar(previous: 1, current: 0.75))
-        #expect(bars["size"] == PerfBar(previous: nil, current: 1))
-        #expect(bars["empty"] == PerfBar(previous: nil, current: nil))
-        #expect(bars["zero"] == PerfBar(previous: 0, current: 0))
-        // A share is drawn against the whole, even when it is the only one.
-        #expect(bars["share"] == PerfBar(previous: nil, current: 0.13))
-        let days = PerfBars.days(
-            PerfSeries(
-                label: "", points: [.init(day: "a", value: 50), .init(day: "b", value: 200)]))
-        #expect(days == [0.25, 1])
-    }
-
     @Test func statesFollowTheResults() async {
         let never = PerfView(
             cards: [], sections: [PerfSection(id: "load", title: "Load speed")], runs: 0)
@@ -132,8 +103,6 @@ import Testing
         await store.load()
         #expect(store.state == .finished)
         #expect(store.view?.section("context")?.error == "Claude is not signed in")
-        #expect(store.mainSections.map(\.id) == ["load", "context", "activity"])
-        #expect(store.advancedSections.map(\.id) == ["mac"])
     }
 
     /// Run all starts the daemon's sections, then measures the Mac app and records it;

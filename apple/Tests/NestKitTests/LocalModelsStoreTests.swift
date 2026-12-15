@@ -738,7 +738,7 @@ import Testing
     @Test func configurationDoesNotAskToSignIn() {
         #expect(
             ConfigurationText.footer(signInOptional: false)
-                == "Other engines appear here once you sign in to them under Accounts.")
+                == "Other engines appear here once you sign in")
         #expect(ConfigurationText.footer(signInOptional: true) == nil)
     }
 }

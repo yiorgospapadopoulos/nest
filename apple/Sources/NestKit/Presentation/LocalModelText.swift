@@ -66,8 +66,8 @@ public enum LocalModelText {
     /// Whether the server answers, in Settings > Accounts.
     public static func serverState(_ server: LocalModelServer) -> RowState {
         server.running
-            ? RowState(text: "Answers", tone: .review)
-            : RowState(text: "Server not running", tone: .waiting)
+            ? RowState(text: "Running", tone: .review)
+            : RowState(text: "Not running", tone: .waiting)
     }
 
     /// Whether a saved server answers, in the sheet's Find tab.
@@ -109,6 +109,16 @@ public enum LocalModelText {
                     ? RowState(text: "Loaded", tone: .review)
                     : RowState(text: "Not loaded", tone: .done)
             }
+        }
+    }
+
+    /// What stands against an added model, in a few words, with the whole sentence for its hover
+    /// text; nil when nothing does.
+    public static func risk(_ model: LocalModel) -> (text: String, help: String)? {
+        switch model.tools {
+        case .weak: ("Weak at tools", model.weakReason ?? menuDetail(model))
+        case .noTools: ("Can't use tools", model.weakReason ?? menuDetail(model))
+        case .good, .unknown: model.memoryWarning.map { ("Needs too much memory", $0) }
         }
     }
 
@@ -283,7 +293,12 @@ public enum LocalModelText {
         "Local · \(UsageText.tokens(tokens)) tokens today"
     }
 
-    /// The quiet note under the local models in Settings > Accounts.
+    /// Beside the local models' heading in Settings > Accounts.
+    public static func runsOn(engine: String) -> String {
+        "run on \(engineName(engine))"
+    }
+
+    /// What that means, shown while the pointer rests on it.
     public static func accountsNote(engine: String) -> String {
         let other = engine == ProviderInfo.claude ? "codex" : ProviderInfo.claude
         return

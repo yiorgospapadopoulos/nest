@@ -43,6 +43,8 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
          "engines_bytes": 1, "backups_bytes": 1, "logs_bytes": 0, "app_bytes": 0,
          "other_bytes": 1}
         """
+    static let artifactSettingsJSON =
+        #"{"ask":true,"ask_daily_limit":50,"ask_max_output_tokens":1000,"ask_model":"haiku"}"#
     static let githubJSON = """
         {"state": "signed_in", "login": "octo", "checked_at": "2026-10-17T09:00:00Z"}
         """
@@ -626,6 +628,19 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
             "PUT", "/api/pixie-settings", body: Fixture.json(PixieSettings()),
             response: Fixture.json(PixieSettings())
         ) { _ = try await $0.updatePixieSettings(PixieSettings()) },
+        RouteCase("GET", "/api/artifacts/settings", response: artifactSettingsJSON) {
+            let settings = try await $0.artifactSettings()
+            #expect(settings.askModel == "haiku")
+        },
+        // Every field goes back, also those the app does not show.
+        RouteCase(
+            "PUT", "/api/artifacts/settings", body: artifactSettingsJSON,
+            response: artifactSettingsJSON
+        ) {
+            _ = try await $0.updateArtifactSettings(
+                ArtifactSettings(
+                    ask: true, askModel: "haiku", askDailyLimit: 50, askMaxOutputTokens: 1_000))
+        },
         RouteCase("GET", "/api/limits/settings", response: #"{"can_push": true}"#) {
             let settings = try await $0.limitSettings()
             #expect(settings.canPush)
@@ -941,13 +956,6 @@ struct RouteCase: Sendable, CustomTestStringConvertible {
                   "created_at": "2026-10-21T18:00:00Z"}, "token": "t"}
                 """
         ) { _ = try await $0.redeemPairing(code: "K7QMR4XP", deviceName: "Air") },
-        RouteCase("GET", "/api/features", response: Fixture.text("features")) {
-            _ = try await $0.features()
-        },
-        RouteCase(
-            "POST", "/api/features/seen", body: #"{"ids":["branch-map","review"]}"#,
-            response: Fixture.text("features")
-        ) { _ = try await $0.markFeaturesShown(["branch-map", "review"]) },
         // B175: release notes.
         RouteCase(
             "GET", "/api/release-notes", response: #"{"releases": [], "after_update": null}"#
