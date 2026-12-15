@@ -119,9 +119,21 @@ async def test_token_usage_of_chats_and_subagents_by_period(api: Api, clock: Fak
         "total": 124,
     }
     assert month["subagents"]["total"] == 9
-    assert month["bars"][0] == {"start": "2026-01-01T00:00:00Z", "tokens": 124, "sessions": 1}
+    assert month["bars"][0] == {
+        "start": "2026-01-01T00:00:00Z",
+        "tokens": 124,
+        "sessions": 1,
+        "parts": [{"provider": "fake", "model": None, "tokens": 124}],
+    }
     assert len(month["bars"]) == 31
-    assert month["projects"] == [{"name": "repo", "tokens": 124, "pixies": False}]
+    assert month["projects"] == [
+        {
+            "name": "repo",
+            "tokens": 124,
+            "pixies": False,
+            "engines": [{"provider": "fake", "tokens": 124}],
+        }
+    ]
     assert month["probes"] == {"count": 0, "tokens": 0}
     assert (len(day["bars"]), day["bars"][12]["tokens"]) == (24, 124)
     assert (empty["start"], empty["end"], empty["current"]) == ("2026-02-02", "2026-02-08", False)
