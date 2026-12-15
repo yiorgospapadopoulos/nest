@@ -197,3 +197,33 @@ async def test_list_filters_by_status_and_repo(env: Env) -> None:
     assert [x.id for x in pending] == [a.id, c.id]
     assert [x.id for x in beta] == [b.id, c.id]
     assert [x.id for x in beta_pending] == [c.id]
+
+
+async def test_an_answer_the_moment_the_item_is_announced_reaches_who_waits(env: Env) -> None:
+    session_id = await env.session()
+
+    async def answer_at_once() -> None:
+        async for event in env.bus.subscribe():
+            if event.type == types.APPROVAL_CREATED:
+                (item,) = await env.queue.list_approvals(ApprovalStatus.PENDING)
+                await env.queue.resolve(item.id, {"behavior": "allow"})
+                return
+
+    publish = env.bus.publish
+
+    async def slow(
+        event_type: str, payload: dict[str, JsonValue], session: str | None = None
+    ) -> object:
+        event = await publish(event_type, payload, session)
+        if event_type == types.APPROVAL_CREATED:
+            await answering
+        return event
+
+    answering = asyncio.create_task(answer_at_once())
+    await asyncio.sleep(0)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(env.bus, "publish", slow)
+        async with asyncio.timeout(5):
+            answered = await env.wait(session_id, PERMISSION)
+
+    assert answered.status is ApprovalStatus.RESOLVED

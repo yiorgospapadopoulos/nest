@@ -118,10 +118,12 @@ class ApprovalQueue:
         """Create an item and wait until it is resolved or expired; return its final state.
         `run_session_id` is the session whose run waits, when not `session_id`'s own.
         """
-        approval = await self._create(session_id, kind, payload, notice)
+        approval = await self._store.create(session_id, kind, payload)
+        # Before anyone hears of the item: an answer that comes at once must find who waits.
         future = asyncio.get_running_loop().create_future()
         self._waiters[approval.id] = (session_id, run_session_id or session_id, future)
         try:
+            await self._announce(approval, notice)
             await on_waiting(True)
             return await future
         finally:
@@ -208,14 +210,18 @@ class ApprovalQueue:
         notify: bool = True,
     ) -> Approval:
         approval = await self._store.create(session_id, kind, payload)
+        await self._announce(approval, notice, notify=notify)
+        return approval
+
+    async def _announce(self, approval: Approval, notice: str, *, notify: bool = True) -> None:
+        session_id = approval.session_id
         await self._bus.publish(
             types.APPROVAL_CREATED, {"approval": approval.model_dump(mode="json")}, session_id
         )
         if notify:
             await self._notifier.notify(
-                _NOTICE[kind], session_id, approval.repo, approval.title, notice
+                _NOTICE[approval.kind], session_id, approval.repo, approval.title, notice
             )
-        return approval
 
     async def _close(
         self,
