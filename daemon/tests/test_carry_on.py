@@ -96,6 +96,19 @@ async def test_a_chat_the_user_stopped_does_not_carry_on(
         assert second.provider.runs == []
 
 
+async def test_a_chat_stopped_just_before_the_restart_does_not_carry_on(
+    tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore
+) -> None:
+    """The daemon stops before the engine has ended the turn the user stopped."""
+    async with running_api(tmp_path, clock, secrets) as first:
+        session_id = await start_chat(first, tmp_path)
+        await first.http.post(f"/api/sessions/{session_id}/interrupt")
+
+    async with running_api(tmp_path, clock, secrets) as second:
+        assert await state_of(second, session_id) == "interrupted"
+        assert second.provider.runs == []
+
+
 async def test_a_chat_waiting_on_a_permission_shows_it_again_and_the_answer_resumes_it(
     tmp_path: Path, clock: FakeClock, secrets: FakeSecretStore
 ) -> None:

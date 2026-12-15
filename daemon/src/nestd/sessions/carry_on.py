@@ -111,16 +111,19 @@ class CarryOn:
                 going_on.append(session_id)
         await self._approvals.expire_stale(keep={card.id for _, cards in waiting for card in cards})
         for session_id, cards in waiting:
-            for card in cards:
-                await self._approvals.update(card.id, {**card.payload, RESTORED: True})
-            await self._states.set(session_id, SessionState.WAITING)
-            self._carried.add(session_id)
+            # One chat must never keep the daemon from starting, here and below.
+            try:
+                for card in cards:
+                    await self._approvals.update(card.id, {**card.payload, RESTORED: True})
+                await self._states.set(session_id, SessionState.WAITING)
+                self._carried.add(session_id)
+            except Exception:
+                logger.exception("session %s did not show what it waits on again", session_id)
         for session_id in going_on:
             try:
                 if await self._go_on(session_id):
                     self._carried.add(session_id)
             except Exception:
-                # One chat must never keep the daemon from starting.
                 logger.exception("session %s did not carry on", session_id)
 
     async def answered(self, approval: Approval) -> None:

@@ -1533,8 +1533,10 @@ class SessionManager:
 
     async def _shut_down(self, live: LiveSession, reason: str, *, restart: bool = False) -> None:
         """With `restart` the daemon stops: what the run waits on stays for the next start,
-        and a turn cut off is marked for it to carry on (B177.1).
+        and a turn cut off is marked for it to carry on (B177.1), unless the user had
+        stopped it already.
         """
+        stopped_by_user = live.interrupted and not live.resume_queue
         if not restart:
             await self._approvals.expire(live.session_id, BLOCKING, reason)
             await self._approvals.expire_run(live.session_id, reason)
@@ -1549,7 +1551,7 @@ class SessionManager:
                 live.session_id,
                 SessionState.INTERRUPTED,
                 turn={"duration_ms": duration},
-                details={CUT_OFF_AT: now} if restart else None,
+                details={CUT_OFF_AT: now} if restart and not stopped_by_user else None,
             )
 
     async def _save_changes(self, session_id: str, changes: dict[str, object]) -> Session:
