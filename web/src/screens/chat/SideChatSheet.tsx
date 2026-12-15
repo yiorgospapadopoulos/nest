@@ -57,8 +57,7 @@ export function SideChatSheet({ sessionId, onClose }: Props) {
   };
 
   const discard = async () => {
-    await actions.closeSideChat(sessionId);
-    setSideChatDraft(sessionId, "");
+    if (await actions.closeSideChat(sessionId)) setSideChatDraft(sessionId, "");
   };
 
   return (

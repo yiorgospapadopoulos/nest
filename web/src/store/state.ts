@@ -361,7 +361,7 @@ export type Action =
   | { type: "transcriptOpened"; id: string }
   // `older`: the first id of a page that left earlier events out; null when none were.
   | { type: "transcriptLoaded"; id: string; events: NestEvent[]; older?: number | null }
-  | { type: "olderLoaded"; id: string; events: NestEvent[]; older: number | null }
+  | { type: "olderLoaded"; id: string; before: number; events: NestEvent[]; older: number | null }
   | { type: "transcriptClosed"; id: string }
   | { type: "historyFailed"; id: string }
   | { type: "queued"; id: string; queued: QueuedMessage[] }

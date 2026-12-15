@@ -59,8 +59,7 @@ export function SideChatPanel({ sessionId, whole = false, shown = true, onClose 
 
   const discard = async () => {
     setDiscarding(false);
-    await actions.closeSideChat(sessionId);
-    setSideChatDraft(sessionId, "");
+    if (await actions.closeSideChat(sessionId)) setSideChatDraft(sessionId, "");
   };
 
   return (

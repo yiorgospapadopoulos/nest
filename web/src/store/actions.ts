@@ -616,7 +616,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
           : through > 1
             ? Math.min(earliest, through)
             : null;
-      dispatch({ type: "olderLoaded", id, events, older });
+      dispatch({ type: "olderLoaded", id, before, events, older });
     } finally {
       paging.delete(id);
     }
@@ -2120,13 +2120,15 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
       return true;
     },
 
-    /** Discards and closes a chat's side chat cleanly. */
-    async closeSideChat(id: string): Promise<void> {
+    /** Discards and closes a chat's side chat; false when the daemon did not. */
+    async closeSideChat(id: string): Promise<boolean> {
       const closed = await attempt(async () => {
         await api.closeSideChat(id);
         return true;
       });
-      if (closed) sideChatClosed(id);
+      if (closed !== true) return false;
+      sideChatClosed(id);
+      return true;
     },
 
     /** Shows the change at once and puts `previous` back if the Mac refuses it. */

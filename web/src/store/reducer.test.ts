@@ -879,10 +879,22 @@ describe("a chat's history in pages (B177.8.2)", () => {
     expect(ids(state)).toEqual([5, 6, 9]);
     expect(state.older.s1).toBe(5);
 
-    state = reduce(state, { type: "olderLoaded", id: "s1", events: [said(3), said(4)], older: 3 });
+    state = reduce(state, {
+      type: "olderLoaded",
+      id: "s1",
+      before: 5,
+      events: [said(3), said(4)],
+      older: 3,
+    });
     expect(ids(state)).toEqual([3, 4, 5, 6, 9]);
     expect(state.older.s1).toBe(3);
-    state = reduce(state, { type: "olderLoaded", id: "s1", events: [said(1)], older: null });
+    state = reduce(state, {
+      type: "olderLoaded",
+      id: "s1",
+      before: 3,
+      events: [said(1)],
+      older: null,
+    });
     expect(state.older.s1).toBeUndefined();
 
     // Loaded again after a reconnect: what is shown stays, and it is still complete.
@@ -905,10 +917,21 @@ describe("a chat's history in pages (B177.8.2)", () => {
     expect(state.older.s1).toBe(50);
   });
 
+  it("drops an older page asked for before the chat was opened again", () => {
+    let state = reduce(loaded(), { type: "transcriptOpened", id: "s1" });
+    state = reduce(state, { type: "transcriptLoaded", id: "s1", events: [said(50)], older: 50 });
+    const late = [said(8), said(9)];
+    state = reduce(state, { type: "olderLoaded", id: "s1", before: 10, events: late, older: 8 });
+
+    expect(ids(state)).toEqual([50]);
+    expect(state.older.s1).toBe(50);
+  });
+
   it("keeps nothing for a chat closed while its older page loaded", () => {
     const state = reduce(loaded(), {
       type: "olderLoaded",
       id: "s1",
+      before: 2,
       events: [said(1)],
       older: null,
     });

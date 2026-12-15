@@ -171,8 +171,11 @@ export function reduce(state: State, action: Action): State {
     case "transcriptLoaded":
       return transcriptLoaded(state, action.id, action.events, action.older ?? null);
     case "olderLoaded":
-      // A chat closed meanwhile keeps nothing.
-      if (state.transcripts[action.id] === undefined) return state;
+      // A chat closed meanwhile keeps nothing, and one opened again since starts from a newer
+      // page, which this one does not join.
+      if (state.transcripts[action.id] === undefined || state.older[action.id] !== action.before) {
+        return state;
+      }
       return {
         ...state,
         transcripts: {
