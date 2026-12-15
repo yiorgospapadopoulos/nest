@@ -1,6 +1,6 @@
 [project]
 name = "nestd"
-version = "0.1.2"
+version = "0.1.3"
 license = "MIT"
 description = "Daemon for Nest, a personal agent manager."
 authors = [
