@@ -1,5 +1,6 @@
 """What the engines' files and Codex say now, and the page built from it (B97)."""
 
+from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -217,15 +218,26 @@ class Facts:
 def build_page(facts: Facts) -> ConfigurationPage:
     return ConfigurationPage(
         shared=Shared(
-            instructions=InstructionsFile(
-                path=str(facts.where.shared_instructions),
-                exists=facts.where.shared_instructions.is_file(),
-                version=file_version(facts.where.shared_instructions),
-            ),
+            instructions=_instructions(facts.where.shared_instructions),
             skills=SharedSkills(folder=str(facts.where.shared_skills), items=skill_items(facts)),
             mcp_servers=[_shared_server(facts, name) for name in facts.shared_names],
         ),
         engines=[_section(facts, engine) for engine in facts.shown],
+    )
+
+
+def _instructions(path: Path) -> InstructionsFile:
+    exists = path.is_file()
+    text = ""
+    if exists:
+        with suppress(OSError):
+            text = path.read_text(encoding="utf-8", errors="replace")
+    return InstructionsFile(
+        path=str(path),
+        exists=exists,
+        version=file_version(path),
+        lines=len(text.splitlines()),
+        characters=len(text),
     )
 
 

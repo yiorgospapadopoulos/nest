@@ -18,6 +18,8 @@ class InstructionsFile(BaseModel):
     path: str
     exists: bool
     version: str | None
+    lines: int = 0
+    characters: int = 0
 
 
 class SkillItem(BaseModel):

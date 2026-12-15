@@ -49,6 +49,8 @@ class LocalModel(BaseModel):
     memory_warning: str | None = None
     # Whether its server has it loaded now; None when the server does not say.
     loaded: bool | None = None
+    # Its size on disk in bytes; None when the server does not say.
+    size: int | None = None
 
 
 class LocalServer(BaseModel):

@@ -83,6 +83,8 @@ async def test_the_page_with_claude_only(api: Api, where: Locations, tmp_path: P
         "path": str(where.shared_instructions),
         "exists": False,
         "version": None,
+        "lines": 0,
+        "characters": 0,
     }
     assert body["shared"]["skills"]["folder"] == str(where.shared_skills)
     listed = skills(body)
