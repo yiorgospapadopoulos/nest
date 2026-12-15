@@ -20,6 +20,7 @@ from nestd.attachments.store import Attachment, AttachmentStore
 from nestd.autopilot.models import Autopilot, AutopilotBudget, SetAutopilot
 from nestd.autopilot.runner import AutopilotRunner
 from nestd.claude_sessions.errors import ChatOpenElsewhereError
+from nestd.claude_sessions.leftovers import end_leftovers
 from nestd.claude_sessions.live import LiveChats
 from nestd.clock import Clock
 from nestd.config.models import (
@@ -1364,11 +1365,13 @@ class SessionManager:
         resume (B177.1), and messages written into them wait for a turn again (B59).
         Worktree changes they recorded are applied now, before any message can start
         (B119), and the files they changed are recorded for their checkpoints (B159 R10).
+        Agents a killed daemon left running are ended, as they hold their chats.
         """
         await self._queue.unsend_all()
         await self._store.end_all_naming()
         await FileCheckpoints(self._store).turns_cut_off()
-        for session_id in await self._store.interrupt_in_flight():
+        cut_off_ids = await self._store.interrupt_in_flight()
+        for session_id in cut_off_ids:
             # A hard kill cut it off at its last event (B177.1).
             cut_off = await self._store.last_event_at(session_id) or self._clock.now()
             await self._bus.publish(
@@ -1376,10 +1379,20 @@ class SessionManager:
                 {"state": SessionState.INTERRUPTED, "error": None, CUT_OFF_AT: cut_off.isoformat()},
                 session_id,
             )
+        await self._end_leftovers(cut_off_ids)
         await self._limits.load()
         await self.autopilot.load()
         for session_id in await self._store.pending_worktree_changes():
             self._finish_moves(session_id)
+
+    async def _end_leftovers(self, session_ids: Sequence[str]) -> None:
+        try:
+            sessions = [await self._store.get(session_id) for session_id in session_ids]
+            claude_ids = {s.provider_session_id for s in sessions if s.provider_session_id}
+            await end_leftovers(self._live_chats, claude_ids)
+        except Exception:
+            # It must never keep the daemon from starting.
+            logger.exception("agents left running by the last daemon were not ended")
 
     def _finish_moves(self, session_id: str) -> None:
         live = self._live.setdefault(session_id, LiveSession(session_id))

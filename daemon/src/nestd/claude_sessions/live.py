@@ -2,7 +2,7 @@
 
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import cast
 
@@ -47,6 +47,17 @@ class LiveChats:
             not (own_run and entrypoint == SDK_ENTRYPOINT)
             for entrypoint in self.running().get(session_id, [])
         )
+
+    def sdk_runs(self, session_ids: Collection[str]) -> list[int]:
+        """The live Agent SDK processes that have one of these chats open."""
+        return [
+            pid
+            for pid, session_id, entrypoint in self._records()
+            if session_id in session_ids
+            and entrypoint == SDK_ENTRYPOINT
+            and pid > 0
+            and self._alive(pid)
+        ]
 
     def _records(self) -> list[tuple[int, str, str]]:
         if self._dir is None:
