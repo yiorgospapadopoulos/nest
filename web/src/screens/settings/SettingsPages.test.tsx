@@ -3,18 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client.ts";
 import type { AccountList, AccountWindow, EngineItem, UsagePeriod } from "../../api/types.ts";
 import { STORAGE_KEY } from "../../appearance/appearance.ts";
-import { RESTART_POLL_MS, RESTART_POLLS } from "../../store/actions.ts";
 import { accountWindow, engineAccount } from "../../test/accounts.ts";
 import { fakeApi } from "../../test/fakeApi.ts";
 import { configurationPage, connector, engineSection, usagePeriod } from "../../test/fixtures.ts";
 import { memoryStorage, renderApp } from "../../test/render.tsx";
-import { page } from "../../store/page.ts";
 import { openSettings } from "../../test/settings.ts";
 
-// Each section's page; the usage meters are on Usage, the connectors in Claude's part of
-// Configuration.
+// Each section's page; the usage meters are on Usage, the connectors behind Claude's
+// row on Instructions and tools.
 const openUsage = (api = fakeApi()) => openSettings("Usage", { api });
-const openGeneral = (api = fakeApi()) => openSettings("General", { api });
 const openAppearance = (storage = memoryStorage()) =>
   openSettings("Appearance", { api: fakeApi(), storage });
 
@@ -23,12 +20,9 @@ async function openConnections(api = fakeApi()) {
   api.configuration.mockResolvedValue(
     configurationPage({ engines: [engineSection({ items: [connectors] as EngineItem[] })] }),
   );
-  const rendered = await openSettings("Configuration", { api });
+  const rendered = await openSettings("tools", { api });
   const claude = await screen.findByRole("region", { name: "Claude" });
-  const fold = within(claude).getByRole("button", { name: /^Connectors/ });
-  expect(fold).toHaveTextContent("claude.ai · 2");
-  expect(claude).toHaveTextContent("Claude only");
-  await rendered.user.click(fold);
+  await rendered.user.click(within(claude).getByRole("button", { name: /^Connectors/ }));
   return rendered;
 }
 
@@ -477,18 +471,12 @@ describe("connectors", () => {
 
     const aiToggle = await screen.findByRole("button", { name: /claude\.ai connectors/ });
     const localToggle = screen.getByRole("button", { name: /Plugins and local servers/ });
-    // Closed by default, with a count and what needs the user.
-    expect(aiToggle).toHaveAttribute("aria-expanded", "false");
-    expect(localToggle).toHaveAttribute("aria-expanded", "false");
+    // Open in the sheet, each with a count and what needs the user.
+    expect(aiToggle).toHaveAttribute("aria-expanded", "true");
     expect(aiToggle).toHaveTextContent("claude.ai connectors1 needs attention2");
     expect(localToggle).toHaveTextContent("Plugins and local servers2 need attention4");
     expect(within(aiToggle).getByText("1 needs attention").parentElement).toHaveClass("s-wait");
     expect(within(localToggle).getByText("2 need attention").parentElement).toHaveClass("s-fail");
-    expect(screen.queryByText("Gmail")).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: /claude\.ai connectors/ })).toBeNull();
-
-    await user.click(aiToggle);
-    expect(aiToggle).toHaveAttribute("aria-expanded", "true");
     const ai = screen.getByRole("region", { name: /claude\.ai connectors/ });
     expect(aiToggle).toHaveAttribute("aria-controls", ai.id);
     expect(within(ai).getByText("Gmail")).toBeInTheDocument();
@@ -497,9 +485,6 @@ describe("connectors", () => {
       "https://claude.ai/settings/connectors",
     );
     expect(within(ai).getByText("Needs sign-in")).toBeInTheDocument();
-    expect(screen.queryByText("spawn ENOENT")).not.toBeInTheDocument();
-
-    await user.click(localToggle);
     const local = screen.getByRole("region", { name: /Plugins and local servers/ });
     expect(within(local).getAllByText("Set up with /mcp in Claude Code")).toHaveLength(2);
     expect(within(local).getByText(/Sign in from the Mac: run/)).toHaveTextContent(
@@ -530,7 +515,7 @@ describe("connectors", () => {
       }),
     ]);
     const { user } = await openConnections(api);
-    await user.click(await screen.findByRole("button", { name: /Plugins and local servers/ }));
+    await screen.findByRole("region", { name: /Plugins and local servers/ });
 
     await user.click(screen.getByRole("button", { name: "Copy" }));
 
@@ -549,7 +534,7 @@ describe("connectors", () => {
       }),
     ]);
     const { user } = await openConnections(api);
-    await user.click(await screen.findByRole("button", { name: /Plugins and local servers/ }));
+    await screen.findByRole("region", { name: /Plugins and local servers/ });
     const refuse = vi
       .spyOn(navigator.clipboard, "writeText")
       .mockRejectedValue(new Error("not allowed"));
@@ -586,22 +571,22 @@ describe("appearance", () => {
     const { user } = await openAppearance(storage);
     const root = document.documentElement;
 
-    await user.click(screen.getByRole("button", { name: "Dark" }));
-    await user.click(screen.getByRole("button", { name: "Ocean" }));
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    await user.click(screen.getByRole("radio", { name: "Ocean" }));
     await user.click(screen.getByRole("button", { name: "Neutral" }));
 
     expect(root).toHaveAttribute("data-theme", "dark");
     expect(root).toHaveAttribute("data-accent", "ocean");
     expect(root).toHaveAttribute("data-bubble", "neutral");
-    expect(screen.getByRole("button", { name: "Ocean" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Ocean" })).toBeChecked();
     expect(JSON.parse(storage.getItem(STORAGE_KEY) ?? "")).toEqual({
       theme: "dark",
       accent: "ocean",
       bubble: "neutral",
     });
 
-    await user.click(screen.getByRole("button", { name: "Auto" }));
-    await user.click(screen.getByRole("button", { name: "Graphite" }));
+    await user.click(screen.getByRole("radio", { name: "Auto" }));
+    await user.click(screen.getByRole("radio", { name: "Graphite" }));
     await user.click(screen.getByRole("button", { name: "Accent" }));
     expect(root).not.toHaveAttribute("data-theme");
     expect(root).not.toHaveAttribute("data-accent");
@@ -619,117 +604,5 @@ describe("appearance", () => {
     expect(screen.getByRole("group", { name: "Your messages" })).toBeInTheDocument();
     expect(document.documentElement.getAttributeNames().join(" ")).not.toMatch(/glass/);
     expect(document.querySelector("[class*='wall']")).toBeNull();
-  });
-});
-
-describe("restart", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
-  const restartButton = () => screen.getByRole("button", { name: /^Restart/ });
-
-  /** The General page once it showed the version, so later health checks are the restart's. */
-  async function openNest(api: ReturnType<typeof fakeApi>) {
-    const rendered = await openGeneral(api);
-    expect(await screen.findByText("0.1.0")).toBeInTheDocument();
-    api.health.mockClear();
-    return rendered;
-  }
-
-  /** Confirms the restart with fake timers, so the waits between checks are in the test's hands. */
-  async function confirmRestart(user: Awaited<ReturnType<typeof openGeneral>>["user"]) {
-    await user.click(restartButton());
-    const dialog = screen.getByRole("alertdialog", { name: "Restart Nest?" });
-    const reload = vi.spyOn(page, "reload").mockReturnValue(undefined);
-    vi.useFakeTimers();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Restart" }));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    return reload;
-  }
-
-  const wait = async (ms: number) => {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ms);
-    });
-  };
-
-  it("shows the version, sits at the very bottom and asks first", async () => {
-    const api = fakeApi();
-    const { user } = await openNest(api);
-
-    const sections = screen.getAllByRole("region");
-    expect(sections.at(-1)).toHaveAccessibleName("Nest");
-    await user.click(restartButton());
-    const dialog = screen.getByRole("alertdialog", { name: "Restart Nest?" });
-    expect(dialog).toHaveTextContent(/carry on by themselves after the restart/);
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(api.restartService).not.toHaveBeenCalled();
-  });
-
-  it("restarts Nest and reloads the page once it answers again", async () => {
-    const api = fakeApi();
-    const { user } = await openNest(api);
-    api.health
-      .mockRejectedValueOnce(new ApiError(502, "Bad gateway"))
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
-
-    const reload = await confirmRestart(user);
-
-    expect(api.restartService).toHaveBeenCalledOnce();
-    expect(restartButton()).toHaveTextContent("Restarting...");
-    expect(restartButton()).toBeDisabled();
-    expect(api.health).not.toHaveBeenCalled();
-    await wait(RESTART_POLL_MS);
-    expect(api.health).toHaveBeenCalledTimes(1);
-    await wait(RESTART_POLL_MS);
-    expect(api.health).toHaveBeenCalledTimes(2);
-    expect(reload).not.toHaveBeenCalled();
-    await wait(RESTART_POLL_MS);
-
-    expect(api.health).toHaveBeenCalledTimes(3);
-    expect(reload).toHaveBeenCalledOnce();
-    // No error toast for the checks that found Nest still restarting.
-    expect(screen.queryByText("Bad gateway")).not.toBeInTheDocument();
-  });
-
-  it("says so when Nest does not answer again", async () => {
-    const api = fakeApi();
-    const { user } = await openNest(api);
-    api.health.mockRejectedValue(new TypeError("Failed to fetch"));
-
-    const reload = await confirmRestart(user);
-    await wait(RESTART_POLL_MS * RESTART_POLLS);
-
-    expect(api.health).toHaveBeenCalledTimes(RESTART_POLLS);
-    expect(reload).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Nest did not come back. Check that the Mac is awake, then reload.",
-    );
-    expect(restartButton()).toHaveTextContent("Restart");
-    expect(restartButton()).toBeEnabled();
-  });
-
-  it("stays as it was when the Mac refuses the restart", async () => {
-    const api = fakeApi();
-    api.restartService.mockRejectedValue(new ApiError(500, "cannot restart"));
-    const { user } = await openNest(api);
-
-    await user.click(restartButton());
-    await user.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Restart" }),
-    );
-
-    expect(await screen.findByText("cannot restart")).toBeInTheDocument();
-    expect(restartButton()).toHaveTextContent("Restart");
-    expect(restartButton()).toBeEnabled();
-    expect(api.health).not.toHaveBeenCalled();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

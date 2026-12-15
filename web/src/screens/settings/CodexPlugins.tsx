@@ -4,25 +4,17 @@ import { useActions } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 
 interface Props {
-  // The installed list is shown.
-  open: boolean;
-  browsing: boolean;
-  markets: boolean;
-  onCloseBrowse: () => void;
-  onCloseMarkets: () => void;
+  // What is open: the installed plugins, the ones to install, or the marketplaces.
+  sheet: "installed" | "browse" | "markets" | null;
+  onClose: () => void;
 }
 
 /**
- * Codex's own plugins in its Configuration section (B97, B102 item 31): the installed ones
+ * Codex's own plugins in its section of Instructions and tools (B97, B102 item 31): the installed ones
  * with Remove, Browse to search and install, and Codex's marketplaces.
  */
-export function CodexPluginsPart({
-  open,
-  browsing,
-  markets,
-  onCloseBrowse,
-  onCloseMarkets,
-}: Props) {
+export function CodexPluginsPart({ sheet, onClose }: Props) {
+  const open = sheet === "installed";
   const actions = useActions();
   const [listed, setListed] = useState<CodexPlugins | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,21 +46,26 @@ export function CodexPluginsPart({
   const installed = listed?.plugins.filter((p) => p.installed) ?? [];
   return (
     <>
-      {open && listed === null && <div className="srow note sub">Loading...</div>}
-      {open && listed !== null && installed.length === 0 && (
-        <div className="srow note sub">No plugins of Codex's own</div>
+      {open && (
+        <Sheet title="Codex's plugins" onClose={onClose}>
+          <div className="set">
+            {listed === null && <div className="srow note">Loading...</div>}
+            {listed !== null && installed.length === 0 && (
+              <div className="srow note">No plugins of Codex&apos;s own</div>
+            )}
+            {installed.map((plugin) => (
+              <CodexPluginRow
+                key={plugin.id}
+                plugin={plugin}
+                busy={busy === plugin.id}
+                onChange={() => void change(plugin)}
+              />
+            ))}
+          </div>
+        </Sheet>
       )}
-      {open &&
-        installed.map((plugin) => (
-          <CodexPluginRow
-            key={plugin.id}
-            plugin={plugin}
-            busy={busy === plugin.id}
-            onChange={() => void change(plugin)}
-          />
-        ))}
-      {browsing && <CodexBrowse busy={busy} onChange={change} onClose={onCloseBrowse} />}
-      {markets && <CodexMarketplaces onClose={onCloseMarkets} />}
+      {sheet === "browse" && <CodexBrowse busy={busy} onChange={change} onClose={onClose} />}
+      {sheet === "markets" && <CodexMarketplaces onClose={onClose} />}
     </>
   );
 }

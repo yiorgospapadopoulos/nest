@@ -21,17 +21,7 @@ import {
   effortLabel,
   pickedCompactAt,
   PERMISSIONS,
-  SANDBOX_DEFAULTS,
-  SANDBOX_HELP,
-  SANDBOX_TITLE,
 } from "../chat/options.ts";
-import {
-  KEEP_AWAKE_TITLE,
-  STARTED_CHATS_CHOICES,
-  STARTED_CHATS_TITLE,
-  startedChatsLabel,
-  withCurrent,
-} from "./choices.ts";
 import { Loading, Section, SegRow, SelectRow, SwitchRow, type Choice } from "./rows.tsx";
 import { StuckChats } from "./StuckChats.tsx";
 import { WorktreeDefaults } from "./WorktreeDefaults.tsx";
@@ -41,13 +31,17 @@ const MODES: Choice<SessionMode>[] = [
   { value: "worktree", label: "New worktree" },
 ];
 
-/** New chats, worktrees and stuck chats (B81); each change is saved to the Mac at once. */
-export function AgentsPage() {
+/**
+ * What new chats start with, the chat list, worktrees and stuck chats (B81); each change is
+ * saved to the Mac at once.
+ */
+export function ChatsPage() {
   const { state } = useStore();
   const defaults = state.agentDefaults;
   return (
     <>
       {defaults === null ? <Loading title="New chats" /> : <Choices defaults={defaults} />}
+      <ChatList />
       <WorktreeDefaults />
       <StuckChats />
     </>
@@ -57,7 +51,7 @@ export function AgentsPage() {
 /**
  * What new chats start with (B94, B102 items 27, 28): real choices only. The model menu has
  * a section per engine, and the model chosen picks the engine new chats run on; Thinking
- * and Permissions follow that model.
+ * and Permission mode follow that model.
  */
 function Choices({ defaults }: { defaults: AgentDefaults }) {
   const { state, actions } = useStore();
@@ -136,7 +130,7 @@ function Choices({ defaults }: { defaults: AgentDefaults }) {
         )}
       </div>
       <div className="srow">
-        <label htmlFor="default-permission">Permissions</label>
+        <label htmlFor="default-permission">Permission mode</label>
         <select
           id="default-permission"
           className="ssel"
@@ -157,6 +151,14 @@ function Choices({ defaults }: { defaults: AgentDefaults }) {
           )}
         </select>
       </div>
+      <SegRow
+        label="Work in"
+        value={defaults.mode}
+        choices={MODES}
+        onChange={(mode) => {
+          save({ mode });
+        }}
+      />
       <div className="srow">
         <label htmlFor="default-compact-at">{COMPACT_AT_TITLE}</label>
         <select
@@ -174,64 +176,52 @@ function Choices({ defaults }: { defaults: AgentDefaults }) {
           ))}
         </select>
       </div>
-      <SelectRow
-        label={SANDBOX_TITLE}
-        value={defaults.sandbox ?? "alone"}
-        choices={SANDBOX_DEFAULTS}
-        onChange={(sandbox) => {
-          save({ sandbox });
-        }}
-      />
-      <p className="srow note">{SANDBOX_HELP}</p>
-      <SegRow
-        label="Work in"
-        value={defaults.mode}
-        choices={MODES}
-        onChange={(mode) => {
-          save({ mode });
-        }}
-      />
-      <StartedChatsRow />
-      <KeepAwakeRow />
     </Section>
   );
 }
 
-/** How many chats one chat may have working at once (B177.8.1); 0 is off. */
-function StartedChatsRow() {
+/** Which chats the list keeps and shows. */
+function ChatList() {
   const { state, actions } = useStore();
-  const limits = state.settings.limits;
-  const value = limits?.max_spawned_chats ?? 0;
   return (
-    <SelectRow
-      label={STARTED_CHATS_TITLE}
-      value={value}
-      disabled={limits === null}
-      choices={withCurrent(STARTED_CHATS_CHOICES, value).map((count) => ({
-        value: count,
-        label: startedChatsLabel(count),
-      }))}
-      onChange={(count) => {
-        if (limits !== null) {
-          void actions.saveSection("limits", { ...limits, max_spawned_chats: count }, limits);
-        }
-      }}
-    />
+    <Section title="Chat list">
+      <ArchiveRow />
+      <SwitchRow
+        label="Show automated chats"
+        on={state.showAutomated}
+        onToggle={() => {
+          void actions.setShowAutomated(!state.showAutomated);
+        }}
+      />
+    </Section>
   );
 }
 
-/** Whether the computer stays awake while any chat works (B177.1). */
-function KeepAwakeRow() {
+// Archive chats idle for this many days; null never (D104).
+const ARCHIVE_DAYS = [null, 1, 2, 3, 7, 30, 90];
+
+function archiveChoices(current: number | null): Choice<number | null>[] {
+  const days = ARCHIVE_DAYS.includes(current) ? ARCHIVE_DAYS : [...ARCHIVE_DAYS, current];
+  return days.map((d) => ({
+    value: d,
+    label: d === null ? "Never" : d === 1 ? "1 day" : `${String(d)} days`,
+  }));
+}
+
+/** When idle chats are archived (D104). */
+function ArchiveRow() {
   const { state, actions } = useStore();
-  const limits = state.settings.limits;
+  const settings = state.settings.storage;
+  const limit = settings?.archive_after_days ?? null;
   return (
-    <SwitchRow
-      label={KEEP_AWAKE_TITLE}
-      on={limits?.keep_awake ?? true}
-      disabled={limits === null}
-      onToggle={() => {
-        if (limits !== null) {
-          void actions.saveSection("limits", { ...limits, keep_awake: !limits.keep_awake }, limits);
+    <SelectRow
+      label="Archive chats idle for"
+      value={limit}
+      disabled={settings === null}
+      choices={archiveChoices(limit)}
+      onChange={(days) => {
+        if (settings !== null) {
+          void actions.saveSection("storage", { archive_after_days: days }, settings);
         }
       }}
     />

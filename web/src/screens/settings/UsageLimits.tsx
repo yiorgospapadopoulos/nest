@@ -12,7 +12,7 @@ import {
 } from "../../store/usageMeter.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { LimitRows } from "../../ui/usage/LimitRows.tsx";
-import { Loading, Section, SelectRow, SwitchRow } from "./rows.tsx";
+import { Loading, Section, SelectRow } from "./rows.tsx";
 import { withCurrent } from "./choices.ts";
 import { UsagePeriodCard } from "./UsagePeriodCard.tsx";
 
@@ -21,8 +21,6 @@ const STALE_MS = 10 * 60_000;
 
 // How often the Mac checks the limits while a client is open, in minutes; 0 is off.
 const REFRESH = [0, 1, 3, 5, 10, 15];
-// Warn at this share of a limit; null is off (D104).
-const WARN = [70, 80, 90];
 
 function refreshLabel(minutes: number): string {
   if (minutes === 0) return "Off";
@@ -31,7 +29,7 @@ function refreshLabel(minutes: number): string {
 
 /**
  * Every account's limits, the periods Nest counted itself (B84), which accounts the top bar
- * shows and in which order (B98), and when the Mac checks the windows and warns (D104). Every
+ * shows and in which order (B98), and when the Mac checks the windows (D104). Every
  * account's windows come with `GET /api/accounts`, so none waits for the engine list
  * (I-B111-1).
  */
@@ -107,7 +105,6 @@ function Checks({ settings }: { settings: UsageSettings }) {
   const actions = useActions();
   const save = (change: Partial<UsageSettings>) =>
     void actions.saveSection("usage", { ...settings, ...change }, settings);
-  const warn = settings.warn_percent;
   return (
     <Section className="useq">
       <SelectRow
@@ -119,28 +116,6 @@ function Checks({ settings }: { settings: UsageSettings }) {
         }))}
         onChange={(refresh_minutes) => {
           save({ refresh_minutes });
-        }}
-      />
-      <SelectRow<number | null>
-        label="Warn me at"
-        value={warn}
-        choices={[
-          ...(warn === null ? WARN : withCurrent(WARN, warn)).map((p) => ({
-            value: p,
-            label: `${String(p)}%`,
-          })),
-          { value: null, label: "Off" },
-        ]}
-        onChange={(warn_percent) => {
-          save({ warn_percent });
-        }}
-      />
-      <SwitchRow
-        label="Also as a notification"
-        on={settings.warn_notify}
-        disabled={warn === null}
-        onToggle={() => {
-          save({ warn_notify: !settings.warn_notify });
         }}
       />
     </Section>

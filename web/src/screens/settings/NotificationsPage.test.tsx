@@ -4,7 +4,7 @@ import { ApiError } from "../../api/client.ts";
 import { defined } from "../../test/defined.ts";
 import { fakeApi, type FakeApi } from "../../test/fakeApi.ts";
 import { fakeSubscription, installBrowserPush, uninstallBrowserPush } from "../../test/fakePush.ts";
-import { notificationSettings } from "../../test/fixtures.ts";
+import { notificationSettings, usageSettings } from "../../test/fixtures.ts";
 import { openSettings } from "../../test/settings.ts";
 
 afterEach(() => {
@@ -183,7 +183,7 @@ describe("notification rules", () => {
     const api = fakeApi();
     const { user } = await openAccount(api);
 
-    const level = await screen.findByLabelText<HTMLSelectElement>("Send to the phone from");
+    const level = await screen.findByLabelText<HTMLSelectElement>("Reports that reach the phone");
     // Right under the Pixie reports switch.
     expect(toggle("Pixie reports").closest(".srow")?.nextElementSibling).toContainElement(level);
     // The Mac's short labels, which fit a phone's width.
@@ -255,5 +255,31 @@ describe("notification rules", () => {
 
     expect(await screen.findByText("no rules")).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Approvals" })).not.toBeInTheDocument();
+  });
+});
+
+describe("usage limit warnings", () => {
+  it("saves when to warn, and whether as a notification too", async () => {
+    installBrowserPush();
+    const api = fakeApi();
+    const { user } = await openAccount(api);
+    const percent = await screen.findByLabelText("Warn me at");
+
+    await user.click(screen.getByRole("switch", { name: "Also as a notification" }));
+    expect(api.saveUsageSettings).toHaveBeenLastCalledWith(usageSettings({ warn_notify: false }));
+    await user.selectOptions(percent, "null");
+
+    expect(api.saveUsageSettings).toHaveBeenLastCalledWith(
+      usageSettings({ warn_notify: false, warn_percent: null }),
+    );
+    expect(screen.getByRole("switch", { name: "Also as a notification" })).toBeDisabled();
+  });
+
+  it("keeps a saved share the list does not offer", async () => {
+    const api = fakeApi();
+    api.usageSettings.mockResolvedValue(usageSettings({ warn_percent: 95 }));
+    await openAccount(api);
+
+    expect(await screen.findByLabelText("Warn me at")).toHaveDisplayValue("95%");
   });
 });

@@ -251,28 +251,30 @@ describe("Claude Code's limit reset (B161)", () => {
     ]);
     const { user } = await openAccounts(api);
 
-    const claude = await screen.findByRole("region", { name: "Claude" });
-    expect(await within(claude).findAllByText("Limit reset")).toHaveLength(1);
-    expect(within(claude).queryByRole("button", { name: "Reset in Terminal for Work" })).toBeNull();
+    const openMenu = async (name: string) => {
+      await user.click(await screen.findByRole("button", { name: `Actions for ${name}` }));
+    };
+    const item = { name: "Limit reset in Terminal…" };
+    await openMenu("Work");
+    expect(screen.queryByRole("menuitem", item)).toBeNull();
+    await user.keyboard("{Escape}");
 
-    await user.click(
-      within(claude).getByRole("button", { name: "Reset in Terminal for Personal" }),
-    );
+    await openMenu("Personal");
+    await user.click(screen.getByRole("menuitem", item));
     const confirm = screen.getByRole("alertdialog", { name: "Use the limit reset on Personal?" });
     expect(confirm).toHaveTextContent("opens in a terminal on your computer");
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(api.openLimitReset).not.toHaveBeenCalled();
 
-    await user.click(
-      within(claude).getByRole("button", { name: "Reset in Terminal for Personal" }),
-    );
+    await openMenu("Personal");
+    await user.click(screen.getByRole("menuitem", item));
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reset in Terminal" }),
     );
     expect(api.openLimitReset).toHaveBeenCalledWith("claude-main");
   });
 
-  it("lists the per-model limits with the account's own", async () => {
+  it("shows the account's own limits, leaving the per-model ones to Usage", async () => {
     await openAccounts(
       withAccounts([
         engineAccount({
@@ -291,8 +293,9 @@ describe("Claude Code's limit reset (B161)", () => {
 
     const claude = await screen.findByRole("region", { name: "Claude" });
     expect(
-      await within(claude).findByRole("meter", { name: "Personal Fable weekly used" }),
-    ).toHaveAttribute("aria-valuenow", "42");
+      await within(claude).findByRole("meter", { name: "Personal Weekly used" }),
+    ).toHaveAttribute("aria-valuenow", "25");
+    expect(within(claude).queryByRole("meter", { name: /Fable/ })).toBeNull();
   });
 });
 
@@ -307,7 +310,7 @@ describe("github account", () => {
     await openAccounts(api);
 
     const box = await screen.findByRole("region", { name: "GitHub" });
-    expect(within(box).getByText(label, { selector: ".slab" })).toBeInTheDocument();
+    expect(within(box).getByText(label, { selector: ".eng-name > span" })).toBeInTheDocument();
     expect(within(box).getByText(state)).toBeInTheDocument();
   });
 
@@ -344,7 +347,42 @@ describe("github account", () => {
   });
 });
 
-describe("more engines (B107)", () => {
+describe("the Claude Code Nest brings", () => {
+  it("puts Claude Code in the terminal after a confirmation and follows the progress", async () => {
+    const api = fakeApi();
+    const { user, push } = await openAccounts(api);
+    const claude = await screen.findByRole("region", { name: "Claude" });
+
+    await user.click(
+      await within(claude).findByRole("button", { name: "Install for the terminal" }),
+    );
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
+    );
+    expect(api.installClaudeCode).not.toHaveBeenCalled();
+    await user.click(
+      await within(claude).findByRole("button", { name: "Install for the terminal" }),
+    );
+    const confirm = screen.getByRole("alertdialog", { name: "Install Claude Code?" });
+    expect(confirm).toHaveTextContent("Nest runs Anthropic's installer");
+    await user.click(within(confirm).getByRole("button", { name: "Install" }));
+
+    expect(api.installClaudeCode).toHaveBeenCalled();
+    expect(await within(claude).findByText("Installing")).toBeInTheDocument();
+    push({ type: "claude_code.install", payload: { state: "running", message: "Downloading" } });
+    expect(within(claude).getByText("Downloading")).toBeInTheDocument();
+    push({ type: "claude_code.install", payload: { state: "failed", message: "No network" } });
+    expect(within(claude).getByRole("alert")).toHaveTextContent("Installing failed: No network");
+    push({ type: "claude_code.install", payload: { state: "failed", message: null } });
+    expect(within(claude).getByRole("alert")).toHaveTextContent(
+      "Installing failed: no reason given",
+    );
+    push({ type: "claude_code.install", payload: { state: "done", message: null } });
+    expect(within(claude).queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("other engines (B107)", () => {
   const gemini = (signedIn: boolean) =>
     acpProvider({
       name: "gemini",
@@ -381,18 +419,18 @@ describe("more engines (B107)", () => {
   };
   const GIT_WARNING =
     "Nest cannot block this engine's git commands, so it may commit or push on its own.";
-  /** An engine's row in More engines. */
+  /** An engine's row in Other engines. */
   const row = (name: string) => {
-    const found = within(section("More engines")).getByText(name).closest(".srow");
+    const found = within(section("Other engines")).getByText(name).closest(".srow");
     if (!(found instanceof HTMLElement)) throw new Error(`no row for ${name}`);
     return found;
   };
 
-  it("lists every other engine as a row of one More engines section", async () => {
+  it("lists every other engine as a row of one Other engines section", async () => {
     await openAccounts(withEngines());
 
-    await screen.findByRole("region", { name: "More engines" });
-    expect(headingNames()).toEqual(["Claude", "Codex", "More engines", "Local models", "GitHub"]);
+    await screen.findByRole("region", { name: "Other engines" });
+    expect(headingNames()).toEqual(["Claude", "Codex", "Other engines", "Local models", "GitHub"]);
 
     const opencode = row("OpenCode");
     expect(opencode).toHaveTextContent("1.19.4");
@@ -409,12 +447,12 @@ describe("more engines (B107)", () => {
     expect(within(cursor).getByRole("img", { name: GIT_WARNING })).toBeInTheDocument();
     expect(within(cursor).getByText("Not on PATH: install it yourself")).toBeInTheDocument();
     expect(within(cursor).queryByRole("button")).toBeNull();
-    expect(section("More engines")).not.toHaveTextContent("from your PATH");
+    expect(section("Other engines")).not.toHaveTextContent("from your PATH");
   });
 
   it("offers a signed-out OpenCode its sign-in command to copy", async () => {
     const { user } = await openAccounts(withEngines({ opencodeSignedIn: false }));
-    await screen.findByRole("region", { name: "More engines" });
+    await screen.findByRole("region", { name: "Other engines" });
 
     const opencode = row("OpenCode");
     expect(within(opencode).getByText("Signed out")).toBeInTheDocument();
@@ -440,7 +478,7 @@ describe("more engines (B107)", () => {
       return Promise.resolve({});
     });
     const { user } = await openAccounts(api);
-    await screen.findByRole("region", { name: "More engines" });
+    await screen.findByRole("region", { name: "Other engines" });
 
     await user.click(within(row("Gemini CLI")).getByRole("button", { name: /Add a Gemini/ }));
     const field = screen.getByLabelText("Gemini CLI API key");
@@ -471,11 +509,11 @@ describe("more engines (B107)", () => {
       ],
     });
     const { user } = await openAccounts(api);
-    await screen.findByRole("region", { name: "More engines" });
+    await screen.findByRole("region", { name: "Other engines" });
 
     const opencode = row("OpenCode");
     expect(within(opencode).getByText("Install failed")).toBeInTheDocument();
-    expect(section("More engines")).toHaveTextContent("npm could not be reached");
+    expect(section("Other engines")).toHaveTextContent("npm could not be reached");
     const install = within(opencode).getByRole("button", { name: "Install OpenCode" });
     expect(install).toHaveTextContent("Install again");
     await user.click(install);

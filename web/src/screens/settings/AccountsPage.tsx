@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
-import type { EngineState, GithubAccount, GithubState, ProviderInfo } from "../../api/types.ts";
+import type {
+  EngineState,
+  GithubAccount,
+  GithubState,
+  ProviderInfo,
+  UsagePeriod,
+} from "../../api/types.ts";
+import { tokens } from "../../format.ts";
 import { useActions, useStore } from "../../store/context.ts";
-import { EngineAccounts, Mark } from "./AccountRows.tsx";
+import { EngineMark } from "../../ui/EngineMark.tsx";
+import { EngineAccounts } from "./AccountRows.tsx";
 import { LocalModels } from "./LocalModels.tsx";
 import { Loading, Row, Section, Status, type StatusTone } from "./rows.tsx";
+import { engineTokens } from "./weekTokens.ts";
+import { useWeekUsage } from "./useWeekUsage.ts";
 
 const GITHUB: Record<GithubState, { tone: StatusTone; label: string }> = {
   signed_in: { tone: "ok", label: "Signed in" },
@@ -11,23 +21,27 @@ const GITHUB: Record<GithubState, { tone: StatusTone; label: string }> = {
   unavailable: { tone: "bad", label: "gh not installed" },
 };
 
-// Claude's and Codex's own sections come first; every other engine is a row of More engines.
-const OWN_SECTIONS = new Set(["claude", "codex"]);
+// Claude's, Codex's and Antigravity's accounts have sections of their own; every other engine
+// is a row of Other engines.
+const OWN_SECTIONS = new Set(["claude", "codex", "antigravity"]);
 
 /**
  * Each engine's accounts (B98, D124), the other engines (B107), the local models (B106),
- * first when the user chose them only, and the GitHub login, as the Mac has them. Adding an
- * account and signing in happen on the Mac; Nest keeps only an engine's API key, in its
+ * first when the user chose them only, and the GitHub login, each with the
+ * week's tokens (B177.8.9). Adding an account and signing in happen on the Mac; Nest keeps only an engine's API key, in its
  * Keychain.
  */
 export function AccountsPage() {
   const { state, actions } = useStore();
   const { github } = state.settings;
   const engines = (state.providers ?? []).filter((p) => !OWN_SECTIONS.has(p.name));
+  const antigravity = state.providers?.find((p) => p.name === "antigravity");
   const local = state.local.list;
   // With local models, signing in to an engine is a choice, not a need (B106).
   const optional = local !== null && (local.local_only || local.models.length > 0);
   const localFirst = local?.local_only === true;
+  const week = useWeekUsage();
+  const localModels = <LocalModels week={week} />;
 
   useEffect(() => {
     void actions.loadAccounts();
@@ -36,11 +50,16 @@ export function AccountsPage() {
 
   return (
     <>
-      {localFirst && <LocalModels />}
-      <EngineAccounts provider="claude" optional={optional} />
-      <EngineAccounts provider="codex" optional={optional} />
-      {engines.length > 0 && <MoreEngines engines={engines} />}
-      {!localFirst && <LocalModels />}
+      {localFirst && localModels}
+      <EngineAccounts provider="claude" optional={optional} week={week} />
+      <EngineAccounts provider="codex" optional={optional} week={week} />
+      {antigravity !== undefined && (
+        <EngineAccounts provider="antigravity" optional={optional} week={week}>
+          <Engine engine={antigravity} used={0} sub />
+        </EngineAccounts>
+      )}
+      {engines.length > 0 && <OtherEngines engines={engines} week={week} />}
+      {!localFirst && localModels}
       {github === null ? <Loading title="GitHub" /> : <GitHub account={github} />}
     </>
   );
@@ -68,21 +87,34 @@ const GIT_WARNING =
   "Nest cannot block this engine's git commands, so it may commit or push on its own.";
 
 /** The engines past Claude and Codex (B107), one compact row each, as one section. */
-function MoreEngines({ engines }: { engines: ProviderInfo[] }) {
+function OtherEngines({ engines, week }: { engines: ProviderInfo[]; week: UsagePeriod | null }) {
   return (
-    <Section title="More engines" className="acct" mark={<Mark name="more" />}>
+    <Section title="Other engines" className="acct">
       {engines.map((engine) => (
-        <Engine key={engine.name} engine={engine} />
+        <Engine key={engine.name} engine={engine} used={weekOf(week, engine)} />
       ))}
     </Section>
   );
 }
 
+function weekOf(week: UsagePeriod | null, engine: ProviderInfo): number {
+  return week === null || engine.state !== "ready" ? 0 : engineTokens(week, engine.name);
+}
+
 /**
  * An engine Nest runs over ACP: its name, version and labels, a warning mark when Nest
- * cannot block its git commands, its state and its one action.
+ * cannot block its git commands, its state and its one action. Under its accounts (`sub`),
+ * only what the account rows do not say: its version, whether it can run and the warning.
  */
-function Engine({ engine }: { engine: ProviderInfo }) {
+function Engine({
+  engine,
+  used,
+  sub = false,
+}: {
+  engine: ProviderInfo;
+  used: number;
+  sub?: boolean;
+}) {
   const [addingKey, setAddingKey] = useState(false);
   const status = engineStatus(engine);
   const needsKey =
@@ -93,6 +125,7 @@ function Engine({ engine }: { engine: ProviderInfo }) {
         label={
           <>
             <span className="eng-name">
+              {!sub && <EngineMark provider={engine.name} size={16} />}
               <span>{engine.display_name}</span>
               {!engine.git_guard && (
                 <span className="eng-warn" role="img" aria-label={GIT_WARNING} title={GIT_WARNING}>
@@ -101,12 +134,14 @@ function Engine({ engine }: { engine: ProviderInfo }) {
               )}
             </span>
             {engine.version !== null && <span className="hint mono">{engine.version}</span>}
+            {used > 0 && <span className="hint">{tokens(used)} this week</span>}
           </>
         }
       >
-        <Status tone={status.tone} label={status.label} />
+        {!(sub && engine.state === "ready") && <Status tone={status.tone} label={status.label} />}
         <EngineAction
           engine={engine}
+          sub={sub}
           addingKey={addingKey}
           onAddKey={() => {
             setAddingKey(true);
@@ -126,10 +161,13 @@ function EngineAction({
   engine,
   addingKey,
   onAddKey,
+  sub,
 }: {
   engine: ProviderInfo;
   addingKey: boolean;
   onAddKey: () => void;
+  // Under its accounts, whose rows sign in.
+  sub: boolean;
 }) {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
@@ -178,7 +216,12 @@ function EngineAction({
       </button>
     );
   }
-  if (engine.sign_in === "terminal" && engine.signed_in !== true && engine.login_command !== null) {
+  if (
+    !sub &&
+    engine.sign_in === "terminal" &&
+    engine.signed_in !== true &&
+    engine.login_command !== null
+  ) {
     return <CopyLogin command={engine.login_command} name={name} />;
   }
   return null;
@@ -256,8 +299,15 @@ function GitHub({ account }: { account: GithubAccount }) {
   const [checking, setChecking] = useState(false);
   const status = GITHUB[account.state];
   return (
-    <Section title="GitHub" className="acct" mark={<Mark name="gh" />}>
-      <Row label={account.login ?? "GitHub"}>
+    <Section title="GitHub" className="acct">
+      <Row
+        label={
+          <span className="eng-name">
+            <EngineMark provider="copilot" size={16} />
+            <span>{account.login ?? "GitHub"}</span>
+          </span>
+        }
+      >
         <Status tone={status.tone} label={status.label} />
         <button
           className="b"

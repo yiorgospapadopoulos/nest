@@ -14,10 +14,9 @@ import {
 } from "../../test/fixtures.ts";
 import { openSettings } from "../../test/settings.ts";
 
-// Claude's and Codex's plugins in Settings > Configuration (B97, B102 item 31), which took
-// them over from Extensions.
+// Claude's and Codex's plugins in Settings > Instructions and tools (B97, B102 item 31).
 
-const openConfiguration = (api = fakeApi()) => openSettings("Configuration", { api });
+const openConfiguration = (api = fakeApi()) => openSettings("tools", { api });
 
 async function openPlugins(api = fakeApi()) {
   const rendered = await openConfiguration(api);
@@ -41,7 +40,7 @@ function available(overrides: Partial<AvailablePlugin> = {}): AvailablePlugin {
 }
 
 describe("claude plugins", () => {
-  it("lists the installed plugins with their switches, folded until asked", async () => {
+  it("lists the installed plugins with their switches, in a sheet", async () => {
     const api = fakeApi();
     api.plugins.mockResolvedValue([
       installedPlugin(),
@@ -49,19 +48,15 @@ describe("claude plugins", () => {
     ]);
     const { user } = await openConfiguration(api);
     const claude = await screen.findByRole("region", { name: "Claude" });
-    const fold = within(claude).getByRole("button", { name: /^Plugins/ });
-    expect(fold).toHaveTextContent("Plugins1 installed");
-    expect(fold).toHaveAttribute("aria-expanded", "false");
-    expect(within(claude).getByRole("button", { name: "Marketplaces" })).toBeInTheDocument();
+    const row = within(claude).getByRole("button", { name: /^Plugins/ });
+    expect(row).toHaveTextContent("1 installed");
 
-    await user.click(fold);
+    await user.click(row);
 
-    expect(await within(claude).findByText("official, 4.1.0")).toBeInTheDocument();
-    expect(within(claude).getByText("local")).toBeInTheDocument();
-    expect(within(claude).getByRole("switch", { name: /superpowers/ })).toBeChecked();
-    expect(within(claude).getByRole("button", { name: "Marketplaces 1" })).toBeInTheDocument();
-    await user.click(fold);
-    expect(within(claude).queryByText("local")).toBeNull();
+    const sheet = within(screen.getByRole("dialog", { name: "Claude's plugins" }));
+    expect(await sheet.findByText("official, 4.1.0")).toBeInTheDocument();
+    expect(sheet.getByText("local")).toBeInTheDocument();
+    expect(sheet.getByRole("switch", { name: /superpowers/ })).toBeChecked();
   });
 
   it("says when no plugin is installed", async () => {
@@ -77,7 +72,7 @@ describe("claude plugins", () => {
     await openPlugins(api);
 
     expect(await screen.findByText("claude plugin failed")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Claude" })).toHaveTextContent("Loading...");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Loading...");
   });
 
   it("switches a plugin off, and back on when the Mac refuses", async () => {
@@ -359,7 +354,6 @@ describe("codex plugins", () => {
     api.configuration.mockResolvedValue(configurationPage({ engines: [engineSection(), codex] }));
     const rendered = await openConfiguration(api);
     const box = await screen.findByRole("region", { name: "Codex" });
-    await rendered.user.click(within(box).getByRole("button", { name: /^Codex/ }));
     return { ...rendered, box };
   }
 
@@ -380,17 +374,18 @@ describe("codex plugins", () => {
       }),
     );
     const { user, box } = await openCodex(api);
-    const fold = within(box).getByRole("button", { name: /^Plugins/ });
-    expect(fold).toHaveTextContent("Codex's own · 1 installed");
+    const row = within(box).getByRole("button", { name: /^Plugins/ });
+    expect(row).toHaveTextContent("Codex's own · 1 installed");
 
-    await user.click(fold);
-    expect(await within(box).findByText("openai · GitHub tools")).toBeInTheDocument();
-    expect(within(box).getByText("openai")).toBeInTheDocument();
+    await user.click(row);
+    const sheet = within(screen.getByRole("dialog", { name: "Codex's plugins" }));
+    expect(await sheet.findByText("openai · GitHub tools")).toBeInTheDocument();
+    expect(sheet.getByText("openai")).toBeInTheDocument();
     expect(api.codexPlugins).toHaveBeenCalledWith("");
-    await user.click(within(box).getByRole("button", { name: "Remove github" }));
+    await user.click(sheet.getByRole("button", { name: "Remove github" }));
 
     expect(api.uninstallCodexPlugin).toHaveBeenCalledWith("github@openai");
-    expect(await within(box).findByText("No plugins of Codex's own")).toBeInTheDocument();
+    expect(await sheet.findByText("No plugins of Codex's own")).toBeInTheDocument();
   });
 
   it("keeps the list when a plugin cannot be removed, and ignores a late list", async () => {
@@ -405,16 +400,17 @@ describe("codex plugins", () => {
       .mockResolvedValue(codexPlugins());
     api.uninstallCodexPlugin.mockRejectedValue(new ApiError(502, "codex failed"));
     const { user, box } = await openCodex(api);
-    const fold = within(box).getByRole("button", { name: /^Plugins/ });
-    await user.click(fold);
-    expect(within(box).getByText("Loading...")).toBeInTheDocument();
-    await user.click(fold);
+    const row = within(box).getByRole("button", { name: /^Plugins/ });
+    const sheet = () => within(screen.getByRole("dialog", { name: "Codex's plugins" }));
+    await user.click(row);
+    expect(sheet().getByText("Loading...")).toBeInTheDocument();
+    await user.click(sheet().getByRole("button", { name: "Done" }));
     late(codexPlugins({ plugins: [] }));
-    await user.click(fold);
+    await user.click(row);
 
-    await user.click(await within(box).findByRole("button", { name: "Remove github" }));
+    await user.click(await sheet().findByRole("button", { name: "Remove github" }));
     expect(await screen.findByText("codex failed")).toBeInTheDocument();
-    expect(within(box).getByRole("button", { name: "Remove github" })).toBeEnabled();
+    expect(sheet().getByRole("button", { name: "Remove github" })).toBeEnabled();
   });
 
   it("searches the offered plugins and installs one", async () => {
@@ -454,7 +450,7 @@ describe("codex plugins", () => {
     expect(await within(sheet).findByText("The marketplaces offer no plugins")).toBeInTheDocument();
     await user.click(within(sheet).getByRole("button", { name: "Done" }));
     await user.click(within(box).getByRole("button", { name: /^Plugins/ }));
-    expect(await within(box).findByText("slack")).toBeInTheDocument();
+    expect(await screen.findByText("slack")).toBeInTheDocument();
   });
 
   it("keeps the offered list when an install fails, and waits for a list that cannot load", async () => {

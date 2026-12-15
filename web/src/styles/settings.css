@@ -1,5 +1,5 @@
-/* Settings on the phone, as the Mac's (B102 items 16, 17, 31): a flat bar, small grey
-   section labels, rows edge to edge with a label left and its value or control right, split
+/* Settings on the phone, as the Mac's (B102 items 16, 17, 31; B177.8.9): a flat bar, bold
+   section headings, rows edge to edge with a label left and its value or control right, split
    by 1 px dividers, status as quiet coloured words, and the user's accent on switches and
    the one primary button. Loaded after screens.css, whose shared rules it overrides here. */
 
@@ -44,7 +44,7 @@
   min-width: 0;
   max-width: none;
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0;
   text-align: left;
 }
@@ -53,30 +53,26 @@
   color: var(--t2);
 }
 
-/* Small grey section labels, no large titles. */
+/* Only headings are bold, with room over them, so they read as headings. */
 .set .pg-h {
-  margin: 14px 16px 4px;
-  font-size: var(--fs-label);
-  font-weight: 500;
-  color: var(--t2);
-}
-/* Accounts: each engine's and GitHub's title is bright, after its mark, so they stand apart. */
-.set .acct .pg-h {
-  margin-top: 20px;
+  margin: 34px 16px 10px;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--t1);
 }
-.set .acct-mark {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 3px;
-  border-radius: 5px;
-  background: var(--soft);
-  font: 600 var(--fs-micro) var(--mono);
+.set .snav + section > .pg-h,
+.set .snav + .ptabs + div > section:first-child > .pg-h {
+  margin-top: 20px;
+}
+/* The list's pages sit under their group's name, quieter and a step in. */
+.set .slist .slink {
+  padding-left: 26px;
   color: var(--t2);
+}
+/* A heading's own buttons and counts stay quiet. */
+.set .pg-h > [id] ~ * {
+  font-size: var(--fs-meta);
+  font-weight: 400;
 }
 /* More engines: a row's name with its git warning on one line, the version under it. */
 .set .eng-name {
@@ -84,12 +80,19 @@
   align-items: center;
   gap: 6px;
 }
+.set .eng-name ~ .hint {
+  margin-left: 22px;
+}
 .set .eng-warn {
   color: var(--wait);
 }
 .set .pg-h + .lgrp,
 .set section > .lgrp {
   border-top: 1px solid var(--div);
+}
+/* The bar's own line is enough over a page's first rows. */
+.set .snav + section > .lgrp:first-child {
+  border-top: 0;
 }
 
 .set .lgrp,
@@ -101,10 +104,14 @@
 
 /* A row: label left, value or control right, a divider under it. */
 .set .srow {
-  min-height: var(--row);
-  padding: 6px 16px;
+  min-height: 52px;
+  padding: 8px 16px;
   font-size: var(--fs-body);
   border-bottom: 1px solid var(--div);
+}
+/* A menu is as tall as a finger already, so its row keeps the others' height. */
+.set .srow:has(> .sctl > .ssel, > .ssel) {
+  padding-block: 4px;
 }
 .set .srow::before {
   content: none;
@@ -147,11 +154,24 @@
   font-size: var(--fs-body);
 }
 .set .ptabs {
-  padding: 0 12px;
+  padding: 0 9px;
   border-bottom-color: var(--div);
+  gap: 0;
 }
 .set .ptabs button {
+  padding: 0 7px;
   font-size: var(--fs-meta);
+}
+/* Three long choices fit a narrow phone. */
+.set .srow.col .mseg button {
+  flex: 1 1 auto;
+  padding: 0 2px;
+}
+/* A small button takes a tap over the row's whole height. */
+.set .sctl .b::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
 }
 .set .note {
   font-size: var(--fs-meta);
@@ -169,6 +189,46 @@
 }
 .set .sw[aria-checked="true"]::after {
   background: var(--on-accent);
+}
+
+/* What an account used, beside its closest limit. */
+.scap {
+  display: block;
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--t2);
+}
+/* The newest version's changes, under their row. */
+.set .ft-newest {
+  align-items: flex-start;
+  justify-content: flex-start;
+  font-size: var(--fs-meta);
+  color: var(--t2);
+}
+.set .srow:has(+ .ft-newest) {
+  border-bottom: 0;
+}
+/* Mode and accent take the row's whole width. */
+.set .th-modes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.set .th-accents {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.swarn {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: var(--fs-meta);
+  color: var(--engine-nearly-full);
+}
+/* Something to do once, apart from the rest. */
+.set .sapart {
+  margin-top: 34px;
 }
 
 /* Status as a quiet coloured word. */
@@ -231,14 +291,6 @@
 .cfg-foot {
   margin: 12px 16px 16px;
 }
-.cfg-file,
-.cfg-n {
-  color: var(--t3);
-}
-.cfg-n {
-  font-size: var(--fs-meta);
-  font-variant-numeric: tabular-nums;
-}
 .cfg-list {
   margin: 0;
   padding: 0;
@@ -272,106 +324,27 @@
   color: var(--t2);
 }
 
-/* A row that folds open the rows under it. */
-.cfg-foldrow {
-  padding-left: 4px;
-}
-.cfg-fold {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  padding: 0 0 0 8px;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.cfg-fold .cv,
-.eng-h .cv {
-  width: 13px;
-  height: 13px;
-  flex: none;
-  color: var(--t3);
-  transform: rotate(-90deg);
-  transition: transform 0.2s;
-}
-.cfg-fold[aria-expanded="true"] .cv,
-.eng-h[aria-expanded="true"] .cv {
-  transform: none;
-}
-.cfg-fold .slab {
-  max-width: none;
-  flex: 1;
-}
-
-/* An engine: a bordered box whose header folds it open, one at a time. */
-.eng {
-  margin: 0 16px 10px;
-  border: 1px solid var(--div);
-  border-radius: var(--r-phone);
-  overflow: hidden;
-}
-.eng-h {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: var(--row);
-  border: 0;
-  background: transparent;
-  padding: 0 12px;
-  font: inherit;
-  color: var(--t1);
-  text-align: left;
-  cursor: pointer;
-}
-.eng-n {
-  font-weight: 500;
-}
-.eng-h small {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-meta);
-  color: var(--t2);
-}
 .eng-copy {
   display: grid;
   gap: 4px;
-  padding: 0 12px 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--div);
 }
 .eng-copy .b {
   min-height: 44px;
   width: 100%;
   font-size: var(--fs-meta);
 }
-.eng .srow {
-  padding-left: 12px;
-  padding-right: 12px;
-}
-.eng .srow.sub {
-  padding-left: 24px;
-}
-.eng > .srow:last-child,
-.eng > .note:last-child {
-  border-bottom: 0;
-}
 .cfg-cap {
   margin: 0;
-  padding: 6px 12px;
+  padding: 6px 16px;
   border-bottom: 1px solid var(--div);
 }
 .cfg-done {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 12px 10px;
+  margin: 10px 16px;
   padding: 6px 10px;
   border-radius: var(--r-ctl);
   background: var(--soft);
@@ -386,8 +359,15 @@
   color: var(--accent);
   flex: none;
 }
-.cfg-conn {
-  padding: 0 12px 8px 24px;
+/* An engine's account after its name. */
+.set .cfg-acc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  color: var(--t2);
 }
 
 /* The editor sheet, the forms and the copy popup. */
@@ -543,31 +523,7 @@
   white-space: pre-wrap;
 }
 
-/* A row's note of something new, such as Features' "3 new", in the run colour with a dot. */
-.set .snew {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  font-size: var(--fs-meta);
-  color: var(--run);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.set .sdot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--run);
-}
-
-/* Features (B103): plain group rows, title left, count and an arrow right; an open group
-   lists its features, where to find each under its text. */
-.ft-intro {
-  margin: 10px 16px 14px;
-  font-size: var(--fs-meta);
-  color: var(--t2);
-}
+/* Release notes (B175): a row per version with its day, which opens its changes. */
 .ft-groups {
   margin: 0 16px 16px;
   border-top: 1px solid var(--div);
@@ -594,10 +550,6 @@
   flex: 1;
   min-width: 0;
 }
-.ft-dot {
-  flex: none;
-  margin-right: -4px;
-}
 .ft-n {
   color: var(--t3);
   font-variant-numeric: tabular-nums;
@@ -611,33 +563,6 @@
 }
 .ft-row[aria-expanded="true"] .ft-cv {
   transform: rotate(90deg);
-}
-.ft-body {
-  padding: 0 0 6px 12px;
-}
-.feat {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 0;
-  border-top: 1px solid var(--div);
-  font-size: var(--fs-meta);
-  line-height: 1.45;
-}
-.fname {
-  margin-right: 6px;
-}
-.fdesc {
-  color: var(--t2);
-}
-.fdesc code {
-  padding: 0 4px;
-  border-radius: 3px;
-  background: var(--soft);
-}
-.fwhere {
-  font-size: var(--fs-label);
-  color: var(--t3);
 }
 .fnew {
   margin-right: 6px;
@@ -654,7 +579,6 @@
     transition: none;
   }
 }
-/* Release notes over the areas (B175): a version, "New" after it, its day, its changes. */
 .ft-ver {
   font-variant-numeric: tabular-nums;
 }
@@ -668,8 +592,8 @@
   color: var(--t2);
 }
 
-/* Accounts (B98, B116 item 1): an account's check, initial, title over its plan and email,
-   its login and ⋯, then every window as a line over a thin bar. */
+/* Accounts (B98, B116 item 1): an account's check, logo, title over its plan and email,
+   its login and ⋯, then its week's tokens and its closest limit (B177.8.9). */
 .set .acrow {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
@@ -690,17 +614,6 @@
   flex: none;
   gap: 4px;
 }
-.acav {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--soft);
-  font-size: var(--fs-meta);
-  font-weight: 600;
-  color: var(--t2);
-}
 .acmore {
   display: grid;
   place-items: center;
@@ -712,21 +625,44 @@
   color: var(--t2);
   cursor: pointer;
 }
-.acwin {
+.acnow {
   grid-column: 3 / -1;
   display: grid;
-  gap: 6px;
-  padding-bottom: 4px;
+  /* The 5 hour and weekly limits side by side, each half the row even when alone. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 20px;
+  padding-bottom: 6px;
 }
-.acw {
-  display: grid;
-  gap: 3px;
-  font-size: var(--fs-meta);
-  color: var(--t3);
-  font-variant-numeric: tabular-nums;
+.acnow > .scap {
+  grid-column: 1 / -1;
+}
+.aclim {
+  display: block;
+}
+.aclim .num {
+  color: var(--t1);
+}
+.aclim.full .num {
+  color: var(--engine-nearly-full);
 }
 .set .slink .sval {
   margin-left: auto;
+}
+/* A project shown by its initials uses no colour. */
+/* A project's ten sprites and eleven colours in even rows. */
+.set .pxpick {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  justify-items: center;
+  width: 100%;
+  margin-top: 4px;
+}
+.set .pxpick:has(.pxdot) {
+  grid-template-columns: repeat(6, 1fr);
+}
+.set .pxdot:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .set .acwarn {
   color: var(--wait);
@@ -1073,7 +1009,6 @@
   gap: 5px;
 }
 .pf-live {
-  font-weight: 500;
   color: var(--wait);
 }
 /* A metric: its label, value and change on a line, the two bars under them. */
@@ -1083,6 +1018,9 @@
   gap: 5px 12px;
   align-items: baseline;
   padding: 8px 16px;
+}
+.pf-eng {
+  grid-column: 1 / -1;
 }
 .pf-v,
 .pf-c {
@@ -1131,13 +1069,6 @@
   border-radius: 2px;
   background: color-mix(in srgb, var(--run) 55%, transparent);
 }
-.pf-adv {
-  margin: 14px 16px 0;
-  border-top: 1px solid var(--div);
-}
-.pf-adv .pf-sec {
-  margin: 0 -16px;
-}
 .pf-tdot {
   flex: none;
   width: 7px;
@@ -1176,16 +1107,4 @@
 }
 .set .cu-get {
   margin-left: 0;
-}
-.set .cu-x {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-right: -10px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--t3);
-  cursor: pointer;
 }

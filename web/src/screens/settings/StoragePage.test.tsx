@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/client.ts";
 import type { StorageUsage } from "../../api/types.ts";
@@ -20,9 +20,9 @@ describe("storage", () => {
     expect(screen.queryByRole("region", { name: "Nest" })).not.toBeInTheDocument();
   });
 
-  it("shows the space used and saves when idle chats are archived", async () => {
+  it("shows the space used, part by part", async () => {
     const api = fakeApi();
-    const { user } = await openStorage(api);
+    await openStorage(api);
 
     expect(await screen.findByText("1.4 GB", { selector: ".ltot" })).toBeInTheDocument();
     expect(screen.getByText("used by Nest")).toBeInTheDocument();
@@ -42,20 +42,6 @@ describe("storage", () => {
     });
     // A part with nothing in it has no segment.
     expect([...bar.children].map((i) => i.className)).toEqual(["s-run", "s-wait", "s-rev"]);
-    const archive = screen.getByLabelText("Archive chats idle for");
-    expect(
-      within(archive)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Never", "1 day", "2 days", "3 days", "7 days", "30 days", "90 days"]);
-    await user.selectOptions(archive, "30");
-
-    expect(api.saveStorageSettings).toHaveBeenCalledWith({ archive_after_days: 30 });
-    expect(archive).toHaveValue("30");
-    await user.selectOptions(archive, "1");
-
-    expect(api.saveStorageSettings).toHaveBeenLastCalledWith({ archive_after_days: 1 });
-    expect(archive).toHaveValue("1");
   });
 
   it("writes a small share as under 1%, and shares of nothing as 0%", async () => {
@@ -118,67 +104,12 @@ describe("storage", () => {
     expect(await screen.findByText(text, { selector: ".ltot" })).toBeInTheDocument();
   });
 
-  it("keeps a saved archive age the list does not offer, and puts back a refused one", async () => {
-    const api = fakeApi();
-    api.storageSettings.mockResolvedValue({ archive_after_days: 14 });
-    api.saveStorageSettings.mockRejectedValueOnce(new ApiError(409, "settings.toml broke"));
-    const { user } = await openStorage(api);
-    const archive = await screen.findByLabelText("Archive chats idle for");
-
-    expect(within(archive).getAllByRole("option").at(-1)).toHaveTextContent("14 days");
-    await user.selectOptions(archive, "null");
-
-    expect(await screen.findByText("settings.toml broke")).toBeInTheDocument();
-    expect(archive).toHaveValue("14");
-  });
-
-  it("waits for the storage settings", async () => {
-    const api = fakeApi();
-    api.storageSettings.mockReturnValue(new Promise(() => undefined));
-    await openStorage(api);
-
-    expect(await screen.findByText("Loading...")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Archive chats idle for")).not.toBeInTheDocument();
-  });
-
   it("waits for the space used", async () => {
     const slow = fakeApi();
     slow.storage.mockReturnValue(new Promise(() => undefined));
     await openStorage(slow);
     expect(await screen.findByText("...")).toBeInTheDocument();
     expect(screen.getByText("Space used")).toBeInTheDocument();
-  });
-
-  it("ignores an unknown choice", async () => {
-    const api = fakeApi();
-    await openStorage(api);
-
-    await screen.findByText("1.4 GB", { selector: ".ltot" });
-    // A value no option has (the list changed under the user) is not saved.
-    fireEvent.change(screen.getByLabelText("Archive chats idle for"), {
-      target: { value: "nope" },
-    });
-    expect(api.saveStorageSettings).not.toHaveBeenCalled();
-  });
-
-  it("rebuilds the search index", async () => {
-    const api = fakeApi();
-    const { user } = await openStorage(api);
-
-    await user.click(await screen.findByRole("button", { name: "Rebuild" }));
-
-    expect(api.rebuildSearch).toHaveBeenCalled();
-    expect(await screen.findByText("Rebuilding the search index")).toBeInTheDocument();
-  });
-
-  it("says so when rebuilding is refused", async () => {
-    const api = fakeApi();
-    api.rebuildSearch.mockRejectedValue(new ApiError(500, "index broke"));
-    const { user } = await openStorage(api);
-
-    await user.click(await screen.findByRole("button", { name: "Rebuild" }));
-
-    expect(await screen.findByText("index broke")).toBeInTheDocument();
   });
 
   it("lists the large attachments and deletes one only after confirming", async () => {

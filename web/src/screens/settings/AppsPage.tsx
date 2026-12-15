@@ -1,19 +1,20 @@
+import { Fragment } from "react";
 import { Loading, Row, Section, SelectRow, SwitchRow } from "./rows.tsx";
 import { ACCESS_CHOICES, FIRST_ACCESS, commandLine, useTerminalAgents } from "./terminalAgents.ts";
 
 /**
- * Terminal agents (B151), as on the Mac: Claude Code, Codex, other AI apps and the `nest`
+ * Other apps (B151), as on the Mac: Claude Code, Codex, other AI apps and the `nest`
  * command, each switched on with its own level of access to Nest's chats.
  */
-export function TerminalAgentsPage() {
+export function AppsPage() {
   const { clients, busy, set } = useTerminalAgents();
   if (clients === null) return <Loading />;
   return (
-    <>
+    <Section title="Who can reach Nest">
       {clients.map((client) => {
         const line = client.on ? commandLine(client) : null;
         return (
-          <Section key={client.kind}>
+          <Fragment key={client.kind}>
             <SwitchRow
               label={client.label}
               on={client.on}
@@ -34,9 +35,9 @@ export function TerminalAgentsPage() {
                 <code className="hint">{line}</code>
               </Row>
             )}
-          </Section>
+          </Fragment>
         );
       })}
-    </>
+    </Section>
   );
 }

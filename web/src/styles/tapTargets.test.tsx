@@ -20,9 +20,10 @@ import { renderApp } from "../test/render.tsx";
 import { openSettings } from "../test/settings.ts";
 
 // The app's own stylesheets: jsdom has no layout, but it applies their declared sizes.
-const SHEETS = ["base.css", "screens.css", "content.css", "chat.css"].map((name) =>
-  readFileSync(`src/styles/${name}`, "utf8"),
-);
+const SHEETS = [
+  ...["base.css", "screens.css", "content.css", "chat.css"].map((name) => `src/styles/${name}`),
+  "src/ui/appearance/themeChoices.css",
+].map((path) => readFileSync(path, "utf8"));
 
 const styles = SHEETS.map((text) => {
   const style = document.createElement("style");
@@ -299,10 +300,9 @@ describe("tap targets", () => {
     reach(await screen.findByRole("button", { name: "Appearance" }), "height");
     await user.click(screen.getByRole("button", { name: "Appearance" }));
     reach(screen.getByRole("button", { name: "Back to Settings" }), "height");
-    for (const swatch of within(
-      await screen.findByRole("group", { name: "Accent colour" }),
-    ).getAllByRole("button")) {
-      reach(swatch);
+    for (const name of ["Mode", "Accent colour"]) {
+      const choices = within(await screen.findByRole("radiogroup", { name }));
+      for (const choice of choices.getAllByRole("radio")) reach(choice);
     }
   });
 
@@ -317,11 +317,10 @@ describe("tap targets", () => {
   it("are at least 44 points on the Storage page (B86)", async () => {
     await openSettings("Storage");
     reach(await screen.findByRole("button", { name: "Review large attachments" }), "height");
-    reach(screen.getByRole("button", { name: "Rebuild" }), "height");
   });
 
   it("are at least 44 points for a segmented control's segments", async () => {
-    await openSettings("Agents");
+    await openSettings("chats");
     reach(await screen.findByRole("button", { name: "Current branch" }), "height");
   });
 

@@ -13,7 +13,7 @@ import {
 import { radios } from "../../test/options.ts";
 import { openSettings } from "../../test/settings.ts";
 
-const openAccount = (api = fakeApi()) => openSettings("Agents", { api });
+const openChats = (api = fakeApi()) => openSettings("chats", { api });
 
 const section = (name: string) => screen.getByRole("region", { name });
 
@@ -64,7 +64,7 @@ describe("agent defaults", () => {
     api.agentDefaults.mockResolvedValue(
       agentDefaults({ model: "opus", effort: "xhigh", permission_mode: "plan", mode: "worktree" }),
     );
-    const { user } = await openAccount(api);
+    const { user } = await openChats(api);
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
@@ -85,8 +85,8 @@ describe("agent defaults", () => {
       "Extra high",
       "Max",
     ]);
-    expect(within(card).getByLabelText("Permissions")).toHaveValue("plan");
-    expect(options(within(card).getByLabelText("Permissions"))).toEqual([
+    expect(within(card).getByLabelText("Permission mode")).toHaveValue("plan");
+    expect(options(within(card).getByLabelText("Permission mode"))).toEqual([
       "Ask",
       "Accept edits",
       "Plan",
@@ -108,14 +108,14 @@ describe("agent defaults", () => {
   it("reads a default without a model, thinking or mode as what new chats get", async () => {
     const api = withEngines();
     api.agentDefaults.mockResolvedValue(agentDefaults({ permission_mode: null }));
-    await openAccount(api);
+    await openChats(api);
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
       expect(modelRow(card)).toHaveAccessibleName("Model: Opus 5.5");
     });
     expect(within(card).getByLabelText("Thinking")).toHaveDisplayValue("Medium");
-    expect(within(card).getByLabelText("Permissions")).toHaveDisplayValue("Ask");
+    expect(within(card).getByLabelText("Permission mode")).toHaveDisplayValue("Ask");
   });
 
   it("offers a section per engine; a model sets the engine, thinking and mode follow it", async () => {
@@ -123,7 +123,7 @@ describe("agent defaults", () => {
     api.agentDefaults.mockResolvedValue(
       agentDefaults({ model: "opus", effort: "max", permission_mode: "auto" }),
     );
-    const { user } = await openAccount(api);
+    const { user } = await openChats(api);
     const card = await screen.findByRole("region", { name: "New chats" });
     const choose = async (name: string) => {
       await user.click(modelRow(card));
@@ -142,7 +142,7 @@ describe("agent defaults", () => {
     expect(modelRow(card)).toHaveAccessibleName("Model: GPT-5.5");
     // Max falls to High, the highest GPT-5.5 takes; Auto to Ask.
     expect(within(card).getByLabelText("Thinking")).toHaveValue("high");
-    expect(options(within(card).getByLabelText("Permissions"))).not.toContain("Auto");
+    expect(options(within(card).getByLabelText("Permission mode"))).not.toContain("Auto");
     await choose("GPT-5.5 mini");
     expect(within(card).getByLabelText("Thinking")).toBeDisabled();
     expect(within(card).getByLabelText("Thinking")).toHaveDisplayValue("Not available");
@@ -173,14 +173,14 @@ describe("agent defaults", () => {
   it("saves thinking, mode and where chats work", async () => {
     const api = withEngines();
     api.agentDefaults.mockResolvedValue(agentDefaults({ model: "opus" }));
-    const { user } = await openAccount(api);
+    const { user } = await openChats(api);
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
       expect(modelRow(card)).toHaveAccessibleName("Model: Opus 5.5");
     });
 
     await user.selectOptions(within(card).getByLabelText("Thinking"), "max");
-    await user.selectOptions(within(card).getByLabelText("Permissions"), "acceptEdits");
+    await user.selectOptions(within(card).getByLabelText("Permission mode"), "acceptEdits");
     await user.click(within(card).getByRole("button", { name: "New worktree" }));
 
     expect(api.saveAgentDefaults.mock.calls.map(([body]) => body)).toEqual([
@@ -198,7 +198,7 @@ describe("agent defaults", () => {
   it("saves where new chats compact, and Auto as the engine's own", async () => {
     const api = withEngines();
     api.agentDefaults.mockResolvedValue(agentDefaults({ model: "opus", compact_at: 400_000 }));
-    const { user } = await openAccount(api);
+    const { user } = await openChats(api);
     const card = await screen.findByRole("region", { name: "New chats" });
     const compactAt = await within(card).findByLabelText("Compact at");
     expect(compactAt).toHaveDisplayValue("400k");
@@ -213,28 +213,12 @@ describe("agent defaults", () => {
     ]);
   });
 
-  it("saves which new chats run in their engine's sandbox, alone by default", async () => {
-    const api = withEngines();
-    api.agentDefaults.mockResolvedValue(agentDefaults({ model: "opus", sandbox: "alone" }));
-    const { user } = await openAccount(api);
-    const card = await screen.findByRole("region", { name: "New chats" });
-    const sandbox = await within(card).findByLabelText("Sandbox");
-    expect(sandbox).toHaveDisplayValue("Chats working alone");
-    expect(options(sandbox)).toEqual(["Chats working alone", "Every chat", "Off"]);
-
-    await user.selectOptions(sandbox, "every");
-
-    expect(api.saveAgentDefaults.mock.calls.map(([body]) => body)).toEqual([
-      agentDefaults({ model: "opus", sandbox: "every" }),
-    ]);
-  });
-
   it("keeps a model, a level and a mode the list does not offer", async () => {
     const api = withEngines();
     api.agentDefaults.mockResolvedValue(
       agentDefaults({ model: "claude-x", effort: "low", permission_mode: "auto" }),
     );
-    await openAccount(api);
+    await openChats(api);
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
@@ -242,7 +226,7 @@ describe("agent defaults", () => {
     });
     expect(within(card).getByLabelText("Thinking")).toHaveValue("low");
     // The list does not say claude-x takes Auto; the saved mode still shows.
-    expect(within(card).getByLabelText("Permissions")).toHaveDisplayValue("Auto");
+    expect(within(card).getByLabelText("Permission mode")).toHaveDisplayValue("Auto");
   });
 
   it("shows a mode this app does not know as it is", async () => {
@@ -250,11 +234,11 @@ describe("agent defaults", () => {
     api.agentDefaults.mockResolvedValue(
       agentDefaults({ model: "opus", permission_mode: "dontAsk" as PermissionMode }),
     );
-    await openAccount(api);
+    await openChats(api);
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
-      expect(within(card).getByLabelText("Permissions")).toHaveDisplayValue("dontAsk");
+      expect(within(card).getByLabelText("Permission mode")).toHaveDisplayValue("dontAsk");
     });
   });
 
@@ -263,7 +247,7 @@ describe("agent defaults", () => {
     api.agentDefaults.mockResolvedValue(
       agentDefaults({ model: "claude-opus-4-6", effort: "xhigh" }),
     );
-    await openAccount(api);
+    await openChats(api);
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
@@ -274,7 +258,7 @@ describe("agent defaults", () => {
   it("keeps working without the model list", async () => {
     const api = fakeApi();
     api.models.mockRejectedValue(new Error("offline"));
-    const { user } = await openAccount(api);
+    const { user } = await openChats(api);
 
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
@@ -290,30 +274,30 @@ describe("agent defaults", () => {
     api.saveAgentDefaults.mockRejectedValue(
       new ApiError(422, "Haiku 4.5 does not take a thinking level"),
     );
-    const { user } = await openAccount(api);
+    const { user } = await openChats(api);
     const card = await screen.findByRole("region", { name: "New chats" });
     await waitFor(() => {
-      expect(within(card).getByLabelText("Permissions")).toHaveValue("default");
+      expect(within(card).getByLabelText("Permission mode")).toHaveValue("default");
     });
 
-    await user.selectOptions(within(card).getByLabelText("Permissions"), "plan");
+    await user.selectOptions(within(card).getByLabelText("Permission mode"), "plan");
 
     expect(await screen.findByText("Haiku 4.5 does not take a thinking level")).toBeInTheDocument();
-    expect(within(card).getByLabelText("Permissions")).toHaveValue("default");
+    expect(within(card).getByLabelText("Permission mode")).toHaveValue("default");
   });
 
   it("waits for the Mac", async () => {
     const api = fakeApi();
     api.agentDefaults.mockReturnValue(new Promise(() => undefined));
-    await openAccount(api);
+    await openChats(api);
 
     expect(within(section("New chats")).getByText("Loading...")).toBeInTheDocument();
   });
 });
 
-describe("agents page", () => {
+describe("chats page", () => {
   it("holds new chats and stuck chats, and leaves usage to its own page", async () => {
-    await openAccount();
+    await openChats();
 
     expect(await screen.findByRole("region", { name: "New chats" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Stuck chats" })).toBeInTheDocument();
@@ -326,16 +310,16 @@ describe("stuck chats", () => {
   it("shows the three thresholds and saves a change", async () => {
     const api = fakeApi();
     api.stuckSettings.mockResolvedValue(stuckSettings({ repeated_calls: 1 }));
-    const { user } = await openAccount(api);
+    const { user } = await openChats(api);
     const stuck = await screen.findByRole("region", { name: "Stuck chats" });
 
-    expect(within(stuck).getByLabelText("Waiting for you")).toHaveDisplayValue("15 minutes");
-    expect(within(stuck).getByLabelText("No output")).toHaveDisplayValue("10 minutes");
-    expect(within(stuck).getByLabelText("Same step repeated")).toHaveDisplayValue(
+    expect(within(stuck).getByLabelText("Waiting on a prompt")).toHaveDisplayValue("15 minutes");
+    expect(within(stuck).getByLabelText("No new output")).toHaveDisplayValue("10 minutes");
+    expect(within(stuck).getByLabelText("Same call repeated")).toHaveDisplayValue(
       "More than 1 times",
     );
     expect(within(stuck).getAllByRole("combobox")).toHaveLength(3);
-    const waiting = within(within(stuck).getByLabelText("Waiting for you"))
+    const waiting = within(within(stuck).getByLabelText("Waiting on a prompt"))
       .getAllByRole("option")
       .map((o) => o.textContent);
     expect(waiting).toEqual([
@@ -348,7 +332,7 @@ describe("stuck chats", () => {
       "45 minutes",
       "1 hour",
     ]);
-    await user.selectOptions(within(stuck).getByLabelText("Waiting for you"), "0");
+    await user.selectOptions(within(stuck).getByLabelText("Waiting on a prompt"), "0");
 
     expect(api.saveStuckSettings).toHaveBeenCalledWith(
       stuckSettings({ waiting_minutes: 0, repeated_calls: 1 }),
@@ -358,13 +342,13 @@ describe("stuck chats", () => {
   it("names a one minute threshold in the singular, and waits for the Mac", async () => {
     const api = fakeApi();
     api.stuckSettings.mockResolvedValue(stuckSettings({ silent_minutes: 1, waiting_minutes: 61 }));
-    const first = await openAccount(api);
-    expect(await screen.findByLabelText("No output")).toHaveDisplayValue("1 minute");
-    expect(screen.getByLabelText("Waiting for you")).toHaveDisplayValue("1 hour 1 minute");
+    const first = await openChats(api);
+    expect(await screen.findByLabelText("No new output")).toHaveDisplayValue("1 minute");
+    expect(screen.getByLabelText("Waiting on a prompt")).toHaveDisplayValue("1 hour 1 minute");
     first.unmount();
 
     api.stuckSettings.mockReturnValue(new Promise(() => undefined));
-    await openAccount(api);
+    await openChats(api);
     expect(screen.getByRole("region", { name: "Stuck chats" })).toHaveTextContent("Loading...");
   });
 });
@@ -372,7 +356,7 @@ describe("stuck chats", () => {
 describe("worktrees for every project", () => {
   it("saves the whole section on each change", async () => {
     const api = fakeApi();
-    const { user } = await openAccount(api);
+    const { user } = await openChats(api);
     const worktrees = within(await screen.findByRole("region", { name: "Worktrees" }));
 
     await user.click(worktrees.getByRole("switch", { name: "Check out submodules" }));
@@ -394,22 +378,27 @@ describe("worktrees for every project", () => {
   });
 });
 
-describe("Chats a chat can start (B177.8.1)", () => {
-  it("saves the count, keeping whether agents can push", async () => {
+describe("archiving idle chats", () => {
+  it("saves the age", async () => {
     const api = fakeApi();
-    api.limitSettings.mockResolvedValue({ can_push: true, max_spawned_chats: 7, keep_awake: true });
-    const { user } = await openAccount(api);
+    const { user } = await openChats(api);
 
-    const count = await screen.findByLabelText("Chats a chat can start");
-    await waitFor(() => {
-      expect(count).toHaveDisplayValue("7");
-    });
-    await user.selectOptions(count, "3");
+    await user.selectOptions(await screen.findByLabelText("Archive chats idle for"), "30");
 
-    expect(api.saveLimitSettings).toHaveBeenLastCalledWith({
-      can_push: true,
-      max_spawned_chats: 3,
-      keep_awake: true,
-    });
+    expect(api.saveStorageSettings).toHaveBeenCalledWith({ archive_after_days: 30 });
+  });
+
+  it("keeps a saved archive age the list does not offer, and puts back a refused one", async () => {
+    const api = fakeApi();
+    api.storageSettings.mockResolvedValue({ archive_after_days: 14 });
+    api.saveStorageSettings.mockRejectedValueOnce(new ApiError(409, "settings.toml broke"));
+    const { user } = await openChats(api);
+    const archive = await screen.findByLabelText("Archive chats idle for");
+
+    expect(within(archive).getAllByRole("option").at(-1)).toHaveTextContent("14 days");
+    await user.selectOptions(archive, "null");
+
+    expect(await screen.findByText("settings.toml broke")).toBeInTheDocument();
+    expect(archive).toHaveValue("14");
   });
 });

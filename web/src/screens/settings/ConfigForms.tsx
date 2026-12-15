@@ -5,7 +5,7 @@ import { Sheet } from "../../ui/Sheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
 import { formServer, isValidSkillName, type ServerForm } from "./configText.ts";
 
-// The Add server and New skill forms of Settings > Configuration and a project's page
+// The Add server and New skill forms of Settings > Instructions and tools and a project's page
 // (B97, B102 item 31). A repo's go to its own `.mcp.json` and `.claude/skills`.
 
 const KINDS: { value: McpTransport; label: string }[] = [

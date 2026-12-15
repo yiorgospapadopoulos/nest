@@ -47,7 +47,7 @@ describe("usage limit settings", () => {
       .getAllByRole("option")
       .map((o) => o.textContent);
 
-  it("sets how often limits are checked and when to warn", async () => {
+  it("sets how often limits are checked", async () => {
     const api = fakeApi();
     const { user } = await openUsage(api);
     await screen.findByLabelText("Check limits");
@@ -60,29 +60,16 @@ describe("usage limit settings", () => {
       "Every 10 minutes",
       "Every 15 minutes",
     ]);
-    expect(options("Warn me at")).toEqual(["70%", "80%", "90%", "Off"]);
     await user.selectOptions(screen.getByLabelText("Check limits"), "10");
     expect(api.saveUsageSettings).toHaveBeenLastCalledWith(usageSettings({ refresh_minutes: 10 }));
-    await user.click(screen.getByRole("switch", { name: "Also as a notification" }));
-    expect(api.saveUsageSettings).toHaveBeenLastCalledWith(
-      usageSettings({ refresh_minutes: 10, warn_notify: false }),
-    );
-    await user.selectOptions(screen.getByLabelText("Warn me at"), "null");
-
-    expect(api.saveUsageSettings).toHaveBeenLastCalledWith(
-      usageSettings({ refresh_minutes: 10, warn_notify: false, warn_percent: null }),
-    );
-    expect(screen.getByRole("switch", { name: "Also as a notification" })).toBeDisabled();
-    expect(options("Warn me at")).toEqual(["70%", "80%", "90%", "Off"]);
   });
 
   it("keeps values the lists do not offer", async () => {
     const api = fakeApi();
-    api.usageSettings.mockResolvedValue(usageSettings({ refresh_minutes: 7, warn_percent: 95 }));
+    api.usageSettings.mockResolvedValue(usageSettings({ refresh_minutes: 7 }));
     await openUsage(api);
 
     expect(await screen.findByLabelText("Check limits")).toHaveDisplayValue("Every 7 minutes");
-    expect(screen.getByLabelText("Warn me at")).toHaveDisplayValue("95%");
   });
 
   it("waits for the settings", async () => {

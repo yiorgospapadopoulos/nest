@@ -1,24 +1,22 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { SETTINGS_PAGES, type SettingsPage, type SettingsPageId } from "../../routes.ts";
+import { useEffect, type ReactNode } from "react";
+import { SETTINGS_GROUPS, type SettingsPage, type SettingsPageId } from "../../routes.ts";
 import { useStore } from "../../store/context.ts";
 import { ProjectIcon } from "../../ui/bits.tsx";
 import { Icon, type IconName } from "../../ui/Icon.tsx";
-import type { PixieTab } from "../pixies/PixieView.tsx";
+import { AboutPage } from "./AboutPage.tsx";
 import { AccountsPage } from "./AccountsPage.tsx";
-import { AgentsPage } from "./AgentsPage.tsx";
 import { AppearancePage } from "./AppearancePage.tsx";
-import { ComputerPage } from "./ComputerPage.tsx";
-import { TerminalAgentsPage } from "./TerminalAgentsPage.tsx";
+import { AppsPage } from "./AppsPage.tsx";
+import { ChatsPage } from "./ChatsPage.tsx";
 import { ConfigurationView } from "./Configuration.tsx";
 import { DevicesPage } from "./DevicesPage.tsx";
-import { newCount } from "./featureNew.ts";
-import { FeaturesPage } from "./FeaturesPage.tsx";
 import { GeneralPage } from "./GeneralPage.tsx";
 import { NotificationsPage } from "./NotificationsPage.tsx";
 import { PerformancePage } from "./PerformancePage.tsx";
+import { PermissionsPage } from "./PermissionsPage.tsx";
 import { PixiesPage } from "./PixiesPage.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
-import { LinkRow, PageFrame } from "./rows.tsx";
+import { LinkRow, PageFrame, Section } from "./rows.tsx";
 import { StoragePage } from "./StoragePage.tsx";
 import { UsageBreakdown } from "./UsageBreakdown.tsx";
 import { UsagePage } from "./UsagePage.tsx";
@@ -27,17 +25,17 @@ const PAGES: Record<SettingsPageId, { title: string; icon: IconName }> = {
   general: { title: "General", icon: "gear" },
   appearance: { title: "Appearance", icon: "contrast" },
   notifications: { title: "Notifications", icon: "bell" },
-  agents: { title: "Agents", icon: "bot" },
-  computer: { title: "Computer use", icon: "pointer" },
-  terminal: { title: "Terminal agents", icon: "term" },
-  usage: { title: "Usage", icon: "chart" },
-  performance: { title: "Performance", icon: "gauge" },
-  storage: { title: "Storage", icon: "drive" },
-  pixies: { title: "Pixies", icon: "pixie" },
   accounts: { title: "Accounts", icon: "user" },
+  usage: { title: "Usage", icon: "chart" },
+  chats: { title: "Chats", icon: "chat" },
+  pixies: { title: "Pixies", icon: "pixie" },
+  permissions: { title: "Permissions", icon: "shield" },
+  tools: { title: "Instructions and tools", icon: "list" },
   devices: { title: "Devices", icon: "devices" },
-  configuration: { title: "Configuration", icon: "list" },
-  features: { title: "Features", icon: "book" },
+  apps: { title: "Other apps", icon: "term" },
+  storage: { title: "Storage", icon: "drive" },
+  about: { title: "About Nest", icon: "book" },
+  performance: { title: "Performance", icon: "gauge" },
 };
 
 interface Props {
@@ -46,7 +44,6 @@ interface Props {
   // Where a page's back button goes: the list, or the Projects tab it was opened from.
   back: string;
   onBack: () => void;
-  onOpenPixie: (id: string, tab: PixieTab) => void;
 }
 
 /** The Settings tab (B81): the categories and the projects, each opening its page. */
@@ -59,12 +56,8 @@ export function Settings(props: Props) {
   );
 }
 
-function SettingsBody({ page, onPage, back, onBack, onOpenPixie }: Props) {
+function SettingsBody({ page, onPage, back, onBack }: Props) {
   const { state, actions } = useStore();
-  // The features new when the Features page first showed in this visit to the tab (B103):
-  // they keep their badges and the row's count until the user leaves Settings, though the Mac
-  // stops counting them.
-  const [visitNew, setVisitNew] = useState<string[] | null>(null);
 
   useEffect(() => {
     void actions.loadAccount();
@@ -80,45 +73,41 @@ function SettingsBody({ page, onPage, back, onBack, onOpenPixie }: Props) {
   }, [gone, onBack]);
 
   if (page === null) {
-    const catalog = state.settings.features;
-    const fresh = catalog === null ? 0 : newCount(catalog, visitNew);
     return (
       <>
         <div className="snav">
           <h1 className="snt">Settings</h1>
         </div>
         <ConnectedTo />
-        <nav className="lgrp gl" aria-label="Settings">
-          {SETTINGS_PAGES.map((id) => (
-            <LinkRow
-              key={id}
-              icon={<Icon name={PAGES[id].icon} className="sico" />}
-              label={PAGES[id].title}
-              {...(id === "features" && fresh > 0 ? { news: `${String(fresh)} new` } : {})}
-              onOpen={() => {
-                onPage({ page: id });
-              }}
-            />
-          ))}
-        </nav>
-        {state.repos.length > 0 && (
-          <section aria-labelledby="settings-projects">
-            <h2 className="pg-h" id="settings-projects">
-              Projects
-            </h2>
-            <div className="lgrp gl">
-              {state.repos.map((repo) => (
+        <nav aria-label="Settings">
+          {SETTINGS_GROUPS.map((group) => (
+            <Section key={group.title} title={group.title} className="slist">
+              {group.pages.map((id) => (
                 <LinkRow
-                  key={repo.name}
-                  icon={<ProjectIcon name={repo.name} />}
-                  label={repo.name}
+                  key={id}
+                  icon={<Icon name={PAGES[id].icon} className="sico" />}
+                  label={PAGES[id].title}
                   onOpen={() => {
-                    onPage({ project: repo.name });
+                    onPage({ page: id });
                   }}
                 />
               ))}
-            </div>
-          </section>
+            </Section>
+          ))}
+        </nav>
+        {state.repos.length > 0 && (
+          <Section title="Projects" className="slist">
+            {state.repos.map((repo) => (
+              <LinkRow
+                key={repo.name}
+                icon={<ProjectIcon name={repo.name} />}
+                label={repo.name}
+                onOpen={() => {
+                  onPage({ project: repo.name });
+                }}
+              />
+            ))}
+          </Section>
         )}
       </>
     );
@@ -148,9 +137,9 @@ function SettingsBody({ page, onPage, back, onBack, onOpenPixie }: Props) {
     general: () => <GeneralPage />,
     appearance: () => <AppearancePage />,
     notifications: () => <NotificationsPage />,
-    agents: () => <AgentsPage />,
-    computer: () => <ComputerPage />,
-    terminal: () => <TerminalAgentsPage />,
+    chats: () => <ChatsPage />,
+    permissions: () => <PermissionsPage />,
+    apps: () => <AppsPage />,
     usage: () => (
       <UsagePage
         onDetails={() => {
@@ -160,12 +149,31 @@ function SettingsBody({ page, onPage, back, onBack, onOpenPixie }: Props) {
     ),
     performance: () => <PerformancePage />,
     storage: () => <StoragePage />,
-    pixies: () => <PixiesPage onOpenPixie={onOpenPixie} />,
+    pixies: () => <PixiesPage />,
     accounts: () => <AccountsPage />,
     devices: () => <DevicesPage />,
-    configuration: () => <ConfigurationView />,
-    features: () => <FeaturesPage visitNew={visitNew} onShow={setVisitNew} />,
+    tools: () => <ConfigurationView />,
+    about: () => (
+      <AboutPage
+        onPerformance={() => {
+          onPage({ page: "performance" });
+        }}
+      />
+    ),
   };
+  if (page.page === "performance") {
+    return (
+      <PageFrame
+        title={PAGES.performance.title}
+        back={PAGES.about.title}
+        onBack={() => {
+          onPage({ page: "about" });
+        }}
+      >
+        {body.performance()}
+      </PageFrame>
+    );
+  }
   return (
     <PageFrame title={PAGES[page.page].title} back={back} onBack={onBack}>
       {body[page.page]()}

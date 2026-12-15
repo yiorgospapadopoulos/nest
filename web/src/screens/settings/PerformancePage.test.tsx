@@ -168,22 +168,14 @@ describe("performance", () => {
     expect(await screen.findByText("Running...")).toBeInTheDocument();
   });
 
-  it("keeps Advanced closed on every open, without a Run button for the Mac's section", async () => {
+  it("has no Run button for the Mac's own section, and goes back to About Nest", async () => {
     const { user } = await openPerformance();
 
-    const advanced = await screen.findByRole("button", { name: "Advanced" });
-    expect(advanced).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("region", { name: "Daemon" })).not.toBeInTheDocument();
-    await user.click(advanced);
+    const mac = await screen.findByRole("region", { name: "Mac app" });
+    expect(within(mac).queryByRole("button")).not.toBeInTheDocument();
+    expect(button("Run Daemon")).toBeInTheDocument();
+    await user.click(button("Back to About Nest"));
 
-    expect(within(section("Daemon")).getByRole("button", { name: "Run Daemon" }));
-    expect(within(section("Mac app")).queryByRole("button")).not.toBeInTheDocument();
-    await user.click(button("Back to Settings"));
-    await user.click(await screen.findByRole("button", { name: "Performance" }));
-
-    expect(await screen.findByRole("button", { name: "Advanced" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    expect(window.location.pathname).toBe("/settings/about");
   });
 });

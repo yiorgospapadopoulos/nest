@@ -1,28 +1,16 @@
 import { useEffect, useState } from "react";
 import type { StorageUsage, StoredAttachment } from "../../api/types.ts";
 import { sizeText } from "../../format.ts";
-import { useActions, useStore } from "../../store/context.ts";
+import { useActions } from "../../store/context.ts";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
-import { Loading, Row, Section, SelectRow, type Choice } from "./rows.tsx";
+import { Row, Section } from "./rows.tsx";
 
-// Archive chats idle for this many days; null never (D104).
-const ARCHIVE_DAYS = [null, 1, 2, 3, 7, 30, 90];
-
-function archiveChoices(current: number | null): Choice<number | null>[] {
-  const days = ARCHIVE_DAYS.includes(current) ? ARCHIVE_DAYS : [...ARCHIVE_DAYS, current];
-  return days.map((d) => ({
-    value: d,
-    label: d === null ? "Never" : d === 1 ? "1 day" : `${String(d)} days`,
-  }));
-}
-
-/** The space Nest uses and how it is kept small (B81; its own page since B86). */
+/** The space Nest uses, and cleaning it up (B81; its own page since B86). */
 export function StoragePage() {
-  const { state, actions } = useStore();
+  const actions = useActions();
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   const [reviewing, setReviewing] = useState(false);
-  const settings = state.settings.storage;
 
   useEffect(() => {
     let live = true;
@@ -34,7 +22,6 @@ export function StoragePage() {
     };
   }, [actions]);
 
-  if (settings === null) return <Loading />;
   return (
     <Section>
       {usage === null ? (
@@ -44,14 +31,6 @@ export function StoragePage() {
       ) : (
         <Ledger usage={usage} />
       )}
-      <SelectRow
-        label="Archive chats idle for"
-        value={settings.archive_after_days}
-        choices={archiveChoices(settings.archive_after_days)}
-        onChange={(days) =>
-          void actions.saveSection("storage", { archive_after_days: days }, settings)
-        }
-      />
       <Row label="Clean up">
         <button
           className="b"
@@ -60,11 +39,6 @@ export function StoragePage() {
           }}
         >
           Review large attachments
-        </button>
-      </Row>
-      <Row label="Search index">
-        <button className="b" onClick={() => void actions.rebuildSearch()}>
-          Rebuild
         </button>
       </Row>
       {reviewing && (

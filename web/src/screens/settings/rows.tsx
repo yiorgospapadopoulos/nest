@@ -1,8 +1,9 @@
 import { useId, type ReactNode } from "react";
 import { Icon } from "../../ui/Icon.tsx";
+import { WarningMark } from "../../ui/usage/WarningMark.tsx";
 
-// The Settings pages' building blocks (B81): a small grey section title over a rounded
-// group of rows, each row a label on the left and its control on the right, nothing more.
+// The Settings pages' building blocks (B81): a bold section title over a group of rows, each
+// row a label on the left and its control on the right, nothing more (B177.8.9).
 
 /** A section: its title (if any), extra controls beside it, then its rows in a group. */
 export function Section({
@@ -23,9 +24,9 @@ export function Section({
   return (
     <section className={className} aria-labelledby={title === undefined ? undefined : id}>
       {title !== undefined && (
-        <h2 className="pg-h" id={id}>
+        <h2 className="pg-h">
           {mark}
-          {title}
+          <span id={id}>{title}</span>
           {tools}
         </h2>
       )}
@@ -43,23 +44,23 @@ export function Loading({ title }: { title?: string }) {
   );
 }
 
-/** A label and its control; `labelId` names the control by the label. */
-export function Row({
-  label,
-  children,
-  labelId,
-}: {
-  label: ReactNode;
-  children?: ReactNode;
-  labelId?: string;
-}) {
+/** A label and its control. */
+export function Row({ label, children }: { label: ReactNode; children?: ReactNode }) {
   return (
     <div className="srow">
-      <span id={labelId} className="slab">
-        {label}
-      </span>
+      <span className="slab">{label}</span>
       {children !== undefined && <div className="sctl">{children}</div>}
     </div>
+  );
+}
+
+/** A risk, said in red with the warning sign. */
+export function Warning({ text }: { text: string }) {
+  return (
+    <span className="swarn">
+      <WarningMark />
+      {text}
+    </span>
   );
 }
 
@@ -75,15 +76,25 @@ export function SwitchRow({
   on,
   onToggle,
   disabled = false,
+  warning,
 }: {
   label: string;
   on: boolean;
   onToggle: () => void;
   disabled?: boolean;
+  // What could go wrong, under the label.
+  warning?: string;
 }) {
   const id = useId();
   return (
-    <Row label={label} labelId={id}>
+    <Row
+      label={
+        <>
+          <span id={id}>{label}</span>
+          {warning !== undefined && <Warning text={warning} />}
+        </>
+      }
+    >
       <button
         className="sw"
         role="switch"
@@ -182,35 +193,26 @@ export function SegRow<T>({
   );
 }
 
-/** A tappable row that opens another page, with a chevron and, if any, what is new there. */
+/** A tappable row that opens another page or a sheet, with a chevron. */
 export function LinkRow({
   icon,
   label,
-  news,
+  value,
   onOpen,
 }: {
   icon: ReactNode;
   label: string;
-  // Such as "3 new", shown with a dot.
-  news?: string;
+  // What is there now, before the chevron.
+  value?: string | null;
   onOpen: () => void;
 }) {
   return (
-    <button
-      className="srow slink"
-      aria-label={news === undefined ? undefined : `${label}, ${news}`}
-      onClick={onOpen}
-    >
+    <button className="srow slink" onClick={onOpen}>
       <span className="cn">
         {icon}
         <span>{label}</span>
       </span>
-      {news !== undefined && (
-        <span className="snew">
-          {news}
-          <span className="sdot" aria-hidden="true" />
-        </span>
-      )}
+      {value != null && <span className="sval">{value}</span>}
       <Icon name="chevr" className="schev" />
     </button>
   );

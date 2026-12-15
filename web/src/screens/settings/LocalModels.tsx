@@ -1,15 +1,20 @@
 import { Fragment, useState } from "react";
-import type { LocalApp, LocalEngine, LocalModel, LocalServer } from "../../api/types.ts";
+import type {
+  LocalApp,
+  LocalEngine,
+  LocalModel,
+  LocalServer,
+  UsagePeriod,
+} from "../../api/types.ts";
+import { sizeText, tokens } from "../../format.ts";
 import { useActions, useStore } from "../../store/context.ts";
 import { LOCAL_ENGINE_TITLE, startLabel } from "../../store/local.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ActionSheet } from "../../ui/Sheet.tsx";
 import { ChoiceSheet } from "../pixies/ChoiceSheet.tsx";
 import { Confirm } from "../pixies/Confirm.tsx";
-import { Mark } from "./AccountRows.tsx";
 import {
   localEngineName,
-  localNote,
   modelDetail,
   modelState,
   removeServerMessage,
@@ -19,6 +24,7 @@ import {
 } from "./accountText.ts";
 import { AddLocalModel } from "./AddLocalModel.tsx";
 import { Loading, Section, Status } from "./rows.tsx";
+import { localModelTokens } from "./weekTokens.ts";
 
 const ENGINES: LocalEngine[] = ["claude", "codex"];
 
@@ -30,7 +36,7 @@ const APPS: Record<string, LocalApp> = { "LM Studio": "lmstudio", Ollama: "ollam
  * tapped for Start, Refresh models, Show models and Remove; each model under it, tapped for
  * Remove; the engine local chats run on; Add local model.
  */
-export function LocalModels() {
+export function LocalModels({ week }: { week: UsagePeriod | null }) {
   const { state, actions } = useStore();
   const [model, setModel] = useState<LocalModel | null>(null);
   const [server, setServer] = useState<LocalServer | null>(null);
@@ -41,7 +47,7 @@ export function LocalModels() {
   if (list === null) return <Loading title="Local models" />;
   const has = list.models.length > 0;
   return (
-    <Section title="Local models" className="acct" mark={<Mark name="local" />}>
+    <Section title="Local models" className="acct">
       {list.servers.map((saved) => {
         const status = serverState(saved);
         return (
@@ -55,10 +61,10 @@ export function LocalModels() {
               <span className="slab">
                 <span>
                   {saved.app === null ? (
-                    <b className="mono">{saved.address}</b>
+                    <span className="mono">{saved.address}</span>
                   ) : (
                     <>
-                      <b>{saved.app}</b> <span className="mono">{saved.address}</span>
+                      {saved.app} <span className="mono">{saved.address}</span>
                     </>
                   )}
                 </span>
@@ -72,6 +78,7 @@ export function LocalModels() {
                 <ModelRow
                   key={entry.id}
                   model={entry}
+                  used={week === null ? 0 : localModelTokens(week, entry.name)}
                   onOpen={() => {
                     setModel(entry);
                   }}
@@ -103,7 +110,6 @@ export function LocalModels() {
           <span>Add local model</span>
         </span>
       </button>
-      {has && <p className="srow note">{localNote(list.engine)}</p>}
       {model !== null && (
         <ModelActions
           model={model}
@@ -146,9 +152,24 @@ export function LocalModels() {
   );
 }
 
-function ModelRow({ model, onOpen }: { model: LocalModel; onOpen: () => void }) {
+function ModelRow({
+  model,
+  used,
+  onOpen,
+}: {
+  model: LocalModel;
+  used: number;
+  onOpen: () => void;
+}) {
   const status = modelState(model);
-  const detail = modelDetail(model);
+  const size = model.size ?? null;
+  const detail = [
+    modelDetail(model),
+    size === null ? null : sizeText(size),
+    used > 0 ? `${tokens(used)} this week` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(", ");
   return (
     <button
       className={model.running ? "srow acloc acmod" : "srow acloc acmod off"}
@@ -156,7 +177,7 @@ function ModelRow({ model, onOpen }: { model: LocalModel; onOpen: () => void }) 
     >
       <span className="slab">
         <span>{model.name}</span>
-        {detail !== null && <span className="hint">{detail}</span>}
+        {detail !== "" && <span className="hint">{detail}</span>}
         {model.memory_warning !== null && (
           <span className="hint acwarn">{model.memory_warning}</span>
         )}

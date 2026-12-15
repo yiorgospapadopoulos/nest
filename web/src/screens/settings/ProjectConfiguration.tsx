@@ -3,7 +3,7 @@ import type { RepoConfig } from "../../api/types.ts";
 import { useStore } from "../../store/context.ts";
 import { ConfigEditor, type EditTarget } from "./ConfigEditor.tsx";
 import { ServerFormSheet, SkillFormSheet } from "./ConfigForms.tsx";
-import { fileName, NEW_SERVER, PROJECT_INTRO } from "./configText.ts";
+import { fileName, NEW_SERVER } from "./configText.ts";
 import { Loading, Row, Section } from "./rows.tsx";
 
 type Form = "server" | "skill";
@@ -18,7 +18,7 @@ function readBy(name: string, exists: boolean): string {
 
 /**
  * A project's own instructions files, skills and `.mcp.json` servers (B97, B102 item 31),
- * which only Claude reads, on top of the shared ones in Configuration.
+ * which only Claude reads, on top of the shared ones.
  */
 export function ProjectConfiguration({ repo }: { repo: RepoConfig }) {
   const { state, actions } = useStore();
@@ -35,7 +35,6 @@ export function ProjectConfiguration({ repo }: { repo: RepoConfig }) {
   };
   return (
     <>
-      <p className="cfg-intro">{PROJECT_INTRO}</p>
       {config === null ? (
         <Loading />
       ) : (
