@@ -35,7 +35,7 @@ def wire(
     """
     # Python's `json` stored these until orjson did; no client can read them.
     if "NaN" in payload or "Infinity" in payload:
-        payload = orjson.dumps(json.loads(payload)).decode()
+        payload = dumps(json.loads(payload, parse_constant=lambda _: None))
     when = f"{ts.removesuffix('+00:00')}Z" if ts.endswith("+00:00") else ts
     number = "null" if event_id is None else str(event_id)
     chat = "null" if session_id is None else dumps(session_id)

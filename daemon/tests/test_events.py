@@ -541,6 +541,15 @@ async def test_half_an_emoji_is_stored_and_sent(db: Database, clock: FakeClock) 
     assert stored.wire_json.encode()
 
 
+async def test_half_an_emoji_beside_the_word_nan_is_sent(db: Database, clock: FakeClock) -> None:
+    """One such message must not keep its whole chat from loading."""
+    bus = EventBus(db, clock)
+    await bus.publish("a.b", {"text": "isNaN(x) \ud83e"}, "s")
+
+    (stored,) = await bus.session_stored("s")
+    assert json.loads(stored.wire_json)["payload"] == {"text": "isNaN(x) \ud83e"}
+
+
 async def test_session_events_of_some_types(db: Database, clock: FakeClock) -> None:
     bus = EventBus(db, clock)
     published = [await bus.publish(kind, {}, "s") for kind in ("a", "b", "a", "c", "a")]
