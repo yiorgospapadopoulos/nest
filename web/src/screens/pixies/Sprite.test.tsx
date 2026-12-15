@@ -130,7 +130,8 @@ describe("the working mark beside a still sprite (B48, B80)", () => {
 
 describe("the stylesheet's keyframes (B48)", () => {
   const sheet = document.createElement("style");
-  sheet.textContent = readFileSync("src/styles/screens.css", "utf8");
+  // base.css, as every page loads it, the chat pane and the pill too.
+  sheet.textContent = readFileSync("src/styles/base.css", "utf8");
   document.head.append(sheet);
   const rules = [...defined(sheet.sheet).cssRules];
 

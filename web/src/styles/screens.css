@@ -1557,45 +1557,6 @@ a.csign {
 .pxr .pxs {
   flex: none;
 }
-/* A working pixie's sprite (B48), the same clock as the Mac app: hard 170 ms steps, a
-   cell up for the middle two of every four, and a blink on every third hop. Each sprite
-   starts at its own phase (--pxph, a negative delay); a 1px move is one grid cell. */
-.pxwork .pxhop {
-  animation-name: pxhop;
-  animation-duration: 680ms;
-  animation-timing-function: step-end;
-  animation-iteration-count: infinite;
-  animation-delay: var(--pxph);
-}
-.pxlid {
-  opacity: 0;
-}
-.pxwork .pxlid {
-  animation-name: pxblink;
-  animation-duration: 2040ms;
-  animation-timing-function: step-end;
-  animation-iteration-count: infinite;
-  animation-delay: var(--pxph);
-}
-@keyframes pxhop {
-  0%,
-  75% {
-    transform: none;
-  }
-  25% {
-    transform: translateY(-1px);
-  }
-}
-/* The lids cover the eyes in the body colour from 1530 ms to 1870 ms of 2040 (B89). */
-@keyframes pxblink {
-  0%,
-  91.6666% {
-    opacity: 0;
-  }
-  75% {
-    opacity: 1;
-  }
-}
 /* A pixie row, as the Mac's (B89): the name, its grey @handle right after it, then the
    Leader tag; the handle truncates first, and an unread count sits at the row's end. */
 .pxr .rt {
