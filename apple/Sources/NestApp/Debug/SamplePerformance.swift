@@ -46,17 +46,32 @@
                         id: "context", title: "Context cost", live: true, ranAt: ran,
                         metrics: [
                             metric(
-                                "search_on", "Tool search on", 39_700, 38_500, .tokens, "39.7k",
-                                "38.5k", "▲ 1.2k", .worse),
+                                "total", "New chat context", 39_700, 38_500, .tokens, "39.7k",
+                                "38.5k", "▲ 1.2k", .worse, sub: "of 200k"),
                             metric(
-                                "search_off", "Tool search off", 52_300, 51_900, .tokens,
-                                "52.3k", "51.9k", "▲ 0.4k", .worse),
+                                "share", "Share of the context window", 20, 19, .percent, "20%",
+                                "19%", "▲ 1%", .worse),
                             metric(
-                                "nest_tools", "Nest tools", 6_200, 5_600, .tokens, "6.2k",
-                                "5.6k", "▲ 0.6k", .worse, sub: "estimate"),
+                                "system_prompt", "System prompt", 14_100, 14_100, .tokens,
+                                "14.1k", "14.1k", "0", .same),
                             metric(
-                                "nest_instructions", "Nest instructions", 3_100, 3_100, .tokens,
-                                "3.1k", "3.1k", "0", .same, sub: "estimate"),
+                                "tools", "Tools", 8_900, 8_900, .tokens, "8.9k", "8.9k", "0",
+                                .same),
+                            metric(
+                                "mcp_tools", "MCP tools", 2_800, 2_200, .tokens, "2.8k", "2.2k",
+                                "▲ 0.6k", .worse),
+                            metric(
+                                "memory", "Memory files", 3_100, 3_100, .tokens, "3.1k", "3.1k",
+                                "0", .same),
+                            metric(
+                                "skills", "Skills", 1_500, 1_500, .tokens, "1.5k", "1.5k", "0",
+                                .same),
+                            metric(
+                                "nest_prompt", "Nest instructions (estimate)", 3_100, 3_100,
+                                .tokens, "3.1k", "3.1k", "0", .same),
+                            metric(
+                                "nest_tools", "Nest tools (estimate)", 6_200, 5_600, .tokens,
+                                "6.2k", "5.6k", "▲ 0.6k", .worse),
                         ]),
                     PerfSection(
                         id: "turns", title: "Turn speed and cache", ranAt: ran,
