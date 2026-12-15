@@ -623,6 +623,16 @@ export interface UsagePeriod {
   // By pixie, most tokens first; together they are the "Pixies" project. Older daemons
   // send none.
   pixies?: PixieUsage[];
+  // By engine and account, local models left out. Older daemons send none.
+  accounts?: AccountUsage[];
+}
+
+/** One account's part of a period's tokens (B177.8.9). */
+export interface AccountUsage {
+  provider: string;
+  // Null for an engine's tokens whose account is not known.
+  id: string | null;
+  tokens: number;
 }
 
 /** One engine's part of a period's tokens (B91); "local" for every local model. */
@@ -1649,6 +1659,14 @@ export interface VoiceStatus {
   detail: string | null;
 }
 
+/** What artifact pages may ask Claude (B88): whether, on which model, and how much. */
+export interface ArtifactSettings {
+  ask: boolean;
+  ask_model: string;
+  ask_daily_limit: number;
+  ask_max_output_tokens: number;
+}
+
 export type ComputerKind = "mac" | "ios" | "android" | "browser";
 
 /** Whether a kind of target can be used on this computer, and if not, how to get it. */
@@ -1945,6 +1963,9 @@ export interface InstructionsFile {
   path: string;
   exists: boolean;
   version: string | null;
+  // Older daemons send neither.
+  lines?: number;
+  characters?: number;
 }
 
 export interface SkillItem {
@@ -2080,34 +2101,6 @@ export interface CodexPlugins {
   marketplaces: CodexMarketplace[];
 }
 
-/** One entry of Settings > Features (B103): what makes Nest different. */
-export interface Feature {
-  id: string;
-  name: string;
-  // Plain sentences; `backticks` spans show as code.
-  text: string;
-  // Where to find it in the app.
-  where: string;
-  // YYYY-MM-DD.
-  added: string;
-  changed: string | null;
-  block: string;
-  // New on this device: recent, and not shown yet or first shown less than a day ago.
-  new: boolean;
-}
-
-export interface FeatureGroup {
-  id: string;
-  name: string;
-  features: Feature[];
-}
-
-/** GET /api/features, and what POST /api/features/seen answers. */
-export interface FeaturesCatalog {
-  groups: FeatureGroup[];
-  new_count: number;
-}
-
 /** One version's release notes (B175). */
 export interface Release {
   version: string;
@@ -2199,7 +2192,7 @@ export interface PrReview {
 // Engine accounts (B98, D124): several per engine, one active.
 
 /** The engines an account can be added for. */
-export type AccountProvider = "claude" | "codex" | "opencode" | "gemini";
+export type AccountProvider = "claude" | "codex" | "antigravity" | "opencode" | "gemini";
 
 /** One of an account's usage windows. */
 export interface AccountWindow {
@@ -2353,6 +2346,8 @@ export interface LocalModel {
   memory_warning: string | null;
   // Whether its server has it loaded now; null when the server does not say.
   loaded: boolean | null;
+  // Its size on disk in bytes; older daemons send none.
+  size?: number | null;
 }
 
 /** A saved server (B174); it stays until removed, also with none of its models added. */

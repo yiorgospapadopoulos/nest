@@ -38,7 +38,6 @@ import {
   codexPlugins,
   configurationPage,
   copyPreview,
-  featuresCatalog,
   releaseNotes,
   engineLimits,
   engineUpdates,
@@ -128,6 +127,15 @@ export function fakeApi(): FakeApi {
     setAutopilot: vi.fn<Api["setAutopilot"]>().mockResolvedValue(session()),
     stopComputerUse: vi.fn<Api["stopComputerUse"]>().mockResolvedValue(session()),
     computerFrame: vi.fn<Api["computerFrame"]>().mockResolvedValue(new Blob(["png"])),
+    artifactSettings: vi.fn<Api["artifactSettings"]>().mockResolvedValue({
+      ask: true,
+      ask_model: "haiku",
+      ask_daily_limit: 20,
+      ask_max_output_tokens: 1000,
+    }),
+    saveArtifactSettings: vi
+      .fn<Api["saveArtifactSettings"]>()
+      .mockImplementation((settings) => Promise.resolve(settings)),
     computerSettings: vi
       .fn<Api["computerSettings"]>()
       .mockResolvedValue({ enabled: false, pixies: false }),
@@ -412,8 +420,6 @@ export function fakeApi(): FakeApi {
     pairingCode: vi
       .fn<Api["pairingCode"]>()
       .mockResolvedValue({ code: "ABCD2345", expires_at: "2026-10-06T10:10:00Z" }),
-    features: vi.fn<Api["features"]>().mockResolvedValue(featuresCatalog()),
-    markFeaturesSeen: vi.fn<Api["markFeaturesSeen"]>().mockResolvedValue(featuresCatalog()),
     releaseNotes: vi.fn<Api["releaseNotes"]>().mockResolvedValue(releaseNotes()),
     markReleaseNotesSeen: vi.fn<Api["markReleaseNotesSeen"]>().mockResolvedValue(releaseNotes()),
     plugins: vi.fn<Api["plugins"]>().mockResolvedValue([installedPlugin()]),

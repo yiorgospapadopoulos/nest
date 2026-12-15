@@ -18,6 +18,6 @@ export async function openSettings(
 ) {
   window.history.replaceState(null, "", page === null ? "/settings" : settingsPath(page));
   const rendered = await renderApp(options);
-  if (page !== null) await screen.findByRole("button", { name: "Back to Settings" });
+  if (page !== null) await screen.findByRole("button", { name: /^Back to / });
   return rendered;
 }

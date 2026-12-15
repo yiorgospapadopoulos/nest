@@ -1,33 +1,38 @@
 // App paths, so notifications can open an item and a reload lands where the user was:
 // /inbox, /projects, /settings, /settings/<page>, /settings/projects/<project>,
 // /settings/usage/details (the usage breakdown, B84; its old /settings/agents/usage still
-// opens it, B86; /settings/extensions opens Configuration, B102),
-// /chat/<session id> and /pixie/<pixie id>. /account, the Settings tab's old name, still
-// opens Settings (B81).
+// opens it, B86), /chat/<session id> and /pixie/<pixie id>. /account, the Settings tab's old
+// name, still opens Settings (B81), and a page's old name still opens it (B177.8.9).
 
 export type Tab = "inbox" | "projects" | "settings";
 
-// The Settings pages, in the order the list shows them (B81), as the Mac's: Configuration
-// replaced Extensions (B102), Features follows it (B103), and Accounts comes right after
-// General (B173).
-export const SETTINGS_PAGES = [
-  "general",
-  "accounts",
-  "appearance",
-  "notifications",
-  "agents",
-  "computer",
-  "terminal",
-  "usage",
-  "performance",
-  "storage",
-  "pixies",
-  "devices",
-  "configuration",
-  "features",
+// The Settings pages in their groups, as the desktop's and the Mac's (B177.8.9), which also
+// have Keyboard shortcuts.
+export const SETTINGS_GROUPS = [
+  { title: "App", pages: ["general", "appearance", "notifications"] },
+  { title: "Agents", pages: ["accounts", "usage", "chats", "pixies", "permissions", "tools"] },
+  { title: "Connections", pages: ["devices", "apps"] },
+  { title: "Nest", pages: ["storage", "about"] },
 ] as const;
 
-export type SettingsPageId = (typeof SETTINGS_PAGES)[number];
+type ListedPage = (typeof SETTINGS_GROUPS)[number]["pages"][number];
+
+// Performance is not in the list: About Nest opens it.
+export type SettingsPageId = ListedPage | "performance";
+
+export const SETTINGS_PAGES: readonly SettingsPageId[] = [
+  ...SETTINGS_GROUPS.flatMap((group): readonly ListedPage[] => group.pages),
+  "performance",
+];
+
+const OLD_PAGES: Partial<Record<string, SettingsPageId>> = {
+  agents: "chats",
+  computer: "permissions",
+  terminal: "apps",
+  configuration: "tools",
+  extensions: "tools",
+  features: "about",
+};
 
 // A Settings page, a project's page in Settings, or the usage breakdown under Usage.
 export type SettingsPage = { page: SettingsPageId } | { project: string } | { detail: "usage" };
@@ -65,7 +70,7 @@ function settingsRoute(rest: string[]): Route {
   if (details && more.length === 0) {
     return { tab: "settings", chat: null, settings: { detail: "usage" } };
   }
-  const page = first === "extensions" ? "configuration" : SETTINGS_PAGES.find((id) => id === first);
+  const page = SETTINGS_PAGES.find((id) => id === first) ?? OLD_PAGES[first];
   return page !== undefined && second === undefined
     ? { tab: "settings", chat: null, settings: { page } }
     : INBOX;
