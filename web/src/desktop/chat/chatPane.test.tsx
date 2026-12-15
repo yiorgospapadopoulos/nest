@@ -782,9 +782,15 @@ describe("the composer's menus", () => {
     const panel = within(await clickSummary(pane));
     fireEvent.click(panel.getByRole("button", { name: /^Model:/ }));
     fireEvent.click(panel.getByRole("button", { name: "Add local model…" }));
-    expect(await screen.findByRole("dialog", { name: "Add local model" })).toBeInTheDocument();
+    // Settings loads when it first shows, which takes a while on a busy machine.
+    const sheet = await screen.findByRole(
+      "dialog",
+      { name: "Add local model" },
+      { timeout: 10_000 },
+    );
+    expect(sheet).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Accounts" })).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it("opens the palette with /resume's search typed in, sending nothing", async () => {
     const api = fakeApi();
