@@ -42,7 +42,7 @@ The app opens on a short guide. Each step says whether it is done, and you can s
 
 ### Start a chat
 
-Each project opens on its start screen. Write what you want in the box at the bottom and send it. The row under the box sets how the chat runs: **+** adds files or pictures, the mic dictates, the infinity button turns on Autopilot, and **Work on main** says where the chat works. On the right you pick the model, how hard it thinks and how much it may do without asking (Ask, Accept edits, Bypass and the others Claude Code has).
+Each project opens on its start screen. Write what you want in the box at the bottom and send it. The row under the box sets how the chat runs: **+** adds files or pictures, the mic dictates, the infinity button turns on Autopilot, and **Work on main** says where the chat works. The line on the right shows what the chat runs on and opens one panel for all of it: the model, how hard it thinks, how much it may do without asking (Ask, Accept edits, Bypass and the others Claude Code has), whether its commands run in a sandbox, and how full its context is.
 
 <p align="center">
   <img src="docs/images/start.png" alt="The start screen of a project" width="860">
@@ -58,9 +58,11 @@ The left bar lists the project's chats, newest activity first, with a coloured d
 
 ### Several chats at once
 
-Open up to four chats side by side, each in its own pane, and drag a pane to split the space another way. Every pane shows what its agent is doing live: what it thought about, which files it read, what it ran, and how long it has been working. The usage meter at the top right shows how much of your plan's 5-hour and weekly limits is used.
+Open up to four chats side by side, each in its own pane, or up to nine with the 3×3 grid in Settings > Appearance, and drag a pane to split the space another way. Every pane shows what its agent is doing live: what it thought about, which files it read, what it ran, and how long it has been working. The usage meter at the top right shows how much of your plan's 5-hour and weekly limits is used.
 
 A chat can also run chats of its own: ask it to split a plan into parts and it proposes a chat for each, in its own worktree. Nothing starts until you press Start on its card. It wakes up each time one of them finishes, and they sit under it in the sidebar, where you open any of them like any other chat.
+
+To ask something without disturbing the work, open a **side chat** from the top of a Claude or Antigravity chat. It knows the conversation so far, can only read the chat's folder, and stays out of the chat until you press Bring to chat.
 
 <p align="center">
   <img src="docs/images/workspace.png" alt="Four chats running side by side" width="860">
@@ -99,6 +101,8 @@ When an agent makes a report, a plan, slides, a mockup or a chart, Nest keeps it
 ### Worktrees
 
 A chat can work in the project folder or in its own git worktree, a separate folder on its own branch. Then several chats can change the same project at the same time without getting in each other's way. The branch shows in colour under the chat's name in the sidebar and next to its name at the top of the chat. Ask a chat to make a new worktree or delete its own and it does.
+
+Chats that share the project folder are kept apart too: each review holds only the files its own chat changed. A file two of them edited waits until you pick which chat commits it, and a rewind that would undo someone else's edit asks you first.
 
 <p align="center">
   <img src="docs/images/worktree-chat.png" alt="A chat working in its own worktree" width="860">
@@ -154,7 +158,9 @@ While Nest runs, a strip around the MacBook's notch shows your pixies at work: t
 - **GitHub triggers.** A new issue, a review or a failing CI run can start a chat or a pixie's habit by itself. See [GitHub triggers](docs/using-nest.md#github-triggers).
 - **Terminals, browsers and dev servers.** Open a terminal or a browser as a pane, and run the project's dev server per chat, each worktree on its own ports. See [Terminal and browser panes](docs/using-nest.md#terminal-and-browser-panes) and [Dev servers](docs/using-nest.md#dev-servers).
 - **Usage limits.** When you hit your plan's limit, a chat pauses and carries on by itself once the limit resets. See [What the agent is doing](docs/using-nest.md#what-the-agent-is-doing).
-- **Files in chats.** Send PDFs, text files and videos up to 500 MB, and open them, or a file the agent names in its reply, in a viewer inside Nest. Replies show pictures, tables and math. See [Files and messages](docs/using-nest.md#files-and-messages).
+- **Restarts.** A chat cut off by an update, a crash or a restart carries on by itself, and the computer stays awake while chats work. See [What the agent is doing](docs/using-nest.md#what-the-agent-is-doing).
+- **Sandbox.** On Claude, pixies, Autopilot and other chats working alone run their commands in Claude Code's own sandbox, where they can write only inside the chat's folder. Turn it on for every chat, or off, in Settings > Permissions. See [Models, account and agent defaults](docs/using-nest.md#models-account-and-agent-defaults).
+- **Files in chats.** Send PDFs, text files and videos up to 500 MB, and open them, or a file the agent names in its reply, in a viewer inside Nest. Files, folders and web addresses a reply names are links. Replies show pictures, tables and math. See [Files and messages](docs/using-nest.md#files-and-messages).
 - **Computer use.** A chat can see and use your Mac apps, the iOS Simulator, an Android emulator and a browser it shares with you, in the background. It asks you once before it uses each app. See [Computer use](docs/using-nest.md#computer-use).
 - **Search.** Find any chat by what was said in it. See [Search](docs/using-nest.md#search).
 - **Linux and another machine.** A Linux app that works like the Mac app, and a Mac app that can drive Nest on another computer of yours. See [Linux desktop app](docs/using-nest.md#linux-desktop-app) and [A daemon on another machine](docs/using-nest.md#a-daemon-on-another-machine).
