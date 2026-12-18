@@ -22,6 +22,7 @@ import {
   pickedCompactAt,
   PERMISSIONS,
 } from "../chat/options.ts";
+import { SUGGESTED_REPLIES_TITLE } from "./choices.ts";
 import { Loading, Section, SegRow, SelectRow, SwitchRow, type Choice } from "./rows.tsx";
 import { StuckChats } from "./StuckChats.tsx";
 import { WorktreeDefaults } from "./WorktreeDefaults.tsx";
@@ -41,6 +42,7 @@ export function ChatsPage() {
   return (
     <>
       {defaults === null ? <Loading title="New chats" /> : <Choices defaults={defaults} />}
+      {defaults !== null && <MessageBox defaults={defaults} />}
       <ChatList />
       <WorktreeDefaults />
       <StuckChats />
@@ -176,6 +178,23 @@ function Choices({ defaults }: { defaults: AgentDefaults }) {
           ))}
         </select>
       </div>
+    </Section>
+  );
+}
+
+/** Suggested replies in the empty message box (B179), kept with the agent defaults. */
+function MessageBox({ defaults }: { defaults: AgentDefaults }) {
+  const { actions } = useStore();
+  const on = defaults.suggest_replies ?? true;
+  return (
+    <Section title="Message box">
+      <SwitchRow
+        label={SUGGESTED_REPLIES_TITLE}
+        on={on}
+        onToggle={() => {
+          void actions.saveAgentDefaults({ ...defaults, suggest_replies: !on }, defaults);
+        }}
+      />
     </Section>
   );
 }

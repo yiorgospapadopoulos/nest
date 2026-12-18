@@ -14,5 +14,10 @@ export const STARTED_CHATS_HELP =
 // Whether the computer stays awake while any chat works (B177.1).
 export const KEEP_AWAKE_TITLE = "Keep the computer awake while chats work";
 
+// The engines' suggested next message in the empty message box (B179).
+export const SUGGESTED_REPLIES_TITLE = "Suggested replies";
+export const SUGGESTED_REPLIES_HELP =
+  "When a turn ends, a likely next message shows faded in the empty box. Tab puts it in.";
+
 /** "Off", or the number. */
 export const startedChatsLabel = (count: number): string => (count === 0 ? "Off" : String(count));
