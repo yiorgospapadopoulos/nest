@@ -90,6 +90,7 @@ import type {
   PushSubscriptionBody,
   RecommendedPixie,
   RedeemResponse,
+  Reply,
   RepoConfig,
   RemotesRefresh,
   RepoPatch,
@@ -646,7 +647,7 @@ export class HttpApi implements Api {
   }
 
   redeem(code: string, deviceName: string) {
-    return this.json<RedeemResponse>("POST", "/api/pairing/redeem", {
+    return this.json<Reply<"/api/pairing/redeem", "post">>("POST", "/api/pairing/redeem", {
       code,
       device_name: deviceName,
     });
@@ -1483,7 +1484,7 @@ export class HttpApi implements Api {
   }
 
   devices() {
-    return this.json<ListedDevice[]>("GET", "/api/devices");
+    return this.json<Reply<"/api/devices", "get">>("GET", "/api/devices");
   }
 
   revokeDevice(id: string) {
