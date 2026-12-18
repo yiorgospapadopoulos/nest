@@ -472,6 +472,19 @@ describe("live events", () => {
     expect(apply(state, event({ type: "session.queued", session_id: null }))).toBe(state);
   });
 
+  it("keep a chat's suggested reply until it goes, as the daemon says (B179)", () => {
+    const suggest = (text: string | null) =>
+      event({ id: null, type: "session.suggestion", payload: { text } });
+    let state = apply(loaded(), suggest("Run the tests"));
+    expect(state.suggestions.s1).toBe("Run the tests");
+
+    state = apply(state, suggest(null));
+    expect(state.suggestions.s1).toBeUndefined();
+    state = reduce(state, { type: "suggestion", id: "s1", text: "Yes" });
+    state = apply(state, event({ type: "session.deleted", payload: { session_id: "s1" } }));
+    expect(state.suggestions.s1).toBeUndefined();
+  });
+
   it("drop the events a conversation rewind removed (B59)", () => {
     const said = (id: number, sessionId = "s1") =>
       event({ id, session_id: sessionId, type: "session.user_message", payload: { text: "x" } });

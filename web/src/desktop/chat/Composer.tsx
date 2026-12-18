@@ -50,6 +50,7 @@ import {
   memoryFile,
   openingChoices,
   signInHint,
+  suggestedReply,
   supportsFeature,
 } from "../../store/selectors.ts";
 import { draftKey } from "../../store/state.ts";
@@ -212,6 +213,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
 
   const working = session !== undefined && IN_FLIGHT.has(session.state);
   const closed = session?.state === "closed";
+  const offered = text === "" && !closed ? suggestedReply(state, session, pixie) : null;
   const choices: Choices | null =
     session === undefined
       ? (draftChoices ?? openingChoices(state, target.kind === "draft" ? target.model : null))
@@ -408,7 +410,7 @@ export function Composer({ target }: { target: ComposerTarget }) {
     if (pressed === undefined) return;
     const repeated =
       pressed === "escape" && !suggesting && !working && escapes.current.press(event.timeStamp);
-    const action = keyAction(pressed, suggesting, text === "", working, repeated);
+    const action = keyAction(pressed, suggesting, text === "", working, repeated, offered !== null);
     const active = suggest.items[suggest.active];
     switch (action.kind) {
       case "move":
@@ -435,6 +437,11 @@ export function Composer({ target }: { target: ComposerTarget }) {
       }
       case "rewind":
         if (session !== undefined) askRewindLast(session.id);
+        break;
+      case "accept":
+        if (offered === null) return;
+        caretAfter.current = offered.length;
+        setText(offered);
         break;
       case "ignore":
         return;
@@ -626,12 +633,16 @@ export function Composer({ target }: { target: ComposerTarget }) {
             ref={field}
             rows={1}
             aria-label="Message"
+            aria-description={
+              offered === null ? undefined : `Suggested reply: ${offered}. Press Tab to use it.`
+            }
             placeholder={
               closed
                 ? "This chat is closed"
-                : target.kind === "start"
-                  ? "Ask, build, / for commands, @ for references..."
-                  : "Message"
+                : (offered ??
+                  (target.kind === "start"
+                    ? "Ask, build, / for commands, @ for references..."
+                    : "Message"))
             }
             value={text}
             disabled={closed}

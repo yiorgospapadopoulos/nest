@@ -198,6 +198,8 @@ export function reduce(state: State, action: Action): State {
       };
     case "queued":
       return { ...state, queued: { ...state.queued, [action.id]: action.queued } };
+    case "suggestion":
+      return withSuggestion(state, action.id, action.text);
     case "queuedRemoved":
       return {
         ...state,
@@ -373,9 +375,15 @@ export function applyEvent(state: State, event: NestEvent): State {
     case "session.queued":
       // The full list after every change; the last one wins.
       return id === null ? next : { ...next, queued: { ...next.queued, [id]: queuedOf(p.queued) } };
+    case "session.suggestion":
+      return id === null ? next : withSuggestion(next, id, str(p.text));
     case "session.deleted": {
       const deleted = str(p.session_id) ?? "";
-      return withChatsDeleted(removeSession(next, deleted), "session_id", deleted);
+      return withSuggestion(
+        withChatsDeleted(removeSession(next, deleted), "session_id", deleted),
+        deleted,
+        null,
+      );
     }
     case "session.rewound":
       return rewound(next, id, p);
@@ -747,6 +755,15 @@ function patchTracking(state: State, id: string | null, patch: Partial<Tracking>
   if (id === null) return state;
   const current = state.tracking[id] ?? { tasks: [], agents: [], background: NO_BACKGROUND };
   return { ...state, tracking: { ...state.tracking, [id]: { ...current, ...patch } } };
+}
+
+/** The chat's suggested next message (B179); null or blank removes it. */
+function withSuggestion(state: State, id: string, text: string | null): State {
+  const shown = text?.trim() ?? "";
+  if (shown === "") {
+    return id in state.suggestions ? { ...state, suggestions: omit(state.suggestions, id) } : state;
+  }
+  return { ...state, suggestions: { ...state.suggestions, [id]: shown } };
 }
 
 function omit<T>(record: Record<string, T>, id: string): Record<string, T> {

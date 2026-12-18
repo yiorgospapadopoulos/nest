@@ -223,6 +223,8 @@ export interface State {
   older: Record<string, number>;
   // Messages sent while a turn runs that Claude has not read yet, oldest first (B59).
   queued: Record<string, QueuedMessage[]>;
+  // The engine's suggested next message of each chat, until a turn starts (B179).
+  suggestions: Record<string, string>;
   // Ephemeral side chats by main session id (B177.8).
   sideChats: Record<string, SideChatView>;
   // The chats whose side chat is open on this screen, kept across tab switches (B177.8.5).
@@ -289,6 +291,7 @@ export const initialState: State = {
   history: {},
   older: {},
   queued: {},
+  suggestions: {},
   sideChats: {},
   sideChatsOpen: {},
   bash: {},
@@ -365,6 +368,7 @@ export type Action =
   | { type: "transcriptClosed"; id: string }
   | { type: "historyFailed"; id: string }
   | { type: "queued"; id: string; queued: QueuedMessage[] }
+  | { type: "suggestion"; id: string; text: string | null }
   | { type: "queuedRemoved"; id: string; queuedId: string }
   | { type: "sideChat"; view: SideChatView }
   | { type: "sideChatClosed"; id: string }
