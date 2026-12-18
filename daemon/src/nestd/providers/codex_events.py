@@ -116,9 +116,6 @@ class CodexStream:
         # it at the turn's end and reports the result itself when it returns True (B145).
         self._proposed: str | None = None
         self.on_plan: Callable[[str, ResultInfo], Awaitable[bool]] | None = None
-        # Asks Codex for the user's likely next message after a turn that completed, by
-        # the turn's id (B179); the answer comes as `thread/prediction/updated`.
-        self.on_turn_done: Callable[[str], None] | None = None
         # Messages written into the turn by their Nest id, until Codex reads them (B59).
         self.steered: set[str] = set()
         # File change items by id, of every thread, for their approval requests.
@@ -303,7 +300,6 @@ class CodexStream:
 
     async def _turn_completed(self, params: JsonObject) -> None:
         turn = obj(params.get("turn"))
-        turn_id = text(turn.get("id"))
         status = text(turn.get("status"))
         error = obj(turn.get("error"))
         if error.get("codexErrorInfo") == USAGE_LIMIT:
@@ -331,15 +327,6 @@ class CodexStream:
         if plan and status == "completed" and on_plan is not None and await on_plan(plan, info):
             return
         await self.end_turn(info)
-        if status == "completed" and turn_id and self.on_turn_done is not None:
-            self.on_turn_done(turn_id)
-
-    async def _prediction_updated(self, params: JsonObject) -> None:
-        """Codex's guess at the user's next message (B179); a failed one says nothing."""
-        result = obj(params.get("result"))
-        suggestion = text(result.get("text")).strip()
-        if result.get("type") == "completed" and suggestion:
-            await self._sink.suggestion(suggestion)
 
     async def end_turn(self, info: ResultInfo) -> None:
         await self._sink.result(info)
@@ -480,7 +467,6 @@ class CodexStream:
         "model/rerouted": _rerouted,
         "hook/completed": _hook_completed,
         "mcpServer/startupStatus/updated": _mcp_status,
-        "thread/prediction/updated": _prediction_updated,
     }
     _SUBTHREAD_HANDLERS: ClassVar[
         dict[str, Callable[["CodexStream", Subthread, JsonObject], Awaitable[None]]]

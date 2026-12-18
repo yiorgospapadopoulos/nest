@@ -156,12 +156,9 @@ class CodexRun:
         self.thread_model = ""
         # The last turn was sent in Codex's plan mode, so the next one says it leaves it.
         self._planned = False
-        # Plan reviews and suggestion requests under way; closing the run cancels them.
-        self._pending: set[asyncio.Task[None]] = set()
+        self._reviews: set[asyncio.Task[None]] = set()
         if handler is not None:
             self.stream.on_plan = self._on_plan
-        if spec.suggest_replies:
-            self.stream.on_turn_done = self._predict
 
     def attach(self, rpc: CodexRpc, thread_id: str, roles: CodexRoles | None = None) -> None:
         self._rpc = rpc
@@ -274,25 +271,9 @@ class CodexRun:
         the reader goes on meanwhile.
         """
         task = asyncio.create_task(self._review(plan, info))
-        self._pending.add(task)
-        task.add_done_callback(self._pending.discard)
+        self._reviews.add(task)
+        task.add_done_callback(self._reviews.discard)
         return True
-
-    def _predict(self, turn_id: str) -> None:
-        """Asks for the user's likely next message, while the reader goes on (B179)."""
-        task = asyncio.create_task(self._request_prediction(turn_id))
-        self._pending.add(task)
-        task.add_done_callback(self._pending.discard)
-
-    async def _request_prediction(self, turn_id: str) -> None:
-        """The request is experimental: a Codex without it, or one that fails, leaves the
-        chat without a suggestion and says nothing.
-        """
-        params: JsonObject = {"threadId": self.thread_id, "sourceTurnId": turn_id}
-        try:
-            await self.rpc.request("thread/prediction/request", params)
-        except Exception as error:
-            logger.debug("Codex made no suggestion (%s)", error)
 
     async def _review(self, plan: str, info: ResultInfo) -> None:
         """Approved, the turn goes on in the chosen mode with Codex's own "Implement the
@@ -389,8 +370,8 @@ class CodexRun:
             await self._release()
 
     async def _release(self) -> None:
-        for pending in self._pending:
-            pending.cancel()
+        for review in self._reviews:
+            review.cancel()
         await self.stream.agents.close()
         if self._tools is not None:
             await self._tools.close()
