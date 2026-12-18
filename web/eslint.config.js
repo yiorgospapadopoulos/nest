@@ -92,7 +92,7 @@ function desktopImports(allowed) {
 }
 
 export default defineConfig([
-  globalIgnores(["dist", "coverage", "src/generated"]),
+  globalIgnores(["dist", "coverage", "src/generated", "src/api/generated.d.ts"]),
   {
     files: ["**/*.{js,ts,tsx}"],
     extends: [

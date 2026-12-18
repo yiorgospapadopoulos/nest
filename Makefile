@@ -1,6 +1,6 @@
 # Quality gates for every part of Nest. `make check` is the single entry point.
 
-.PHONY: version release install-app check check-changed gates check-daemon check-web check-apple fmt test install tokens icon app run-app \
+.PHONY: version release install-app api-schema check check-changed gates check-daemon check-web check-apple fmt test install tokens icon app run-app \
 	lint-daemon test-daemon audit-daemon lint-web test-web audit-web lint-apple test-apple audit-apple coverage
 
 # Swift sources to format and lint; the generated tokens follow the generator's layout.
@@ -112,6 +112,12 @@ test: test-daemon test-web test-apple
 
 tokens:
 	cd daemon && uv run nestd design generate
+
+# The daemon's OpenAPI contract and the web's API types from it (B178). The daemon's tests fail
+# when the contract is stale and the web's when the types are.
+api-schema:
+	cd daemon && uv run nestd api schema
+	cd web && npm run api:types
 
 # The app icon from the icon pixie's sprite (B95): the PNG sources, then AppIcon.icns from the
 # Mac source at every size the Finder asks for. The appearance-aware icon is compiled from

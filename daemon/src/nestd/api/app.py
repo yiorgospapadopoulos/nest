@@ -11,58 +11,8 @@ from nestd.api.cors import DesktopCorsMiddleware
 from nestd.api.errors import install_error_handlers
 from nestd.api.hosts import HostCheckMiddleware
 from nestd.api.origins import CookieOriginMiddleware
-from nestd.api.routes import (
-    accounts,
-    agents,
-    approvals,
-    artifacts,
-    attachments,
-    claude_chats,
-    claude_code,
-    clients,
-    composer,
-    computer,
-    configuration,
-    connectors,
-    devices,
-    engine,
-    events,
-    extensions,
-    goals,
-    health,
-    issues,
-    limits,
-    local_apps,
-    local_models,
-    local_proxy,
-    notifications,
-    outside,
-    pairing,
-    perf,
-    pixie_groups,
-    pixie_reports,
-    pixie_settings,
-    pixie_teams,
-    pixies,
-    prs,
-    push,
-    release_notes,
-    repos,
-    review,
-    runs,
-    search,
-    service,
-    session_pixies,
-    sessions,
-    setup,
-    storage,
-    stuck,
-    triggers,
-    updates,
-    usage,
-    voice,
-    worktrees,
-)
+from nestd.api.routers import api_routers
+from nestd.api.routes import local_proxy
 from nestd.api.static import install_static
 from nestd.context import AppContext
 from nestd.perf.build import ready_ms
@@ -199,59 +149,8 @@ def create_app(ctx: AppContext, *, restart: Restarter, loops: bool = True) -> Fa
     # Outside the host check: a refused request has no route, so it is not timed.
     app.add_middleware(TimingMiddleware, timings=ctx.perf_timings)
     install_error_handlers(app)
-    for module in (
-        health,
-        pairing,
-        devices,
-        events,
-        repos,
-        attachments,
-        sessions,
-        runs,
-        goals,
-        session_pixies,
-        pixie_groups,
-        composer,
-        pixie_settings,
-        pixies,
-        pixie_teams,
-        pixie_reports,
-        artifacts,
-        claude_chats,
-        search,
-        review,
-        prs,
-        issues,
-        approvals,
-        connectors,
-        usage,
-        storage,
-        stuck,
-        limits,
-        computer,
-        voice,
-        worktrees,
-        engine,
-        agents,
-        clients,
-        local_apps,
-        local_models,
-        setup,
-        push,
-        notifications,
-        service,
-        updates,
-        accounts,
-        claude_code,
-        extensions,
-        configuration,
-        release_notes,
-        perf,
-        triggers,
-    ):
-        app.include_router(module.router)
-    app.include_router(outside.router)
-    app.include_router(outside.settings_router)
+    for router in api_routers():
+        app.include_router(router)
     # The engines reach local models' servers through it (B106); not under device auth.
     app.include_router(local_proxy.router)
     local_proxy.configure(
