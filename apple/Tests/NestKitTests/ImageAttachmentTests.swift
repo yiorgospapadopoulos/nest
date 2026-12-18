@@ -157,20 +157,27 @@ private func size(of data: Data) throws -> (width: Int, height: Int, type: Strin
     }
 }
 
-/// What Cmd+V in the composer pastes (B59): copied image files, else image data with no
-/// text beside it, else the text.
+/// What Cmd+V in the composer pastes (B59, B179): copied files of any kind, else image
+/// data with no text beside it, else the text.
 @Suite struct ImagePasteTests {
     let png = "public.png"
     let text = "public.utf8-plain-text"
 
-    @Test func imageFilesAreAttached() {
+    @Test func copiedFilesOfAnyKindAreAttached() {
         let photo = URL(fileURLWithPath: "/tmp/a.HEIC")
-        let notes = URL(fileURLWithPath: "/tmp/b.txt")
+        let report = URL(fileURLWithPath: "/tmp/report.pdf")
+        let log = URL(fileURLWithPath: "/tmp/build.log")
+        // A copied file carries its name as text too; it must attach, never paste the name.
         #expect(
-            ImagePaste.choice(types: ["public.file-url", text], fileURLs: [photo, notes])
-                == .files([photo]))
-        // Other files paste as their names, as before.
-        #expect(ImagePaste.choice(types: [text], fileURLs: [notes]) == .text)
+            ImagePaste.choice(types: ["public.file-url", text], fileURLs: [report])
+                == .files([report]))
+        #expect(
+            ImagePaste.choice(types: ["public.file-url", text], fileURLs: [photo, log])
+                == .files([photo, log]))
+    }
+
+    @Test func plainTextStillPastesAsText() {
+        #expect(ImagePaste.choice(types: [text], fileURLs: []) == .text)
     }
 
     @Test func imageDataIsAttachedUnlessTextComesWithIt() {
