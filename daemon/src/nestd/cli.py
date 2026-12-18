@@ -1,7 +1,7 @@
 """Command line entry point.
 
 `nestd serve | service install|uninstall|status|check-secrets|wait | pair |
-design generate|check|icon | gates changed|record | engines install|selfcheck`.
+design generate|check|icon | api schema|check | gates changed|record | engines install|selfcheck`.
 """
 
 import argparse
@@ -20,6 +20,7 @@ import httpx
 from nestd import __version__
 from nestd.accounts.profiles import drop_leaked_env
 from nestd.api.app import create_app
+from nestd.api.contract import schema_problem, write_schema
 from nestd.auth.devices import LOCAL_DEVICE_ACCOUNT
 from nestd.auth.models import PairingCode
 from nestd.auth.secrets import SecretStoreUnavailableError
@@ -127,6 +128,16 @@ def _parser() -> argparse.ArgumentParser:
         ("icon", _design_icon, "write the app icon PNGs from the icon pixie's sprite"),
     ):
         action = design_actions.add_parser(name, help=help_text)
+        action.add_argument("--root", type=Path, help="repository root (default: found upward)")
+        action.set_defaults(handler=handler)
+
+    api = commands.add_parser("api", help="write or check the device API's OpenAPI contract")
+    api_actions = api.add_subparsers(required=True, metavar="action")
+    for name, handler, help_text in (
+        ("schema", _api_schema, "write the OpenAPI contract the web types come from"),
+        ("check", _api_check, "fail if the written OpenAPI contract differs from the routes"),
+    ):
+        action = api_actions.add_parser(name, help=help_text)
         action.add_argument("--root", type=Path, help="repository root (default: found upward)")
         action.set_defaults(handler=handler)
 
@@ -383,6 +394,21 @@ def _design_check(args: argparse.Namespace, _paths: AppPaths, rt: Runtime) -> in
     for problem in problems:
         print(f"nestd: {problem}", file=rt.err)
     print("nestd: run `nestd design generate` to update them", file=rt.err)
+    return 1
+
+
+def _api_schema(args: argparse.Namespace, _paths: AppPaths, rt: Runtime) -> int:
+    print(f"Wrote {write_schema(_design_root(args))}", file=rt.out)
+    return 0
+
+
+def _api_check(args: argparse.Namespace, _paths: AppPaths, rt: Runtime) -> int:
+    problem = schema_problem(_design_root(args))
+    if problem is None:
+        print("The API contract is up to date", file=rt.out)
+        return 0
+    print(f"nestd: {problem}", file=rt.err)
+    print("nestd: run `make api-schema` to update it and the web types", file=rt.err)
     return 1
 
 
