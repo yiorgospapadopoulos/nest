@@ -68,4 +68,3 @@ def test_claude_code_is_asked_for_suggestions_only_where_someone_types(tmp_path:
 
     assert typed.extra_args["prompt-suggestions"] == "true"
     assert "prompt-suggestions" not in alone.extra_args
-
