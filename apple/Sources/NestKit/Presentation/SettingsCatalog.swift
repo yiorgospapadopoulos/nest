@@ -103,7 +103,8 @@ public enum SettingsPage: Sendable, Hashable {
         case .chats:
             [
                 "Model", "Thinking", "Permission mode", "Work in", "Compact at",
-                "Archive chats idle for", "Show automated chats", "Worktrees",
+                "Message box", "Suggested replies", "Archive chats idle for",
+                "Show automated chats", "Worktrees",
             ] + Self.worktreeLabels + ["Stuck chats"] + StuckThreshold.allCases.map(\.title)
         case .pixies:
             [

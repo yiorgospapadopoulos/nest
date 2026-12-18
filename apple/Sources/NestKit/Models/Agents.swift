@@ -120,6 +120,8 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
     public var compactAt: Int?
     /// Which new chats run in their engine's sandbox (B177.2).
     public var sandbox: SandboxDefault
+    /// Whether the engines suggest the next message in the empty composer (B179).
+    public var suggestReplies: Bool
 
     /// What applies before the daemon has answered: Claude, Medium and Ask.
     public static let standard = AgentDefaults(
@@ -128,7 +130,7 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
     public init(
         provider: String = ProviderInfo.claude, model: String?, effort: Effort?,
         permissionMode: PermissionMode, mode: SessionMode, compactAt: Int? = nil,
-        sandbox: SandboxDefault = .alone
+        sandbox: SandboxDefault = .alone, suggestReplies: Bool = true
     ) {
         self.provider = provider
         self.model = model
@@ -137,6 +139,7 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
         self.mode = mode
         self.compactAt = compactAt
         self.sandbox = sandbox
+        self.suggestReplies = suggestReplies
     }
 
     /// Values a newer daemon may add read as the standard ones, so they are never sent
@@ -157,6 +160,9 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
         compactAt = try container.decodeIfPresent(Int.self, forKey: .compactAt)
         // A daemon before B177.2 sends none, a newer one may send a choice not known here.
         sandbox = (try? container.decodeIfPresent(SandboxDefault.self, forKey: .sandbox)) ?? .alone
+        // A daemon before B179 sends none.
+        suggestReplies =
+            try container.decodeIfPresent(Bool.self, forKey: .suggestReplies) ?? true
     }
 
     /// The whole set: the daemon replaces it.
@@ -169,12 +175,14 @@ public struct AgentDefaults: Codable, Sendable, Hashable {
         try container.encode(mode, forKey: .mode)
         try container.encode(compactAt, forKey: .compactAt)
         try container.encode(sandbox, forKey: .sandbox)
+        try container.encode(suggestReplies, forKey: .suggestReplies)
     }
 
     enum CodingKeys: String, CodingKey {
         case provider, model, effort, mode, sandbox
         case permissionMode = "permission_mode"
         case compactAt = "compact_at"
+        case suggestReplies = "suggest_replies"
     }
 }
 

@@ -215,17 +215,25 @@ struct Composer: View {
         list?.trigger.kind == .file ? list?.trigger.query : nil
     }
 
+    /// The engine's suggested next message, shown faded in the chat's empty field (B179).
+    private var suggestedReply: String? {
+        guard pixie == nil, !start, !shell.isDraft(chat), shell.agents.current.suggestReplies
+        else { return nil }
+        return shell.activity.suggestion(session: chat)
+    }
+
     /// Arrows, Tab, Return and Esc: the suggestion list's while it shows, else send,
-    /// interrupt and recall.
+    /// interrupt and recall; Tab takes a suggested reply.
     private func handle(_ key: ComposerKey, draft: ComposerDraft, suggestions: CompletionList?)
         -> Bool
     {
         let working = live.flatMap(shell.sessions.session)?.state.isInFlight ?? false
         let repeated =
             key == .escape && suggestions == nil && !working && escapes.press(at: Date())
+        let reply = MessageField.shownReply(suggestedReply, in: draft)
         let action = ComposerKeyAction.of(
             key, suggesting: suggestions != nil, isEmpty: draft.text.isEmpty, working: working,
-            repeated: repeated)
+            repeated: repeated, offered: reply != nil)
         switch action {
         case .move(let delta):
             if let suggestions {
@@ -257,6 +265,10 @@ struct Composer: View {
         case .rewind:
             if let live {
                 shell.rewindLast(live)
+            }
+        case .accept:
+            if let reply {
+                draft.replaceText(reply, caret: reply.count)
             }
         case .leave:
             // What a text field does with Tab, which the editor would type instead.
@@ -290,8 +302,9 @@ struct Composer: View {
                     AttachmentChips(draft: draft)
                         .padding(.top, 6)
                 }
-                MessageField(draft: draft, focused: $focused, style: fieldStyle) {
-                    key in
+                MessageField(
+                    draft: draft, focused: $focused, style: fieldStyle, reply: suggestedReply
+                ) { key in
                     handle(key, draft: draft, suggestions: suggestions)
                 }
                 if let line = status ?? draft.hint {
@@ -422,10 +435,19 @@ private struct MessageField: View {
     @Bindable var draft: ComposerDraft
     var focused: FocusState<Bool>.Binding
     let style: MessageFieldStyle
+    /// The engine's suggested next message (B179).
+    let reply: String?
     let key: (ComposerKey) -> Bool
+
+    /// The suggested reply while the field is empty; typing hides it, and clearing the field
+    /// brings it back.
+    static func shownReply(_ reply: String?, in draft: ComposerDraft) -> String? {
+        draft.text.isEmpty && draft.volatile.isEmpty ? reply : nil
+    }
 
     var body: some View {
         let shown = draft.text + draft.volatile
+        let offered = Self.shownReply(reply, in: draft)
         Text(shown.isEmpty ? " " : shown + " ")
             .font(.ui(style.size))
             .lineSpacing(style.lineSpacing)
@@ -439,10 +461,12 @@ private struct MessageField: View {
             .hidden()
             .overlay(alignment: .topLeading) {
                 if shown.isEmpty {
-                    Text(style.placeholder)
+                    // A suggested reply takes the placeholder's place (B179).
+                    Text(offered ?? style.placeholder)
                         .font(.ui(style.size))
                         .foregroundStyle(style.placeholderColor)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                         .padding(.horizontal, 5)
                         .padding(.vertical, style.verticalPadding)
                         .allowsHitTesting(false)
@@ -464,6 +488,9 @@ private struct MessageField: View {
                     .padding(.vertical, style.verticalPadding)
                     .focused(focused)
                     .accessibilityLabel("Message")
+                    .accessibilityHint(
+                        offered.map { "Suggested reply: \($0). Press Tab to use it." } ?? ""
+                    )
                     .onKeyPress(
                         keys: [.return, .upArrow, .downArrow, .tab, .escape], phases: .down
                     ) { press in

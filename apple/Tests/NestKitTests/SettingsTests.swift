@@ -297,6 +297,7 @@ import Testing
     @Test func searchFindsRowsOnTheirPage() {
         let homes: [(String, [SettingsPage])] = [
             ("show automated chats", [.chats]), ("archive chats", [.chats]),
+            ("suggested replies", [.chats]),
             ("stuck chats", [.chats]), ("computer awake", [.general]),
             ("sandbox", [.permissions]), ("push and open", [.permissions]),
             ("screen recording", [.permissions]), ("search index", [.about]),

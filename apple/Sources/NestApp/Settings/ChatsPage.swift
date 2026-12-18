@@ -6,6 +6,7 @@ import SwiftUI
 struct ChatsPage: View {
     var body: some View {
         SettingsSection(title: "New chats") { NewChatsRows() }
+        SettingsSection(title: "Message box") { SuggestedRepliesRow() }
         SettingsSection(title: "Chat list") {
             ArchiveRow()
             AutomatedChatsRow()
@@ -112,6 +113,27 @@ private struct NewChatsRows: View {
 
     private func change(_ action: @escaping @MainActor () async throws -> Void) {
         shell.settingsChange("Could not change the agent defaults", action)
+    }
+}
+
+/// The engines' suggested next message in the empty box (B179).
+private struct SuggestedRepliesRow: View {
+    @Environment(Shell.self) private var shell
+
+    var body: some View {
+        let on = shell.agents.current.suggestReplies
+        SettingsRow(
+            label: "Suggested replies",
+            help:
+                "When a turn ends, a likely next message shows faded in the empty box. Tab puts it in."
+        ) {
+            Switch(isOn: on) {
+                shell.settingsChange("Could not change suggested replies") {
+                    try await shell.agents.setSuggestReplies(!on)
+                }
+            }
+            .accessibilityLabel("Suggested replies")
+        }
     }
 }
 

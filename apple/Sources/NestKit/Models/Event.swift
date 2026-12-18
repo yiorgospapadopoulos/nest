@@ -62,6 +62,8 @@ public enum EventType {
     public static let sessionPixies = "session.pixies"
     public static let sessionContext = "session.context"
     public static let sessionQueued = "session.queued"
+    /// The engine's suggested next message, or null once it goes (B179); never stored.
+    public static let sessionSuggestion = "session.suggestion"
     /// The conversation was rewound: its events in a range were deleted (B59).
     public static let sessionRewound = "session.rewound"
     public static let sessionPR = "session.pr"
@@ -190,6 +192,8 @@ public enum EventBody: Sendable, Hashable {
     case context(SessionContext?)
     /// The whole list of messages waiting for the turn, oldest first.
     case queued([QueuedMessage])
+    /// The engine's suggested next message; nil once it goes (B179).
+    case suggestion(String?)
     /// The conversation went back to before a user message; its events in the range are
     /// gone.
     case rewound(SessionRewind)
@@ -339,6 +343,8 @@ public enum EventBody: Sendable, Hashable {
         case EventType.sessionContext:
             self = .context(try optional("context", as: SessionContext.self))
         case EventType.sessionQueued: self = .queued(try field("queued", as: [QueuedMessage].self))
+        case EventType.sessionSuggestion:
+            self = .suggestion(try optional("text", as: String.self))
         case EventType.sessionRewound: self = .rewound(try payload(SessionRewind.self))
         case EventType.sessionPR: self = .pullRequest(try field("pr", as: PullRequest.self))
         case EventType.sessionPRReview: self = .prReview(try optional("review", as: PRReview.self))

@@ -36,6 +36,8 @@ public final class ActivityStore {
     @ObservationIgnored private let agents = PerChat<[TrackedAgent]>()
     @ObservationIgnored private let background = PerChat<BackgroundSummary>()
     @ObservationIgnored private let queued = PerChat<[QueuedMessage]>()
+    /// The engine's suggested next message of each chat (B179).
+    @ObservationIgnored private let suggestions = PerChat<String>()
     /// Pending messages Claude read before Remove reached it, until the next list.
     @ObservationIgnored private let taken = PerChat<Set<String>>()
     /// Pending messages whose Send now waits for the next list.
@@ -64,6 +66,7 @@ public final class ActivityStore {
             agents[id] = detail.agents ?? []
             background[id] = detail.background ?? .empty
             queued[id] = detail.queued ?? []
+            suggestions[id] = detail.suggestion
             taken[id] = nil
             sendingNow[id] = nil
         } replay: {
@@ -165,6 +168,11 @@ public final class ActivityStore {
     /// Pending messages Claude has not read yet, oldest first (B59).
     public func queued(session id: String) -> [QueuedMessage] {
         queued[id] ?? []
+    }
+
+    /// The engine's suggested next message for the chat's empty composer (B179).
+    public func suggestion(session id: String) -> String? {
+        suggestions[id]
     }
 
     /// Shows a message the daemon just queued, ahead of its `session.queued` event.
@@ -319,8 +327,12 @@ public final class ActivityStore {
             queued[id] = list
             taken[id] = nil
             sendingNow[id] = nil
+        case .suggestion(let text):
+            guard let id = event.sessionID else { return }
+            suggestions[id] = text
         case .sessionDeleted(let id):
             reads.forget(id)
+            suggestions[id] = nil
             tasks[id] = nil
             agents[id] = nil
             background[id] = nil

@@ -22,6 +22,8 @@ public enum ComposerKeyAction: Sendable, Hashable {
     case recall
     /// Esc Esc while no turn runs: rewind to before one of the user's messages (B59).
     case rewind
+    /// Puts the suggested reply shown in the empty field into it (B179).
+    case accept
     /// Tab moves the keyboard on to the next control, as in a text field; Option-Tab still
     /// types a tab.
     case leave
@@ -31,10 +33,10 @@ public enum ComposerKeyAction: Sendable, Hashable {
     /// An open suggestion list takes the arrows, Tab, Return and Esc; otherwise Return
     /// sends (Shift-Return adds a line), Esc interrupts a running turn, a `repeated` Esc
     /// (`EscapeRepeat`) rewinds, Up arrow in an empty field recalls the last message and Tab
-    /// leaves the field.
+    /// takes the suggested reply `offered` in the empty field, else leaves the field.
     public static func of(
         _ key: ComposerKey, suggesting: Bool, isEmpty: Bool, working: Bool,
-        repeated: Bool = false
+        repeated: Bool = false, offered: Bool = false
     ) -> ComposerKeyAction {
         if suggesting {
             switch key {
@@ -50,6 +52,7 @@ public enum ComposerKeyAction: Sendable, Hashable {
         case .escape where working: return .interrupt
         case .escape where repeated: return .rewind
         case .up where isEmpty: return .recall
+        case .tab where offered: return .accept
         case .tab: return .leave
         default: return .ignore
         }
