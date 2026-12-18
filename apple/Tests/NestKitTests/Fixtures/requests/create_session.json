@@ -1,0 +1,12 @@
+{
+  "repo": "todo-ui",
+  "prompt": "Add a dark mode",
+  "mode": "worktree",
+  "model": "opus",
+  "effort": "high",
+  "permission_mode": "acceptEdits",
+  "attachment_ids": ["att-1"],
+  "branch": "dark-mode",
+  "provider": "codex",
+  "sandbox": true
+}

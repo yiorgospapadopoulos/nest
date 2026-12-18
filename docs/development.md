@@ -35,12 +35,21 @@ make app       # build apple/build/Nest.app (signed with "Nest Local Signing" wh
 make run-app   # build and open the Mac app
 make install-app  # build and copy Nest.app into /Applications
 make tokens    # regenerate design token outputs
+make api-schema  # write the daemon's OpenAPI contract and the web's API types from it
 make icon      # render the app icon PNGs from the icon pixie's sprite and build AppIcon.icns
 ```
 
 The daemon tests in `make check`, `make check-daemon` and `make test` run in 4 parallel worker processes (pytest-xdist) by default; `PYTEST_WORKERS=auto make check` uses one per core and `PYTEST_WORKERS=0` runs one process. The gates run without coverage; `make coverage` merges the workers' coverage into one report. A targeted run such as `cd daemon && uv run pytest tests/test_cli.py` stays single-process unless `-n` is given.
 
-`make check-changed` asks `nestd gates changed` which parts the work touched since the merge base with `BASE` (default `main`), counting committed, staged, unstaged and untracked files, prints why, and runs only those gates in `make check`'s order (the lint stage of each part, then the tests, then the audits). A file in `daemon/`, `web/` or `apple/` runs that part; `design/` and the generator in `daemon/src/nestd/design/` run all three; the generated token and icon files run their part and the daemon, whose tests check them; `README.md`, `LICENSE` and `docs/` run nothing; anything else (the `Makefile`, `.github/`, a new top-level folder) runs everything, as does a failure to work the parts out. It is the gate for work in a worktree; the full `make check` runs before a deploy or release, after a batch of merges, and for changes to shared foundations (database schema, API contracts, design tokens, build config, dependencies).
+`make check-changed` asks `nestd gates changed` which parts the work touched since the merge base with `BASE` (default `main`), counting committed, staged, unstaged and untracked files, prints why, and runs only those gates in `make check`'s order (the lint stage of each part, then the tests, then the audits). A file in `daemon/`, `web/` or `apple/` runs that part; `design/` and the generator in `daemon/src/nestd/design/` run all three; the generated token and icon files, the API contract (`web/src/api/openapi.json`) and the Mac app's JSON fixtures run their part and the daemon, whose tests check them; `README.md`, `LICENSE` and `docs/` run nothing; anything else (the `Makefile`, `.github/`, a new top-level folder) runs everything, as does a failure to work the parts out. It is the gate for work in a worktree; the full `make check` runs before a deploy or release, after a batch of merges, and for changes to shared foundations (database schema, API contracts, design tokens, build config, dependencies).
+
+### The API contract
+
+The daemon serves no OpenAPI schema at runtime. `make api-schema` builds it from the same routers the daemon serves (`nestd api schema`, `daemon/src/nestd/api/contract.py`) into `web/src/api/openapi.json`, then writes `web/src/api/generated.d.ts` from it with `openapi-typescript` (`npm run api:types`). Run it after changing a route or a model it answers with, and commit both files. The gates fail when either is stale: a daemon test compares the contract with the routes (`nestd api check` does the same by hand), and a web test compares the types with the contract.
+
+The web's API types in `web/src/api/types.ts` move to the generated ones step by step: a type taken from the contract is an alias (`Schemas["Device"]`), a route's answer can be typed by its path (`Reply<"/api/devices", "get">`), and the hand-written types not moved yet are checked against the contract in `web/src/api/contract.ts`, so `tsc` fails when either side changes.
+
+The Mac app's JSON fixtures (`apple/Tests/NestKitTests/Fixtures`) are checked against the contract by `daemon/tests/test_api_contract.py`: each response fixture against the answer of the route it stands for, and each request fixture in `requests/` against the route's body, with keys the contract does not list failing too. `APIContractTests.swift` checks that the Mac app's request types encode exactly as those request fixtures. A new fixture needs its route in the test's table.
 
 ### CI
 

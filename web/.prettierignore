@@ -3,3 +3,5 @@ dist
 coverage
 package-lock.json
 src/generated
+src/api/openapi.json
+src/api/generated.d.ts

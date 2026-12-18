@@ -8,6 +8,7 @@
   "last_activity_at": "2026-10-26T09:30:00Z",
   "message_count": 4,
   "open_in_claude_code": false,
+  "entrypoint": "cli",
   "automated": false,
   "archived": true,
   "engine": "codex"

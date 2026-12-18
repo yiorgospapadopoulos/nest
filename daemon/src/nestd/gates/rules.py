@@ -1,15 +1,17 @@
 """Which quality gates a set of changed repository paths needs (B100).
 
 A path inside `daemon/`, `web/` or `apple/` runs that part's gate. The design source and
-its generator feed every part; the generated files are checked by the daemon's tests, so
-they run the daemon as well as their own part. Documentation runs nothing, and any other
-path runs everything, so nothing is skipped by mistake.
+its generator feed every part; the generated files, the API contract and the Mac app's JSON
+fixtures are checked by the daemon's tests, so they run the daemon as well as their own part.
+Documentation runs nothing, and any other path runs everything, so nothing is skipped by
+mistake.
 """
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from nestd.api.contract_files import SCHEMA_OUTPUT, SWIFT_FIXTURES
 from nestd.design.icon import ICON_OUTPUTS
 from nestd.design.outputs import CSS_OUTPUT, MASCOTS_SWIFT_OUTPUT, MASCOTS_TS_OUTPUT, SWIFT_OUTPUT
 
@@ -56,6 +58,10 @@ def classify(path: str) -> Choice:
     if path in _GENERATED:
         part = PurePosixPath(path).parts[0]
         return Choice(path, frozenset({part, "daemon"}), "generated, checked by the daemon")
+    if path == SCHEMA_OUTPUT.as_posix():
+        return Choice(path, frozenset({"web", "daemon"}), "API contract, checked by the daemon")
+    if _inside(path, SWIFT_FIXTURES.as_posix()):
+        return Choice(path, frozenset({"apple", "daemon"}), "fixture, checked by the daemon")
     for part in ALL_PARTS:
         if _inside(path, part):
             return Choice(path, frozenset({part}), part)

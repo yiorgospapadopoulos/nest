@@ -1,4 +1,17 @@
-// The daemon's JSON shapes (daemon/src/nestd/**/models.py), field for field.
+// The daemon's JSON shapes (daemon/src/nestd/**/models.py), field for field. The ones taken
+// from the daemon's OpenAPI contract (generated.d.ts, B178) are aliases; the rest are checked
+// against it in contract.ts and move over one by one.
+
+import type { components, paths } from "./generated";
+
+export type Schemas = components["schemas"];
+
+/** The JSON body a route answers with, by its path and method in the contract. */
+export type Reply<P extends keyof paths, M extends keyof paths[P]> = paths[P][M] extends {
+  responses: { 200: { content: { "application/json": infer Body } } };
+}
+  ? Body
+  : never;
 
 export type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -552,13 +565,7 @@ export interface SessionDiff {
   fingerprint: string;
 }
 
-export interface TokenTotals {
-  input_tokens: number;
-  output_tokens: number;
-  cache_creation_input_tokens: number;
-  cache_read_input_tokens: number;
-  total: number;
-}
+export type TokenTotals = Schemas["TokenTotals"];
 
 // A calendar period of counted usage, by the Mac's local calendar; weeks start on Monday.
 export type PeriodUnit = "day" | "week" | "month" | "year";
@@ -581,26 +588,11 @@ export interface UsagePart {
   tokens: number;
 }
 
-export interface ProjectUsage {
-  name: string;
-  tokens: number;
-  // Every pixie chat counted as one "Pixies" entry.
-  pixies: boolean;
-  // Its tokens by engine, in the order of the period's engines. Older daemons send none.
-  engines?: EngineShare[];
-}
+export type ProjectUsage = Schemas["ProjectUsage"];
 
-export interface EngineShare {
-  provider: string;
-  tokens: number;
-}
+export type EngineShare = Schemas["EngineShare"];
 
-/** One pixie's own chats; the deleted ones are one entry without an id. */
-export interface PixieUsage {
-  id: string | null;
-  name: string;
-  tokens: number;
-}
+export type PixieUsage = Schemas["PixieUsage"];
 
 export interface UsagePeriod {
   unit: PeriodUnit;
@@ -629,30 +621,11 @@ export interface UsagePeriod {
   accounts?: AccountUsage[];
 }
 
-/** One account's part of a period's tokens (B177.8.9). */
-export interface AccountUsage {
-  provider: string;
-  // Null for an engine's tokens whose account is not known.
-  id: string | null;
-  tokens: number;
-}
+export type AccountUsage = Schemas["AccountUsage"];
 
-/** One engine's part of a period's tokens (B91); "local" for every local model. */
-export interface EngineUsage {
-  provider: string;
-  tokens: number;
-  sessions: number;
-  // Most tokens first, those of an unknown model last. Older daemons send none.
-  models?: ModelUsage[];
-}
+export type EngineUsage = Schemas["EngineUsage"];
 
-/** One model's part of an engine's tokens (B177.8.9). */
-export interface ModelUsage {
-  // Both null for tokens from before Nest kept the model.
-  model: string | null;
-  label: string | null;
-  tokens: number;
-}
+export type ModelUsage = Schemas["ModelUsage"];
 
 export interface LimitWindow {
   // A fraction: 0.3 is 30%.
@@ -661,23 +634,11 @@ export interface LimitWindow {
   updated_at: string;
 }
 
-export interface UsageLimits {
-  five_hour: LimitWindow | null;
-  seven_day: LimitWindow | null;
-}
+export type UsageLimits = Schemas["UsageLimits"];
 
-/** One of another engine's windows, by its length (B91: Codex). */
-export interface EngineLimitWindow extends LimitWindow {
-  // Null when the engine left the length out.
-  minutes: number | null;
-  // What clients call it: "5 hour", "Weekly", "30 day", or "Usage" without a length.
-  label: string;
-}
+export type EngineLimitWindow = Schemas["EngineLimitWindow"];
 
-/** Another engine's windows, whichever its plan has, shortest first (B91). */
-export interface EngineLimits {
-  windows: EngineLimitWindow[];
-}
+export type EngineLimits = Schemas["EngineLimits"];
 
 export interface Connector {
   name: string;
@@ -690,24 +651,11 @@ export interface Connector {
   last_seen_at: string;
 }
 
-export interface Device {
-  id: string;
-  name: string;
-  is_local: boolean;
-  created_at: string;
-  last_seen_at: string | null;
-  revoked_at: string | null;
-}
+export type Device = Schemas["Device"];
 
-/** A device in `GET /api/devices`, which marks the device asking (B81). */
-export interface ListedDevice extends Device {
-  this_device: boolean;
-}
+export type ListedDevice = Schemas["DeviceView"];
 
-export interface RedeemResponse {
-  device: Device;
-  token: string;
-}
+export type RedeemResponse = Schemas["RedeemResponse"];
 
 export interface Attachment {
   id: string;

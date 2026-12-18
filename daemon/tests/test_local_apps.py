@@ -424,7 +424,11 @@ def test_a_login_finished_after_nest_removed_the_account_is_signed_out_again(
     ]
 
 
-def test_the_first_accounts_sign_in_is_never_signed_out_by_nest(tmp_path: Path) -> None:
+def test_the_first_accounts_sign_in_is_never_signed_out_by_nest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The main account runs with no CLAUDE_CONFIG_DIR, so none may leak in from the shell.
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     program, log = fake_claude(tmp_path)
     launcher = tmp_path / "launchers" / "sign-in-claude-main.command"
 
