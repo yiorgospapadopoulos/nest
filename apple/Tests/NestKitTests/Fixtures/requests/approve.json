@@ -1,0 +1,8 @@
+{
+  "commit_message": "Add a dark mode",
+  "files": ["src/theme.ts"],
+  "push": false,
+  "open_pr": false,
+  "expected_head": "2222222222222222222222222222222222222222",
+  "expected_fingerprint": "fp-1"
+}
