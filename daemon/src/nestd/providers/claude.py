@@ -15,7 +15,6 @@ from uuid import uuid4
 from claude_agent_sdk import (
     AgentDefinition,
     ClaudeAgentOptions,
-    ClaudeSDKClient,
     ContextUsageResponse,
     HookMatcher,
     McpStatusResponse,
@@ -69,6 +68,7 @@ from nestd.providers.claude_questions import (
 from nestd.providers.claude_rewind import rewind
 from nestd.providers.claude_rules import always_updates
 from nestd.providers.claude_steering import engine_uuid, withdraw
+from nestd.providers.claude_suggestions import PromptSuggestion, SuggestingClient
 from nestd.providers.claude_thinking import ThinkingTimer
 from nestd.providers.claude_tools import (
     CALL_TOOL,
@@ -119,7 +119,7 @@ class SdkClient(Protocol):
         self, prompt: str | AsyncIterable[dict[str, Any]], session_id: str = ...
     ) -> None: ...
 
-    def receive_messages(self) -> AsyncIterator[Message]: ...
+    def receive_messages(self) -> AsyncIterator[Message | PromptSuggestion]: ...
 
     async def interrupt(self) -> None: ...
 
@@ -385,6 +385,9 @@ def _options(
             "replay-user-messages": None,
             "thinking-display": "summarized",
             **({} if spec.keep_history else {"no-session-persistence": None}),
+            # Claude Code's own suggested next message, unless the user's own setting
+            # (`promptSuggestionEnabled`) turns it off (B179).
+            **({"prompt-suggestions": "true"} if spec.suggest_replies else {}),
         },
     )
 
@@ -501,9 +504,12 @@ class ClaudeRun:
         await self._abandon_tasks()
         await self._sink.stopped(error)
 
-    async def _handle(self, message: Message) -> None:
+    async def _handle(self, message: Message | PromptSuggestion) -> None:
         """One message; a failure here skips it instead of ending a healthy run (B-05)."""
         try:
+            if isinstance(message, PromptSuggestion):
+                await self._sink.suggestion(message.text)
+                return
             running = self._tasks.update(message)
             if running is not None:
                 await self._sink.background_tasks(running)
@@ -525,7 +531,7 @@ class ClaudeProvider:
 
     def __init__(
         self,
-        client_factory: ClientFactory = ClaudeSDKClient,
+        client_factory: ClientFactory = SuggestingClient,
         shell_env: ShellEnvSource = no_shell_env,
         claude_dir: Path | None = None,
     ) -> None:

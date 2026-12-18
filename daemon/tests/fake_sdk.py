@@ -12,8 +12,10 @@ from claude_agent_sdk import (
     PermissionMode,
 )
 
+from nestd.providers.claude_suggestions import PromptSuggestion
+
 # None ends the stream as if the process exited; an exception is raised from the stream.
-type StreamItem = Message | Exception | None
+type StreamItem = Message | PromptSuggestion | Exception | None
 
 
 class FakeQuery:
@@ -62,7 +64,7 @@ class FakeSdkClient:
         async for message in prompt:
             self.prompts.append(message)
 
-    async def receive_messages(self) -> AsyncIterator[Message]:
+    async def receive_messages(self) -> AsyncIterator[Message | PromptSuggestion]:
         while True:
             item = await self.stream.get()
             if item is None:
