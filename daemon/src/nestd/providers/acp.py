@@ -373,6 +373,7 @@ async def initialize(rpc: AcpRpc) -> AgentCaps:
 class AcpRun:
     steers = False
     sends_now = False
+    suggests_replies = False
 
     def __init__(
         self,

@@ -125,6 +125,7 @@ class CodexNotSignedInError(ConflictError):
 class CodexRun:
     steers = True
     sends_now = False
+    suggests_replies = False
     # Only Codex's terminal app names threads; `app-server` leaves them unnamed (0.163).
     names_chats = False
     placeholder_title = False

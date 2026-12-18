@@ -69,6 +69,7 @@ class FakeRun:
         # Like Claude Code's queue of messages written into a running turn (B59).
         self.steers = provider.steering
         self.sends_now = provider.sending_now
+        self.suggests_replies = provider.suggesting
         self.names_chats = provider.names_chats
         self.placeholder_title = False
         self.steered: list[tuple[str, UserInput]] = []
@@ -204,6 +205,9 @@ class FakeProvider:
         self.steering = False
         # Whether its runs hand a message over at once with `steer(now=True)` (B160).
         self.sending_now = False
+        # Whether its runs suggest the user's next message themselves (B179); without,
+        # Nest guesses one with a call of its own after each turn (B179.1).
+        self.suggesting = True
         self.steer_error: Exception | None = None
         self.steer_failures = 0
         # Where a conversation is cut to before a message, by (session id, message id).

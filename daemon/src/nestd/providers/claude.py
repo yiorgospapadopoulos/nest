@@ -401,6 +401,8 @@ class ClaudeRun:
     # Claude Code's priority "now" moves the running tools and subagents to the
     # background and gives the agent the message at once; nothing is stopped (B160).
     sends_now = True
+    # Claude Code's prompt suggestions (B179).
+    suggests_replies = True
     names_chats = True
     placeholder_title = False
 

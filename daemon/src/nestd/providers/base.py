@@ -819,6 +819,9 @@ class AgentRun(Protocol):
     # Whether `steer(now=True)` hands a message to the main agent at once without
     # stopping the turn's tools or subagents, as Claude Code's own Send now does (B160).
     sends_now: bool
+    # Whether the engine suggests the user's next message itself; Nest guesses one for the
+    # others (B179, D250).
+    suggests_replies: bool
 
     @property
     def names_chats(self) -> bool:

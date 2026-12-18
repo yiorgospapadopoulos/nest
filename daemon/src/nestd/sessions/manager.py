@@ -89,6 +89,7 @@ from nestd.sessions.namer import NAME_WAITS, ChatNamer
 from nestd.sessions.ports import PortsSource
 from nestd.sessions.prompts import Choice, SessionPrompts
 from nestd.sessions.queue import MessageQueue
+from nestd.sessions.reply_guess import ReplyGuesser
 from nestd.sessions.rewinds import NO_CHECKPOINT, NO_PIXIE_RESTORE, Rewinds
 from nestd.sessions.rules import (
     among,
@@ -221,6 +222,8 @@ class SessionManager:
         self._hooks = hooks
         self._states = StateWriter(store, bus, hooks)
         self.namer = ChatNamer(store, bus, self._engines, names_dir, name_waits)
+        # Its small calls share the namer's empty folder (B179.1).
+        self.guesser = ReplyGuesser(bus, self._engines, names_dir)
         self._limits = LimitPauses(store, bus, clock)
         self._limit_task: asyncio.Task[None] | None = None
         self.autopilot = AutopilotRunner(
@@ -256,6 +259,7 @@ class SessionManager:
             attachments=attachments,
             engines=self._engines,
             namer=self.namer,
+            guesser=self.guesser,
             handler_for=self._handler_for,
             on_mode=self._engine_mode,
             idle_close=idle_close,
@@ -1501,6 +1505,7 @@ class SessionManager:
                 logger.error("stopping session %s failed", live.session_id, exc_info=result)
         await self.autopilot.shutdown()
         await self.namer.shutdown()
+        await self.guesser.shutdown()
 
     async def _refuse_member_calls(self, session: NewSession, text: str) -> None:
         """422 for a message that calls a pixie of a team on its own: a team's pixies are

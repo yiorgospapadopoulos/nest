@@ -49,6 +49,7 @@ from nestd.sessions.moves import WorktreeMoves, place_note
 from nestd.sessions.namer import ChatNamer
 from nestd.sessions.ports import NO_PORTS, FolderPorts, PortsSource
 from nestd.sessions.queue import MessageQueue
+from nestd.sessions.reply_guess import ReplyGuesser
 from nestd.sessions.rules import attachment_summary, require_cwd, user_input
 from nestd.sessions.sink import SessionSink, TurnEnd
 from nestd.sessions.states import StateWriter
@@ -184,6 +185,7 @@ class TurnRunner:
         attachments: AttachmentStore,
         engines: Engines,
         namer: ChatNamer,
+        guesser: ReplyGuesser,
         handler_for: Callable[[LiveSession], ApprovalHandler],
         on_mode: Callable[[LiveSession, PermissionMode], Awaitable[None]],
         idle_close: timedelta,
@@ -238,6 +240,7 @@ class TurnRunner:
         self._attachments = attachments
         self._engines = engines
         self._namer = namer
+        self._guesser = guesser
         self._handler_for = handler_for
         self._idle_close = idle_close
         # The pixies runs call with call_pixie (B112); set once it exists, as it needs the
@@ -574,6 +577,9 @@ class TurnRunner:
                 await self._conclude(live, state, error)
             finally:
                 live.concluding = False
+            ended_well = state is SessionState.IDLE and not (handoff or paused or live.stopped)
+            if ended_well and run is not None and not run.suggests_replies:
+                await isolated("the guessed reply", session_id, self._guess_reply(live))
         if run is not None:
             # Nothing waits for it, so it waits beside the reader (I-L).
             live.report(
@@ -670,6 +676,15 @@ class TurnRunner:
 
     async def folder_changed(self, live: LiveSession, folder: Path, *, removed: bool) -> None:
         await self.moves.followed(live.session_id, folder, removed=removed)
+
+    async def _guess_reply(self, live: LiveSession) -> None:
+        """Nest guesses the next message in a chat the user types in, when its engine does
+        not suggest one itself (B179.1, D250)."""
+        if not self._suggest_replies():
+            return
+        session = await self._store.get(live.session_id)
+        if _typed_in(session):
+            self._guesser.turn_ended(live, session)
 
     async def suggestion(self, live: LiveSession, text: str) -> None:
         if self._suggest_replies():
