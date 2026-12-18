@@ -4978,6 +4978,11 @@ export interface components {
             compact_at?: components["schemas"]["CompactAt"] | null;
             /** @default alone */
             sandbox: components["schemas"]["SandboxDefault"];
+            /**
+             * Suggest Replies
+             * @default true
+             */
+            suggest_replies: boolean;
         };
         /**
          * AgentInfo
@@ -8968,6 +8973,8 @@ export interface components {
             background: components["schemas"]["BackgroundSummary"];
             /** Queued */
             queued: components["schemas"]["QueuedMessage"][];
+            /** Suggestion */
+            suggestion?: string | null;
         };
         /** SessionDiff */
         SessionDiff: {
