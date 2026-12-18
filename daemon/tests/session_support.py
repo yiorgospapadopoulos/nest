@@ -67,6 +67,7 @@ class Env:
         # The engine's model list; None while unknown, so effort is not checked.
         self.models: list[ModelOption] | None = None
         self.can_push = False
+        self.suggest_replies = True
         self.manager = self.build(timedelta(hours=1))
 
     def build(
@@ -107,6 +108,7 @@ class Env:
             # and a read no longer queues behind that write (B177.0.2).
             name_waits=(0, 0.01, 0.02, 0.05),
             can_push=lambda: self.can_push,
+            suggest_replies=lambda: self.suggest_replies,
         )
 
     def use_worktrees(self) -> None:

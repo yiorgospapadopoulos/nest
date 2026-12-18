@@ -44,6 +44,9 @@ class SessionDetail(Session):
     background: BackgroundSummary
     # Messages waiting for the current turn to end, oldest first (D032).
     queued: list[QueuedMessage]
+    # The engine's suggested next message, until a turn starts or the chat is rewound
+    # (B179); never in the transcript.
+    suggestion: str | None = None
 
 
 class Goal(BaseModel):

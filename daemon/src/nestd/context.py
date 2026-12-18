@@ -753,6 +753,7 @@ class AppContext:
             keep_awake=awake_helper,
             weekly_used=partial(weekly_used, usage),
             can_push=can_push,
+            suggest_replies=lambda: context.settings.agents.suggest_replies,
         )
         side_chats = SideChatManager(
             sessions=sessions,

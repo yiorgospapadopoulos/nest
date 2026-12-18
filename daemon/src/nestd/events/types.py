@@ -53,6 +53,10 @@ SESSION_SUBAGENT_DELTA: Final = "session.subagent_delta"
 # between turns.
 SESSION_HOOK: Final = "session.hook"
 SESSION_RESULT: Final = "session.result"
+# The engine's guess at the user's next message, `{text}`, after a turn (B179); `{text:
+# null}` when it goes: a turn starts or the chat is rewound. Ephemeral, never in the
+# transcript; `GET /api/sessions/{id}` has the current one as `suggestion`.
+SESSION_SUGGESTION: Final = "session.suggestion"
 # A note for the transcript, `{kind, text}`: compacted, cleared, model_fallback or
 # api_retry (the first of a turn). Clients show the text as a muted line.
 SESSION_NOTICE: Final = "session.notice"

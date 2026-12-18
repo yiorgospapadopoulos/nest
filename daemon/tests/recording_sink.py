@@ -45,6 +45,9 @@ class RecordingSink:
     async def usage(self, info: UsageInfo) -> None:
         self.calls.append(("usage", info))
 
+    async def suggestion(self, text: str) -> None:
+        self.calls.append(("suggestion", text))
+
     async def subagent_usage(
         self, message_id: str, tokens: TokenUsage, model: str | None = None
     ) -> None:

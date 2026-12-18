@@ -41,9 +41,13 @@ type _Version = tuple[int, int, int]
 _parsed: dict[Path, tuple[_Version, BaseModel]] = {}
 
 _NOT_NEW = object()
-# The keys 0.1.3 added to settings.toml, by section, and their defaults.
-_NEW_IN_0_1_3: dict[str, dict[str, object]] = {
-    "agents": {"sandbox": AgentDefaults().sandbox},
+# The keys added to settings.toml since 0.1.2, by section, and their defaults: 0.1.3 and
+# 0.1.4 (B179).
+_NEW_SINCE_0_1_2: dict[str, dict[str, object]] = {
+    "agents": {
+        "sandbox": AgentDefaults().sandbox,
+        "suggest_replies": AgentDefaults().suggest_replies,
+    },
     "limits": {
         "keep_awake": LimitSettings().keep_awake,
         "max_spawned_chats": LimitSettings().max_spawned_chats,
@@ -184,6 +188,7 @@ def save_agent_defaults(paths: AppPaths, choices: AgentChoices) -> AgentDefaults
             "default_mode",
             "compact_at",
             "sandbox",
+            "suggest_replies",
         }
     }
     chosen = {
@@ -194,6 +199,7 @@ def save_agent_defaults(paths: AppPaths, choices: AgentChoices) -> AgentDefaults
         "default_mode": choices.mode,
         "compact_at": choices.compact_at,
         "sandbox": choices.sandbox,
+        "suggest_replies": choices.suggest_replies,
     }
     chosen = {key: value for key, value in chosen.items() if value is not None}
     data["agents"] = _without_new_defaults("agents", chosen) | agents
@@ -203,10 +209,11 @@ def save_agent_defaults(paths: AppPaths, choices: AgentChoices) -> AgentDefaults
 
 
 def _without_new_defaults(section: str, values: dict[str, Any]) -> dict[str, Any]:
-    """`values` without the keys 0.1.3 added, while they hold their default. 0.1.2 refuses a
-    file with keys it does not know, and an update that fails goes back to it by itself.
+    """`values` without the keys added since 0.1.2, while they hold their default. An older
+    version refuses a file with keys it does not know, and an update that fails goes back to
+    it by itself.
     """
-    new = _NEW_IN_0_1_3.get(section, {})
+    new = _NEW_SINCE_0_1_2.get(section, {})
     return {key: value for key, value in values.items() if new.get(key, _NOT_NEW) != value}
 
 

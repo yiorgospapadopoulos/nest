@@ -65,6 +65,10 @@ class TurnEvents(Protocol):
 
     async def background_tasks(self, live: LiveSession, running: int) -> None: ...
 
+    async def suggestion(self, live: LiveSession, text: str) -> None:
+        """The engine guessed the user's next message after a turn (B179)."""
+        ...
+
     async def permission_mode(self, live: LiveSession, mode: PermissionMode) -> None:
         """The engine reported its permission mode."""
         ...
@@ -321,6 +325,9 @@ class SessionSink:
             "the message read in the turn",
             self._turns.message_taken(self._live, message_id, checkpoint_id),
         )
+
+    async def suggestion(self, text: str) -> None:
+        await self._isolated("the suggested reply", self._turns.suggestion(self._live, text))
 
     async def background_tasks(self, running: int) -> None:
         await self._isolated(

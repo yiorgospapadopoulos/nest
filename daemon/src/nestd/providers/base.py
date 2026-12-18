@@ -534,6 +534,9 @@ class SessionSpec:
     # The chat works without the user: a pixie's, Autopilot's, or one a trigger, client or
     # another chat started. Codex keeps such runs out of its sandbox, which refuses commits.
     alone: bool = False
+    # The engine suggests the user's next message after each turn, if it can (B179):
+    # chats someone types in, while the user has suggestions on.
+    suggest_replies: bool = False
 
     @property
     def nest_decides(self) -> bool:
@@ -725,6 +728,10 @@ class ProviderEventSink(Protocol):
         ...
 
     async def result(self, info: ResultInfo) -> None: ...
+
+    async def suggestion(self, text: str) -> None:
+        """The engine's guess at the user's next message, after a turn (B179)."""
+        ...
 
     async def usage(self, info: UsageInfo) -> None: ...
 

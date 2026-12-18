@@ -145,6 +145,7 @@ async def test_agent_defaults_start_in_place_with_concrete_choices(api: Api) -> 
         "mode": "in_place",
         "compact_at": None,
         "sandbox": "alone",
+        "suggest_replies": True,
     }
 
 
@@ -160,6 +161,7 @@ async def test_agent_defaults_are_saved_and_used_for_new_sessions(api: Api) -> N
         "mode": "worktree",
         "compact_at": None,
         "sandbox": "alone",
+        "suggest_replies": True,
     }
 
     saved = await api.http.put("/api/agents/defaults", json=chosen)
@@ -217,6 +219,7 @@ async def test_effort_is_checked_against_the_engine_list(api: Api) -> None:
         "mode": "in_place",
         "compact_at": None,
         "sandbox": "alone",
+        "suggest_replies": True,
     }
     assert session.status_code == 422
     assert session.json() == {"detail": "Haiku does not take a thinking level"}
