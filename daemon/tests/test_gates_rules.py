@@ -1,5 +1,6 @@
 import pytest
 
+from nestd.api.contract_files import SCHEMA_OUTPUT, SWIFT_FIXTURES
 from nestd.design.icon import ICON_OUTPUTS
 from nestd.design.outputs import CSS_OUTPUT, MASCOTS_SWIFT_OUTPUT, MASCOTS_TS_OUTPUT, SWIFT_OUTPUT
 from nestd.gates.rules import ALL_PARTS, classify, select
@@ -52,6 +53,14 @@ def test_a_generated_file_also_runs_the_daemon_that_checks_it(path: str, part: s
     choice = classify(path)
     assert choice.parts == {part, "daemon"}
     assert "generated" in choice.reason
+
+
+@pytest.mark.parametrize(
+    ("path", "part"),
+    [(str(SCHEMA_OUTPUT), "web"), (str(SWIFT_FIXTURES / "sessions.json"), "apple")],
+)
+def test_the_api_contract_and_swift_fixtures_also_run_the_daemon(path: str, part: str) -> None:
+    assert classify(path).parts == {part, "daemon"}
 
 
 @pytest.mark.parametrize(
