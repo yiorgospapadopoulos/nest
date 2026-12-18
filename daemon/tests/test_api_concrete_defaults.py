@@ -68,6 +68,7 @@ async def test_without_choices_the_first_engines_default_model_medium_and_ask_ar
         "mode": "in_place",
         "compact_at": None,
         "sandbox": "alone",
+        "suggest_replies": True,
     }
     assert stored_agents(api) == {
         "provider": "fake",
@@ -105,6 +106,7 @@ async def test_before_any_model_list_is_known_nothing_is_stored(api: Api) -> Non
         "mode": "in_place",
         "compact_at": None,
         "sandbox": "alone",
+        "suggest_replies": True,
     }
     assert "model" not in stored_agents(api)
 
@@ -131,6 +133,7 @@ async def test_older_defaults_that_left_choices_to_claude_code_become_concrete(
         "mode": "in_place",
         "compact_at": None,
         "sandbox": "alone",
+        "suggest_replies": True,
     }
     assert stored_agents(api) == {
         "provider": "fake",
@@ -171,6 +174,7 @@ async def test_old_clients_sending_nulls_or_default_get_concrete_values(api: Api
         "mode": "in_place",
         "compact_at": None,
         "sandbox": "alone",
+        "suggest_replies": True,
     }
     assert named_default.json()["model"] == "opus"
     assert stored_agents(api)["permission_mode"] == "default"
@@ -194,6 +198,7 @@ async def test_choosing_a_codex_model_makes_codex_the_engine_of_new_chats(api: A
         "mode": "in_place",
         "compact_at": None,
         "sandbox": "alone",
+        "suggest_replies": True,
     }
     assert stored_agents(api)["provider"] == "codex"
     assert (session["provider"], session["model"], session["effort"]) == ("codex", "gpt-5.5", None)

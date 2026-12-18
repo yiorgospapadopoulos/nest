@@ -126,6 +126,10 @@ public final class AgentsStore {
         try await change { $0.sandbox = sandbox }
     }
 
+    public func setSuggestReplies(_ on: Bool) async throws {
+        try await change { $0.suggestReplies = on }
+    }
+
     /// Shows the change at once and restores the old defaults if the daemon refuses.
     private func change(_ edit: (inout AgentDefaults) -> Void) async throws {
         let previous = defaults

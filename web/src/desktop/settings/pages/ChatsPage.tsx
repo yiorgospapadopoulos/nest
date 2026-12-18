@@ -18,6 +18,10 @@ import {
   supportsAuto,
   thinkingLevels,
 } from "../../../store/catalog.ts";
+import {
+  SUGGESTED_REPLIES_HELP,
+  SUGGESTED_REPLIES_TITLE,
+} from "../../../screens/settings/choices.ts";
 import { useActions, useStore } from "../../../store/context.ts";
 import { catalogFor, modelSections } from "../../../store/selectors.ts";
 import type { MenuEntry } from "../../ui/menuItems.ts";
@@ -44,6 +48,7 @@ export function ChatsPage() {
   return (
     <>
       <NewChatsSection defaults={state.agentDefaults} />
+      <MessageBoxSection defaults={state.agentDefaults} />
       <ChatListSection settings={state.settings.storage} />
       <WorktreesSection settings={state.settings.worktrees} />
       <StuckSection settings={state.settings.stuck} />
@@ -172,6 +177,26 @@ function NewChatsSection({ defaults }: { defaults: AgentDefaults | null }) {
           disabled={!loaded}
         />
       </SettingsRow>
+    </SettingsSection>
+  );
+}
+
+/** Suggested replies in the empty message box (B179), kept with the agent defaults. */
+function MessageBoxSection({ defaults }: { defaults: AgentDefaults | null }) {
+  const actions = useActions();
+  return (
+    <SettingsSection title="Message box">
+      <SwitchRow
+        label={SUGGESTED_REPLIES_TITLE}
+        help={SUGGESTED_REPLIES_HELP}
+        on={defaults?.suggest_replies ?? true}
+        disabled={defaults === null}
+        onChange={(suggest_replies) => {
+          if (defaults !== null) {
+            void actions.saveAgentDefaults({ ...defaults, suggest_replies }, defaults);
+          }
+        }}
+      />
     </SettingsSection>
   );
 }

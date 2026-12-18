@@ -215,17 +215,25 @@ struct Composer: View {
         list?.trigger.kind == .file ? list?.trigger.query : nil
     }
 
+    /// The engine's suggested next message, shown faded in the chat's empty field (B179).
+    private var suggestedReply: String? {
+        guard pixie == nil, !start, !shell.isDraft(chat), shell.agents.current.suggestReplies
+        else { return nil }
+        return shell.activity.suggestion(session: chat)
+    }
+
     /// Arrows, Tab, Return and Esc: the suggestion list's while it shows, else send,
-    /// interrupt and recall.
+    /// interrupt and recall; Tab takes a suggested reply.
     private func handle(_ key: ComposerKey, draft: ComposerDraft, suggestions: CompletionList?)
         -> Bool
     {
         let working = live.flatMap(shell.sessions.session)?.state.isInFlight ?? false
         let repeated =
             key == .escape && suggestions == nil && !working && escapes.press(at: Date())
+        let reply = MessageField.shownReply(suggestedReply, in: draft)
         let action = ComposerKeyAction.of(
             key, suggesting: suggestions != nil, isEmpty: draft.text.isEmpty, working: working,
-            repeated: repeated)
+            repeated: repeated, offered: reply != nil)
         switch action {
         case .move(let delta):
             if let suggestions {
@@ -257,6 +265,10 @@ struct Composer: View {
         case .rewind:
             if let live {
                 shell.rewindLast(live)
+            }
+        case .accept:
+            if let reply {
+                draft.replaceText(reply, caret: reply.count)
             }
         case .leave:
             // What a text field does with Tab, which the editor would type instead.
@@ -290,8 +302,9 @@ struct Composer: View {
                     AttachmentChips(draft: draft)
                         .padding(.top, 6)
                 }
-                MessageField(draft: draft, focused: $focused, style: fieldStyle) {
-                    key in
+                MessageField(
+                    draft: draft, focused: $focused, style: fieldStyle, reply: suggestedReply
+                ) { key in
                     handle(key, draft: draft, suggestions: suggestions)
                 }
                 if let line = status ?? draft.hint {
@@ -328,9 +341,8 @@ struct Composer: View {
                     ? StatusTone.waiting.color
                     : focused || dropTargeted ? accent.focus : Palette.divider, lineWidth: 1)
         )
-        .onDrop(of: pixie == nil ? Self.dropTypes : [], isTargeted: $dropTargeted) { providers in
-            Self.attach(providers, to: chat, shell: shell)
-            return true
+        .onDrop(of: Self.fieldDropTypes, isTargeted: $dropTargeted) { providers in
+            Self.drop(providers, into: draft, chat: chat, shell: shell, attaches: pixie == nil)
         }
     }
 
@@ -346,6 +358,32 @@ struct Composer: View {
 
     /// Files, and image data dragged from a browser or an app without a file (B59).
     static let dropTypes: [UTType] = [.fileURL, .image]
+    /// What the field takes: what the pane takes, and text.
+    static let fieldDropTypes: [UTType] = dropTypes + [.plainText]
+
+    /// A drag with a file or an image attaches it, as a file's drag carries its path as
+    /// text too; only a drag of text and nothing else is typed in, at the caret (B179). A
+    /// pixie's field takes text only.
+    static func drop(
+        _ providers: [NSItemProvider], into draft: ComposerDraft, chat: String, shell: Shell,
+        attaches: Bool
+    ) -> Bool {
+        let files = providers.filter { provider in
+            dropTypes.contains { provider.hasItemConformingToTypeIdentifier($0.identifier) }
+        }
+        if !files.isEmpty {
+            guard attaches else { return false }
+            attach(files, to: chat, shell: shell)
+            return true
+        }
+        guard let text = providers.first(where: { $0.canLoadObject(ofClass: String.self) })
+        else { return false }
+        _ = text.loadObject(ofClass: String.self) { @Sendable string, _ in
+            guard let string else { return }
+            Task { @MainActor in draft.insert(string) }
+        }
+        return true
+    }
 
     /// Attaches what was dropped: files as they are, and image data (B59). The chat pane
     /// uses it too, so a file dropped anywhere on a chat is attached (B144).
@@ -397,10 +435,19 @@ private struct MessageField: View {
     @Bindable var draft: ComposerDraft
     var focused: FocusState<Bool>.Binding
     let style: MessageFieldStyle
+    /// The engine's suggested next message (B179).
+    let reply: String?
     let key: (ComposerKey) -> Bool
+
+    /// The suggested reply while the field is empty; typing hides it, and clearing the field
+    /// brings it back.
+    static func shownReply(_ reply: String?, in draft: ComposerDraft) -> String? {
+        draft.text.isEmpty && draft.volatile.isEmpty ? reply : nil
+    }
 
     var body: some View {
         let shown = draft.text + draft.volatile
+        let offered = Self.shownReply(reply, in: draft)
         Text(shown.isEmpty ? " " : shown + " ")
             .font(.ui(style.size))
             .lineSpacing(style.lineSpacing)
@@ -414,10 +461,12 @@ private struct MessageField: View {
             .hidden()
             .overlay(alignment: .topLeading) {
                 if shown.isEmpty {
-                    Text(style.placeholder)
+                    // A suggested reply takes the placeholder's place (B179).
+                    Text(offered ?? style.placeholder)
                         .font(.ui(style.size))
                         .foregroundStyle(style.placeholderColor)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                         .padding(.horizontal, 5)
                         .padding(.vertical, style.verticalPadding)
                         .allowsHitTesting(false)
@@ -430,7 +479,7 @@ private struct MessageField: View {
             }
             .overlay {
                 TextEditor(text: $draft.text, selection: $draft.selection)
-                    .background(TextDropsOnly())
+                    .background(NoTextViewDrops())
                     .font(.ui(style.size))
                     .lineSpacing(style.lineSpacing)
                     .scrollContentBackground(.hidden)
@@ -439,6 +488,9 @@ private struct MessageField: View {
                     .padding(.vertical, style.verticalPadding)
                     .focused(focused)
                     .accessibilityLabel("Message")
+                    .accessibilityHint(
+                        offered.map { "Suggested reply: \($0). Press Tab to use it." } ?? ""
+                    )
                     .onKeyPress(
                         keys: [.return, .upArrow, .downArrow, .tab, .escape], phases: .down
                     ) { press in
@@ -1062,10 +1114,11 @@ private struct InputModeLabel: View {
     }
 }
 
-/// Keeps the message field's text view to dropped text: on its own it takes a dropped file
-/// as its path, before the composer's drop can attach it (B144). Placed behind the editor,
-/// it finds the text view beside it once it is in a window.
-private struct TextDropsOnly: NSViewRepresentable {
+/// Takes every drop from the message field's text view: on its own it types a dropped
+/// file's path, which the drag also carries as text, before the field's drop can attach the
+/// file (B144, B179). The field's drop types the text of a text-only drag instead. Placed
+/// behind the editor, it finds the text view beside it once it is in a window.
+private struct NoTextViewDrops: NSViewRepresentable {
     func makeNSView(context: Context) -> Finder { Finder() }
     func updateNSView(_ view: Finder, context: Context) { view.apply() }
 
@@ -1081,7 +1134,6 @@ private struct TextDropsOnly: NSViewRepresentable {
                 guard let view = level else { return }
                 if let text = Self.textView(in: view) {
                     text.unregisterDraggedTypes()
-                    text.registerForDraggedTypes([.string])
                     return
                 }
                 level = view.superview

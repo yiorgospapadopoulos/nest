@@ -26,6 +26,16 @@ describe("the composer's keys", () => {
     expect(keyAction("up", false, false, false, false).kind).toBe("ignore");
   });
 
+  it("takes a suggested reply with Tab only, and never while a list is open", () => {
+    expect(keyAction("tab", false, true, false, false, true).kind).toBe("accept");
+    // Return on the empty field never takes or sends it.
+    expect(keyAction("enter", false, true, false, false, true).kind).toBe("send");
+    expect(keyAction("tab", true, true, false, false, true).kind).toBe("insert");
+    expect(keyAction("escape", false, true, true, false, true).kind).toBe("interrupt");
+    // Without one, Tab leaves the field as before.
+    expect(keyAction("tab", false, true, false, false, false).kind).toBe("ignore");
+  });
+
   it("counts two Esc presses within 0.6 s as Esc Esc, once", () => {
     const escapes = new EscapeRepeat();
     expect(escapes.press(0)).toBe(false);

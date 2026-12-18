@@ -92,5 +92,6 @@ class ChatDefaults:
             mode=mode,
             compact_at=agents.compact_at,
             sandbox=agents.sandbox,
+            suggest_replies=agents.suggest_replies,
         )
         return Resolved(choices, complete=option is not None)

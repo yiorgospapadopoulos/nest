@@ -2,8 +2,8 @@ import AppKit
 import NestKit
 import SwiftUI
 
-/// Cmd+V in a focused composer attaches copied image files or image data, as Claude
-/// Code does (B59); any other paste reaches the field as usual (`ImagePaste.choice`).
+/// Cmd+V in a focused composer attaches copied files or image data, as Claude Code does
+/// (B59, B179); any other paste reaches the field as usual (`ImagePaste.choice`).
 /// It sits behind the field and only listens while its field has focus in its window.
 struct ImagePasteCatcher: NSViewRepresentable {
     let isActive: Bool
@@ -62,8 +62,8 @@ struct ImagePasteCatcher: NSViewRepresentable {
                 as? [URL] ?? []
             let types = board.types?.map(\.rawValue) ?? []
             switch ImagePaste.choice(types: types, fileURLs: urls) {
-            case .files(let images):
-                attachFiles(images)
+            case .files(let files):
+                attachFiles(files)
                 return true
             case .data(let type):
                 guard let data = board.data(forType: NSPasteboard.PasteboardType(type)) else {

@@ -57,6 +57,7 @@ async def get_session(session_id: str, ctx: Context) -> SessionDetail:
         agents=tracked.agents,
         background=tracked.background,
         queued=await ctx.sessions.queued(session_id),
+        suggestion=ctx.sessions.suggestion(session_id),
     )
 
 

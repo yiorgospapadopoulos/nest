@@ -45,6 +45,7 @@ from nestd.providers.base import AgentProvider, AgentTask, ApprovalHandler, Mess
 from nestd.prs.models import Stack
 from nestd.prs.untrusted import one_line
 from nestd.repos.service import RepoNotFoundError, RepoService, require_folder
+from nestd.sessions import suggestions
 from nestd.sessions.bookkeeping import isolated
 from nestd.sessions.carry_on import CUT_OFF_AT, RESTART_RESUME, CarryOn
 from nestd.sessions.checkpoints import FileCheckpoints
@@ -180,6 +181,7 @@ class SessionManager:
         names_dir: Path | None = None,
         name_waits: Sequence[float] = NAME_WAITS,
         can_push: Callable[[], bool] = lambda: False,
+        suggest_replies: Callable[[], bool] = lambda: False,
         subagents_working: Callable[[str], Awaitable[bool]] | None = None,
     ) -> None:
         """`defaults` is read for each new session, so edits apply at once; `models`
@@ -195,7 +197,8 @@ class SessionManager:
         a chat on an engine with no names of its own, and `name_waits` how long the others
         are given (`ChatNamer`). `can_push` is whether the user lets pixies, subagents and
         Autopilot push (D160). `subagents_working` is whether a chat's subagents or called
-        pixies work (B160).
+        pixies work (B160). `suggest_replies` is whether engines suggest the user's next
+        message (B179).
         """
         self._subagents_working = subagents_working
         self._local = local
@@ -269,6 +272,7 @@ class SessionManager:
             local=local,
             ports=ports,
             can_push=can_push,
+            suggest_replies=suggest_replies,
         )
         self._rewinds = Rewinds(
             store=store,
@@ -414,6 +418,11 @@ class SessionManager:
                 }
                 kept.append((types.SESSION_SUBAGENT_DELTA, payload))
         return kept
+
+    def suggestion(self, session_id: str) -> str | None:
+        """The engine's suggested next message of the chat, in this process (B179)."""
+        live = self._live.get(session_id)
+        return None if live is None else live.suggestion
 
     def busy_count(self) -> int:
         """How many chats have a turn or a start in progress in this process."""
@@ -1187,6 +1196,7 @@ class SessionManager:
                 raise SessionBusyError(problem)
             if dry_run:
                 return await self._rewinds.preview(live, session, message, checkpoint, restore)
+            await suggestions.withdraw(self._bus, live)
             return await self._rewinds.rewind(
                 live, session, message, checkpoint, restore, confirm_shared=confirm_shared
             )

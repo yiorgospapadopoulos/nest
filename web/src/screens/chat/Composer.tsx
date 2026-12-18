@@ -27,6 +27,7 @@ import {
   modelSections,
   newChatDefaults,
   signInHint,
+  suggestedReply,
   supportsFeature,
 } from "../../store/selectors.ts";
 import { draftKey } from "../../store/state.ts";
@@ -224,6 +225,12 @@ export function Composer({
 
   const busy = live !== undefined && BUSY.has(live.state);
   const closed = session?.state === "closed";
+  // The engine's suggested next message, faded in the empty box (B179).
+  const offered =
+    text === "" && !closed && uploads === 0 ? suggestedReply(state, session, pixie ?? null) : null;
+  const accept = () => {
+    if (offered !== null) setText(offered);
+  };
   // Null for a new chat until the agent defaults are known.
   const choices: Choices | null =
     session === undefined
@@ -459,6 +466,9 @@ export function Composer({
     } else if (active !== undefined && (enter || event.key === "Tab")) {
       event.preventDefault();
       choose(active);
+    } else if (event.key === "Tab" && !event.shiftKey && offered !== null) {
+      event.preventDefault();
+      accept();
     } else if (enter && !returnAddsLine()) {
       event.preventDefault();
       void send();
@@ -567,8 +577,13 @@ export function Composer({
                 ? "This chat is closed"
                 : uploads > 0
                   ? "Uploading..."
-                  : (placeholder ?? "Message")
+                  : (offered ?? placeholder ?? "Message")
             }
+            aria-description={
+              offered === null ? undefined : `Suggested reply: ${offered}. Tap to use it.`
+            }
+            // No Tab on the phone: a tap on the faded reply puts it in the box.
+            onClick={accept}
             value={text}
             disabled={closed}
             onChange={(event) => {

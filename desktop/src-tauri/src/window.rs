@@ -93,6 +93,9 @@ pub fn create_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .min_inner_size(MAIN_MIN.0, MAIN_MIN.1)
         .decorations(false)
         .visible(false)
+        // Tauri's own file drop would take a dropped file before the page sees it; off,
+        // the page's drop attaches it to the chat (B179).
+        .disable_drag_drop_handler()
         .on_navigation(app_navigation(app))
         .build()?;
     #[cfg(target_os = "linux")]

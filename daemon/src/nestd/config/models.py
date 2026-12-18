@@ -179,6 +179,8 @@ class AgentDefaults(_Strict):
     compact_at: CompactAt | None = None
     # Which new chats run in their engine's sandbox (B177.2).
     sandbox: SandboxDefault = "alone"
+    # The engines suggest the user's next message, shown faded in the message box (B179).
+    suggest_replies: bool = True
     # Idle agent processes are closed after this long and resumed on the next message.
     idle_close_minutes: int = Field(default=15, ge=1)
 
@@ -202,6 +204,8 @@ class AgentChoices(_Strict):
     compact_at: CompactAt | None = None
     # Left out keeps the stored one (B177.2).
     sandbox: SandboxDefault = "alone"
+    # Left out keeps the stored one (B179).
+    suggest_replies: bool = True
 
 
 class ModulesSettings(_Strict):

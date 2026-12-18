@@ -154,6 +154,8 @@ public struct Session: Codable, Sendable, Hashable, Identifiable {
     public var background: BackgroundSummary?
     /// Messages waiting for the running turn to end, oldest first.
     public var queued: [QueuedMessage]?
+    /// The engine's suggested next message, until a turn starts (B179).
+    public var suggestion: String?
     /// Set while the chat is paused at the usage limit, the only sign that it is (B78).
     public var limitPause: LimitPause?
     /// Whether the chat can change worktree (B119). This and the next two are missing on
@@ -206,7 +208,7 @@ public struct Session: Codable, Sendable, Hashable, Identifiable {
         case pr, issue, review, stack, sandbox
         case mergeWhenReady = "merge_when_ready"
         case prGuide = "pr_guide"
-        case tasks, agents, background, context, queued, stuck
+        case tasks, agents, background, context, queued, stuck, suggestion
         case titlePending = "title_pending"
         case pixieID = "pixie_id"
         case startedByPixie = "started_by_pixie"

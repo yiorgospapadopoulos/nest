@@ -33,6 +33,7 @@ from nestd.providers.base import (
     TokenUsage,
 )
 from nestd.repos.service import RepoService
+from nestd.sessions import suggestions
 from nestd.sessions.bookkeeping import isolated, isolated_or
 from nestd.sessions.checkpoints import FileCheckpoints
 from nestd.sessions.engines import Engine, Engines
@@ -199,6 +200,7 @@ class TurnRunner:
         local: LocalSource | None = None,
         ports: PortsSource | None = None,
         can_push: Callable[[], bool] = lambda: False,
+        suggest_replies: Callable[[], bool] = lambda: False,
     ) -> None:
         """`on_mode` records a permission mode the engine switched to itself; `limits`
         holds the chats paused at the usage limit (B78); `moves` the worktree changes that
@@ -209,7 +211,9 @@ class TurnRunner:
         `local` points runs on local models at their servers (B106). `ports` tells a
         project chat's agent about its folder's ports and dev server (B108). `can_push` is
         whether the user lets pixies, subagents and Autopilot push (D160).
+        `suggest_replies` is whether the user has the engines' suggested replies on (B179).
         """
+        self._suggest_replies = suggest_replies
         self._autopilot = autopilot
         self._ports = ports
         self._can_push = can_push
@@ -477,6 +481,9 @@ class TurnRunner:
     async def _start_turn(self, live: LiveSession) -> Session:
         """The agent gets a message or starts on its own; clients time the turn from here."""
         live.turn_started = self._clock.now()
+        await isolated(
+            "the suggested reply", live.session_id, suggestions.withdraw(self._bus, live)
+        )
         return await self._states.set(
             live.session_id, SessionState.RUNNING, turn={"turn_start": True}
         )
@@ -663,6 +670,10 @@ class TurnRunner:
 
     async def folder_changed(self, live: LiveSession, folder: Path, *, removed: bool) -> None:
         await self.moves.followed(live.session_id, folder, removed=removed)
+
+    async def suggestion(self, live: LiveSession, text: str) -> None:
+        if self._suggest_replies():
+            await suggestions.offer(self._bus, live, text)
 
     async def rewind(self, live: LiveSession, checkpoint_id: str, dry_run: bool) -> RewindResult:
         """Restore files to `checkpoint_id` on the session's run, resuming the agent's last
@@ -970,6 +981,7 @@ class TurnRunner:
                 env=ports.env,
                 sandbox=session.sandbox,
                 alone=_guarded(session),
+                suggest_replies=self._suggest_replies() and _typed_in(session),
             )
             sink = SessionSink(
                 live,
@@ -1153,6 +1165,13 @@ def _guarded(session: Session) -> bool:
         or session.started_by_client is not None
         or session.started_by_session is not None
     )
+
+
+def _typed_in(session: Session) -> bool:
+    """Whether someone types the chat's next message: not a pixie's run, Autopilot, a
+    habit run or a chat another chat, a trigger or a client started (B179).
+    """
+    return not _guarded(session) and session.habit_run_id is None
 
 
 def _on_autopilot(session: Session, prompt: str | None, can_push: bool) -> str | None:

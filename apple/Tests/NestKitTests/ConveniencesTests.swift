@@ -411,6 +411,20 @@ import Testing
         #expect(action(.tab) == .leave)
     }
 
+    @Test func tabTakesASuggestedReplyOnlyWhenNoListIsOpen() {
+        func action(_ key: ComposerKey, suggesting: Bool = false, working: Bool = false)
+            -> ComposerKeyAction
+        {
+            ComposerKeyAction.of(
+                key, suggesting: suggesting, isEmpty: true, working: working, offered: true)
+        }
+        #expect(action(.tab) == .accept)
+        // Return on the empty field never takes or sends it.
+        #expect(action(.enter(shift: false)) == .send)
+        #expect(action(.tab, suggesting: true) == .insert)
+        #expect(action(.escape, working: true) == .interrupt)
+    }
+
     @Test func theSendButtonSendsOrInterruptsWhileWorking() {
         #expect(SendButtonMode.of(working: false, hasText: false) == .send)
         #expect(SendButtonMode.of(working: false, hasText: true) == .send)
@@ -526,6 +540,21 @@ import Testing
         #expect(activity.queued(session: "s1").count == 1)
         activity.apply(Fixture.event(EventType.sessionDeleted, #"{"session_id": "s1"}"#))
         #expect(activity.queued(session: "s1").isEmpty)
+    }
+
+    @Test func aSuggestedReplyLoadsArrivesAndGoes() async throws {
+        var detail = Fixture.session("s1", state: .idle)
+        detail.suggestion = "Run the tests"
+        api.set { $0.details["s1"] = detail }
+        try await activity.load(session: "s1")
+        #expect(activity.suggestion(session: "s1") == "Run the tests")
+
+        activity.apply(Fixture.event(EventType.sessionSuggestion, #"{"text": null}"#))
+        #expect(activity.suggestion(session: "s1") == nil)
+        activity.apply(Fixture.event(EventType.sessionSuggestion, #"{"text": "Yes"}"#))
+        #expect(activity.suggestion(session: "s1") == "Yes")
+        activity.apply(Fixture.event(EventType.sessionDeleted, #"{"session_id": "s1"}"#))
+        #expect(activity.suggestion(session: "s1") == nil)
     }
 
     @Test func otherCancelFailuresAreReported() async throws {

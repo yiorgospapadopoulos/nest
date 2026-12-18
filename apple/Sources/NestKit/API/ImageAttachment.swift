@@ -111,7 +111,7 @@ public enum ImageAttachment {
 /// What Cmd+V in the composer pastes (B59).
 public enum ImagePaste {
     public enum Choice: Sendable, Hashable {
-        /// Copied image files, attached like dropped ones.
+        /// Copied files, attached like dropped ones.
         case files([URL])
         /// Image data of this pasteboard type, attached as a new file.
         case data(type: String)
@@ -124,14 +124,12 @@ public enum ImagePaste {
         UTType.png, .jpeg, .heic, .heif, .tiff, .gif, .webP,
     ].map(\.identifier)
 
-    /// Copied image files first; else image data, unless text comes with it (a copy from a
-    /// spreadsheet or a document holds a picture of the text too); else the text.
+    /// Copied files of any kind first, as a copied file carries its name as text too
+    /// (B179); else image data, unless text comes with it (a copy from a spreadsheet or a
+    /// document holds a picture of the text too); else the text.
     public static func choice(types: [String], fileURLs: [URL]) -> Choice {
-        let images = fileURLs.filter {
-            UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true
-        }
-        if !images.isEmpty {
-            return .files(images)
+        if !fileURLs.isEmpty {
+            return .files(fileURLs)
         }
         guard !types.contains(UTType.utf8PlainText.identifier) else { return .text }
         let type =

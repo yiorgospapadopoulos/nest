@@ -386,6 +386,8 @@ export interface SessionDetail extends Session {
   background: BackgroundSummary;
   // Oldest first.
   queued: QueuedMessage[];
+  // The engine's suggested next message, until a turn starts (B179); daemons before send none.
+  suggestion?: string | null;
 }
 
 /** What sending a message returns: the session, and the queued message when a turn runs. */
@@ -1088,6 +1090,8 @@ export interface AgentDefaults {
   compact_at?: number | null;
   // Which new chats run in their engine's sandbox; daemons before B177.2 send none.
   sandbox?: SandboxDefault;
+  // Suggested replies in the empty message box (B179); daemons before send none.
+  suggest_replies?: boolean;
 }
 
 /** Which new chats run in their engine's own sandbox (B177.2). */

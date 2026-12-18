@@ -11365,6 +11365,11 @@
           "sandbox": {
             "$ref": "#/components/schemas/SandboxDefault",
             "default": "alone"
+          },
+          "suggest_replies": {
+            "type": "boolean",
+            "title": "Suggest Replies",
+            "default": true
           }
         },
         "additionalProperties": false,
@@ -23013,6 +23018,17 @@
             },
             "type": "array",
             "title": "Queued"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion"
           }
         },
         "type": "object",

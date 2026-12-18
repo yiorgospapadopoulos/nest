@@ -90,6 +90,9 @@ class LiveSession:
     # far, so a screen that starts showing the chat gets them whole (B177.8.2).
     thought: str = ""
     agents_streamed: dict[str, str] = field(default_factory=dict[str, str])
+    # The engine's guess at the user's next message, until a turn starts or the chat is
+    # rewound (B179).
+    suggestion: str | None = None
     interrupted: bool = False
     # The turn was interrupted to deliver a queued message (a nudge) right after it.
     resume_queue: bool = False

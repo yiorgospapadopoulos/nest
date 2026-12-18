@@ -1,13 +1,15 @@
 // The composer's keys, ported from NestKit's ComposerKeys.swift: an open suggestion list
 // takes the arrows, Tab, Return and Esc; otherwise Return sends (Shift-Return adds a
-// line), Esc interrupts a running turn, Esc Esc rewinds, and Up in an empty field recalls
-// the last message.
+// line), Esc interrupts a running turn, Esc Esc rewinds, Up in an empty field recalls
+// the last message, and Tab takes the suggested reply shown in an empty field (B179).
 
 export type ComposerKey = "enter" | "shiftEnter" | "up" | "down" | "tab" | "escape";
 
 export type KeyAction =
   | { kind: "move"; delta: 1 | -1 }
-  | { kind: "insert" | "close" | "send" | "interrupt" | "recall" | "rewind" | "ignore" };
+  | {
+      kind: "insert" | "close" | "send" | "interrupt" | "recall" | "rewind" | "accept" | "ignore";
+    };
 
 export function keyAction(
   key: ComposerKey,
@@ -15,6 +17,7 @@ export function keyAction(
   empty: boolean,
   working: boolean,
   repeated: boolean,
+  offered = false,
 ): KeyAction {
   if (suggesting) {
     switch (key) {
@@ -32,6 +35,7 @@ export function keyAction(
     }
   }
   if (key === "enter") return { kind: "send" };
+  if (key === "tab" && offered) return { kind: "accept" };
   if (key === "escape" && working) return { kind: "interrupt" };
   if (key === "escape" && repeated) return { kind: "rewind" };
   if (key === "up" && empty) return { kind: "recall" };

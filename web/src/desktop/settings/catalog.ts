@@ -3,7 +3,11 @@
 import { CHATS_SWITCH, PIXIES_SWITCH } from "../../screens/chat/useComputer.ts";
 import { COMPACT_AT_TITLE, SANDBOX_TITLE } from "../../screens/chat/options.ts";
 import { HABIT_USAGE_LABEL } from "../../screens/pixies/options.ts";
-import { KEEP_AWAKE_TITLE, STARTED_CHATS_TITLE } from "../../screens/settings/choices.ts";
+import {
+  KEEP_AWAKE_TITLE,
+  STARTED_CHATS_TITLE,
+  SUGGESTED_REPLIES_TITLE,
+} from "../../screens/settings/choices.ts";
 import { NOTIFY_TOGGLES } from "../notifications.ts";
 import { SHORTCUT_GROUPS, SHORTCUTS } from "../layout/shortcuts.ts";
 
@@ -154,6 +158,8 @@ const LABELS: Record<FixedPage | "addProject" | "project", readonly string[]> = 
     "Permission mode",
     "Work in",
     COMPACT_AT_TITLE,
+    "Message box",
+    SUGGESTED_REPLIES_TITLE,
     "Archive chats idle for",
     "Show automated chats",
     "Worktrees",

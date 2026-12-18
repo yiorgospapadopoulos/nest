@@ -951,3 +951,18 @@ export function usageBarChoices(state: State): UsageBarChoice[] {
     shown: !state.usageBarHidden.includes(p.name),
   }));
 }
+
+/**
+ * The engine's suggested next message for a chat's empty message box (B179): not in a
+ * pixie's box, and none while the switch in Settings is off.
+ */
+export function suggestedReply(
+  state: State,
+  session: Session | undefined,
+  pixie: string | null,
+): string | null {
+  if (session === undefined || pixie !== null || state.agentDefaults?.suggest_replies === false) {
+    return null;
+  }
+  return state.suggestions[session.id] ?? null;
+}

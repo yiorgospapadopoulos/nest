@@ -577,6 +577,7 @@ export function createActions(api: Api, dispatch: Dispatch, storage: () => Stora
         const { tasks, agents, background } = found;
         dispatch({ type: "tracking", id, tracking: { tasks, agents, background } });
         dispatch({ type: "queued", id, queued: found.queued });
+        dispatch({ type: "suggestion", id, text: found.suggestion ?? null });
         // A chat closed meanwhile keeps no transcript. A full page may have left earlier
         // events out; its last PAGE events are the newest in a row.
         const first = paged && events.length >= PAGE ? events[events.length - PAGE]?.id : null;

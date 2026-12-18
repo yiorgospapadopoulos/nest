@@ -30,6 +30,9 @@ async def put_defaults(body: AgentChoices, ctx: Context) -> AgentChoices:
     if "sandbox" not in body.model_fields_set:
         # A client from before B177.2 keeps the sandbox chosen elsewhere.
         body = body.model_copy(update={"sandbox": ctx.settings.agents.sandbox})
+    if "suggest_replies" not in body.model_fields_set:
+        # A client from before B179 keeps the choice made elsewhere.
+        body = body.model_copy(update={"suggest_replies": ctx.settings.agents.suggest_replies})
     engines = ctx.sessions.engines
     if body.provider is not None:
         engines.named(body.provider)
