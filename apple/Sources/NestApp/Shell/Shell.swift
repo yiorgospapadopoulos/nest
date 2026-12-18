@@ -1738,8 +1738,15 @@ final class Shell {
         app.update(project) { $0.setURL(url, of: pane) }
     }
 
+    /// Attaches files; a folder is not taken, and the field says so rather than its path
+    /// going in as text (B179).
     func attach(_ urls: [URL], to chat: String) {
-        for url in urls {
+        let folders = urls.filter { $0.hasDirectoryPath }
+        if let folder = folders.first {
+            let name = folders.count == 1 ? folder.lastPathComponent : "\(folders.count) folders"
+            draft(for: chat).hint = "Folders can't be attached: \(name) was left out."
+        }
+        for url in urls where !url.hasDirectoryPath {
             attach(url.lastPathComponent, to: chat) { try await AttachmentFile.prepare(url) }
         }
     }
@@ -2787,6 +2794,14 @@ final class ComposerDraft {
         let index = newText.index(
             newText.startIndex, offsetBy: min(max(caret, 0), newText.count))
         selection = TextSelection(insertionPoint: index)
+    }
+
+    /// Types dropped text in at the caret.
+    func insert(_ string: String) {
+        let at = caret
+        let index = text.index(text.startIndex, offsetBy: at)
+        replaceText(
+            text.replacingCharacters(in: index..<index, with: string), caret: at + string.count)
     }
 
     var isUploading: Bool { attachments.contains { $0.uploaded == nil } }

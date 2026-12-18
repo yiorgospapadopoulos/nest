@@ -328,9 +328,8 @@ struct Composer: View {
                     ? StatusTone.waiting.color
                     : focused || dropTargeted ? accent.focus : Palette.divider, lineWidth: 1)
         )
-        .onDrop(of: pixie == nil ? Self.dropTypes : [], isTargeted: $dropTargeted) { providers in
-            Self.attach(providers, to: chat, shell: shell)
-            return true
+        .onDrop(of: Self.fieldDropTypes, isTargeted: $dropTargeted) { providers in
+            Self.drop(providers, into: draft, chat: chat, shell: shell, attaches: pixie == nil)
         }
     }
 
@@ -346,6 +345,32 @@ struct Composer: View {
 
     /// Files, and image data dragged from a browser or an app without a file (B59).
     static let dropTypes: [UTType] = [.fileURL, .image]
+    /// What the field takes: what the pane takes, and text.
+    static let fieldDropTypes: [UTType] = dropTypes + [.plainText]
+
+    /// A drag with a file or an image attaches it, as a file's drag carries its path as
+    /// text too; only a drag of text and nothing else is typed in, at the caret (B179). A
+    /// pixie's field takes text only.
+    static func drop(
+        _ providers: [NSItemProvider], into draft: ComposerDraft, chat: String, shell: Shell,
+        attaches: Bool
+    ) -> Bool {
+        let files = providers.filter { provider in
+            dropTypes.contains { provider.hasItemConformingToTypeIdentifier($0.identifier) }
+        }
+        if !files.isEmpty {
+            guard attaches else { return false }
+            attach(files, to: chat, shell: shell)
+            return true
+        }
+        guard let text = providers.first(where: { $0.canLoadObject(ofClass: String.self) })
+        else { return false }
+        _ = text.loadObject(ofClass: String.self) { @Sendable string, _ in
+            guard let string else { return }
+            Task { @MainActor in draft.insert(string) }
+        }
+        return true
+    }
 
     /// Attaches what was dropped: files as they are, and image data (B59). The chat pane
     /// uses it too, so a file dropped anywhere on a chat is attached (B144).
@@ -430,7 +455,7 @@ private struct MessageField: View {
             }
             .overlay {
                 TextEditor(text: $draft.text, selection: $draft.selection)
-                    .background(TextDropsOnly())
+                    .background(NoTextViewDrops())
                     .font(.ui(style.size))
                     .lineSpacing(style.lineSpacing)
                     .scrollContentBackground(.hidden)
@@ -1062,10 +1087,11 @@ private struct InputModeLabel: View {
     }
 }
 
-/// Keeps the message field's text view to dropped text: on its own it takes a dropped file
-/// as its path, before the composer's drop can attach it (B144). Placed behind the editor,
-/// it finds the text view beside it once it is in a window.
-private struct TextDropsOnly: NSViewRepresentable {
+/// Takes every drop from the message field's text view: on its own it types a dropped
+/// file's path, which the drag also carries as text, before the field's drop can attach the
+/// file (B144, B179). The field's drop types the text of a text-only drag instead. Placed
+/// behind the editor, it finds the text view beside it once it is in a window.
+private struct NoTextViewDrops: NSViewRepresentable {
     func makeNSView(context: Context) -> Finder { Finder() }
     func updateNSView(_ view: Finder, context: Context) { view.apply() }
 
@@ -1081,7 +1107,6 @@ private struct TextDropsOnly: NSViewRepresentable {
                 guard let view = level else { return }
                 if let text = Self.textView(in: view) {
                     text.unregisterDraggedTypes()
-                    text.registerForDraggedTypes([.string])
                     return
                 }
                 level = view.superview
